@@ -1114,6 +1114,7 @@ function readCSVBank(text) {
 function matchRule(t) {
   const hay = squash([t.ref, t.desc, t.text, t.type].join(" "));
   for (const r of state.importRules) {
+    if (!r.lineId) continue;   // an unfinished rule (no "Put it in" yet) never captures transactions
     if (r.dir === "in" && t.amount <= 0) continue;
     if (r.dir === "out" && t.amount >= 0) continue;
     if (r.account && !t.acct.endsWith(String(r.account).trim())) continue;
@@ -1321,7 +1322,7 @@ function panelImport(p) {
   p.querySelectorAll("[data-move]").forEach(b => b.onclick = () => { const [i, d] = b.dataset.move.split(":").map(Number), j = i + d;
     if (j < 0 || j >= state.importRules.length) return; const R = state.importRules; [R[i], R[j]] = [R[j], R[i]]; recat(); });
   p.querySelectorAll("[data-rdel]").forEach(b => b.onclick = () => { state.importRules.splice(Number(b.dataset.rdel), 1); recat(); });
-  $("add-rule").onclick = () => { state.importRules.unshift({ id: newId(), match: "", dir: "any", account: "", lineId: "" }); recat(); };
+  $("add-rule").onclick = () => { if (state.importRules[0] && !state.importRules[0].lineId) return toast("Finish the new rule at the top first: pick where it goes"); state.importRules.unshift({ id: newId(), match: "", dir: "any", account: "", lineId: "" }); recat(); };
 }
 
 function panelSettings(p, F) {

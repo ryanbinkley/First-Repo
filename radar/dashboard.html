@@ -1052,6 +1052,43 @@ function readBAI2(text) {
   return { txns, balances, issues };
 }
 // A bank file: Northrim account-activity CSV, or BAI2 (the bank's automated daily format)
+// Excel (.xlsx) bank activity, e.g. the Northrim CSV saved from Excel: turn the first sheet back into CSV text.
+// No library: an .xlsx is a zip of XML files, unzipped here with the browser's own decompressor.
+async function xlsxToCSV(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf), entries = {};
+  let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("This Excel file looks damaged.");
+  let p = dv.getUint32(e + 16, true); const count = dv.getUint16(e + 10, true);
+  for (let i = 0; i < count; i++) {
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true),
+      xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    entries[new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl))] = { method, size, off };
+    p += 46 + nl + xl + cl;
+  }
+  const read = async name => { const x = entries[name]; if (!x) return null;
+    const start = x.off + 30 + dv.getUint16(x.off + 26, true) + dv.getUint16(x.off + 28, true), raw = u8.subarray(start, start + x.size);
+    if (x.method === 0) return new TextDecoder().decode(raw);
+    return await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text(); };
+  const xml = s => new DOMParser().parseFromString(s, "application/xml");
+  const ss = await read("xl/sharedStrings.xml"), strings = ss ? [...xml(ss).getElementsByTagName("si")].map(si => [...si.getElementsByTagName("t")].map(t => t.textContent).join("")) : [];
+  const sheet = Object.keys(entries).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)))[0];
+  if (!sheet) throw new Error("No worksheet found in this Excel file.");
+  const colNo = ref => { let n = 0; for (const ch of ref.replace(/\d+/g, "")) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+  const rows = [...xml(await read(sheet)).getElementsByTagName("row")].map(r => {
+    const out = [];
+    for (const c of r.getElementsByTagName("c")) {
+      const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0], is = c.getElementsByTagName("is")[0];
+      out[colNo(c.getAttribute("r"))] = t === "s" ? strings[Number(v && v.textContent)] : t === "inlineStr" ? (is ? is.textContent : "") : v ? v.textContent : "";
+    }
+    return [...out].map(x => x == null ? "" : x);
+  });
+  if (!rows.length) throw new Error("The Excel file is empty.");
+  const head = rows[0].map(h => String(h).trim().toLowerCase()), dateCols = head.map((h, i) => /date/.test(h) ? i : -1).filter(i => i >= 0);
+  const serialDate = v => { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(Number(v)) * 864e5);
+    return `${d.getUTCMonth() + 1}/${d.getUTCDate()}/${d.getUTCFullYear()}`; };
+  const q = s => /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  return rows.map((r, i) => r.map((v, j) => q(i && dateCols.includes(j) && /^\d+(\.\d+)?$/.test(v) ? serialDate(v) : String(v))).join(",")).join("\n");
+}
 function readBankFile(text) {
   if (isBAI2(text)) return Object.assign({ format: "bai2" }, readBAI2(text));
   return { format: "csv", txns: readCSVBank(text), balances: [], issues: [] };
@@ -1066,7 +1103,7 @@ function readCSVBank(text) {
   if (c.date < 0 || c.amount < 0) throw new Error("Couldn't find the \"Post Date\" and \"Amount\" columns. Is this the Northrim account activity CSV?");
   const get = (r, i) => i >= 0 ? (r[i] || "").trim() : "";
   return rows.slice(1).map((r, n) => {
-    const m = get(r, c.date).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/), amount = parseMoney(get(r, c.amount));
+    const m = get(r, c.date).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/), raw = parseMoney(get(r, c.amount)), amount = raw == null || Number.isNaN(raw) ? raw : Math.round(raw * 100) / 100;
     if (!m || amount == null || Number.isNaN(amount)) return null;
     return { n, date: `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`, amount, acct: get(r, c.acct).slice(-4),
       acctName: get(r, c.name), desc: get(r, c.desc), ref: get(r, c.ref), ref2: get(r, c.ref2), trc: get(r, c.trc), text: get(r, c.text), type: get(r, c.type) };
@@ -1083,8 +1120,18 @@ function matchRule(t) {
   }
   return null;
 }
+// A transfer to or from another account that is itself in this import is money moving between our own accounts:
+// the real payment shows up on that other account, so counting the transfer too would count it twice.
+function internalTransfer(t, accts) {
+  const hay = [t.ref, t.desc, t.text].join(" ").toUpperCase(), m = hay.match(/X{4,}(\d{4})\b/);
+  return !!m && /TRANSFER/.test(hay) && m[1] !== t.acct && accts.has(m[1]);
+}
 function categorize(pi) {
-  for (const t of pi.txns) if (!t.manual) { const r = matchRule(t); t.ruleId = r ? r.id : null; t.lineId = r ? r.lineId : ""; }
+  const accts = new Set(pi.txns.map(t => t.acct));
+  for (const t of pi.txns) if (!t.manual) {
+    if (internalTransfer(t, accts)) { t.ruleId = null; t.internal = true; t.lineId = "ignore"; continue; }
+    const r = matchRule(t); t.internal = false; t.ruleId = r ? r.id : null; t.lineId = r ? r.lineId : "";
+  }
 }
 // files: [{name, text}], e.g. one Northrim CSV, or several daily BAI2 files
 function startImport(files) {
@@ -1158,8 +1205,8 @@ function panelImport(p) {
     html += `<p class="help">Add the bank activity for the week ending <b>${fmtDate(lw.weekEnding, { year: "numeric" })}</b>: the Northrim
       account-activity CSV (all accounts in one file), or the bank's daily BAI2 files (select several at once). You'll see every transaction
       and where it's going before anything changes. Radar reads the week from the file's dates and offers to move forward if it's a later week.</p>
-      <label class="dropzone" id="drop"><input type="file" id="file" accept=".csv,.txt,.bai,.bai2,text/csv,text/plain" multiple hidden>
-        <span class="dz-title">Drop bank files here</span><span class="help" style="margin:0">CSV or BAI2 · or click to choose</span></label>
+      <label class="dropzone" id="drop"><input type="file" id="file" accept=".csv,.txt,.bai,.bai2,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>
+        <span class="dz-title">Drop bank files here</span><span class="help" style="margin:0">CSV, Excel or BAI2 · or click to choose</span></label>
       ${lw.imported ? `<p class="help" style="margin-top:10px">Last import: ${esc(lw.imported.fileName)} · ${lw.imported.count} transactions · ${esc(new Date(lw.imported.at).toLocaleString())}</p>` : ""}`;
   } else {
     const pi = pendingImport, s = importSummary(pi), lineById = Object.fromEntries(state.lines.map(l => [l.id, l]));
@@ -1229,7 +1276,7 @@ function panelImport(p) {
         <td class="txt desc" title="${esc(t.text)}">${esc(t.desc)}<br><span class="help">${esc((t.text || t.ref).replace(/\s+/g, " ").slice(0, 70))}</span></td>
         <td class="${t.amount >= 0 ? "pos" : ""}">${fmt(t.amount)}</td>
         <td class="txt"><select data-tx="${t.n}">${lineOptions(t.lineId, true)}</select>
-          <div class="help" style="margin:2px 0 0">${t.manual ? "changed by hand" : r ? "rule: " + esc(r.match || "(anything)") + (r.account ? " · …" + esc(r.account) : "") : "no rule matched"}</div></td></tr>`; }).join("")}
+          <div class="help" style="margin:2px 0 0">${t.manual ? "changed by hand" : t.internal ? `between our accounts (…${esc((([t.ref, t.desc, t.text].join(" ")).toUpperCase().match(/X{4,}(\d{4})\b/) || [])[1] || "")} is in this file too)` : r ? "rule: " + esc(r.match || "(anything)") + (r.account ? " · …" + esc(r.account) : "") : "no rule matched"}</div></td></tr>`; }).join("")}
       </tbody></table></div></details>`;
   }
   html += `<h3 class="subhead" style="margin-top:22px">Sorting rules <span class="help">checked top to bottom – the first match wins</span></h3>
@@ -1247,7 +1294,11 @@ function panelImport(p) {
 
   const file = $("file"), drop = $("drop");
   const read = list => { const fs = [...(list || [])]; if (!fs.length) return;
-    Promise.all(fs.map(f => new Promise((ok, bad) => { const fr = new FileReader(); fr.onload = () => ok({ name: f.name, text: String(fr.result) }); fr.onerror = bad; fr.readAsText(f); })))
+    Promise.all(fs.map(f => new Promise((ok, bad) => { const fr = new FileReader(); fr.onerror = bad;
+      fr.onload = () => { const b = new Uint8Array(fr.result);
+        if (b[0] === 0x50 && b[1] === 0x4b) xlsxToCSV(fr.result).then(text => ok({ name: f.name.replace(/\.xlsx$/i, "") + ".csv", text }), e => bad(e.message || e));   // "PK": an Excel file
+        else ok({ name: f.name, text: new TextDecoder().decode(b) }); };
+      fr.readAsArrayBuffer(f); })))
       .then(files => startImport(files.sort((a, b) => a.name < b.name ? -1 : 1)), e => alert("Couldn't read the file: " + e)); };
   if (file) file.onchange = () => read(file.files);
   if (drop) { drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); }; drop.ondragleave = () => drop.classList.remove("over");

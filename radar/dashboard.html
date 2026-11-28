@@ -191,7 +191,7 @@ body.gated .kpis, body.gated .chartcard, body.gated .tabs, body.gated #panel, bo
 .gatecard h2 { margin-bottom: 10px; }
 .gatecard form { display: flex; gap: 8px; flex-wrap: wrap; }
 .gatecard input { flex: 1; min-width: 200px; font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 3px; padding: 7px 9px; }
-body.readonly #btn-add, body.readonly #btn-undo, body.readonly .addcell, body.readonly #imp-apply, body.readonly #s-roll, body.readonly #add-rule { display: none; }
+body.readonly #btn-add, body.readonly #btn-undo, body.readonly .addcell, body.readonly #imp-apply, body.readonly #imp-advance, body.readonly #s-roll, body.readonly #add-rule { display: none; }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--surface-2); color: var(--text);
   border: 1px solid var(--accent); border-radius: 4px; padding: 9px 14px; z-index: 60; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
 .a-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; padding: 3px 0; }
@@ -1118,6 +1118,20 @@ function importSummary(pi) {
   let tin = 0, tout = 0; for (const [id, v] of Object.entries(sums)) lineById[id].kind === "in" ? tin += v : tout += v;
   return { sums, bankOnly, ignored, ignoredNet, unassigned, outside, bankNet, osChange, tin, tout, end: lw.startCash + tin - tout };
 }
+// Which week the file is for: the week (ending on Radar's week day) holding most of its transactions.
+function fileWeekOf(pi) {
+  const n = {}; for (const t of pi.txns) { const w = weekEndingOf(t.date); n[w] = (n[w] || 0) + 1; }
+  return Object.keys(n).sort((a, b) => n[b] - n[a] || (a < b ? 1 : -1))[0];
+}
+// The file is for a later week: start each week in between (freezing its forecast), then keep the same preview.
+function advanceTo(week) {
+  if (CLOUD && !canEdit()) return toast("You have view-only access");
+  let guard = 0;
+  while (state.lastWeek.weekEnding < week && guard++ < 8) { rollForward(compute()); commit(); }
+  const pi = pendingImport;
+  if (pi) { pi.osStart = state.lastWeek.osStart != null ? state.lastWeek.osStart : 0; pi.osEnd = state.osChecks != null ? state.osChecks : 0; }
+  toast(`Radar moved to the week ending ${fmtDate(state.lastWeek.weekEnding, { year: "numeric" })}`); render();
+}
 function applyImport() {
   const pi = pendingImport, s = importSummary(pi), lw = state.lastWeek;
   if (s.unassigned && !confirm(`${s.unassigned} transaction(s) have no category and will be left out. Continue?`)) return;
@@ -1143,15 +1157,28 @@ function panelImport(p) {
   if (!pendingImport) {
     html += `<p class="help">Add the bank activity for the week ending <b>${fmtDate(lw.weekEnding, { year: "numeric" })}</b>: the Northrim
       account-activity CSV (all accounts in one file), or the bank's daily BAI2 files (select several at once). You'll see every transaction
-      and where it's going before anything changes.</p>
+      and where it's going before anything changes. Radar reads the week from the file's dates and offers to move forward if it's a later week.</p>
       <label class="dropzone" id="drop"><input type="file" id="file" accept=".csv,.txt,.bai,.bai2,text/csv,text/plain" multiple hidden>
         <span class="dz-title">Drop bank files here</span><span class="help" style="margin:0">CSV or BAI2 · or click to choose</span></label>
       ${lw.imported ? `<p class="help" style="margin-top:10px">Last import: ${esc(lw.imported.fileName)} · ${lw.imported.count} transactions · ${esc(new Date(lw.imported.at).toLocaleString())}</p>` : ""}`;
   } else {
     const pi = pendingImport, s = importSummary(pi), lineById = Object.fromEntries(state.lines.map(l => [l.id, l]));
     const dates = pi.txns.map(t => t.date).sort(), accts = [...new Set(pi.txns.map(t => (t.acctName ? t.acctName + " " : "") + "…" + t.acct))];
-    const warn = pi.issues.slice();
-    if (s.outside) warn.push(`${s.outside} transaction(s) are dated outside the week ${fmtDate(addDays(lw.weekEnding, -6))}–${fmtDate(lw.weekEnding)}. Check you downloaded the right week, or start the new week first (Settings).`);
+    const warn = pi.issues.slice(), fw = fileWeekOf(pi), ahead = Math.round(daysBetween(lw.weekEnding, fw) / 7);
+    let weekNote = "";
+    if (ahead > 0 && ahead <= 8) {
+      const skipped = []; for (let i = lw.imported ? 1 : 0; i < ahead; i++) skipped.push(fmtDate(addDays(lw.weekEnding, 7 * i)));
+      weekNote = `<div class="banner weekmove"><b>This file is for the week ending ${fmtDate(fw, { year: "numeric" })}.</b> Radar is still on the week ending
+        ${fmtDate(lw.weekEnding)}${lw.imported ? " (already imported)" : ""}.
+        ${skipped.length ? ` The week${skipped.length > 1 ? "s" : ""} ending ${skipped.length > 1 ? skipped.slice(0, -1).join(", ") + " and " + skipped.slice(-1) : skipped[0]} ${skipped.length > 1 ? "have" : "has"} no bank activity yet: if you have ${skipped.length > 1 ? "those files" : "that file"}, cancel and import ${skipped.length > 1 ? "them first, in order" : "it first"}.` : ""}
+        <div style="margin-top:8px"><button id="imp-advance" class="primary">Start the week ending ${fmtDate(fw)} and use this file</button></div></div>`;
+    } else if (ahead > 8) {
+      weekNote = `<div class="banner"><b>This file is for the week ending ${fmtDate(fw, { year: "numeric" })}</b>, more than 8 weeks after Radar's current week (${fmtDate(lw.weekEnding)}). Check the file, or set the week in Settings.</div>`;
+    } else if (ahead < 0) {
+      weekNote = `<div class="banner"><b>This file is for the week ending ${fmtDate(fw, { year: "numeric" })}</b>, an earlier week Radar has already moved past
+        (it's on the week ending ${fmtDate(lw.weekEnding)}). Check you picked the right file.</div>`;
+    }
+    if (s.outside && !ahead) warn.push(`${s.outside} transaction(s) are dated outside the week ${fmtDate(addDays(lw.weekEnding, -6))}–${fmtDate(lw.weekEnding)}. Check you downloaded the right week, or start the new week first (Settings).`);
     if (s.unassigned) warn.push(`${s.unassigned} transaction(s) need a category – pick one below, or add a rule.`);
     if (Math.abs(s.ignoredNet) > 0.5) warn.push(`Transfers marked "ignore" don't net to zero (${fmt(s.ignoredNet)}). Some money may have moved to an account that isn't in this file.`);
     const rowsIds = state.lines.filter(l => s.sums[l.id] != null || (lw.rows[l.id] && lw.rows[l.id].forecast));
@@ -1161,8 +1188,8 @@ function panelImport(p) {
     html += `
       <div class="toolbar"><div><b>${esc(pi.fileName)}</b> · ${pi.txns.length} transactions · ${fmtDate(dates[0])}–${fmtDate(dates[dates.length - 1])}
         <div class="help" style="margin:2px 0 0">${accts.map(esc).join(" · ")}</div></div>
-        <div class="actions"><button id="imp-cancel">Cancel</button><button id="imp-apply" class="primary">Use these as last week's actuals</button></div></div>
-      ${warn.map(w => `<div class="banner">${esc(w)}</div>`).join("")}
+        <div class="actions"><button id="imp-cancel">Cancel</button>${ahead ? "" : `<button id="imp-apply" class="primary">Use these as last week's actuals</button>`}</div></div>
+      ${weekNote}${warn.map(w => `<div class="banner">${esc(w)}</div>`).join("")}
       ${pi.balances.length ? `<details class="txlist"${pi.balances.some(b => b.ties === false) ? " open" : ""}><summary class="subhead">Bank balances (${pi.balances.length})
           <span class="help">${pi.balances.every(b => b.ties !== false) ? "every account and day ties: opening + credits − debits = closing" : "some days don't tie: see below"}</span></summary>
         <div class="scroll" style="margin-bottom:14px"><table class="mini"><thead><tr><th class="txt">Account</th><th class="txt">Date</th><th>Opening</th><th>Credits</th><th>Debits</th><th>Closing</th><th class="txt">Ties</th></tr></thead><tbody>
@@ -1227,7 +1254,8 @@ function panelImport(p) {
     drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); read(e.dataTransfer.files); }; }
   if (pendingImport) {
     $("imp-cancel").onclick = () => { pendingImport = null; render(); };
-    $("imp-apply").onclick = applyImport;
+    if ($("imp-apply")) $("imp-apply").onclick = applyImport;
+    if ($("imp-advance")) $("imp-advance").onclick = () => advanceTo(fileWeekOf(pendingImport));
     const osNum = (id, key) => $(id).onchange = e => { const v = parseMoney(e.target.value); if (Number.isNaN(v)) return alert("Please enter a number");
       pendingImport[key] = v || 0; render(); };
     osNum("os-start", "osStart"); osNum("os-end", "osEnd");
@@ -1281,6 +1309,14 @@ function panelSettings(p, F) {
   $("s-roll").onclick = () => {
     const w = F.weeks[0];
     if (!confirm(`Start the week ending ${fmtDate(w, { year: "numeric" })}? The current "last week" comparison will be replaced.`)) return;
+    rollForward(F);
+    activeTab = "lastweek"; document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === "lastweek"));
+    commit();
+  };
+}
+// Move the forecast forward one week: the first forecast week becomes "last week" (its forecast frozen for comparison).
+function rollForward(F) {
+    const w = F.weeks[0];
     const rows = {}; for (const l of state.lines) { const c = F.cells[l.id][w]; if (c.total) rows[l.id] = { forecast: c.total, actual: null }; }
     if (CLOUD) extraOps.push({ t: "snapshot", asOf: state.asOf, startingCash: state.startingCash,
       values: state.lines.flatMap(l => F.weeks.map(wk => ({ key: l.id, week: wk, amount: Math.round(F.cells[l.id][wk].total * 100) / 100 }))) });
@@ -1293,9 +1329,6 @@ function panelSettings(p, F) {
     for (const l of state.lines) if (l.changes && l.changes.length) { l.rule = activeRule(l, first); l.changes = l.changes.filter(c => c.from > first); if (!l.changes.length) delete l.changes; }
     for (const id of Object.keys(state.overrides)) { for (const k of Object.keys(state.overrides[id])) if (k <= w) delete state.overrides[id][k];
       if (!Object.keys(state.overrides[id]).length) delete state.overrides[id]; }
-    activeTab = "lastweek"; document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === "lastweek"));
-    commit();
-  };
 }
 
 /* ---------------- save & theme ---------------- */

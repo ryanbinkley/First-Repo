@@ -1093,6 +1093,8 @@ function readBankFile(text) {
   if (isBAI2(text)) return Object.assign({ format: "bai2" }, readBAI2(text));
   return { format: "csv", txns: readCSVBank(text), balances: [], issues: [] };
 }
+// Excel shows long reference numbers as 1.11901E+14; write them out in full so the Excel and CSV copies of a file match
+const unSci = v => /^\d(\.\d+)?E\+\d+$/i.test(v) ? BigInt(Math.round(Number(v))).toString() : v;
 function readCSVBank(text) {
   const rows = parseCSV(text.replace(/^﻿/, ""));
   if (rows.length < 2) throw new Error("The file has no transactions in it.");
@@ -1106,7 +1108,7 @@ function readCSVBank(text) {
     const m = get(r, c.date).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/), raw = parseMoney(get(r, c.amount)), amount = raw == null || Number.isNaN(raw) ? raw : Math.round(raw * 100) / 100;
     if (!m || amount == null || Number.isNaN(amount)) return null;
     return { n, date: `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`, amount, acct: get(r, c.acct).slice(-4),
-      acctName: get(r, c.name), desc: get(r, c.desc), ref: get(r, c.ref), ref2: get(r, c.ref2), trc: get(r, c.trc), text: get(r, c.text), type: get(r, c.type) };
+      acctName: get(r, c.name), desc: get(r, c.desc), ref: unSci(get(r, c.ref)), ref2: unSci(get(r, c.ref2)), trc: get(r, c.trc), text: get(r, c.text), type: get(r, c.type) };
   }).filter(Boolean);
 }
 function matchRule(t) {

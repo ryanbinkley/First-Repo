@@ -997,7 +997,9 @@ function panelLastWeek(p) {
       <button id="lw-use" class="link">Use ${fmt(t.aEnd)} as starting cash</button></div>` : ""}`;
   p.querySelectorAll("input[data-line]").forEach(el => el.addEventListener("change", () => {
     const v = parseMoney(el.value); if (Number.isNaN(v)) { alert("Please enter a number"); return render(); }
-    const r = lw.rows[el.dataset.line] = lw.rows[el.dataset.line] || { forecast: 0 }; r.actual = v; commit(); }));
+    const synced = Math.abs(lastWeekTotals().aEnd - state.startingCash) < 0.5;   // starting cash was following the actuals: keep it in step
+    const r = lw.rows[el.dataset.line] = lw.rows[el.dataset.line] || { forecast: 0 }; r.actual = v;
+    if (synced) state.startingCash = Math.round(lastWeekTotals().aEnd * 100) / 100; commit(); }));
   const add = $("lw-add"); if (add) add.onchange = () => { if (add.value) { lw.rows[add.value] = { forecast: 0, actual: 0 }; commit(); } };
   const use = $("lw-use"); if (use) use.onclick = () => { state.startingCash = Math.round(t.aEnd * 100) / 100; commit(); };
 }
@@ -1227,6 +1229,7 @@ function applyImport() {
     else if (lw.rows[l.id]) lw.rows[l.id].actual = 0;
   }
   lw.osStart = Number(pi.osStart) || 0; state.osChecks = Number(pi.osEnd) || 0;
+  state.startingCash = Math.round(s.end * 100) / 100;   // the forecast now starts from where cash actually ended
   lw.imported = { fileName: pi.fileName, count: pi.txns.length, at: new Date().toISOString() };
   pendingImport = null; activeTab = "lastweek";
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === "lastweek"));

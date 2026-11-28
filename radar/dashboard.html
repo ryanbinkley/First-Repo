@@ -238,6 +238,7 @@ body.readonly #btn-add, body.readonly #btn-undo, body.readonly .addcell, body.re
 #acc-chart text { fill: var(--muted); font-family: var(--f-crt); font-size: 15px; }
 #acc-win { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 3px; padding: 5px 8px; }
 #published { font-size: 12px; }
+.imp-start { grid-template-columns: 2fr 1fr; align-items: stretch; } .imp-start label.dropzone { display: flex; font-size: inherit; margin: 0; } @media (max-width: 700px) { .imp-start { grid-template-columns: 1fr; } }
 .dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 34px 16px;
   border: 1px dashed var(--accent); border-radius: 4px; cursor: pointer; background: var(--surface-2); text-align: center; }
 .dropzone.over, .dropzone:hover { background: var(--accent-soft); }
@@ -1228,7 +1229,7 @@ function applyImport() {
     if (s.sums[l.id] != null) { const r = lw.rows[l.id] = lw.rows[l.id] || { forecast: 0 }; r.actual = Math.round(s.sums[l.id] * 100) / 100; }
     else if (lw.rows[l.id]) lw.rows[l.id].actual = 0;
   }
-  lw.osStart = Number(pi.osStart) || 0; state.osChecks = Number(pi.osEnd) || 0;
+  lw.osStart = Number(pi.osStart) || 0; state.osChecks = Number(pi.osEnd) || 0; lw.osLine = pi.osLine;
   state.startingCash = Math.round(s.end * 100) / 100;   // the forecast now starts from where cash actually ended
   lw.imported = { fileName: pi.fileName, count: pi.txns.length, at: new Date().toISOString() };
   pendingImport = null; activeTab = "lastweek";
@@ -1248,8 +1249,15 @@ function panelImport(p) {
     html += `<p class="help">Add the bank activity for the week ending <b>${fmtDate(lw.weekEnding, { year: "numeric" })}</b>: the Northrim
       account-activity CSV (all accounts in one file), or the bank's daily BAI2 files (select several at once). You'll see every transaction
       and where it's going before anything changes. Radar reads the week from the file's dates and offers to move forward if it's a later week.</p>
+      <div class="settings imp-start">
       <label class="dropzone" id="drop"><input type="file" id="file" accept=".csv,.txt,.bai,.bai2,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>
         <span class="dz-title">Drop bank files here</span><span class="help" style="margin:0">CSV, Excel or BAI2 · or click to choose</span></label>
+      <div class="box"><h3>Outstanding checks</h3>
+        <p class="help">From the Cash Report (O/S Checks &amp; Wires), for the week ending ${fmtDate(lw.weekEnding)}. Enter it before or after the bank file${lw.imported ? ": last week's actuals and Cash today update straight away" : ""}.</p>
+        <label>Start of week</label><input class="money" id="os0-start" value="${fmtNum(lw.osStart || 0)}">
+        <div style="height:8px"></div>
+        <label>End of week</label><input class="money" id="os0-end" value="${fmtNum(state.osChecks || 0)}">
+      </div></div>
       ${lw.imported ? `<p class="help" style="margin-top:10px">Last import: ${esc(lw.imported.fileName)} · ${lw.imported.count} transactions · ${esc(new Date(lw.imported.at).toLocaleString())}</p>` : ""}`;
   } else {
     const pi = pendingImport, s = importSummary(pi), lineById = Object.fromEntries(state.lines.map(l => [l.id, l]));
@@ -1346,6 +1354,18 @@ function panelImport(p) {
   if (file) file.onchange = () => read(file.files);
   if (drop) { drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); }; drop.ondragleave = () => drop.classList.remove("over");
     drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); read(e.dataTransfer.files); }; }
+  // outstanding checks without a file: an increase counts as money out (written, not yet cleared), so last week's actuals move with it
+  const osEdit = (id, which) => { const el = $(id); if (!el) return; el.onchange = () => {
+    const v = parseMoney(el.value); if (v == null || Number.isNaN(v)) { alert("Please enter a number"); return render(); }
+    const lw = state.lastWeek, old = which === "end" ? (state.osChecks || 0) : (lw.osStart || 0), delta = (which === "end" ? 1 : -1) * (v - old);
+    const synced = Math.abs(lastWeekTotals().aEnd - state.startingCash) < 0.5;
+    if (which === "end") state.osChecks = v; else lw.osStart = v;
+    const line = state.lines.find(l => l.id === (lw.osLine || "ap")) || state.lines.find(l => l.kind === "out");
+    if (lw.imported && line && delta) { const r = lw.rows[line.id] = lw.rows[line.id] || { forecast: 0, actual: 0 };
+      r.actual = Math.round(((Number(r.actual) || 0) + (line.kind === "out" ? delta : -delta)) * 100) / 100;
+      if (synced) state.startingCash = Math.round(lastWeekTotals().aEnd * 100) / 100; }
+    commit(); if (lw.imported && delta) toast(`Outstanding checks updated · Cash today ${fmt(state.startingCash)}`); }; };
+  osEdit("os0-start", "start"); osEdit("os0-end", "end");
   if (pendingImport) {
     $("imp-cancel").onclick = () => { pendingImport = null; render(); };
     if ($("imp-apply")) $("imp-apply").onclick = applyImport;

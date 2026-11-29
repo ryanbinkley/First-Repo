@@ -246,4 +246,26 @@ set role radar_hub;
 do $$ begin perform count(*) from reporting.bank_balances; end $$;
 reset role;
 
+-- 13. Income statements: editors load them through load_pl(); viewers read; the hub reads the reporting view only
+select pg_temp.act_as('viewer@example.com'); set role authenticated;
+do $$ begin
+  begin perform public.load_pl(2025, '544', '{}', '[[1,"bud","rev_circ",1]]'); raise exception 'FAIL: viewer loaded a P&L'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+select pg_temp.act_as('editor@example.com'); set role authenticated;
+do $$ declare r jsonb; begin
+  r := public.load_pl(2025, '544', '{"name":"2025.xls"}', '[[1,"bud","rev_circ",100],[1,"act","rev_circ",90]]');
+  r := public.load_pl(2025, '544', '{"name":"2025 v2.xls"}', '[[1,"bud","rev_circ",120]]');      -- a new export replaces the year
+  if (select count(*) from public.pl_values where year = 2025) <> 1 then raise exception 'FAIL: reload did not replace the year'; end if;
+  begin insert into public.pl_values values (2025, 2, 'bud', 'net', 1); raise exception 'FAIL: direct write to pl_values'; exception when insufficient_privilege then null; end;
+  if (public.pl_bundle() -> 'years' -> 0 ->> 'file') <> '2025 v2.xls' then raise exception 'FAIL: pl_bundle'; end if;
+end $$;
+reset role;
+set role radar_hub;
+do $$ begin
+  perform count(*) from reporting.pl_by_period;
+  begin perform 1 from public.pl_values; raise exception 'FAIL: hub reads public.pl_values'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
 select 'ALL SECURITY TESTS PASSED' as result;

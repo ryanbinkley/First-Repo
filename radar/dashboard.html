@@ -224,6 +224,8 @@ body.readonly #btn-add, body.readonly #btn-undo, body.readonly .addcell, body.re
 #acc-chart svg { width: 100%; height: auto; display: block; }
 #chart rect.hit, #acc-chart rect.hit { cursor: pointer; }
 .chart-detail:empty { display: none; }
+.outlook { margin-bottom: 16px; } .outlook svg { width: 100%; height: auto; display: block; }
+.outlook text { fill: var(--muted); font-family: var(--f-crt); font-size: 15px; } .ol-load { margin-top: 10px; display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; }
 .chart-detail { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 10px; font-size: 13px; }
 .cd-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
 .cd-head .link { margin-left: auto; }
@@ -630,7 +632,8 @@ function horizonItems() { const last = weekEndings().slice(-1)[0]; return state.
 function panelHorizon(p, F) {
   const items = horizonItems(), byId = Object.fromEntries(state.lines.map(l => [l.id, l])), last = F.weeks[F.weeks.length - 1];
   const tot = k => items.filter(o => byId[o.lineId] && byId[o.lineId].kind === k).reduce((s, o) => s + Number(o.amount), 0);
-  p.innerHTML = `
+  p.innerHTML = outlookHtml(F) + `
+    <h3 class="subhead" style="margin-top:22px">One-time items beyond the forecast</h3>
     <div class="toolbar"><p class="help" style="margin:0">One-time items dated after ${fmtDate(last, { year: "numeric" })}, beyond the 13-week forecast.
         Each one moves into the forecast automatically when its week comes into range.</p>
       <div class="actions"><button id="h-add" class="primary">+ Add a later item</button></div></div>
@@ -644,6 +647,7 @@ function panelHorizon(p, F) {
       ${tot("in") ? `<tr class="total"><td class="txt" colspan="4"><b>Total cash in</b></td><td class="pos"><b>+${fmt(tot("in"))}</b></td><td></td></tr>` : ""}
     </tbody></table></div>` : `<p class="help">Nothing scheduled beyond ${fmtDate(last)} yet. Use <b>+ Add a later item</b> for known future payments or receipts.</p>`}`;
   $("h-add").onclick = () => addItemDialog({ later: true });
+  const plf = $("pl-file"); if (plf) plf.onchange = () => { const f = plf.files[0]; if (f) loadPLFile(f).catch(e => alert("Couldn't read that file: " + e.message)); };
   p.querySelectorAll("[data-hedit]").forEach(b => b.onclick = () => oneTimeDialog(b.dataset.hedit));
   p.querySelectorAll("[data-hdel]").forEach(b => b.onclick = () => { const o = state.oneTime.find(x => x.id === b.dataset.hdel);
     if (!confirm(`Delete "${o.description}" (${fmt(o.amount)}, ${fmtDate(o.date)})?`)) return;
@@ -653,6 +657,202 @@ function renderPanel(F) {
   const n = horizonItems().length, hb = document.querySelector('#tabs [data-tab="horizon"]');
   if (hb) hb.textContent = "Over the horizon" + (n ? ` (${n})` : "");
   ({ forecast: panelForecast, horizon: panelHorizon, lastweek: panelLastWeek, accuracy: panelAccuracy, import: panelImport, settings: panelSettings })[activeTab]($("panel"), F);
+}
+
+/* ---------------- month-end outlook: beyond the 13 weeks ----------------
+   Operating cash per period = budget x what actually came in vs. budget over the last 12 periods
+   (receipts, payroll per payday, bills), plus scheduled items (owners, owner transfers, estimated taxes)
+   and one-time items you've added. The range comes from re-running the same method on past periods. */
+const XLSX_JS = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+const MONTHLY_FROM = 2027;                        // financials move from 5-4-4 periods to calendar months
+const PAY_KEYS = ["payroll", "k401", "health_ins", "wcomp"], SCHED_KEYS = ["owners", "transfers_in", "est_tax"];
+const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+let plData = null, PLV = {}, PLCAL = {}, outlookCache = null;
+async function loadPL(force) {
+  if (!CLOUD || !sb || (plData && !force)) return;
+  const r = await sb.rpc("pl_bundle");
+  plData = r.error ? { years: [], values: [], missing: r.error.message } : r.data;
+  PLV = {}; PLCAL = {}; outlookCache = null;
+  for (const y of plData.years || []) PLCAL[y.year] = y.calendar;
+  for (const [y, p, kind, grp, amt] of plData.values || []) { const k = `${y}-${p}`; ((PLV[k] = PLV[k] || { act: {}, bud: {} })[kind])[grp] = Number(amt); }
+  if (activeTab === "horizon") render();
+}
+const calendarOf = y => PLCAL[y] || (y >= MONTHLY_FROM ? "monthly" : "544");
+function fyStart(y) { const d = new Date(Date.UTC(y, 0, 1)); return iso(new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5)); }   // Monday of the week with Jan 1
+function periodOf(d) {
+  const y = Number(d.slice(0, 4));
+  if (calendarOf(y + 1) === "544" && d >= fyStart(y + 1)) return [y + 1, 1];
+  if (calendarOf(y) === "monthly") return [y, Number(d.slice(5, 7))];
+  const n = Math.floor(daysBetween(fyStart(y), d) / 7), sizes = [5, 4, 4, 5, 4, 4, 5, 4, 4, 5, 4, 4];
+  for (let p = 0, acc = 0; p < 12; acc += sizes[p], p++) if (n < acc + sizes[p] || p === 11) return [y, p + 1];
+}
+// every Radar week (same weekday as the forecast) grouped by period, from three years back to two years ahead
+function periodWeeks() {
+  const out = {}, start = addDays(state.asOf, -7 * 160);
+  for (let i = 0; i < 270; i++) { const w = addDays(start, 7 * i), [y, p] = periodOf(w), k = `${y}-${p}`; (out[k] = out[k] || []).push(w); }
+  return out;
+}
+const pkey = k => k.split("-").map(Number), plabel = k => { const [y, p] = pkey(k); return `${MON3[p - 1]} ${y}`; };
+const budRec = b => (b.rev_circ || 0) + (b.rev_other || 0) + (b.rev_events || 0), budPay = b => (b.payroll || 0) + (b.benefits || 0), budOps = b => b.other_exp || 0;
+
+function computeOutlook(F) {
+  if (!plData || !bundle) return null;
+  const sig = state.asOf + "|" + Math.round(F.cols[F.cols.length - 1].end) + "|" + (plData.values || []).length + "|" + JSON.stringify(state.oneTime.length) + "|" + state.minCash;
+  if (outlookCache && outlookCache.sig === sig) return outlookCache.v;
+  const PW = periodWeeks(), keys = Object.keys(PW).sort((a, b) => { const [ya, pa] = pkey(a), [yb, pb] = pkey(b); return ya - yb || pa - pb; });
+  const kind = {}; for (const l of bundle.lines || []) kind[l.key] = l.kind; for (const l of state.lines) kind[l.id] = kind[l.id] || l.kind;
+  const grpOf = k => PAY_KEYS.includes(k) ? "pay" : SCHED_KEYS.includes(k) ? "sched" : kind[k] === "in" ? "rec" : "ops";
+  // weekly history -> per period: receipts, payroll, bills (+ paydays)
+  const wk = {}; for (const [w, k, a] of bundle.actuals) { const g = grpOf(k), x = wk[w] = wk[w] || { rec: 0, pay: 0, ops: 0, sched: 0, payroll: 0 };
+    x[g] += (kind[k] === "in" ? 1 : 1) * Number(a); if (k === "payroll") x.payroll += Number(a); }
+  const pays = Object.values(wk).map(x => x.payroll).filter(v => v > 0).sort((a, b) => a - b), payMin = pays.length ? pays[Math.floor(pays.length / 2)] * 0.4 : Infinity;
+  const H = {};
+  for (const k of keys) {
+    const ws = PW[k], have = ws.filter(w => wk[w] && w <= state.asOf), bud = PLV[k] && PLV[k].bud;
+    const row = { key: k, weeks: ws.length, bud: bud && budRec(bud) ? bud : null, complete: have.length >= ws.length - 1 && have.length > 0 && ws[ws.length - 1] <= state.asOf };
+    if (row.complete) { const sc = ws.length / have.length;
+      for (const g of ["rec", "pay", "ops"]) row[g] = sc * have.reduce((s, w) => s + wk[w][g], 0);
+      row.paydays = have.filter(w => wk[w].payroll >= payMin).length * sc; }
+    H[k] = row;
+  }
+  const usable = keys.filter(k => H[k].complete && H[k].bud && H[k].paydays);
+  const ratiosBefore = endKey => {            // the 12 complete, budgeted periods up to endKey
+    const ks = usable.filter(k => keys.indexOf(k) <= keys.indexOf(endKey)).slice(-12);
+    if (ks.length < 6) return null;
+    const s = f => ks.reduce((t, k) => t + f(H[k]), 0);
+    return { n: ks.length, rec: s(h => h.rec) / s(h => budRec(h.bud)), ops: s(h => h.ops) / s(h => budOps(h.bud)),
+      pay: s(h => h.pay) / s(h => budPay(h.bud) / h.weeks * 2 * h.paydays) };
+  };
+  const opsCash = (b, weeks, n, paydays, r) => ({ rec: budRec(b) * r.rec * n / weeks, pay: budPay(b) / weeks * 2 * paydays * r.pay, ops: budOps(b) * r.ops * n / weeks });
+  // range: the same method on past periods, cumulative miss by periods ahead
+  const errs = {};
+  usable.forEach((o, i) => {
+    const r = ratiosBefore(o); if (!r) return;
+    let cf = 0, ca = 0; const oi = keys.indexOf(o);
+    for (let h = 1; h <= 15; h++) {
+      const t = H[keys[oi + h]]; if (!t || !t.complete || !t.bud || !t.paydays) break;
+      const f = opsCash(t.bud, t.weeks, t.weeks, t.paydays, r); cf += f.rec - f.pay - f.ops; ca += t.rec - t.pay - t.ops;
+      (errs[h] = errs[h] || []).push(Math.abs(cf - ca));
+    }
+  });
+  const q80 = a => { const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * 0.8))]; };
+  const band = {}; let lastH = 0;
+  for (let h = 1; h <= 15; h++) if (errs[h] && errs[h].length >= 4) { band[h] = q80(errs[h]); lastH = h; }
+  for (let h = 1; h <= 15; h++) if (band[h] == null) { const base = lastH ? band[lastH] : null;
+    band[h] = base != null ? base * Math.sqrt(h / lastH) : null; }
+  // the outlook: starts where the 13-week forecast ends
+  const lastW = F.weeks[F.weeks.length - 1], [oy, op] = periodOf(state.asOf), originKey = `${oy}-${op}`;
+  const lastDone = usable.filter(k => keys.indexOf(k) <= keys.indexOf(originKey)).slice(-1)[0];
+  const r = lastDone ? ratiosBefore(lastDone) : null;
+  const payLine = state.lines.find(l => l.id === "payroll");
+  const rows = []; let cash = F.cols[F.cols.length - 1].end, missing = null;
+  for (const k of keys.slice(keys.indexOf(`${periodOf(lastW).join("-")}`))) {
+    const ws = PW[k].filter(w => w > lastW); if (!ws.length) continue;
+    const b = PLV[k] && PLV[k].bud;
+    if (!b || !budRec(b)) { missing = k; break; }
+    if (!r) break;
+    const payOcc = payLine ? lineOccurrences(payLine, ws) : {}, paydays = payLine && payLine.rule && payLine.rule.freq === "biweekly" ? Object.keys(payOcc).length : ws.length / 2;
+    const o = opsCash(b, PW[k].length, ws.length, paydays, r);
+    let sched = 0; const items = [];
+    for (const l of state.lines) if (SCHED_KEYS.includes(l.id)) for (const [w, a] of Object.entries(lineOccurrences(l, ws))) { const v = (l.kind === "in" ? 1 : -1) * a; sched += v; items.push({ name: l.name, w, v }); }
+    for (const t of state.oneTime) { const w = weekEndingOf(t.date); if (!ws.includes(w)) continue; const l = state.lines.find(x => x.id === t.lineId); if (!l) continue;
+      const v = (l.kind === "in" ? 1 : -1) * Number(t.amount); sched += v; items.push({ name: t.description || l.name, w, v, one: true }); }
+    const net = o.rec - o.pay - o.ops + sched; cash += net;
+    const h = Math.max(1, keys.indexOf(k) - keys.indexOf(originKey)), bd = band[h];
+    const z = bd ? (cash - state.minCash) / (bd / 1.2816) : null;
+    rows.push({ key: k, label: plabel(k), end: ws[ws.length - 1], partial: ws.length < PW[k].length, weeks: ws.length, ...o, paydays, sched, items, net, cash, h,
+      lo: bd != null ? cash - bd : null, hi: bd != null ? cash + bd : null, pBelow: z == null ? null : 0.5 * erfc(z / Math.SQRT2) });
+    if (rows.length >= 15) break;
+  }
+  const v = { rows, ratios: r, missing, bands: band, nBack: Object.fromEntries(Object.entries(errs).map(([h, a]) => [h, a.length])), start: F.cols[F.cols.length - 1].end };
+  outlookCache = { sig, v }; return v;
+}
+function erfc(x) { const t = 1 / (1 + 0.5 * Math.abs(x)), y = t * Math.exp(-x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 +
+  t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))); return x >= 0 ? y : 2 - y; }
+
+function outlookHtml(F) {
+  if (!CLOUD) return `<div class="card outlook"><h3 class="subhead">Month-end outlook</h3><p class="help">Available in the shared (online) Radar, where the income statements are stored.</p></div>`;
+  if (!plData) { loadPL(); return `<div class="card outlook"><h3 class="subhead">Month-end outlook</h3><p class="help">Loading…</p></div>`; }
+  const O = computeOutlook(F), years = plData.years || [];
+  const loader = canEdit() ? `<div class="ol-load"><label class="link" style="cursor:pointer">+ Add a yearly income statement (.xls or .xlsx)
+      <input type="file" id="pl-file" accept=".xls,.xlsx" hidden></label>
+    <span class="help">${years.length ? "Loaded: " + years.map(y => `${y.year}${y.calendar === "monthly" ? " (monthly)" : ""}`).join(", ") : "None loaded yet"} · the same "Income Statement – Very Detailed – By Month" report, actual and budget</span></div>` : "";
+  if (plData.missing) return `<div class="card outlook"><h3 class="subhead">Month-end outlook</h3><p class="help">Not set up yet: run the latest SQL step in Supabase.</p></div>`;
+  if (!O || !O.rows.length) return `<div class="card outlook"><h3 class="subhead">Month-end outlook</h3>
+    <p class="help">${!years.length ? "Load past income statements (with budgets) to start." : O && O.missing ? `Needs the budget for ${plabel(O.missing)} onward. Load that year's income statement with its budget columns when it's ready.` : "Needs at least 6 past periods with both budget and bank history."}</p>${loader}</div>`;
+  const R = O.rows, rr = O.ratios;
+  const W = 1100, Ht = 230, pl = 56, pb = 28, pt = 14, vals = R.flatMap(x => [x.lo ?? x.cash, x.hi ?? x.cash]).concat([state.minCash, 0, O.start]);
+  let max = Math.max(...vals), min = Math.min(...vals); const step = niceStep((max - min) / 4); max = Math.ceil(max / step) * step; min = Math.floor(min / step) * step;
+  const y = v => pt + (Ht - pt - pb) * (1 - (v - min) / (max - min || 1)), bw = (W - pl - 10) / R.length;
+  let s = `<svg viewBox="0 0 ${W} ${Ht}" role="img" aria-label="Expected month-end cash with an 80% range">`;
+  for (let v = min; v <= max + 1; v += step) s += `<line x1="${pl}" x2="${W - 10}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${pl - 6}" y="${y(v) + 4}" text-anchor="end">${fmtK(v)}</text>`;
+  R.forEach((x, i) => { const cx = pl + i * bw + bw / 2, w = bw * 0.5;
+    if (x.lo != null) s += `<rect x="${cx - bw * 0.36}" y="${y(x.hi)}" width="${bw * 0.72}" height="${Math.max(1, y(x.lo) - y(x.hi))}" rx="3" fill="var(--machine)" opacity=".16"/>`;
+    s += `<rect x="${cx - w / 2}" y="${Math.min(y(0), y(x.cash))}" width="${w}" height="${Math.max(1, Math.abs(y(x.cash) - y(0)))}" rx="2" fill="${x.cash < state.minCash ? "var(--bar-low)" : "var(--bar)"}" opacity="${x.partial ? .6 : 1}"><title>${x.label}: ${fmt(x.cash)}${x.lo != null ? ` (80% range ${fmtK(x.lo)}–${fmtK(x.hi)})` : ""}</title></rect>`;
+    s += `<text x="${cx}" y="${Ht - 9}" text-anchor="middle">${MON3[pkey(x.key)[1] - 1]}${pkey(x.key)[1] === 1 || i === 0 ? " ’" + String(pkey(x.key)[0]).slice(2) : ""}</text>`; });
+  s += `<line x1="${pl}" x2="${W - 10}" y1="${y(state.minCash)}" y2="${y(state.minCash)}" stroke="var(--amber)" stroke-dasharray="5 4" stroke-width="1.5"/></svg>`;
+  const pct = v => v == null ? "—" : v < 0.01 ? "<1%" : v > 0.99 ? ">99%" : Math.round(v * 100) + "%";
+  return `<div class="card outlook"><h3 class="subhead">Month-end outlook <span class="help">beyond the 13-week forecast · bars are expected cash, shading the 80% range</span></h3>
+    <div class="ol-chart">${s}</div>
+    <div class="scroll"><table class="mini"><thead><tr><th class="txt">Month-end</th><th>Expected cash</th><th>80% range</th><th>Receipts</th><th>Payroll</th><th>Bills</th><th>Scheduled &amp; one-time</th><th>Chance below ${fmtK(state.minCash)}</th></tr></thead><tbody>
+    ${R.map(x => `<tr><td class="txt">${x.label}${x.partial ? ` <span class="help">(${x.weeks} wk after the forecast)</span>` : ""}<div class="help">${fmtDate(x.end)}</div></td>
+      <td class="${x.cash < state.minCash ? "neg" : ""}"><b>${fmt(x.cash)}</b></td><td>${x.lo != null ? `${fmtK(x.lo)} – ${fmtK(x.hi)}` : "—"}</td>
+      <td class="pos">+${fmtK(x.rec)}</td><td>−${fmtK(x.pay)} <span class="help">${Math.round(x.paydays)} pay</span></td><td>−${fmtK(x.ops)}</td>
+      <td title="${esc(x.items.map(i => `${fmtDate(i.w)} ${i.name} ${i.v >= 0 ? "+" : "−"}${fmt(Math.abs(i.v))}`).join("\n"))}">${x.sched ? (x.sched > 0 ? "+" : "−") + fmtK(Math.abs(x.sched)) : "—"}</td>
+      <td class="${x.pBelow > 0.2 ? "neg" : ""}">${pct(x.pBelow)}</td></tr>`).join("")}
+    </tbody></table></div>
+    <p class="help">How it's built: each month's budget × what actually came in against budget over the last ${rr.n} periods —
+      receipts ${Math.round(rr.rec * 100)}%, payroll ${Math.round(rr.pay * 100)}% (per payday), bills ${Math.round(rr.ops * 100)}% —
+      plus cash to owners, owner transfers and estimated taxes from your forecast lines, and the one-time items below. The range is how far this method missed
+      when re-run on past periods (${Object.values(O.nBack)[0] || 0} past starting points). Starts from ${fmt(O.start)} at the end of the 13-week forecast.</p>
+    ${loader}</div>`;
+}
+// read the income statement in the browser (SheetJS for .xls), group it, check it against the statement's own totals, store it
+async function loadPLFile(file) {
+  if (!window.XLSX) await new Promise((ok, bad) => { const s = document.createElement("script"); s.src = XLSX_JS; s.onload = ok; s.onerror = () => bad(new Error("Couldn't load the spreadsheet reader")); document.head.appendChild(s); });
+  const buf = await file.arrayBuffer(), wb = XLSX.read(buf, { type: "array" }), rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: "" });
+  const P = parsePL(rows);
+  const cal = await modal({ title: `Income statement ${P.year}`, body: `<p>${P.months} month(s) of actuals, 12 of budget. Revenue ${fmt(P.totals.rev)}, payroll ${fmt(P.totals.pay)}, other expense ${fmt(P.totals.other)}.</p>
+      ${P.problems.length ? `<div class="banner">${P.problems.map(esc).join("<br>")}</div>` : `<p class="help">Checked against the statement's own totals ✓</p>`}
+      <label>Periods in this file</label><select name="cal"><option value="544"${calendarOf(P.year) === "544" ? " selected" : ""}>5-4-4 weeks per quarter</option>
+        <option value="monthly"${calendarOf(P.year) === "monthly" ? " selected" : ""}>Calendar months</option></select>`,
+    buttons: [{ label: "Cancel", value: null, skipCheck: true }, { label: "Load", cls: "primary", value: "go" }] });
+  if (cal.value !== "go") return;
+  const calendar = cal.d.querySelector("[name=cal]").value;
+  const r = await sb.rpc("load_pl", { p_year: P.year, p_calendar: calendar, p_file: { name: file.name, sha256: [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map(x => x.toString(16).padStart(2, "0")).join("") }, p_values: P.values });
+  if (r.error) return alert("Couldn't load: " + r.error.message);
+  toast(`Loaded ${P.year}: ${r.data.values} figures`); await loadPL(true);
+}
+function parsePL(rows) {
+  const num = v => typeof v === "number" ? v : Number(String(v).replace(/[$,\s]/g, "").replace(/^\((.*)\)$/, "-$1")) || 0;
+  let year = null;
+  for (const r of rows.slice(0, 6)) for (const v of r) { const m = String(v).match(/^\s*(20\d\d)\s*$/) || String(v).match(/^[A-Z][a-z]{2} (20\d\d)$/); if (m && !year) year = Number(m[1]); }
+  if (!year) throw new Error("Couldn't find the year in this file");
+  const S = [], A = [];
+  for (const r of rows.slice(5)) {
+    const lab = String(r[0] || "").trim(); if (!lab || !r.slice(1, 37).some(v => typeof v === "number" || /\d/.test(String(v)))) continue;
+    const row = { lab, act: m => num(r[1 + 3 * m]), bud: m => num(r[2 + 3 * m]), tot: num(r[37]) };
+    (/^\d{5}/.test(lab) ? A : S).push(row);
+  }
+  const isTot = l => /^Total /.test(l), pick = f => S.filter(r => !isTot(r.lab) && f(r.lab));
+  const G = {
+    rev_circ: pick(l => l === "Circulation Revenue"), rev_events: pick(l => l === "Event Revenue"),
+    rev_other: pick(l => / Revenue$/.test(l) && l !== "Circulation Revenue" && l !== "Event Revenue"),
+    payroll: pick(l => /Payroll( Expense)?$/.test(l)), benefits: pick(l => /^Benef\w* Other Expense$/.test(l)),
+    other_exp: pick(l => (/Other Expense$/.test(l) && !/^Benef/.test(l)) || l === "HR Expense"),
+    da: A.filter(r => /^(80000|80500)/.test(r.lab)), net: pick(l => l === "Income (Loss)"),
+  };
+  const values = [];
+  for (const [g, rs] of Object.entries(G)) for (let m = 0; m < 12; m++) for (const [kind, f] of [["act", "act"], ["bud", "bud"]]) {
+    const v = rs.reduce((s, r) => s + r[f](m), 0); values.push([m + 1, kind, g, Math.round(v * 100) / 100]); }
+  const tot = rs => rs.reduce((s, r) => s + r.tot, 0), byLab = l => { const r = S.find(x => x.lab === l); return r ? r.tot : null; };
+  const totals = { rev: tot(G.rev_circ) + tot(G.rev_events) + tot(G.rev_other), pay: tot(G.payroll), other: tot(G.other_exp) + tot(G.benefits) };
+  const problems = [];
+  const chk = (name, mine, file) => { if (file != null && Math.abs(mine - file) > Math.max(50, Math.abs(file) * 0.001)) problems.push(`${name}: ${fmt(mine)} here vs. ${fmt(file)} on the statement — check the file.`); };
+  chk("Payroll", totals.pay, byLab("Total Payroll Expense")); chk("Other expense", totals.other, byLab("Total Other Expense"));
+  if (!G.rev_circ.length) problems.push("No \"Circulation Revenue\" line found.");
+  const months = [...Array(12).keys()].filter(m => G.rev_circ.concat(G.rev_other).some(r => r.act(m))).length;
+  return { year, values, totals, problems, months };
 }
 
 /* ---------------- dialogs ---------------- */
@@ -1894,7 +2094,7 @@ async function loadBundle(force) {
   const r = await sb.rpc("history_bundle", { p_since: addDays(state.asOf, -7 * 156), p_snap_since: addDays(state.asOf, -7 * 60) });
   if (r.error || !r.data) { console.warn("history_bundle", r.error); return; }
   bundle = r.data; bundleAsOf = state.asOf; feedback = bundle.feedback || [];
-  runMachine(); loadKnowledge();
+  runMachine(); loadKnowledge(); outlookCache = null; loadPL();
 }
 function runMachine() {
   if (bundle && bundleAsOf !== state.asOf) return loadBundle(true);     // a new week started: re-read history

@@ -678,6 +678,8 @@ async function loadPL(force) {
   if (activeTab === "horizon") render();
 }
 const calendarOf = y => PLCAL[y] || (y >= MONTHLY_FROM ? "monthly" : "544");
+// a stand-in budget (file name says "provisional") is used until the real one is loaded; its range is widened
+const PROV_WIDEN = 1.3, plYear = y => (plData && plData.years || []).find(x => Number(x.year) === y), isProvisional = y => /provisional/i.test((plYear(y) || {}).file || "");
 function fyStart(y) { const d = new Date(Date.UTC(y, 0, 1)); return iso(new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5)); }   // Monday of the week with Jan 1
 function periodOf(d) {
   const y = Number(d.slice(0, 4));
@@ -709,19 +711,22 @@ function computeOutlook(F) {
   const H = {};
   for (const k of keys) {
     const ws = PW[k], have = ws.filter(w => wk[w] && w <= state.asOf), bud = PLV[k] && PLV[k].bud;
-    const row = { key: k, weeks: ws.length, bud: bud && budRec(bud) ? bud : null, complete: have.length >= ws.length - 1 && have.length > 0 && ws[ws.length - 1] <= state.asOf };
+    const act = PLV[k] && PLV[k].act;
+    const row = { key: k, weeks: ws.length, bud: bud && budRec(bud) ? bud : null, act: act && budRec(act) ? act : null, complete: have.length >= ws.length - 1 && have.length > 0 && ws[ws.length - 1] <= state.asOf };
     if (row.complete) { const sc = ws.length / have.length;
       for (const g of ["rec", "pay", "ops"]) row[g] = sc * have.reduce((s, w) => s + wk[w][g], 0);
       row.paydays = have.filter(w => wk[w].payroll >= payMin).length * sc; }
     H[k] = row;
   }
   const usable = keys.filter(k => H[k].complete && H[k].bud && H[k].paydays);
-  const ratiosBefore = endKey => {            // the 12 complete, budgeted periods up to endKey
-    const ks = usable.filter(k => keys.indexOf(k) <= keys.indexOf(endKey)).slice(-12);
+  // cash vs. the budget (corrects the budget's usual optimism) or, with basis "act", vs. the actual P&L — for a provisional
+  // budget that is itself built from actuals, so it isn't discounted twice
+  const ratiosBefore = (endKey, basis) => {   // the 12 complete periods up to endKey
+    const b = basis || "bud", ks = usable.filter(k => keys.indexOf(k) <= keys.indexOf(endKey) && H[k][b]).slice(-12);
     if (ks.length < 6) return null;
     const s = f => ks.reduce((t, k) => t + f(H[k]), 0);
-    return { n: ks.length, rec: s(h => h.rec) / s(h => budRec(h.bud)), ops: s(h => h.ops) / s(h => budOps(h.bud)),
-      pay: s(h => h.pay) / s(h => budPay(h.bud) / h.weeks * 2 * h.paydays) };
+    return { n: ks.length, basis: b, rec: s(h => h.rec) / s(h => budRec(h[b])), ops: s(h => h.ops) / s(h => budOps(h[b])),
+      pay: s(h => h.pay) / s(h => budPay(h[b]) / h.weeks * 2 * h.paydays) };
   };
   const opsCash = (b, weeks, n, paydays, r) => ({ rec: budRec(b) * r.rec * n / weeks, pay: budPay(b) / weeks * 2 * paydays * r.pay, ops: budOps(b) * r.ops * n / weeks });
   // range: the same method on past periods, cumulative miss by periods ahead
@@ -743,7 +748,7 @@ function computeOutlook(F) {
   // the outlook: starts where the 13-week forecast ends
   const lastW = F.weeks[F.weeks.length - 1], [oy, op] = periodOf(state.asOf), originKey = `${oy}-${op}`;
   const lastDone = usable.filter(k => keys.indexOf(k) <= keys.indexOf(originKey)).slice(-1)[0];
-  const r = lastDone ? ratiosBefore(lastDone) : null;
+  const r = lastDone ? ratiosBefore(lastDone) : null, ra = lastDone ? ratiosBefore(lastDone, "act") : null;
   const payLine = state.lines.find(l => l.id === "payroll");
   const rows = []; let cash = F.cols[F.cols.length - 1].end, missing = null;
   for (const k of keys.slice(keys.indexOf(`${periodOf(lastW).join("-")}`))) {
@@ -752,19 +757,20 @@ function computeOutlook(F) {
     if (!b || !budRec(b)) { missing = k; break; }
     if (!r) break;
     const payOcc = payLine ? lineOccurrences(payLine, ws) : {}, paydays = payLine && payLine.rule && payLine.rule.freq === "biweekly" ? Object.keys(payOcc).length : ws.length / 2;
-    const o = opsCash(b, PW[k].length, ws.length, paydays, r);
+    const provK = isProvisional(pkey(k)[0]), rk = provK && ra ? ra : r;
+    const o = opsCash(b, PW[k].length, ws.length, paydays, rk);
     let sched = 0; const items = [];
     for (const l of state.lines) if (SCHED_KEYS.includes(l.id)) for (const [w, a] of Object.entries(lineOccurrences(l, ws))) { const v = (l.kind === "in" ? 1 : -1) * a; sched += v; items.push({ name: l.name, w, v }); }
     for (const t of state.oneTime) { const w = weekEndingOf(t.date); if (!ws.includes(w)) continue; const l = state.lines.find(x => x.id === t.lineId); if (!l) continue;
       const v = (l.kind === "in" ? 1 : -1) * Number(t.amount); sched += v; items.push({ name: t.description || l.name, w, v, one: true }); }
     const net = o.rec - o.pay - o.ops + sched; cash += net;
-    const h = Math.max(1, keys.indexOf(k) - keys.indexOf(originKey)), bd = band[h];
+    const prov = isProvisional(pkey(k)[0]), h = Math.max(1, keys.indexOf(k) - keys.indexOf(originKey)), bd = band[h] != null ? band[h] * (prov ? PROV_WIDEN : 1) : null;
     const z = bd ? (cash - state.minCash) / (bd / 1.2816) : null;
-    rows.push({ key: k, label: plabel(k), end: ws[ws.length - 1], partial: ws.length < PW[k].length, weeks: ws.length, ...o, paydays, sched, items, net, cash, h,
+    rows.push({ key: k, prov, label: plabel(k), end: ws[ws.length - 1], partial: ws.length < PW[k].length, weeks: ws.length, ...o, paydays, sched, items, net, cash, h,
       lo: bd != null ? cash - bd : null, hi: bd != null ? cash + bd : null, pBelow: z == null ? null : 0.5 * erfc(z / Math.SQRT2) });
     if (rows.length >= 15) break;
   }
-  const v = { rows, ratios: r, missing, bands: band, nBack: Object.fromEntries(Object.entries(errs).map(([h, a]) => [h, a.length])), start: F.cols[F.cols.length - 1].end };
+  const v = { rows, ratios: r, ratiosAct: ra, missing, bands: band, nBack: Object.fromEntries(Object.entries(errs).map(([h, a]) => [h, a.length])), start: F.cols[F.cols.length - 1].end };
   outlookCache = { sig, v }; return v;
 }
 function erfc(x) { const t = 1 / (1 + 0.5 * Math.abs(x)), y = t * Math.exp(-x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 +
@@ -793,16 +799,19 @@ function outlookHtml(F) {
   s += `<line x1="${pl}" x2="${W - 10}" y1="${y(state.minCash)}" y2="${y(state.minCash)}" stroke="var(--amber)" stroke-dasharray="5 4" stroke-width="1.5"/></svg>`;
   const pct = v => v == null ? "—" : v < 0.01 ? "<1%" : v > 0.99 ? ">99%" : Math.round(v * 100) + "%";
   return `<div class="card outlook"><h3 class="subhead">Month-end outlook <span class="help">beyond the 13-week forecast · bars are expected cash, shading the 80% range</span></h3>
+    ${R.some(x => x.prov) ? `<div class="banner">Months marked ◆ use a <b>provisional</b> budget (${esc([...new Set(R.filter(x => x.prov).map(x => (plYear(pkey(x.key)[0]) || {}).file))].join(", "))}), not an approved one; their ranges are widened ${Math.round((PROV_WIDEN - 1) * 100)}%.
+      Loading the real income statement for that year replaces it.</div>` : ""}
     <div class="ol-chart">${s}</div>
     <div class="scroll"><table class="mini"><thead><tr><th class="txt">Month-end</th><th>Expected cash</th><th>80% range</th><th>Receipts</th><th>Payroll</th><th>Bills</th><th>Scheduled &amp; one-time</th><th>Chance below ${fmtK(state.minCash)}</th></tr></thead><tbody>
-    ${R.map(x => `<tr><td class="txt">${x.label}${x.partial ? ` <span class="help">(${x.weeks} wk after the forecast)</span>` : ""}<div class="help">${fmtDate(x.end)}</div></td>
+    ${R.map(x => `<tr><td class="txt">${x.prov ? "◆ " : ""}${x.label}${x.partial ? ` <span class="help">(${x.weeks} wk after the forecast)</span>` : ""}<div class="help">${fmtDate(x.end)}</div></td>
       <td class="${x.cash < state.minCash ? "neg" : ""}"><b>${fmt(x.cash)}</b></td><td>${x.lo != null ? `${fmtK(x.lo)} – ${fmtK(x.hi)}` : "—"}</td>
       <td class="pos">+${fmtK(x.rec)}</td><td>−${fmtK(x.pay)} <span class="help">${Math.round(x.paydays)} pay</span></td><td>−${fmtK(x.ops)}</td>
       <td title="${esc(x.items.map(i => `${fmtDate(i.w)} ${i.name} ${i.v >= 0 ? "+" : "−"}${fmt(Math.abs(i.v))}`).join("\n"))}">${x.sched ? (x.sched > 0 ? "+" : "−") + fmtK(Math.abs(x.sched)) : "—"}</td>
       <td class="${x.pBelow > 0.2 ? "neg" : ""}">${pct(x.pBelow)}</td></tr>`).join("")}
     </tbody></table></div>
     <p class="help">How it's built: each month's budget × what actually came in against budget over the last ${rr.n} periods —
-      receipts ${Math.round(rr.rec * 100)}%, payroll ${Math.round(rr.pay * 100)}% (per payday), bills ${Math.round(rr.ops * 100)}% —
+      receipts ${Math.round(rr.rec * 100)}%, payroll ${Math.round(rr.pay * 100)}% (per payday), bills ${Math.round(rr.ops * 100)}%${R.some(x => x.prov) && O.ratiosAct ? `
+      (for a provisional budget, which is built from actuals: vs. the actual P&L instead — receipts ${Math.round(O.ratiosAct.rec * 100)}%, payroll ${Math.round(O.ratiosAct.pay * 100)}%, bills ${Math.round(O.ratiosAct.ops * 100)}%)` : ""} —
       plus cash to owners, owner transfers and estimated taxes from your forecast lines, and the one-time items below. The range is how far this method missed
       when re-run on past periods (${Object.values(O.nBack)[0] || 0} past starting points). Starts from ${fmt(O.start)} at the end of the 13-week forecast.</p>
     ${loader}</div>`;

@@ -359,6 +359,8 @@ function normalize() {
   state.overrides = state.overrides || {}; state.oneTime = state.oneTime || [];
   state.lastWeek = state.lastWeek || { weekEnding: state.asOf, startCash: state.startingCash, rows: {} };
   state.weeks = state.weeks || 13;
+  if (state.lastWeek.circReported != null) state.lastWeek.circReported = Number(state.lastWeek.circReported);
+  for (const r of state.importRules || []) if (r.min != null) r.min = Number(r.min) || null;
   if (!state.importRules) {
     const firstIn = state.lines.find(l => l.kind === "in"), lastOut = state.lines.filter(l => l.kind === "out").slice(-1)[0];
     state.importRules = [{ id: "r1", match: "ZBA", dir: "any", account: "", lineId: "ignore" },
@@ -1155,6 +1157,7 @@ function matchRule(t) {
   const hay = squash([t.ref, t.desc, t.text, t.type].join(" "));
   for (const r of state.importRules) {
     if (!r.lineId) continue;   // an unfinished rule (no "Put it in" yet) never captures transactions
+    if (r.min && Math.abs(t.amount) < Number(r.min)) continue;
     if (r.dir === "in" && t.amount <= 0) continue;
     if (r.dir === "out" && t.amount >= 0) continue;
     if (r.account && !t.acct.endsWith(String(r.account).trim())) continue;
@@ -1204,10 +1207,20 @@ function importSummary(pi) {
     sums[l.id] = (sums[l.id] || 0) + (l.kind === "in" ? t.amount : -t.amount);
   }
   const osChange = (Number(pi.osEnd) || 0) - (Number(pi.osStart) || 0), bankOnly = Object.assign({}, sums);
+  const cr = state.lastWeek.circReported, C = CIRC_PLUG();
+  if (cr != null && C) { const d = cr - (sums[C.circ] || 0); sums[C.circ] = cr; sums[C.other] = (sums[C.other] || 0) - d; }
   if (osChange && lineById[pi.osLine]) sums[pi.osLine] = (sums[pi.osLine] || 0) + (lineById[pi.osLine].kind === "out" ? osChange : -osChange);
   let tin = 0, tout = 0; for (const [id, v] of Object.entries(sums)) lineById[id].kind === "in" ? tin += v : tout += v;
   return { sums, bankOnly, ignored, ignoredNet, unassigned, outside, bankNet, osChange, tin, tout, end: lw.startCash + tin - tout };
 }
+// Circulation can be set from the circulation system's weekly cash report; the bank file then only decides the rest.
+const CIRC_PLUG = () => { const c = state.lines.find(l => l.id === "circ"), o = state.lines.find(l => l.id === "other_in");
+  return c && o ? { circ: c.id, other: o.id, circName: c.name, otherName: o.name } : null; };
+const circField = id => { const C = CIRC_PLUG(); if (!C) return "";
+  const v = state.lastWeek.circReported;
+  return `<div style="height:8px"></div><label>${esc(C.circName)} per the circulation system's weekly cash report</label>
+    <input class="money" id="${id}" value="${v != null ? fmtNum(v) : ""}" placeholder="optional · sorts from the bank file if blank">
+    <div class="help" style="margin-top:4px">The difference goes to ${esc(C.otherName)}.</div>`; };
 // Which week the file is for: the week (ending on Radar's week day) holding most of its transactions.
 function fileWeekOf(pi) {
   const n = {}; for (const t of pi.txns) { const w = weekEndingOf(t.date); n[w] = (n[w] || 0) + 1; }
@@ -1252,11 +1265,12 @@ function panelImport(p) {
       <div class="settings imp-start">
       <label class="dropzone" id="drop"><input type="file" id="file" accept=".csv,.txt,.bai,.bai2,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>
         <span class="dz-title">Drop bank files here</span><span class="help" style="margin:0">CSV, Excel or BAI2 · or click to choose</span></label>
-      <div class="box"><h3>Outstanding checks</h3>
-        <p class="help">From the Cash Report (O/S Checks &amp; Wires), for the week ending ${fmtDate(lw.weekEnding)}. Enter it before or after the bank file${lw.imported ? ": last week's actuals and Cash today update straight away" : ""}.</p>
+      <div class="box"><h3>Monday reports</h3>
+        <p class="help">Outstanding checks from the Cash Report (O/S Checks &amp; Wires), for the week ending ${fmtDate(lw.weekEnding)}. Enter it before or after the bank file${lw.imported ? ": last week's actuals and Cash today update straight away" : ""}.</p>
         <label>Start of week</label><input class="money" id="os0-start" value="${fmtNum(lw.osStart || 0)}">
         <div style="height:8px"></div>
         <label>End of week</label><input class="money" id="os0-end" value="${fmtNum(state.osChecks || 0)}">
+        ${circField("circ0")}
       </div></div>
       ${lw.imported ? `<p class="help" style="margin-top:10px">Last import: ${esc(lw.imported.fileName)} · ${lw.imported.count} transactions · ${esc(new Date(lw.imported.at).toLocaleString())}</p>` : ""}`;
   } else {
@@ -1304,6 +1318,7 @@ function panelImport(p) {
           <label>End of week (Cash Report: O/S Checks &amp; Wires)</label><input class="money" id="os-end" value="${fmtNum(pi.osEnd || 0)}">
           <div style="height:8px"></div>
           <label>Count the change as</label><select id="os-line" style="width:100%">${lineOptions(pi.osLine)}</select>
+          ${circField("circ1")}
         </div>
         <div class="box"><h3>Check figures</h3>
           <table class="mini"><tbody>
@@ -1316,7 +1331,7 @@ function panelImport(p) {
           </tbody></table>
         </div>
       </div>
-      <div class="scroll" style="margin-bottom:14px"><table class="mini"><thead><tr><th class="txt">Line item</th><th>Forecast</th><th>From bank file</th><th>O/S checks</th><th>Actual</th></tr></thead>
+      <div class="scroll" style="margin-bottom:14px"><table class="mini"><thead><tr><th class="txt">Line item</th><th>Forecast</th><th>From bank file</th><th>Adjusted</th><th>Actual</th></tr></thead>
         <tbody>${rowsIds.map(sumRow).join("")}
         <tr class="total"><td class="txt"><b>Total cash in</b></td><td></td><td></td><td></td><td><b>${fmt(s.tin)}</b></td></tr>
         <tr class="total"><td class="txt"><b>Total cash out</b></td><td></td><td></td><td></td><td><b>${fmt(s.tout)}</b></td></tr></tbody></table></div>
@@ -1331,11 +1346,12 @@ function panelImport(p) {
       </tbody></table></div></details>`;
   }
   html += `<h3 class="subhead" style="margin-top:22px">Sorting rules <span class="help">checked top to bottom – the first match wins</span></h3>
-    <div class="scroll"><table class="edit-table"><thead><tr><th>If the description contains</th><th>Money</th><th>Account ends in</th><th>Put it in</th><th></th></tr></thead><tbody>
+    <div class="scroll"><table class="edit-table"><thead><tr><th>If the description contains</th><th>Money</th><th>Account ends in</th><th>At least</th><th>Put it in</th><th></th></tr></thead><tbody>
     ${state.importRules.map((r, i) => `<tr>
       <td><input class="name" data-r="${i}" data-rf="match" value="${esc(r.match)}" placeholder="(anything)"></td>
       <td><select data-r="${i}" data-rf="dir">${[["any", "In or out"], ["in", "Money in"], ["out", "Money out"]].map(([k, v]) => `<option value="${k}"${r.dir === k ? " selected" : ""}>${v}</option>`).join("")}</select></td>
       <td><input data-r="${i}" data-rf="account" value="${esc(r.account || "")}" placeholder="any" style="width:70px"></td>
+      <td><input class="money" data-r="${i}" data-rf="min" value="${r.min ? fmtNum(r.min) : ""}" placeholder="any $" style="width:90px"></td>
       <td><select data-r="${i}" data-rf="lineId">${lineOptions(r.lineId, true)}</select></td>
       <td style="white-space:nowrap"><button class="icon" data-move="${i}:-1" title="Move up">↑</button><button class="icon" data-move="${i}:1" title="Move down">↓</button>
         <button class="icon danger" data-rdel="${i}" title="Delete rule">✕</button></td></tr>`).join("")}
@@ -1361,11 +1377,22 @@ function panelImport(p) {
     const synced = Math.abs(lastWeekTotals().aEnd - state.startingCash) < 0.5;
     if (which === "end") state.osChecks = v; else lw.osStart = v;
     const line = state.lines.find(l => l.id === (lw.osLine || "ap")) || state.lines.find(l => l.kind === "out");
-    if (lw.imported && line && delta) { const r = lw.rows[line.id] = lw.rows[line.id] || { forecast: 0, actual: 0 };
+    const has = Object.values(lw.rows || {}).some(r => r.actual != null);
+    if (has && line && delta) { const r = lw.rows[line.id] = lw.rows[line.id] || { forecast: 0, actual: 0 };
       r.actual = Math.round(((Number(r.actual) || 0) + (line.kind === "out" ? delta : -delta)) * 100) / 100;
       if (synced) state.startingCash = Math.round(lastWeekTotals().aEnd * 100) / 100; }
-    commit(); if (lw.imported && delta) toast(`Outstanding checks updated · Cash today ${fmt(state.startingCash)}`); }; };
+    commit(); if (has && delta) toast(`Outstanding checks updated · Cash today ${fmt(state.startingCash)}`); }; };
   osEdit("os0-start", "start"); osEdit("os0-end", "end");
+  // circulation from the circulation system: before the file it shapes the preview; after, it moves money between the two lines
+  const circEdit = id => { const el = $(id), C = CIRC_PLUG(); if (!el || !C) return; el.onchange = () => {
+    const v = el.value.trim() === "" ? null : parseMoney(el.value); if (Number.isNaN(v)) { alert("Please enter a number"); return render(); }
+    const lw = state.lastWeek, rc = lw.rows[C.circ], ro = lw.rows[C.other];
+    if (!pendingImport && v != null && rc && rc.actual != null) {
+      const d = v - Number(rc.actual); rc.actual = v; const o = lw.rows[C.other] = ro || { forecast: 0, actual: 0 };
+      o.actual = Math.round(((Number(o.actual) || 0) - d) * 100) / 100;
+      if (d) toast(`${C.circName} set to ${fmt(v)} · ${fmt(-d)} moved to ${C.otherName}`); }
+    lw.circReported = v == null ? null : Math.round(v * 100) / 100; commit(); }; };
+  circEdit("circ0"); circEdit("circ1");
   if (pendingImport) {
     $("imp-cancel").onclick = () => { pendingImport = null; render(); };
     if ($("imp-apply")) $("imp-apply").onclick = applyImport;
@@ -1378,7 +1405,10 @@ function panelImport(p) {
       const t = pendingImport.txns.find(x => x.n === Number(sel.dataset.tx)); t.lineId = sel.value; t.manual = true; render(); });
   }
   const recat = () => { if (pendingImport) categorize(pendingImport); commit(); };
-  p.querySelectorAll("[data-rf]").forEach(el => el.onchange = () => { state.importRules[el.dataset.r][el.dataset.rf] = el.value.trim ? el.value.trim() : el.value; recat(); });
+  p.querySelectorAll("[data-rf]").forEach(el => el.onchange = () => {
+    let v = el.value.trim ? el.value.trim() : el.value;
+    if (el.dataset.rf === "min") { const n = parseMoney(v); if (Number.isNaN(n)) { alert("Please enter an amount"); return render(); } v = n || null; }
+    state.importRules[el.dataset.r][el.dataset.rf] = v; recat(); });
   p.querySelectorAll("[data-move]").forEach(b => b.onclick = () => { const [i, d] = b.dataset.move.split(":").map(Number), j = i + d;
     if (j < 0 || j >= state.importRules.length) return; const R = state.importRules; [R[i], R[j]] = [R[j], R[i]]; recat(); });
   p.querySelectorAll("[data-rdel]").forEach(b => b.onclick = () => { state.importRules.splice(Number(b.dataset.rdel), 1); recat(); });
@@ -1573,12 +1603,12 @@ function diffOps(a, b) {
   const ra = new Map(a.importRules.map((r, i) => [r.id, [r, i]])), rb = new Map(b.importRules.map((r, i) => [r.id, [r, i]]));
   for (const [id, [r, i]] of rb) { const p = ra.get(id);
     if (r.lineId && (!p || J(p[0]) !== J(r) || p[1] !== i))      // rules with no category yet are saved once one is chosen
-      ops.push({ t: "rule", id, priority: (i + 1) * 10, match: r.match || "", dir: r.dir || "any", account: r.account || "", line: r.lineId }); }
+      ops.push({ t: "rule", id, priority: (i + 1) * 10, match: r.match || "", dir: r.dir || "any", account: r.account || "", min: r.min || "", line: r.lineId }); }
   for (const id of ra.keys()) if (!rb.has(id)) ops.push({ t: "rule_delete", id });
   const la = a.lastWeek || {}, lb = b.lastWeek;
   if (lb) {
-    if (la.weekEnding !== lb.weekEnding || la.startCash !== lb.startCash || la.osStart !== lb.osStart || a.osChecks !== b.osChecks)
-      ops.push({ t: "week", week: lb.weekEnding, startCash: lb.startCash, osStart: lb.osStart || 0, osEnd: b.osChecks || 0 });
+    if (la.weekEnding !== lb.weekEnding || la.startCash !== lb.startCash || la.osStart !== lb.osStart || a.osChecks !== b.osChecks || la.circReported !== lb.circReported)
+      ops.push({ t: "week", week: lb.weekEnding, startCash: lb.startCash, osStart: lb.osStart || 0, osEnd: b.osChecks || 0, circ: lb.circReported == null ? "" : lb.circReported });
     const same = la.weekEnding === lb.weekEnding, src = lb.imported && (!la.imported || la.imported.at !== lb.imported.at) ? "import" : "manual";
     const keys = new Set([...Object.keys(lb.rows || {}), ...(same ? Object.keys(la.rows || {}) : [])]);
     for (const k of keys) {

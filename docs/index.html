@@ -758,7 +758,10 @@ function computeOutlook(F) {
     if (!r) break;
     const payOcc = payLine ? lineOccurrences(payLine, ws) : {}, paydays = payLine && payLine.rule && payLine.rule.freq === "biweekly" ? Object.keys(payOcc).length : ws.length / 2;
     const provK = isProvisional(pkey(k)[0]), rk = provK && ra ? ra : r;
-    const o = opsCash(b, PW[k].length, ws.length, paydays, rk);
+    // a calendar month's budget covers its days, not its Fridays: use days/7 as its length in weeks, so payroll per payday
+    // stays the budget's daily rate x 14 whether the month has 4 or 5 Fridays
+    const [ky, kp] = pkey(k), len = calendarOf(ky) === "monthly" ? new Date(Date.UTC(ky, kp, 0)).getUTCDate() / 7 : PW[k].length;
+    const o = opsCash(b, len, ws.length * len / PW[k].length, paydays, rk);
     let sched = 0; const items = [];
     for (const l of state.lines) if (SCHED_KEYS.includes(l.id)) for (const [w, a] of Object.entries(lineOccurrences(l, ws))) { const v = (l.kind === "in" ? 1 : -1) * a; sched += v; items.push({ name: l.name, w, v }); }
     for (const t of state.oneTime) { const w = weekEndingOf(t.date); if (!ws.includes(w)) continue; const l = state.lines.find(x => x.id === t.lineId); if (!l) continue;

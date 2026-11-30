@@ -90,7 +90,9 @@ dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;mar
 .entry .h b{color:var(--ink);font-size:14px}
 .src{font-size:12px;border-radius:4px;padding:1px 6px;border:1px solid}
 .src.a{color:var(--act);border-color:var(--act)}.src.e{color:var(--plan);border-color:var(--plan)}.src.t{color:var(--neg);border-color:var(--neg)}.src.s{color:var(--mut);border-color:var(--mut)}
-.cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}.stack{display:grid;gap:18px;align-content:start}
+.brief h4{margin:14px 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}.brief h4:first-child{margin-top:4px}
+.brief ul{margin:0;padding-left:1.1em;display:grid;gap:6px;font-size:14px;line-height:1.4}.brief li::marker{color:var(--mut)}.brief .pos,.brief .neg{white-space:nowrap}.brief h4 span{text-transform:none}
 textarea{width:100%;min-height:170px;font:16px/1.5 "IBM Plex Sans",sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:10px}
 button.btn{background:var(--plan);color:#141008;border:0;border-radius:6px;padding:9px 16px;font:600 14px "IBM Plex Sans",sans-serif;cursor:pointer;min-height:40px}
 button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:7px 12px;font:14px "IBM Plex Sans",sans-serif;cursor:pointer;min-height:36px}
@@ -238,10 +240,13 @@ table.drv input{font:14px "IBM Plex Sans",sans-serif}
 
 <section class="view band" id="v-debrief">
   <h1 id="deb-h"></h1>
-  <details class="ins"><summary>What this debrief shows</summary><p class="lede">What each category was predicted to be when the quarter was planned, against what happened. Totals only for now; driver-level checks arrive with the data connectors.</p></details>
+  <details class="ins"><summary>What this debrief shows</summary><p class="lede">What each category was predicted to be when the quarter was planned, against what happened, with a short brief of the biggest variances and the patterns behind them. Totals only for now; driver-level checks arrive with the data connectors.</p></details>
   <div class="cols2">
     <div class="card"><h3 id="deb-t"></h3><p class="note" style="margin-top:0">Bar = actual; green tick = what the flight plan predicted. Variance = how far actual landed from plan, as a % of plan (hover for $); green is better than plan (revenue above it, costs below it).</p><div class="bars" id="deb"></div></div>
-    <div class="card"><h3 id="acc-t"></h3><details class="ins sm"><summary>How to read this chart</summary><p class="note" style="margin-top:6px" id="acc-how"></p></details><div class="fig" id="acc" style="min-height:240px"></div><p class="note" id="q3n"></p></div>
+    <div class="stack">
+      <div class="card brief"><h3 id="brief-t"></h3><p class="note" id="brief-n" style="margin-top:0"></p><div id="brief"></div></div>
+      <div class="card"><h3 id="acc-t"></h3><details class="ins sm"><summary>How to read this chart</summary><p class="note" style="margin-top:6px" id="acc-how"></p></details><div class="fig" id="acc" style="min-height:240px"></div><p class="note" id="q3n"></p></div>
+    </div>
   </div>
 </section>
 
@@ -986,8 +991,81 @@ function accuracy() {                  // all flight plans × all closed quarter
   const by = [1, 2, 3, 4].map(h => { const xs = out.filter(o => o.h === h); return { h, n: xs.length, abs: xs.length ? sum(xs, o => Math.abs(o.miss)) / xs.length : null, lean: xs.length ? sum(xs, o => o.miss) / xs.length : null }; });
   return { out, by };
 }
+// "In brief": the quarter's variances across the whole P&L and the patterns behind them, as short bullets. Every line
+// is computed from the numbers: variance vs the plan the debrief uses; runs of misses (or beats) with each earlier
+// quarter judged against its own plan; year-on-year runs from actuals (per day, so 5-4-4 and calendar quarters compare).
+function briefHtml(Q, P) {
+  const idx = range(Q.a, Q.b), rows = M.rows.filter(r => !r.below), sg = r => r.part === "rev" ? 1 : -1;
+  const A = (r, ix) => sum(ix, i => r.A.get(i) || 0), PL = (Pq, r, ix) => sum(ix, i => Pq.f(r, i) || 0);
+  const qix = n => range(Q.a - 3 * n, Q.b - 3 * n), qnm = n => { const e = Q.b - 3 * n; return `Q${Math.floor((e % 12) / 3) + 1} ${yOf(e)}`; };
+  const pc = (a, p) => { if (!p) return ""; const m = Math.abs((a - p) / Math.abs(p) * 100); return `${a >= p ? "+" : "−"}${m < 10 ? m.toFixed(1) : Math.round(m)}%`; };
+  const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+  const cv = (e, t) => `<span class="${e >= 0 ? "pos" : "neg"}">${t}</span>`, nm = r => `<b>${esc(r.name)}</b>`;
+  const word = P.v ? "plan" : P.label.endsWith("budget") ? "budget" : "plan of record";
+  const EBa = ix => sum(rows, r => sg(r) * A(r, ix)), EBp = (Pq, ix) => sum(rows, r => sg(r) * PL(Pq, r, ix));
+  const li = xs => `<ul>${xs.map(x => `<li>${x}</li>`).join("")}</ul>`, out = [], qe = mlab(Q.b);
+  const cash = rows.filter(r => r.cat.kind !== "noncash");             // non-cash (trade) is equal on both sides: no line of its own
+
+  // the quarter, top down
+  const ea = EBa(idx), ep = EBp(P, idx), rv = rows.filter(r => r.part === "rev"), ex = rows.filter(r => r.part === "exp");
+  const ra = sum(rv, r => A(r, idx)), rp = sum(rv, r => PL(P, r, idx)), xa = sum(ex, r => A(r, idx)), xp = sum(ex, r => PL(P, r, idx));
+  let ebRun = 0; for (let j = 0; j < 24; j++) { const ix = qix(j); if (ix[0] < 0) break; const Pq = planBefore(ix[0]); if (!Pq || !rows.some(r => ix.some(i => r.A.has(i)))) break; const e = EBa(ix) - EBp(Pq, ix); if (Math.sign(e) !== Math.sign(ea - ep) || !e) break; ebRun++; }
+  const why = ra < rp && xa < xp ? (ea >= ep ? "lower costs more than covered the revenue shortfall" : "lower costs didn’t cover the revenue shortfall")
+    : ra >= rp && xa > xp ? (ea >= ep ? "the extra revenue more than paid for higher costs" : "higher costs ate the extra revenue")
+    : ra >= rp ? "ahead on revenue and costs" : "behind on revenue and costs";
+  const top = [`<b>EBITDA ${DK(ea)}</b> vs ${DK(ep)} ${word}: ${cv(ea - ep, `${SG(ea - ep)}${ep ? ` (${pc(ea, ep)})` : ""}`)}${ebRun >= 2 ? ` · ${ord(ebRun)} quarter in a row ${ea >= ep ? "ahead" : "behind"}` : ""}`,
+    `Revenue ${cv(ra - rp, `${SG(ra - rp)} (${pc(ra, rp)})`)} · expenses ${cv(xp - xa, `${SG(xa - xp)} (${pc(xa, xp)})`)}: ${why}`];
+  if (M.porKind(Q.y)) { const yi = range(pi(Q.y, 1), Q.b), ya = EBa(yi), yp = sum(rows, r => sg(r) * sum(yi, i => r.por(i) ?? 0));
+    top.push(`Year to ${qe}: EBITDA ${DK(ya)} vs ${DK(yp)} ${M.porKind(Q.y) === "budget" ? "budget" : "plan of record"}, ${cv(ya - yp, SG(ya - yp))}`); }
+  { const t = range(Q.b - 11, Q.b), t0 = range(Q.b - 23, Q.b - 12);
+    if (rows.some(r => t0.some(i => r.A.has(i)))) { const a = EBa(t), b = EBa(t0); top.push(`12 months to ${qe}: EBITDA ${DK(a)}, ${cv(a - b, `${a >= b ? "up" : "down"} ${SG(a - b).slice(1)}`)} on the 12 before`); } }
+  out.push("<h4>The quarter</h4>" + li(top));
+
+  // biggest movers, by effect on EBITDA
+  const mv = cash.map(r => { const a = A(r, idx), p = PL(P, r, idx); return { r, a, p, e: sg(r) * (a - p) }; }).filter(m => Math.abs(m.e) >= Math.max(5000, .05 * Math.abs(m.p)));
+  const line = m => `${nm(m.r)} ${DK(m.a)} vs ${DK(m.p)}: ${cv(m.e, `${SG(m.a - m.p)}${m.p ? ` (${pc(m.a, m.p)})` : ""}`)}`;
+  const miss = mv.filter(m => m.e < 0).sort((x, y) => x.e - y.e).slice(0, 3), win = mv.filter(m => m.e > 0).sort((x, y) => y.e - x.e).slice(0, 3);
+  if (miss.length) out.push(`<h4>Biggest misses · ${cv(-1, SG(sum(miss, m => m.e)))} of EBITDA</h4>` + li(miss.map(line)));
+  if (win.length) out.push(`<h4>Biggest wins · ${cv(1, SG(sum(win, m => m.e)))} of EBITDA</h4>` + li(win.map(line)));
+
+  // patterns: runs against plan, then year-on-year runs
+  const runs = [];
+  for (const r of cash) {
+    let n = 0, tot = 0, dir = 0, bud = true;
+    for (let j = 0; j < 24; j++) {
+      const ix = qix(j); if (ix[0] < 0 || !ix.some(i => r.A.has(i))) break;
+      const Pq = planBefore(ix[0]); if (!Pq) break;
+      const a = A(r, ix), p = PL(Pq, r, ix), e = sg(r) * (a - p);
+      if (Math.abs(e) < Math.max(2000, .03 * Math.abs(p))) break;
+      if (dir && Math.sign(e) !== dir) break;
+      dir = Math.sign(e); n++; tot += e; if (Pq.v) bud = false;
+    }
+    if (n >= 3 && Math.abs(tot) >= 25000) runs.push({ r, n, tot, dir, w: bud ? "budget" : "plan" });
+  }
+  runs.sort((x, y) => Math.abs(y.tot) - Math.abs(x.tot));
+  const pick = runs.filter(u => u.dir < 0).slice(0, 3).concat(runs.filter(u => u.dir > 0).slice(0, 2));   // misses first, then beats
+  const pat = pick.map(u => `${nm(u.r)}: ${(u.r.part === "rev") === (u.dir > 0) ? "over" : "under"} ${u.w} for the ${ord(u.n)} quarter in a row (${cv(u.tot, SG(u.tot))} to EBITDA over the ${u.n})`);
+  const rate = (r, ix) => A(r, ix) / sum(ix, daysOf), seen = new Set(pick.map(u => u.r));
+  const yoy = [];
+  for (const r of cash) {
+    if (seen.has(r) || Math.max(Math.abs(A(r, idx)), Math.abs(A(r, qix(4)))) < 15000) continue;
+    let n = 0, dir = 0;
+    for (let j = 0; j < 20; j++) {
+      const ix = qix(j), iy = qix(j + 4); if (iy[0] < 0 || !iy.some(i => r.A.has(i))) break;
+      const c = rate(r, ix), b = rate(r, iy); if (!b || Math.abs(c / b - 1) < .02) break;
+      const d = Math.sign((c - b) / Math.abs(b)); if (dir && d !== dir) break; dir = d; n++;
+    }
+    if (n >= 4) { const c = rate(r, idx), b = rate(r, qix(4)); yoy.push({ r, n, dir, chg: (c - b) * sum(idx, daysOf), pct: (c - b) / Math.abs(b) }); }
+  }
+  yoy.sort((x, y) => Math.abs(y.chg) - Math.abs(x.chg));
+  pat.push(...yoy.slice(0, 3).map(u => `${nm(u.r)}: ${u.dir > 0 ? "up" : "down"} on a year earlier for the ${ord(u.n)} quarter in a row (${cv(sg(u.r) * u.dir, `${u.pct >= 0 ? "+" : "−"}${Math.abs(Math.round(u.pct * 100))}%`)} vs ${qnm(4)})`));
+  out.push("<h4>Patterns</h4>" + (pat.length ? li(pat) : '<p class="note" style="margin:0">No category has missed (or beaten) its plan the same way 3 quarters running, or moved the same way on a year earlier 4 quarters running.</p>'));
+  return out.join("");
+}
 function drawDebrief() {
   const Q = debriefQuarter(), P = planBefore(Q.a), idx = range(Q.a, Q.b), ql = `Q${Q.q + 1} ${Q.y}`;
+  $("brief-t").textContent = `In brief: ${ql}`; $("brief-n").textContent = ""; $("brief").innerHTML = P ? briefHtml(Q, P) : '<p class="note">Nothing to compare yet.</p>';
+  if (P) $("brief-n").textContent = `Against the ${P.label}. Runs count each quarter against its own plan (the flight plan before it, or the budget before flight plans).`;
   if (!P) { $("deb-h").textContent = `${ql} debrief`; $("deb").innerHTML = '<p class="note">No earlier plan or budget for this quarter yet. The first debrief compares the first quarter after a flight plan is locked.</p>'; $("acc").innerHTML = ""; return; }
   const A = (r) => sum(idx, i => r.A.get(i) || 0), Pv = r => sum(idx, i => P.f(r, i) || 0);
   const side = (pred, f) => sum(M.rows.filter(pred), f), rev = r => r.part === "rev", opx = r => r.part === "exp" && !r.below;
@@ -1017,6 +1095,7 @@ function drawDebrief() {
   $("acc-t").textContent = `How far off our ${ql} EBITDA was, by how far ahead it was planned`;
   $("acc-how").innerHTML = `<b>Bars:</b> how far ${ql}’s EBITDA landed from each flight plan that planned it, by how many quarters ahead it was made. Below zero means the quarter came in under that plan. <b>Dots:</b> where a typical quarter lands at that distance (all flight plans so far), for comparison.`;
   const el = $("acc");
+  el.style.minHeight = list.length ? "240px" : "0";
   if (!list.length) { el.innerHTML = '<p class="note" style="padding:20px 0">No flight plan had planned this quarter yet. This chart fills in once quarters close after a lock.</p>'; $("q3n").textContent = ""; return; }
   const draw = () => {
     const W = el.clientWidth, H = el.clientHeight, ml = 50, mb = 34, mt = 16; if (!W) return;

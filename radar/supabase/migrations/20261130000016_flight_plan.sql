@@ -279,12 +279,15 @@ end $$;
 -- Load one year's income statement by account line (a new export of the same year replaces it).
 -- p_lines:  [[dept, account, name, pub, 'rev'|'exp'], ...]   (new lines arrive unmapped)
 -- p_values: [[period, days, dept, account, act, bud], ...]
-create function public.fp_load_actuals(p_year int, p_file jsonb, p_lines jsonb, p_values jsonb) returns jsonb
+-- p_through: the last closed period in the file. Left out, it is the last period whose actuals reach half its budget
+-- (an open month often has early postings, so "any actuals" is not enough).
+create function public.fp_load_actuals(p_year int, p_file jsonb, p_lines jsonb, p_values jsonb, p_through int default null) returns jsonb
   language plpgsql security definer set search_path = public as $$
 declare v_n int; v_new int; v_last int;
 begin
   if not public.can_edit() then raise exception 'Only editors can load income statements' using errcode = '42501'; end if;
   if jsonb_typeof(p_values) <> 'array' or jsonb_array_length(p_values) = 0 then raise exception 'No figures in that file'; end if;
+  if p_through is not null and p_through not between 1 and 12 then raise exception 'Actuals-through must be a period from 1 to 12'; end if;
   perform public.set_via('pl-load');
   insert into fp_lines (dept, account, name, pub, part)
   select l ->> 0, l ->> 1, coalesce(l ->> 2, ''), coalesce(l ->> 3, ''), l ->> 4 from jsonb_array_elements(p_lines) l
@@ -295,8 +298,12 @@ begin
   select p_year, (v ->> 0)::int, (v ->> 1)::int, v ->> 2, v ->> 3, round((v ->> 4)::numeric, 2), round((v ->> 5)::numeric, 2)
     from jsonb_array_elements(p_values) v;
   get diagnostics v_n = row_count;
-  select max(period) into v_last from fp_actuals where year = p_year and coalesce(act, 0) <> 0;
-  if v_last is not null and (p_year, v_last) > (coalesce((select actuals_through_year from fp_settings), 0), coalesce((select actuals_through from fp_settings), 0)) then
+  v_last := coalesce(p_through, (select max(period) from (
+              select period, sum(abs(coalesce(act, 0))) a, sum(abs(coalesce(bud, 0))) b from fp_actuals where year = p_year group by period) x
+            where a > 0 and a >= 0.5 * b));
+  -- moves forward on its own; a stated cutoff can also correct the current year back
+  if v_last is not null and ((p_year, v_last) > (coalesce((select actuals_through_year from fp_settings), 0), coalesce((select actuals_through from fp_settings), 0))
+                             or (p_through is not null and p_year = (select actuals_through_year from fp_settings))) then
     update fp_settings set actuals_through_year = p_year, actuals_through = v_last where id = 1;
   end if;
   insert into fp_log (via, what, source, basis, who)
@@ -372,9 +379,9 @@ begin
   update fp_settings set session = p_session where id = 1;
 end $$;
 
-revoke all on function public.fp_state(), public.fp_load_actuals(int, jsonb, jsonb, jsonb), public.fp_lock_flight_plan(text, text, text, jsonb),
+revoke all on function public.fp_state(), public.fp_load_actuals(int, jsonb, jsonb, jsonb, int), public.fp_lock_flight_plan(text, text, text, jsonb),
   public.fp_lock_plan_of_record(int, jsonb), public.fp_lock_categories(), public.fp_set_session(text) from public, anon;
-grant execute on function public.fp_state(), public.fp_load_actuals(int, jsonb, jsonb, jsonb), public.fp_lock_flight_plan(text, text, text, jsonb),
+grant execute on function public.fp_state(), public.fp_load_actuals(int, jsonb, jsonb, jsonb, int), public.fp_lock_flight_plan(text, text, text, jsonb),
   public.fp_lock_plan_of_record(int, jsonb), public.fp_lock_categories(), public.fp_set_session(text),
   public.fp_conf_weight(text), public.fp_booster_amount(jsonb), public.fp_categories_open() to authenticated;
 

@@ -289,6 +289,18 @@ do $$ declare r jsonb; v_draft bigint; begin
          '[["Dept 1","40100","Digital","PUB","rev"],["Dept 2","60100","Wages","PUB","exp"]]',
          '[[1,35,"Dept 1","40100",1000,1100],[2,28,"Dept 1","40100",900,1000],[1,35,"Dept 2","60100",500,520]]');
   if (r ->> 'newLines')::int <> 2 or (r ->> 'actualsThrough')::int <> 2 then raise exception 'FAIL: fp_load_actuals %', r; end if;
+  -- an open month with early postings (under half its budget) does not count as closed
+  r := public.fp_load_actuals(2026, '{"name":"2026.xls"}', '[]',
+         '[[1,35,"Dept 1","40100",1000,1100],[2,28,"Dept 1","40100",900,1000],[3,28,"Dept 1","40100",120,1000],[1,35,"Dept 2","60100",500,520]]');
+  if (r ->> 'actualsThrough')::int <> 2 or (select actuals_through from public.fp_settings) <> 2 then raise exception 'FAIL: open month counted as closed %', r; end if;
+  -- a stated cutoff wins, and can correct the current year back
+  r := public.fp_load_actuals(2026, '{"name":"2026.xls"}', '[]',
+         '[[1,35,"Dept 1","40100",1000,1100],[2,28,"Dept 1","40100",900,1000],[1,35,"Dept 2","60100",500,520]]', 1);
+  if (select actuals_through from public.fp_settings) <> 1 then raise exception 'FAIL: stated cutoff ignored'; end if;
+  begin perform public.fp_load_actuals(2026, '{}', '[]', '[[1,35,"Dept 1","40100",1,1]]', 13); raise exception 'FAIL: cutoff 13 accepted';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  r := public.fp_load_actuals(2026, '{"name":"2026.xls"}', '[]',
+         '[[1,35,"Dept 1","40100",1000,1100],[2,28,"Dept 1","40100",900,1000],[1,35,"Dept 2","60100",500,520]]', 2);
   update public.fp_lines set category = 'T-DIG' where account = '40100';
   update public.fp_lines set category = 'D-PAY' where account = '60100';
   select id into v_draft from public.fp_versions where kind = 'draft';

@@ -256,7 +256,7 @@ table.drv input{font:14px "IBM Plex Sans",sans-serif}
 
 <section class="view band" id="v-boosters">
   <h1>Boosters: named items, each with an owner and a confidence</h1>
-  <details class="ins"><summary>How boosters work</summary><p class="lede">Each booster is a named, dated item built from drivers (quantity × $ each). The confidence-adjusted amount goes into the plan (and so into the plan of record when it locks); the best case is upside, shown separately. A booster category with no boosters in a year follows last year’s pattern until boosters are entered.</p></details>
+  <details class="ins"><summary>How boosters work</summary><p class="lede">Each booster is a named, dated item built from drivers (quantity × $ each). The confidence-adjusted amount goes into the plan (and so into the plan of record when it locks); the best case is upside, shown separately. A booster category with no boosters in a year follows the average of the same months in the last two years until boosters are entered.</p></details>
   <div class="ro" id="btot" style="grid-template-columns:repeat(auto-fit,minmax(11em,1fr));margin-bottom:14px"></div>
   <div style="margin-bottom:12px"><button class="btn needs-edit" id="b-new">Add a booster</button></div>
   <div id="bed"></div>
@@ -476,15 +476,25 @@ function buildModel() {
   M.porKind = y => pors.has(y) ? "locked" : rows.some(r => range(pi(y, 1), pi(y, 12)).some(i => r.B.has(i))) ? "budget" : null;
   M.lastFP = fps[fps.length - 1] || null;
   M.s1 = calibrate();
-  M.owners = [...new Set(S.categories.map(c => c.owner).filter(Boolean).concat(["Kea", "Vicky", "Angela", "Ruth"]))];
+  M.owners = [...new Set(S.categories.map(c => c.owner).concat(S.boosters.map(b => b.owner)).filter(Boolean))].sort();
   return M;
 }
 
 // Engine on autopilot: seasonality from its own full years (up to three), level from the last 12 months,
 // half of the last year's growth carried forward (capped at ±20%); a break in the last 3 months is a course change.
+// Booster lines are lumpy (events, elections), so with no boosters entered they follow the average of the same month
+// in the last two years instead.
 function fitTrend(r, last, days) {
   const has = i => r.A.has(i), rate = i => r.A.get(i) / days(i);
   if (![...r.A.keys()].some(i => i <= last && i > last - 24)) return { f: () => 0, note: "no recent history" };
+  if (r.booster) {
+    const live = new Set([...r.A.keys()].map(yOf));                  // years the line existed (a missing month in them is a zero)
+    return { g: 0, note: "average of the same month in the last two years", f: i => {
+      let j = i - 12; while (j > last) j -= 12;
+      const js = [j, j - 12].filter(x => live.has(yOf(x)));
+      return js.length ? sum(js, x => (r.A.get(x) || 0) / days(x)) / js.length * days(i) : 0;
+    } };
+  }
   const f = Array(12).fill(0), n = Array(12).fill(0);
   for (let y = yOf(last) - 3; y <= yOf(last); y++) {
     const idx = range(pi(y, 1), pi(y, 12)).filter(i => i <= last && has(i)); if (idx.length < 12) continue;
@@ -492,11 +502,14 @@ function fitTrend(r, last, days) {
     idx.forEach(i => { const v = rate(i) / mean; if (isFinite(v)) { f[i % 12] += Math.max(-1, Math.min(5, v)); n[i % 12]++; } });
   }
   let sf = f.map((v, m) => n[m] ? v / n[m] : 1); const fm = sum(sf) / 12; sf = sf.map(v => fm ? v / fm : 1);
-  const lvl = (a, b) => { let s = 0, c = 0; for (let i = a; i <= b; i++) if (has(i)) { s += rate(i) / (sf[i % 12] || 1); c++; } return c ? s / c : null; };
-  let L = lvl(last - 11, last); const L0 = lvl(last - 23, last - 12), L3 = lvl(last - 2, last);
+  // level = actuals ÷ seasonal weight, as totals (a ratio of totals stays steady when one month is small or lumpy)
+  const wt = (a, b) => { let s = 0, w = 0, d = 0; for (let i = a; i <= b; i++) if (has(i)) { s += r.A.get(i); w += sf[i % 12] * days(i); d += days(i); } return { L: d && Math.abs(w) > 1e-9 ? s / w : null, share: d ? w / d : 0 }; };
+  const W12 = wt(last - 11, last), W3 = wt(last - 2, last);
+  let L = W12.L; const L0 = wt(last - 23, last - 12).L, L3 = W3.L;
   if (L == null) return { f: () => 0, note: "no recent history" };
   let g = (L0 > 0 && L > 0) ? Math.max(-.2, Math.min(.2, L / L0 - 1)) * .5 : 0, note = `level from the last 12 months; ${g >= 0 ? "+" : ""}${Math.round(g * 1000) / 10}% a year carried forward`;
-  if (L3 != null && Math.abs(L) > 1 && Math.abs(L3 / L - 1) > .5) { L = L3; g = 0; note = "course change: last 3 months’ level, no growth assumed"; }
+  // a course change needs the last 3 months to carry at least half their usual seasonal weight (not a quiet stretch)
+  if (L3 != null && W3.share >= .5 && Math.abs(L) > 1 && Math.abs(L3 / L - 1) > .5) { L = L3; g = 0; note = "course change: last 3 months’ level, no growth assumed"; }
   return { f: i => L * Math.pow(1 + g, (i - last) / 12) * sf[i % 12] * days(i), note, g };
 }
 
@@ -618,8 +631,8 @@ const DB = {
     else S.settings.session = s;
     await refresh();
   },
-  async loadActuals(year, file, lines, values) {
-    if (CLOUD) { const r = await sb.rpc("fp_load_actuals", { p_year: year, p_file: file, p_lines: lines, p_values: values }); if (r.error) throw r.error; await refresh(); return r.data; }
+  async loadActuals(year, file, lines, values, through) {
+    if (CLOUD) { const r = await sb.rpc("fp_load_actuals", { p_year: year, p_file: file, p_lines: lines, p_values: values, p_through: through || null }); if (r.error) throw r.error; await refresh(); return r.data; }
     // offline: re-sum by category with the mapping we have
     const map = new Map(S.lines.map(l => [l[0] + "|" + l[1], l]));
     let fresh = 0;
@@ -631,8 +644,8 @@ const DB = {
       if (act != null) a[5] = (a[5] || 0) + act; if (bud != null) a[6] = (a[6] || 0) + bud; agg.set(key, a);
     }
     S.actuals = S.actuals.filter(a => a[2] !== year).concat([...agg.values()]);
-    const lastP = Math.max(0, ...values.filter(v => v[4]).map(v => v[0]));
-    if (lastP && pi(year, lastP) > pi(S.settings.actuals_through_year || 0, S.settings.actuals_through || 1)) { S.settings.actuals_through_year = year; S.settings.actuals_through = lastP; }
+    const lastP = through || 0;
+    if (lastP && (pi(year, lastP) > pi(S.settings.actuals_through_year || 0, S.settings.actuals_through || 1) || year === S.settings.actuals_through_year)) { S.settings.actuals_through_year = year; S.settings.actuals_through = lastP; }
     S.log.unshift({ id: Math.max(0, ...S.log.map(x => x.id)) + 1, at: today(), who: who(), via: "pl-load", category: null, what: `${year} income statement loaded (${values.length} figures${fresh ? `, ${fresh} new account lines to map` : ""})`, source: "actual", basis: file.name || "", confidence: null, flag: "", supersedes: null, session: S.settings.session });
     await refresh();
     return { year, figures: values.length, newLines: fresh, actualsThrough: lastP };
@@ -899,7 +912,7 @@ function drawDetail() {
     <dt>${M.CY} projected</dt><dd>${DK(sum(yearIdx(M.CY), i => r.proj(i)))}</dd>
     <dt>${M.NY} projected</dt><dd class="plan">${DK(sum(yearIdx(M.NY), i => r.proj(i)))}</dd>
     ${M.porKind(M.CY) ? `<dt>${M.CY} ${M.porKind(M.CY) === "budget" ? "budget" : "POR"}</dt><dd>${DK(sum(yearIdx(M.CY), i => r.por(i) ?? 0))}</dd>` : ""}
-    <dt>Plan</dt><dd>${hand.length ? `set by hand for ${hand.length} month${hand.length > 1 ? "s" : ""} (${mlab(hand[0])}–${mlab(hand[hand.length - 1])})` : r.booster ? "boosters, plus last year’s pattern for any year without boosters" : "on autopilot (trend)"}</dd></dl>
+    <dt>Plan</dt><dd>${hand.length ? `set by hand for ${hand.length} month${hand.length > 1 ? "s" : ""} (${mlab(hand[0])}–${mlab(hand[hand.length - 1])})` : r.booster ? "boosters, plus the last two years’ average for any year without boosters" : "on autopilot (trend)"}</dd></dl>
     <div class="mini" id="mini"></div><p class="note">$ thousands by quarter: green actual, amber plan; the lighter quarter is part actual.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn needs-edit" id="d-set">Set the plan…</button>${hand.length ? '<button class="ghost needs-edit" id="d-auto">Back to autopilot</button>' : ""}</div></div>
     <div>${bs.length ? `<h3>Boosters in this line</h3>${bs.map(b => `<div class="entry"><div class="h"><b>${esc(b.name)}</b><span>${mlab(pi(b.year, b.period))}</span><span>${DK(bAmt(b))} · ${CONFL[b.confidence]}</span><span>${esc(b.owner)}</span></div></div>`).join("")}` : ""}
@@ -1023,10 +1036,10 @@ function checklist() {
     if (hand.length) { const a = sum(hand, i => r.D.get(i)), t = sum(hand, i => r.trend(i)); if (Math.abs(a - t) > Math.max(10000, Math.abs(t) * .1)) items.push({ key: r.key, kind: "q", owner: r.cat.owner, text: `Set by hand ${pct(a, t) > 0 ? "+" : ""}${pct(a, t)}% vs the trend (${DK(a)} vs ${DK(t)}). Is the basis still good?` }); }
     if (r.booster && r.bYears.has(M.NY)) { const cy = sum(yearIdx(M.CY), i => r.proj(i)), ny = sum(yearIdx(M.NY), i => r.proj(i)); if (Math.abs(cy) > 20000 && Math.abs(ny) < Math.abs(cy) * .6) items.push({ key: r.key, kind: "b", owner: r.cat.owner, text: `Boosters for ${M.NY} add up to ${DK(ny)} vs ${DK(cy)} this year. Any items missing? A booster category counts only the boosters entered for a year.` }); }
     if (r.cat.kind === "lever") items.push({ key: r.key, kind: "l", owner: r.cat.owner, text: "Lever: confirm the driver someone controls (for example staffing) and its dates." });
-    if (r.booster && !r.bYears.has(M.NY) && r.part === "rev") items.push({ key: r.key, kind: "b", owner: r.cat.owner, text: `No boosters entered for ${M.NY}: following last year’s pattern (${DK(sum(yearIdx(M.NY), i => r.trend(i)))}). Add them on the Boosters step.` });
+    if (r.booster && !r.bYears.has(M.NY) && r.part === "rev") items.push({ key: r.key, kind: "b", owner: r.cat.owner, text: `No boosters entered for ${M.NY}: following the last two years’ average (${DK(sum(yearIdx(M.NY), i => r.trend(i)))}). Add them on the Boosters step.` });
   }
   const un = S.lines.filter(l => !l[5]).length;
-  if (un) items.push({ key: null, kind: "m", owner: "Angela", text: `${un} account line${un > 1 ? "s" : ""} not mapped to a category (Admin → Account lines).` });
+  if (un) items.push({ key: null, kind: "m", owner: "Admin", text: `${un} account line${un > 1 ? "s" : ""} not mapped to a category (Admin → Account lines).` });
   return items;
 }
 function drawPreflight() {
@@ -1129,7 +1142,7 @@ function bridgeData() {
   return { FY, v, start, end, B: [[v.label.replace(" flight plan", ""), "", start, "s", `What the ${v.label} said ${FY} EBITDA would be.`],
     ["Actual", "results", tl(parts.a), "d", `Months that closed since the lock, against what the plan expected: ${top(parts.a)}.`],
     ["Trend", "changes", tl(parts.t), "d", `Engines (trend and hand entries) for the months still ahead: ${top(parts.t)}.`],
-    ["Booster", "changes", tl(parts.b), "d", `Boosters added, dropped or re-rated, and booster lines on last year’s pattern: ${top(parts.b)}.`],
+    ["Booster", "changes", tl(parts.b), "d", `Boosters added, dropped or re-rated, and booster lines on the last two years’ average: ${top(parts.b)}.`],
     ["Draft", "today", end, "e", `Where today’s draft lands. Locking it files this number and the next bridge starts here.`]] };
 }
 function bridgeSVG(el, note, B, sel, onPick) {
@@ -1288,7 +1301,7 @@ function drawLogbook() {
   const group = (s, open) => { const L = S.log.filter(e => sessionOf(e) === s), v = lockOf(s);
     return `<details class="lgq"${open ? " open" : ""}><summary><b>${s === cur && !v ? `${sesLabel(s)} session` : `${sesLabel(s)} flight plan`}</b><span>${v ? "locked " + fmtDate(v.locked_at) : s === cur ? "in progress" : "not locked"}</span><span>${L.length} entr${L.length === 1 ? "y" : "ies"}</span></summary>${L.map(entryHtml).join("") || '<p class="note">No entries.</p>'}</details>`; };
   $("log").innerHTML = recent.map((s, n) => group(s, n === 0)).join("") + (old.length ? `<details class="lgq"><summary><b>Archive</b><span>older flight plans</span></summary>${old.map(s => group(s, false)).join("")}</details>` : "");
-  const CH = ["Show me the last few changes to " + (M.rows.find(r => r.cat.kind === "lever") || M.rows[0]).cat.name, "Everything " + (M.owners[2] || "Angela") + " changed", "Booster changes this year"];
+  const CH = ["Show me the last few changes to " + (M.rows.find(r => r.cat.kind === "lever") || M.rows[0]).cat.name, M.owners.length ? "Everything " + M.owners[0] + " changed" : "Changes to engines this year", "Booster changes this year"];
   $("askchips").innerHTML = CH.map((c, i) => `<button type="button" data-i="${i}">${esc(c)}</button>`).join("");
   $("askchips").querySelectorAll("button").forEach(b => b.onclick = () => { $("askq").value = CH[+b.dataset.i]; ask(CH[+b.dataset.i]); });
   $("ask").onsubmit = ev => { ev.preventDefault(); const q = $("askq").value.trim(); if (q) ask(q); };
@@ -1358,7 +1371,7 @@ function drawAdmin() {
   const head = `<thead><tr><th>${xd === "acct" ? "Account" : "Category"}</th><th>Description</th>${MON.map(m => `<th>${m}-${String(NY).slice(2)}</th>`).join("")}<th>Total</th></tr></thead>`;
   $("xprev").innerHTML = head + "<tbody>" + X.out.slice(0, 5).map(o => `<tr><td>${esc(o.a)}</td><td>${esc(o.n)}</td>${o.m.map(v => `<td class="num">${f0(v)}</td>`).join("")}<td class="num">${f0(sum(o.m))}</td></tr>`).join("") + `<tr class="more"><td></td><td colspan="14">… ${Math.max(0, X.out.length - 5)} more</td></tr></tbody>`;
   const rv = sum(X.out.filter(o => o.r.part === "rev"), o => sum(o.m)), ex = sum(X.out.filter(o => o.r.part === "exp" && !o.r.below), o => sum(o.m));
-  $("xtie").innerHTML = `Ties to the P&amp;L: revenue ${DK(rv)} · expenses ${DK(ex)} · EBITDA ${DK(rv - ex)} <b class="act">✓</b> · months add to the year <b class="act">✓</b> · ${S.lines.filter(l => !l[5]).length ? `<b class="neg">${S.lines.filter(l => !l[5]).length} account lines not mapped</b>` : 'every account line mapped <b class="act">✓</b>'}. Account lines get their category’s plan in proportion to their last 12 months. The column layout follows SBS’s template once Angela shares it.`;
+  $("xtie").innerHTML = `Ties to the P&amp;L: revenue ${DK(rv)} · expenses ${DK(ex)} · EBITDA ${DK(rv - ex)} <b class="act">✓</b> · months add to the year <b class="act">✓</b> · ${S.lines.filter(l => !l[5]).length ? `<b class="neg">${S.lines.filter(l => !l[5]).length} account lines not mapped</b>` : 'every account line mapped <b class="act">✓</b>'}. Account lines get their category’s plan in proportion to their last 12 months. The column layout follows SBS’s import template once finance shares it.`;
   [["xv", v => xv = v], ["xd", v => xd = v], ["xl", v => xl = v]].forEach(([id, set]) => $(id).querySelectorAll("button").forEach(b => { b.classList.toggle("on", b.dataset.v === { xv, xd, xl }[id]); b.onclick = () => { set(b.dataset.v); drawAdmin(); }; }));
   $("xgo").onclick = () => {
     const lines = [[xd === "acct" ? "Department,Account" : "Category", "Description", ...MON.map(m => `${m}-${String(NY).slice(2)}`), "Total"].join(",")];
@@ -1427,13 +1440,27 @@ async function loadStatement(file) {
       if (!m || /^\d{5}:/.test(lab)) { dept = lab; continue; }
       const acct = m[1], part = acct[0] === "2" ? "rev" : "exp";
       if (!lines.some(l => l[0] === dept && l[1] === acct)) lines.push([dept, acct, m[2], "", part]);
-      for (let p = 1; p <= 12; p++) { const a = num(r[1 + 3 * (p - 1)]), b = num(r[2 + 3 * (p - 1)]); if (a || b) values.push([p, daysOf(pi(year, p)), dept, acct, Math.round(a * 100) / 100, Math.round(b * 100) / 100]); }
+      for (let p = 1; p <= 12; p++) {
+        const a = num(r[1 + 3 * (p - 1)]), b = num(r[2 + 3 * (p - 1)]); if (!a && !b) continue;
+        const ex = values.find(v => v[0] === p && v[2] === dept && v[3] === acct);          // the same account twice under one department: add them
+        if (ex) { ex[4] = Math.round((ex[4] + a) * 100) / 100; ex[5] = Math.round((ex[5] + b) * 100) / 100; }
+        else values.push([p, daysOf(pi(year, p)), dept, acct, Math.round(a * 100) / 100, Math.round(b * 100) / 100]);
+      }
     }
     if (!values.length) throw new Error("No account lines with figures found");
-    const ok = await dialog(`<h3>Load ${year}?</h3><p>${lines.length} account lines, ${values.length} figures. This replaces anything already loaded for ${year}.</p><div class="mbtns"><button value="cancel" class="ghost">Cancel</button><button value="ok" class="btn">Load</button></div>`);
+    // Closed through: the last period whose actuals reach half its budget (an open month often has early postings).
+    const pa = range(1, 12).map(p => sum(values.filter(v => v[0] === p), v => Math.abs(v[4]))), pb = range(1, 12).map(p => sum(values.filter(v => v[0] === p), v => Math.abs(v[5])));
+    const share = n => pb[n] ? Math.round(pa[n] / pb[n] * 100) + "% of budget" : pa[n] ? "actuals, no budget" : "no actuals";
+    let guess = 0; for (let n = 0; n < 12; n++) if (pa[n] > 0 && pa[n] >= .5 * pb[n]) guess = n + 1;
+    const anyAct = pa.some(a => a > 0);
+    const ok = await dialog(`<h3>Load ${year}?</h3><p>${lines.length} account lines, ${values.length} figures. This replaces anything already loaded for ${year}.</p>
+      ${anyAct ? `<label>Actuals are closed through<select id="ld-thru">${range(1, 12).map(p => opt(p, `${mlab(pi(year, p))} (${share(p - 1)})`, p === (guess || 1))).join("")}</select></label>
+      <p class="note">Months after this count as still open: their early postings are kept but the plan uses its projection for them.</p>` : `<p class="note">No actuals in this file yet (budget only).</p>`}
+      <div class="mbtns"><button value="cancel" class="ghost">Cancel</button><button value="ok" class="btn">Load</button></div>`);
+    const thru = anyAct && $("ld-thru") ? +$("ld-thru").value : null;
     if (ok !== "ok") { $("ld-msg").textContent = ""; return; }
     const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))].map(x => x.toString(16).padStart(2, "0")).join("");
-    const res = await DB.loadActuals(year, { name: file.name, sha256: sha }, lines, values);
+    const res = await DB.loadActuals(year, { name: file.name, sha256: sha }, lines, values, thru);
     $("ld-msg").textContent = `Loaded ${year}: ${res.figures} figures${res.newLines ? `, ${res.newLines} new account lines to map` : ""}.`;
   } catch (e) { console.error(e); $("ld-msg").textContent = "Couldn’t load: " + e.message; }
 }

@@ -29,16 +29,20 @@ The database is Radar's Supabase project, migration
 ## How the numbers are made
 
 - **Actuals** are kept by account line and period (from the same income statement export Radar loads).
-  Each line belongs to a category; re-mapping a line re-expresses history.
+  Each line belongs to a category; re-mapping a line re-expresses history. When a statement is loaded, the
+  person loading it confirms the last closed period (suggested: the last one whose actuals reach half its
+  budget); early postings in open months are kept but the plan uses its projection for them.
 - **Engines on autopilot** follow their trend: seasonality from their own full years (up to three), the level
-  of the last 12 months, and half of last year's growth carried forward (capped at ±20%). If the last three
-  months break from the year by more than half, that is treated as a course change.
+  of the last 12 months (actuals ÷ seasonal weight, as totals), and half of last year's growth carried forward
+  (capped at ±20%). If the last three months break from the year by more than half, and they are not a seasonally
+  quiet stretch, that is treated as a course change.
 - **Set the plan** (pre-flight, the category panel, or a monthly decision) overrides the trend for chosen
   months: a total spread like the trend, an amount each month, or a % above or below the trend. Every change
   writes a logbook entry with its source, basis and confidence.
 - **Boosters** add their confidence-adjusted amount (Contracted 95%, Committed 80%, Planned 60%, Idea 30%);
-  the best case is shown as upside, never in the plan. A booster category with no boosters for a year follows
-  last year's pattern until boosters are entered.
+  the best case is shown as upside, never in the plan. Booster lines are lumpy (events, elections), so a booster
+  category with no boosters for a year follows the average of the same months in the last two years until
+  boosters are entered.
 - **Likely range**: each month still ahead adds a typical miss that grows with how far ahead it is (root-sum-
   square). It starts at 15% of an average month's EBITDA and calibrates itself from past flight plans' misses.
 

@@ -164,7 +164,7 @@ table.vt tr.por td{color:var(--neg)}table.vt tr.drf td{background:var(--sf2)}
 @media(max-width:600px){.fig{min-height:260px}.status{margin-left:0}td:first-child,th:first-child{width:160px;min-width:160px;max-width:160px;white-space:normal}}
 table.strips{table-layout:fixed}table.strips td{vertical-align:middle}
 col.c1{width:280px}col.cn{width:86px}
-@media(max-width:600px){col.c1{width:112px}col.cn{width:58px}table.strips td:first-child,table.strips th:first-child{width:112px;min-width:112px;max-width:112px;font-size:12px}table.strips .tag{display:none}.ruler{font-size:10px}}
+@media(max-width:600px){col.c1{width:112px}col.cn{width:58px}col.cw{width:78px}table.strips td:first-child,table.strips th:first-child{width:112px;min-width:112px;max-width:112px;font-size:12px}table.strips .tag{display:none}.ruler{font-size:10px}}
 .strip,.ruler{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px}
 .strip{height:30px}.strip span{position:relative;cursor:pointer}
 .strip span i{position:absolute;left:0;right:0;border-radius:1px}
@@ -878,7 +878,7 @@ function cols() {
       qs.push(Y(qlab(y, q) + (na && na < 3 ? "*" : ""), y, r => sum(idx, i => r.proj(i)), na === 3 ? "a" : na ? "q" : "p")); }
     return qs.concat([ttm, ntm], tail);
   }
-  return range(pi(CY, 1), pi(NY, 12)).map(i => Y(mlab(i), yOf(i), r => r.proj(i), i <= last ? "a" : "p")).concat([ttm, ntm]);
+  return range(pi(CY, 1), pi(NY, 12)).map(i => Y(mlab(i), yOf(i), r => r.proj(i), i <= last ? "a" : "p")).concat([ttm, ntm], tail.filter(c => c.t !== "r" && c.t !== "n"));   // + the two projected years
 }
 function strip(vals) {
   const mx = Math.max(...vals, 0), mn = Math.min(...vals, 0), rg = (mx - mn) || 1, z = (0 - mn) / rg * 100, cut = M.last - pi(M.CY, 1);
@@ -892,7 +892,7 @@ function drawPL() {
   const cell = (v, c, cls = "") => `<td class="num ${c.yc} ${c.sm ? "sm" : ""} ${cls} ${c.imp ? (v < -500 ? "neg" : v > 500 ? "pos" : "") : ""}">${c.imp && v > 500 ? "+" : ""}${K(v)}</td>`;
   const months = range(pi(M.CY, 1), pi(M.NY, 12));
   let h = strips
-    ? `<colgroup><col class="c1"><col><col class="cn"><col class="cn"></colgroup><thead><tr><th>Category</th><th class="sc"><div class="ruler"><b style="grid-column:1/13">${M.CY}</b><b style="grid-column:13/25">${M.NY}</b>${months.map(i => `<span class="${i > M.last ? "p" : "a"}">${MON[i % 12][0]}</span>`).join("")}</div></th>${cs.map(c => `<th class="${c.sm ? "sm" : ""} h${c.t}">${c.h}</th>`).join("")}</tr></thead><tbody>`
+    ? `<colgroup><col class="c1"><col>${cs.map(c => `<col class="cn${/projected$/.test(c.h) ? " cw" : ""}">`).join("")}</colgroup><thead><tr><th>Category</th><th class="sc"><div class="ruler"><b style="grid-column:1/13">${M.CY}</b><b style="grid-column:13/25">${M.NY}</b>${months.map(i => `<span class="${i > M.last ? "p" : "a"}">${MON[i % 12][0]}</span>`).join("")}</div></th>${cs.map(c => `<th class="${c.sm ? "sm" : ""} h${c.t}">${c.h.replace(/ (projected)$/, "<br>$1")}</th>`).join("")}</tr></thead><tbody>`
     : `<thead><tr><th>Category</th>${cs.map(c => `<th class="${c.yc} ${c.sm ? "sm" : ""} h${c.t}">${c.h}</th>`).join("")}</tr></thead><tbody>`;
   const ncol = strips ? cs.length + 2 : cs.length + 1;
   const rowH = r => `<tr class="row ${sel === r.key ? "sel" : ""}" data-k="${esc(r.key)}"><td title="${esc(r.name)}">${esc(r.name)}${tag(r)}</td>${strips ? `<td class="sc">${strip(months.map(i => r.proj(i)))}</td>` : ""}${cs.map(c => cell(c.f(r), c)).join("")}</tr>`;

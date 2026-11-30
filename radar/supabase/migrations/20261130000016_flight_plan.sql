@@ -257,7 +257,13 @@ begin
     'role', public.my_role(),
     'settings', (select to_jsonb(s) - 'id' from fp_settings s where id = 1),
     'categories', coalesce((select jsonb_agg(to_jsonb(c) - 'updated_at' order by c.sort, c.code) from fp_categories c), '[]'),
-    'lines', coalesce((select jsonb_agg(jsonb_build_array(l.dept, l.account, l.name, l.pub, l.part, l.category) order by l.dept, l.account) from fp_lines l), '[]'),
+    -- each line with its last-12-period actual (used to spread a category's plan back onto account lines for SBS)
+    'lines', coalesce((select jsonb_agg(jsonb_build_array(l.dept, l.account, l.name, l.pub, l.part, l.category,
+        coalesce((select sum(a.act) from fp_actuals a, fp_settings s
+                   where s.id = 1 and a.dept = l.dept and a.account = l.account
+                     and a.year * 12 + a.period between s.actuals_through_year * 12 + s.actuals_through - 11
+                                                    and s.actuals_through_year * 12 + s.actuals_through), 0))
+        order by l.dept, l.account) from fp_lines l), '[]'),
     'actuals', coalesce((select jsonb_agg(jsonb_build_array(category, part, year, period, days, act, bud))
       from (select l.category, l.part, a.year, a.period, max(a.days) days, sum(a.act) act, sum(a.bud) bud
               from fp_actuals a join fp_lines l using (dept, account)

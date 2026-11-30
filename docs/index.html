@@ -57,6 +57,8 @@ header.top { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; jus
 header.top .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
 .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .status { font-size: 12px; color: var(--muted); }
+.xlink { font-size: 13px; color: var(--accent); text-decoration: none; border: 1px solid var(--border); border-radius: 4px; padding: 7px 12px; }
+.xlink:hover { border-color: var(--accent); }
 .status.dirty { color: var(--amber); font-weight: 600; }
 button { font: inherit; cursor: pointer; border-radius: 4px; border: 1px solid var(--border);
   background: var(--surface); color: var(--text); padding: 7px 12px; }
@@ -294,6 +296,7 @@ code { font-family: var(--f-num); }
     </div>
     <div class="actions">
       <span class="status" id="status"></span>
+      <a class="xlink" id="xlink" href="flightplan/" hidden title="Flight Plan: the rolling budget">Flight Plan →</a>
       <button id="btn-publish" class="primary" hidden title="Let everyone know this week's forecast is ready">Publish update</button>
       <button id="btn-theme" class="icon" title="Switch between the radar scope and the plotting table view">TABLE</button>
       <button id="btn-save" class="primary" title="Download a copy of this dashboard with all your changes saved in it">Save a copy</button>
@@ -2508,7 +2511,7 @@ async function publishDialog() {
 }
 
 window.addEventListener("beforeunload", e => { if (dirty || saving) { e.preventDefault(); e.returnValue = ""; } });
-if (CLOUD) { $("btn-save").textContent = "Download backup"; $("btn-save").classList.remove("primary");
+if (CLOUD) { $("xlink").hidden = false; $("btn-save").textContent = "Download backup"; $("btn-save").classList.remove("primary");
   $("btn-save").title = "Download an offline copy of the current forecast"; cloudStart(); }
 else render();
 </script>

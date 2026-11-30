@@ -26,6 +26,7 @@ header.band{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;border-
 .brand{display:flex;gap:12px;align-items:center}
 .brand b{font:22px "Press Start 2P",monospace;color:var(--plan);letter-spacing:-.02em}
 .brand small{display:block;color:var(--mut);font-size:13px}
+.xlink{display:inline-flex;align-items:center;min-height:30px;padding:3px 10px;font-size:13px;color:var(--plan);text-decoration:none;border:1px solid var(--line);border-radius:6px}.xlink:hover{border-color:var(--plan)}
 .status{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--mut)}.status b{font-weight:600}
 .pill{border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--sf);white-space:nowrap}
 .pill.amber{border-color:var(--plan);color:var(--plan)}.pill.green{border-color:var(--act);color:var(--act)}
@@ -210,6 +211,7 @@ table.drv input{font:14px "IBM Plex Sans",sans-serif}
   <div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="none" stroke="var(--plan)" stroke-width="1.5"/><path d="M17 4v26M4 17h26" stroke="var(--line)"/><path d="M9 24 L15 15 L22 12 L27 6" fill="none" stroke="var(--plan)" stroke-width="2" stroke-dasharray="3 2"/><circle cx="15" cy="15" r="2" fill="var(--act)"/></svg>
     <div><b>FLIGHT PLAN</b><small>Rolling Budget</small></div></div>
   <div class="status" id="status"></div>
+  <a class="xlink" id="xlink" href="../" hidden title="Radar: the weekly cash forecast">Radar →</a>
 </header>
 <nav id="tabs"><a href="#route">Route</a><a href="#monthly">Monthly check-in</a><a href="#session">Quarterly session</a><a href="#logbook">Logbook</a><a href="#plans">Filed plans</a><a href="#admin">Admin</a></nav>
 <div id="gate"></div>
@@ -1542,7 +1544,7 @@ function signIn() {
   };
 }
 wire();
-if (CLOUD) cloudStart();
+if (CLOUD) { $("xlink").hidden = false; cloudStart(); }
 else {
   S = JSON.parse($("state").textContent || "null");
   if (!S) gate(`<div class="card gatecard"><h2>No data in this file</h2><p class="note">Build it with flightplan/build.py and a data file.</p></div>`);

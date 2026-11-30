@@ -159,6 +159,7 @@ table.vt tr.por td{color:var(--neg)}table.vt tr.drf td{background:var(--sf2)}
 @media(max-width:600px){table.vt th,table.vt td{padding:6px 6px;white-space:normal}}
 #bridge .hit{cursor:pointer}#bridge .hit:hover{fill:var(--ink);opacity:.06}
 [contenteditable]{outline:1px dashed transparent;border-radius:3px}[contenteditable]:focus{outline-color:var(--plan)}
+@media(max-width:1100px){.top{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:900px){.top,.drawer,.cols2{grid-template-columns:minmax(0,1fr)}.ro{grid-template-columns:repeat(auto-fit,minmax(9em,1fr))}}
 @media(max-width:600px){.fig{min-height:260px}.status{margin-left:0}td:first-child,th:first-child{width:160px;min-width:160px;max-width:160px;white-space:normal}}
 table.strips{table-layout:fixed}table.strips td{vertical-align:middle}
@@ -738,9 +739,9 @@ function routeViews() {
   const tnP = { t: "Last 12 vs next 12 months", lab: ntmI.map(i => MON[i % 12][0]).join(""), ttm: cum(ttmI.map(i => ebK((r, j) => r.proj(j), i))),
     cur: cum(ntmI.map(i => ebK((r, j) => r.proj(j), i))), act: 0, por: cum(ntmI.map(ntmPor)), w: cumBand(ntmI), gapT: "NTM vs TTM" };
   return {
-    cy: { panels: [cyP, nyP], lede: `Each year starts at zero on January 1 and climbs as EBITDA adds up month by month, the way the budget is read. Green is actual, amber is the current plan with its likely range, red dotted is the ${cyPor === "budget" ? "budget (the plan of record for years before Flight Plan)" : "plan of record"}: the plan as it stood when it locked. On January 1 the two are the same; they separate only as the year unfolds.${nyPor ? "" : ` ${NY} has no plan of record yet: it locks on Dec 31 at the plan as it stands then.`}`,
+    cy: { panels: [cyP, nyP], lede: `Each year starts at zero on January 1 and climbs as EBITDA adds up month by month, the way the budget is read. Green is actual, amber is the current plan with its likely range, red dotted is the ${cyPor === "budget" ? "budget (the plan of record for years before Flight Plan)" : "plan of record"}: the plan as it stood when it locked. On January 1 the two are the same; they separate only as the year unfolds.${nyPor ? "" : ` ${NY} has no plan of record yet: it locks on Dec 31 at the plan as it stands then.`} At the right end: the year-end numbers, and a bar measuring the variance between projected and the ${cyPor === "budget" ? "budget" : "plan of record"}. The likely range’s top and bottom are labelled when it is wide enough to read; when it is narrow (late in the year) it is in the panel beside the chart.`,
       leg: [["--act", "solid", "Actual"], ["--plan", "dashed", "Current plan (projected)"], ["--neg", "dotted", cyPor === "budget" ? `${CY} budget` : "Plan of record"]] },
-    tn: { panels: [tnP], lede: `The last 12 months (TTM, actual) against the next 12 months (NTM, current plan), each adding up from zero on the same axis so the seasons line up. Where amber finishes above green, the plan expects a better 12 months than the 12 just flown. Red dotted is the same 12 months at the ${porLbl(CY)}${nyPor ? "" : `, then the ${NY} plan, which has no separate plan of record until it locks on Dec 31`}.`,
+    tn: { panels: [tnP], lede: `The last 12 months (TTM, actual) against the next 12 months (NTM, current plan), each adding up from zero on the same axis so the seasons line up. Where amber finishes above green, the plan expects a better 12 months than the 12 just flown. Red dotted is the same 12 months at the ${porLbl(CY)}${nyPor ? "" : `, then the ${NY} plan, which has no separate plan of record until it locks on Dec 31`}. The bar at the right end measures the variance between the next 12 months and the last 12.`,
       leg: [["--act", "solid", "TTM: last 12 months, actual"], ["--plan", "dashed", "NTM: next 12 months, current plan"], ["--neg", "dotted", `NTM at ${porLbl(CY)}`]] },
     rl: { rolling: 1, lede: `Each point is the total of the 12 months ending there, so the seasons drop out and the trend shows. Green is actual; amber is the current plan with its likely range; dotted grey is where the last flight plan had the route. Each December point equals that year’s projected EBITDA.`,
       leg: [["--act", "solid", "Actual"], ["--plan", "dashed", "Current plan (projected)"], ["--ghost", "dotted", M.lastFP ? M.lastFP.label : "Last flight plan"]] },
@@ -778,8 +779,26 @@ ${a.por ? `<div><div class="k">${CY} vs ${kind === "budget" ? "budget" : "plan o
 <div><div class="k">Rolling 12, Dec ’${String(NY).slice(2)}</div><div class="v amber">$${k(R[e])}k</div><div class="n">equals ${NY} projected · likely $${k(R[e] - b)}k–$${k(R[e] + b)}k</div></div>
 ${G && isFinite(G[e]) ? `<div class="gap"><div class="k">vs ${esc(M.lastFP.label)}, Dec ’${String(NY).slice(2)}</div><div class="v ${R[e] < G[e] ? "red" : "pos"}">${SG((R[e] - G[e]) * 1000)}</div><div class="n">it had $${k(G[e])}k</div></div>` : ""}`;
 }
-function panelSVG(el, o, yl, yh) {
-  const W = el.clientWidth, H = el.clientHeight, ml = 50, mr = W < 420 ? 62 : 78, mt = 30, mb = 26; if (!W) return;
+// Year-end labels at the right of a panel. The likely range gets its own top/bottom labels and bracket only when it is
+// wide enough to read on its own (at least 40px tall), at least 3 months of the panel are still ahead, and its labels
+// have clear room (16px from every other year-end number); otherwise the shaded band says enough and the range is in
+// the panel beside the chart. The variance (projected vs the plan of
+// record or budget; NTM vs TTM) is a dimension bar to the right of the numbers.
+function panelEnds(o, H, yl, yh, W) {
+  const mt = 30, mb = 26, y = v => mt + (H - mt - mb) * (1 - (v - yl) / (yh - yl)), a = o.act, cw = 7.6;   // VT323 at 15px
+  const ref = o.nopor ? null : o.ttm ? o.ttm[12] : o.por ? o.por[12] : null, dv = ref == null ? 0 : o.cur[12] - ref;
+  const others = [o.cur[12]].concat(o.por ? [o.por[12]] : [], o.ttm ? [o.ttm[12]] : []).map(y), clear = v => others.every(z => Math.abs(y(v) - z) >= 16);
+  const showRange = a <= 9 && o.w[12] > .5 && y(o.cur[12] - o.w[12]) - y(o.cur[12] + o.w[12]) >= 40 && clear(o.cur[12] + o.w[12]) && clear(o.cur[12] - o.w[12]);
+  const ends = (o.por ? [[o.por[12], "--neg"]] : []).concat(o.ttm ? [[o.ttm[12], "--act"]] : [], [[o.cur[12], a >= 12 ? "--act" : "--plan"]],
+    showRange ? [[o.cur[12] + o.w[12], "--mut"], [o.cur[12] - o.w[12], "--mut"]] : []).map(([v, c]) => ({ v, c, yy: y(v), t: `$${k(v)}k` })).sort((p, q) => p.yy - q.yy);
+  for (let i = 1; i < ends.length; i++) if (ends[i].yy - ends[i - 1].yy < 16) ends[i].yy = ends[i - 1].yy + 16;
+  const labW = Math.max(...ends.map(e => e.t.length)) * cw, narrow = W < 420;
+  const vt = ref == null ? "" : `${dv < 0 ? "−" : "+"}$${k(Math.abs(dv))}k`, vw = ref == null ? 0 : 12 + Math.max(vt.length * cw, 8 * (narrow ? 6.6 : cw));
+  return { showRange, ref, dv, vt, ends, labW, narrow, mr: Math.ceil(6 + labW + vw + 6) };
+}
+function panelSVG(el, o, yl, yh, mrAll) {
+  const W = el.clientWidth, H = el.clientHeight, ml = 50, mt = 30, mb = 26; if (!W) return;
+  const E = panelEnds(o, H, yl, yh, W), mr = Math.max(E.mr, mrAll || 0);
   const x = i => ml + i * (W - ml - mr) / 12, y = v => mt + (H - mt - mb) * (1 - (v - yl) / (yh - yl));
   const pth = (a, f, t) => a.slice(f, t + 1).map((v, j) => (j ? "L" : "M") + x(f + j).toFixed(1) + "," + y(v).toFixed(1)).join("");
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.t)}: EBITDA adding up from zero"><text x="${ml}" y="18" style="fill:var(--ink);font-size:19px">${esc(o.t)}</text>`;
@@ -792,15 +811,14 @@ function panelSVG(el, o, yl, yh) {
   if (o.ttm) s += `<path d="${pth(o.ttm, 0, 12)}" fill="none" stroke="var(--act)" stroke-width="3"/>`;
   if (a > 0) s += `<path d="${pth(o.cur, 0, a)}" fill="none" stroke="var(--act)" stroke-width="3"/>` + (a < 12 ? `<circle cx="${x(a)}" cy="${y(o.cur[a])}" r="5" fill="none" stroke="var(--act)" stroke-width="2"/>` : "");
   if (a < 12) s += `<path d="${pth(o.cur, a, 12)}" fill="none" stroke="var(--plan)" stroke-width="3" stroke-dasharray="7 5"/>`;
-  if (o.w[12] > .5 && a < 12) { const wx = x(12) - (o.por || o.ttm ? 13 : 0), t = y(o.cur[12] + o.w[12]), b = y(o.cur[12] - o.w[12]); s += `<path d="M${wx},${t}V${b}M${wx - 4},${t}H${wx + 4}M${wx - 4},${b}H${wx + 4}" stroke="var(--plan)" stroke-width="1.5" fill="none"/>`; }
-  const ends = (o.por ? [[o.por[12], "--neg"]] : []).concat(o.ttm ? [[o.ttm[12], "--act"]] : [], [[o.cur[12], a >= 12 ? "--act" : "--plan"]], o.w[12] > .5 && a < 12 ? [[o.cur[12] + o.w[12], "--mut"], [o.cur[12] - o.w[12], "--mut"]] : [])
-    .map(([v, c]) => ({ v, c, yy: y(v) })).sort((p, q) => p.yy - q.yy);
-  for (let i = 1; i < ends.length; i++) if (ends[i].yy - ends[i - 1].yy < 16) ends[i].yy = ends[i - 1].yy + 16;
-  ends.forEach(e => s += `<text x="${x(12) + 6}" y="${e.yy + 4}" style="fill:var(${e.c})${e.c === "--mut" ? ";font-size:13px" : ""}">$${k(e.v)}k</text>`);
-  if (o.nopor) s += `<text x="${W - mr}" y="18" text-anchor="end" style="font-size:14px;fill:var(--neg)">plan of record locks Dec 31</text>`;
-  else if (o.por || o.ttm) {
-    const ref = o.ttm ? o.ttm[12] : o.por[12], d = o.cur[12] - ref, gx = x(12);
-    s += `<line x1="${gx}" x2="${gx}" y1="${y(ref)}" y2="${y(o.cur[12])}" stroke="var(--plan)" stroke-width="1.5"/><text x="${gx - 7}" y="${(y(ref) + y(o.cur[12])) / 2 + 4}" text-anchor="end" style="fill:var(--plan)">${esc(W < 340 ? (o.ttm ? "" : "gap") : (o.gapT || "gap"))} ${o.ttm ? (d < 0 ? "−" : "+") : ""}$${k(Math.abs(d))}k</text>`;
+  const ex = x(12);
+  if (E.showRange) { const t = y(o.cur[12] + o.w[12]), b = y(o.cur[12] - o.w[12]); s += `<path d="M${ex},${t}V${b}M${ex - 4},${t}H${ex + 4}M${ex - 4},${b}H${ex + 4}" stroke="var(--plan)" stroke-width="1.5" fill="none"/>`; }
+  E.ends.forEach(e => s += `<text x="${ex + 6}" y="${e.yy + 4}" style="fill:var(${e.c})${e.c === "--mut" ? ";font-size:13px" : ""}">${e.t}</text>`);
+  if (o.nopor) s += `<text x="${W - 2}" y="18" text-anchor="end" style="font-size:14px;fill:var(--neg)">plan of record locks Dec 31</text>`;
+  else if (E.ref != null) {
+    const bx = ex + 6 + E.labW + 5, y1 = y(E.ref), y2 = y(o.cur[12]), mid = (y1 + y2) / 2;
+    if (Math.abs(y2 - y1) >= 6) s += `<path d="M${bx},${y1}V${y2}M${bx - 4},${y1}H${bx + 4}M${bx - 4},${y2}H${bx + 4}" stroke="var(--ink)" stroke-width="1.5" fill="none"/>`;
+    s += `<text x="${bx + 7}" y="${mid - 3}"${E.narrow ? ' style="font-size:13px"' : ""}>Variance</text><text x="${bx + 7}" y="${mid + 13}" style="fill:var(--ink)">${E.vt}</text>`;
   }
   el.innerHTML = s + "</svg>";
 }
@@ -821,8 +839,10 @@ function rollSVG(el) {
   if (G) { const ok = G.map(isFinite), from = Math.max(0, ok.indexOf(true)), to = ok.lastIndexOf(true); if (to > from) s += `<path d="${pth(G, from, to)}" fill="none" stroke="var(--ghost)" stroke-width="2" stroke-dasharray="2 4"/>`; }
   s += `<path d="${pth(R, t0, e)}" fill="none" stroke="var(--plan)" stroke-width="3" stroke-dasharray="7 5"/><path d="${pth(R, 0, t0)}" fill="none" stroke="var(--act)" stroke-width="3"/>`;
   s += `<circle cx="${x(t0)}" cy="${y(R[t0])}" r="5" fill="none" stroke="var(--act)" stroke-width="2"/><text x="${x(t0)}" y="${y(R[t0]) - 11}" text-anchor="middle" style="fill:var(--act)">${MON[M.last % 12]}</text>`;
-  { const wx = x(e), t = y(R[e] + rb(e)), b = y(R[e] - rb(e)); s += `<path d="M${wx},${t}V${b}M${wx - 4},${t}H${wx + 4}M${wx - 4},${b}H${wx + 4}" stroke="var(--plan)" stroke-width="1.5" fill="none"/>`; }
-  const ends = [[R[e], "--plan"], [R[e] + rb(e), "--mut"], [R[e] - rb(e), "--mut"]].concat(G && isFinite(G[e]) ? [[G[e], "--ghost"]] : []).map(([v, c]) => ({ v, c, yy: y(v) })).sort((p, q) => p.yy - q.yy);
+  const oth = [y(R[e])].concat(G && isFinite(G[e]) ? [y(G[e])] : []), clr = v => oth.every(z => Math.abs(y(v) - z) >= 16);
+  const showR = y(R[e] - rb(e)) - y(R[e] + rb(e)) >= 40 && clr(R[e] + rb(e)) && clr(R[e] - rb(e));   // same rule as the year panels
+  if (showR) { const wx = x(e), t = y(R[e] + rb(e)), b = y(R[e] - rb(e)); s += `<path d="M${wx},${t}V${b}M${wx - 4},${t}H${wx + 4}M${wx - 4},${b}H${wx + 4}" stroke="var(--plan)" stroke-width="1.5" fill="none"/>`; }
+  const ends = [[R[e], "--plan"]].concat(showR ? [[R[e] + rb(e), "--mut"], [R[e] - rb(e), "--mut"]] : []).concat(G && isFinite(G[e]) ? [[G[e], "--ghost"]] : []).map(([v, c]) => ({ v, c, yy: y(v) })).sort((p, q) => p.yy - q.yy);
   for (let i = 1; i < ends.length; i++) if (ends[i].yy - ends[i - 1].yy < 16) ends[i].yy = ends[i - 1].yy + 16;
   ends.forEach(o => s += `<text x="${W - mr + 6}" y="${o.yy + 4}" style="fill:var(${o.c})${o.c === "--mut" ? ";font-size:13px" : ""}">$${k(o.v)}k</text>`);
   el.innerHTML = s + "</svg>";
@@ -836,7 +856,8 @@ function drawRoute() {
   if (v.rolling) return rollSVG(route.querySelector(".fig"));
   const all = v.panels.flatMap(o => (o.por || []).concat(o.cur.map((c, i) => c + o.w[i]), o.ttm || [])), lows = v.panels.flatMap(o => o.cur.map((c, i) => c - o.w[i]));
   const st = niceStep((Math.max(...all) - Math.min(0, ...lows)) / 5), yh = Math.ceil(Math.max(...all) / st) * st, yl = Math.min(0, Math.floor(Math.min(...lows) / st) * st);
-  route.querySelectorAll(".fig").forEach((el, i) => panelSVG(el, v.panels[i], yl, yh));
+  const figs = [...route.querySelectorAll(".fig")], mrAll = Math.max(...figs.map((el, i) => el.clientWidth ? panelEnds(v.panels[i], el.clientHeight, yl, yh, el.clientWidth).mr : 0));   // same plot width in both panels
+  figs.forEach((el, i) => panelSVG(el, v.panels[i], yl, yh, mrAll));
 }
 
 /* ================= P&L grid ================= */

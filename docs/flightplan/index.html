@@ -928,7 +928,7 @@ function drawDetail() {
   $("panel").scrollTop = 0;
   const ent = S.log.filter(e => e.category === r.code), hand = range(M.last + 1, M.HEND).filter(i => r.D.has(i));
   const bs = S.boosters.filter(b => b.active !== false && b.category === r.code && b.part === r.part);
-  const qs = []; for (const y of [M.CY - 1, M.CY, M.NY]) for (let q = 0; q < 4; q++) { const idx = range(pi(y, q * 3 + 1), pi(y, q * 3 + 3)); qs.push({ v: sum(idx, i => r.proj(i)), a: idx.filter(i => i <= M.last).length, y, q }); }
+  const qs = []; for (const y of [M.CY - 1, M.CY, M.NY]) for (let q = 0; q < 4; q++) { const idx = range(pi(y, q * 3 + 1), pi(y, q * 3 + 3)); qs.push({ v: sum(idx, i => r.proj(i)), a: idx.filter(i => i <= M.last).length, y, q, b: M.porKind(y) ? sum(idx, i => r.por(i) ?? 0) : null }); }
   $("detail").innerHTML = `<div class="drawer"><div class="card"><h2>${esc(r.name)}</h2><dl>
     <dt>Formula</dt><dd>${esc(r.cat.formula || "—")}</dd><dt>Owner</dt><dd>${esc(r.cat.owner || "—")}</dd>
     <dt>Autopilot</dt><dd>${esc(r.trendInfo.note)}</dd>
@@ -936,23 +936,25 @@ function drawDetail() {
     <dt>${M.NY} projected</dt><dd class="plan">${DK(sum(yearIdx(M.NY), i => r.proj(i)))}</dd>
     ${M.porKind(M.CY) ? `<dt>${M.CY} ${M.porKind(M.CY) === "budget" ? "budget" : "POR"}</dt><dd>${DK(sum(yearIdx(M.CY), i => r.por(i) ?? 0))}</dd>` : ""}
     <dt>Plan</dt><dd>${hand.length ? `set by hand for ${hand.length} month${hand.length > 1 ? "s" : ""} (${mlab(hand[0])}–${mlab(hand[hand.length - 1])})` : r.booster ? "boosters, plus the last two years’ average for any year without boosters" : "on autopilot (trend)"}</dd></dl>
-    <div class="mini" id="mini"></div><p class="note">$ thousands by quarter: green actual, amber plan; the lighter quarter is part actual.</p>
+    <div class="mini" id="mini"></div><p class="note">$ thousands by quarter: green actual, amber plan; the lighter quarter is part actual. ${qs.some(q => q.b != null) ? `Narrow red bars are the ${[M.CY - 1, M.CY, M.NY].some(y => M.porKind(y) === "locked") ? "budget, or the plan of record once a year has one" : "budget"}.` : ""}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn needs-edit" id="d-set">Set the plan…</button>${hand.length ? '<button class="ghost needs-edit" id="d-auto">Back to autopilot</button>' : ""}</div></div>
     <div>${bs.length ? `<h3>Boosters in this line</h3>${bs.map(b => `<div class="entry"><div class="h"><b>${esc(b.name)}</b><span>${mlab(pi(b.year, b.period))}</span><span>${DK(bAmt(b))} · ${CONFL[b.confidence]}</span><span>${esc(b.owner)}</span></div></div>`).join("")}` : ""}
     <h3>Logbook for this category</h3>${ent.length ? ent.map(entryHtml).join("") : '<p class="note">No entries yet: the plan follows the engine’s trend.</p>'}</div></div>`;
   $("d-set").onclick = () => planDialog(r.key);
   if ($("d-auto")) $("d-auto").onclick = () => planDialog(r.key, "pre-flight", { mode: "trend", from: hand[0], to: hand[hand.length - 1] });
-  const m = $("mini"), vals = qs.map(q => q.v / 1000);
+  const m = $("mini"), vals = qs.map(q => q.v / 1000), buds = qs.map(q => q.b == null ? null : q.b / 1000);
   const dr = () => {
     const W = m.clientWidth, H = m.clientHeight, ml = 60, mr = 2, mt = 14, mb = 36, gp = 10; if (!W) return;
-    const mx = Math.max(...vals, 1), mn = Math.min(0, ...vals), st = niceStep((mx - mn) / 4), hi = st * Math.ceil(mx / st), lo = st * Math.floor(mn / st), y = v => mt + (H - mt - mb) * (1 - (v - lo) / (hi - lo));
-    const slot = (W - ml - mr - 2 * gp) / 12, xq = i => ml + i * slot + Math.floor(i / 4) * gp, bw = slot * .78, F = "font:11px 'IBM Plex Mono',monospace;stroke:none";
+    const bv = buds.filter(v => v != null), mx = Math.max(...vals, ...bv, 1), mn = Math.min(0, ...vals, ...bv), st = niceStep((mx - mn) / 4), hi = st * Math.ceil(mx / st), lo = st * Math.floor(mn / st), y = v => mt + (H - mt - mb) * (1 - (v - lo) / (hi - lo));
+    // with a budget the quarter's bar narrows to make room for a thin red bar on its right
+    const slot = (W - ml - mr - 2 * gp) / 12, xq = i => ml + i * slot + Math.floor(i / 4) * gp, rw = Math.max(3, slot * .1), bw = slot * (bv.length ? .72 : .78), rg = 1.5, F = "font:11px 'IBM Plex Mono',monospace;stroke:none";
     const labs = vals.map(v => k(v)), horiz = Math.max(...labs.map(t => t.length)) * 6.7 + 4 <= bw;
     let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Quarterly amounts">`;
     for (let v = lo; v <= hi + 1e-6; v += st) s += `<line x1="${ml}" x2="${W - mr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${ml - 5}" y="${y(v) + 4}" text-anchor="end" style="${F};fill:var(--mut)">$${k(v)}k</text>`;
     qs.forEach((q, i) => {
-      const v = vals[i], x0 = xq(i) + (slot - bw) / 2, cx = x0 + bw / 2, top = y(Math.max(v, 0)), h = Math.abs(y(v) - y(0)), len = labs[i].length * 6.7 + 8;
+      const v = vals[i], bd = buds[i], x0 = xq(i) + (slot - (bd == null ? bw : bw + rg + rw)) / 2, cx = x0 + bw / 2, top = y(Math.max(v, 0)), h = Math.abs(y(v) - y(0)), len = labs[i].length * 6.7 + 8;
       s += `<rect x="${x0}" y="${top}" width="${bw}" height="${Math.max(h, 1)}" rx="2" fill="${q.a === 3 ? "var(--act)" : "var(--plan)"}" opacity="${q.a && q.a < 3 ? .6 : 1}"/>`;
+      if (bd != null) s += `<rect x="${x0 + bw + rg}" y="${y(Math.max(bd, 0))}" width="${rw}" height="${Math.max(Math.abs(y(bd) - y(0)), 1)}" rx="1" fill="var(--neg)" opacity=".85"><title>Q${q.q + 1} ${q.y} ${M.porKind(q.y) === "locked" ? "plan of record" : "budget"}: $${k(bd)}k</title></rect>`;
       const inside = horiz ? h >= 18 : h >= len, col = inside ? "var(--bg)" : "var(--ink)";
       s += horiz ? `<text x="${cx}" y="${inside ? top + 14 : top - 4}" text-anchor="middle" style="${F};fill:${col}">${labs[i]}</text>` : `<text transform="translate(${cx + 4},${inside ? top + 5 : top - 4}) rotate(-90)" text-anchor="${inside ? "end" : "start"}" style="${F};fill:${col}">${labs[i]}</text>`;
       s += `<text x="${cx}" y="${H - 21}" text-anchor="middle" style="${F};fill:var(--mut)">Q${q.q + 1}</text>`;

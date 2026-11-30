@@ -7,6 +7,7 @@ This folder holds Radar's database design as migration files. Nothing here conta
 | `migrations/…01_radar_core.sql` | Tables, change log, append-only rules, row-level security |
 | `migrations/…02_app_and_reporting.sql` | `radar_state()` for the app; read-only `reporting` views for Data Studio and the AI assistant |
 | `migrations/…03_storage.sql` | Private `bank-files` bucket for the original CSVs |
+| `migrations/…16_flight_plan.sql` | Flight Plan (the rolling budget): categories, account lines, income statements by line, plan versions, boosters, logbook, locks |
 | `tests/run_local.sh` | Applies everything to a throwaway Postgres, loads a data file, runs the security tests |
 | `tests/test_security.sql` | Checks access rules, the change log, append-only history, duplicate protection |
 | `../tools/seed_from_json.py` | Loads an existing Radar dashboard's data into the database |
@@ -26,6 +27,22 @@ This folder holds Radar's database design as migration files. Nothing here conta
   and imports, `admin` also manages members and can delete an import.
 - **Schedules are effective-dated.** "This and all future weeks" adds a new `line_schedules` row with
   `effective_from`; earlier weeks keep the old schedule.
+
+## Flight Plan (migration 16)
+
+Flight Plan shares Radar's project, members and roles. Viewers read; editors work on the current plan
+(values, boosters, suggestions), write logbook entries, load income statements and map account lines while
+the categories are open; admins also lock a quarter's flight plan, lock a year's plan of record (once, on
+Dec 31) and lock the categories.
+
+- **The logbook is append-only**, like `change_log`.
+- **Locked plans are frozen.** A flight plan or plan of record keeps the full projected grid it was locked
+  with (categories × periods) and a snapshot of the boosters; nobody can change or delete it afterwards.
+- **One plan of record per year.** It locks at the plan as it stands that day, so it starts equal to the
+  projection and only drifts as the year unfolds.
+- **Actuals are kept by account line** (`fp_actuals`), with each period's length in days (5-4-4 through 2026,
+  calendar months from 2027); categories are applied when reading, so re-mapping a line re-expresses history.
+- Real categories, account lines and figures are loaded into the database only, never committed here.
 
 ## Setting up ADN's Supabase
 

@@ -268,4 +268,105 @@ do $$ begin
 end $$;
 reset role;
 
+-- 14. Flight Plan: viewers read; editors plan and log; admins lock; locked plans and the logbook are frozen
+set role anon;
+do $$ begin
+  begin perform 1 from public.fp_categories; raise exception 'FAIL: anon reads Flight Plan'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+select pg_temp.act_as('stranger@example.com'); set role authenticated;
+do $$ begin
+  begin perform public.fp_state(); raise exception 'FAIL: non-member gets fp_state'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+select pg_temp.act_as('editor@example.com'); set role authenticated;
+do $$ declare r jsonb; v_draft bigint; begin
+  insert into public.fp_categories (code, name, side, kind, owner, sort) values
+    ('T-DIG', 'Digital subscriptions', 'thrust', 'engine', 'Owner A', 1),
+    ('B-EVR', 'Events', 'both', 'booster', 'Owner A', 2),
+    ('D-PAY', 'Payroll', 'drag', 'engine', 'Owner B', 3);
+  r := public.fp_load_actuals(2026, '{"name":"2026.xls"}',
+         '[["Dept 1","40100","Digital","PUB","rev"],["Dept 2","60100","Wages","PUB","exp"]]',
+         '[[1,35,"Dept 1","40100",1000,1100],[2,28,"Dept 1","40100",900,1000],[1,35,"Dept 2","60100",500,520]]');
+  if (r ->> 'newLines')::int <> 2 or (r ->> 'actualsThrough')::int <> 2 then raise exception 'FAIL: fp_load_actuals %', r; end if;
+  update public.fp_lines set category = 'T-DIG' where account = '40100';
+  update public.fp_lines set category = 'D-PAY' where account = '60100';
+  select id into v_draft from public.fp_versions where kind = 'draft';
+  insert into public.fp_values values (v_draft, 'T-DIG', 'rev', 2027, 1, 1200);
+  update public.fp_values set amount = 1250 where version_id = v_draft and category = 'T-DIG';
+  insert into public.fp_boosters (category, name, year, period, part, owner, confidence, drivers)
+    values ('B-EVR', 'Spring show', 2027, 4, 'rev', 'Owner A', 'committed', '[["Booths", 80, 1000]]');
+  if public.fp_booster_amount((select drivers from public.fp_boosters where name = 'Spring show')) <> 80000 then raise exception 'FAIL: booster amount'; end if;
+  insert into public.fp_log (via, category, what, source, basis, confidence, who)
+    values ('pre-flight', 'T-DIG', 'Net rate +3% a month from April', 'estimate', 'Vendor results', 60, 'Owner A');
+  begin update public.fp_log set what = 'changed' where category = 'T-DIG'; raise exception 'FAIL: logbook edited';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin insert into public.fp_log (via, what, source) values ('lock', 'pretend lock', 'estimate'); raise exception 'FAIL: editor wrote a lock entry';
+  exception when insufficient_privilege then null; end;
+  begin perform public.fp_lock_flight_plan('2026-Q4', 'Q4 2026 flight plan', '', '[["T-DIG","rev",2027,1,1250]]'); raise exception 'FAIL: editor locked a flight plan';
+  exception when insufficient_privilege then null; end;
+  begin perform public.fp_lock_plan_of_record(2027, '[["T-DIG","rev",2027,1,1250]]'); raise exception 'FAIL: editor locked the plan of record';
+  exception when insufficient_privilege then null; end;
+  r := public.fp_state();
+  if jsonb_array_length(r -> 'categories') <> 3 or jsonb_array_length(r -> 'boosters') <> 1 or (r ->> 'role') <> 'editor' then raise exception 'FAIL: fp_state %', r; end if;
+  if (select count(*) from public.change_log where table_name = 'fp_boosters' and action = 'insert') <> 1 then raise exception 'FAIL: booster change not logged'; end if;
+end $$;
+reset role;
+select pg_temp.act_as('viewer@example.com'); set role authenticated;
+do $$ begin
+  if (select count(*) from public.fp_actuals) <> 3 then raise exception 'FAIL: viewer cannot read actuals'; end if;
+  begin insert into public.fp_boosters (category, name, year, period, part, confidence) values ('B-EVR', 'x', 2027, 1, 'rev', 'idea'); raise exception 'FAIL: viewer added a booster';
+  exception when insufficient_privilege then null; end;
+  begin perform public.fp_load_actuals(2025, '{}', '[]', '[[1,35,"Dept 1","40100",1,1]]'); raise exception 'FAIL: viewer loaded actuals';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+select pg_temp.act_as('admin@example.com'); set role authenticated;
+do $$ declare v_fp bigint; v_por bigint; begin
+  v_fp := public.fp_lock_flight_plan('2026-Q4', 'Q4 2026 flight plan', 'Where we land: illustrative', '[["T-DIG","rev",2027,1,1250],["D-PAY","exp",2027,1,600]]');
+  if (select count(*) from public.fp_values where version_id = v_fp) <> 2 then raise exception 'FAIL: flight plan values not stored'; end if;
+  if jsonb_array_length((select boosters from public.fp_versions where id = v_fp)) <> 1 then raise exception 'FAIL: booster snapshot'; end if;
+  update public.fp_values set amount = 1 where version_id = v_fp;
+  if found then raise exception 'FAIL: locked flight plan changed'; end if;
+  begin delete from public.fp_versions where id = v_fp; raise exception 'FAIL: locked flight plan deleted';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform public.fp_lock_plan_of_record(2027, '[["T-DIG","rev",2028,1,1]]'); raise exception 'FAIL: plan of record took another year';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+  v_por := public.fp_lock_plan_of_record(2027, '[["T-DIG","rev",2027,1,1250]]');
+  begin perform public.fp_lock_plan_of_record(2027, '[["T-DIG","rev",2027,1,1300]]'); raise exception 'FAIL: plan of record locked twice';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+  if (select count(*) from public.fp_log where via = 'lock') <> 2 then raise exception 'FAIL: locks not in the logbook'; end if;
+  perform public.fp_lock_categories();
+end $$;
+reset role;
+select pg_temp.act_as('editor@example.com'); set role authenticated;
+do $$ begin
+  update public.fp_categories set name = 'Renamed' where code = 'T-DIG';
+  if found then raise exception 'FAIL: editor renamed a category after the lock'; end if;
+  update public.fp_values set amount = 1300 where category = 'T-DIG' and version_id = (select id from public.fp_versions where kind = 'draft');
+  if not found then raise exception 'FAIL: editor cannot keep planning after the locks'; end if;
+end $$;
+reset role;
+select pg_temp.act_as('admin@example.com'); set role authenticated;
+do $$ begin
+  update public.fp_categories set name = 'Digital subscriptions (all)' where code = 'T-DIG';
+  if not found then raise exception 'FAIL: admin cannot rename after the lock'; end if;
+end $$;
+reset role;
+-- even the database owner cannot change a locked plan or the logbook
+do $$ begin
+  begin update public.fp_values set amount = 1 where version_id = (select id from public.fp_versions where kind = 'flight_plan'); raise exception 'FAIL: owner changed a locked plan';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin delete from public.fp_log; raise exception 'FAIL: owner deleted the logbook';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin update public.fp_versions set label = 'x' where kind = 'plan_of_record'; raise exception 'FAIL: owner relabelled a plan of record';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+set role radar_hub;
+do $$ begin
+  perform count(*) from reporting.fp_plans; perform count(*) from reporting.fp_actuals_by_category; perform count(*) from reporting.fp_logbook;
+  begin perform 1 from public.fp_values; raise exception 'FAIL: hub reads public.fp_values'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
 select 'ALL SECURITY TESTS PASSED' as result;

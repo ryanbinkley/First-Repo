@@ -237,7 +237,7 @@ table.drv input{font:14px "IBM Plex Sans",sans-serif}
   <h1 id="deb-h"></h1>
   <details class="ins"><summary>What this debrief shows</summary><p class="lede">What each category was predicted to be when the quarter was planned, against what happened. Totals only for now; driver-level checks arrive with the data connectors.</p></details>
   <div class="cols2">
-    <div class="card"><h3 id="deb-t"></h3><p class="note" style="margin-top:0">Bar = actual; green tick = what the flight plan predicted. Variance = actual minus plan; green is better than plan (revenue above it, costs below it).</p><div class="bars" id="deb"></div></div>
+    <div class="card"><h3 id="deb-t"></h3><p class="note" style="margin-top:0">Bar = actual; green tick = what the flight plan predicted. Variance = how far actual landed from plan, as a % of plan (hover for $); green is better than plan (revenue above it, costs below it).</p><div class="bars" id="deb"></div></div>
     <div class="card"><h3 id="acc-t"></h3><details class="ins sm"><summary>How to read this chart</summary><p class="note" style="margin-top:6px" id="acc-how"></p></details><div class="fig" id="acc" style="min-height:240px"></div><p class="note" id="q3n"></p></div>
   </div>
 </section>
@@ -973,9 +973,15 @@ function drawDebrief() {
   const rows = M.rows.filter(r => idx.some(i => r.A.has(i)) || Pv(r));
   const dm = Math.max(1, ...rows.filter(r => !r.below).map(r => Math.max(A(r), Pv(r)))) * 1.06;
   const good = (r, a, p) => r.part === "rev" ? a >= p : a <= p;
-  const vcell = (d, ok) => `<span class="n ${Math.abs(d) < 500 ? "mut" : ok ? "pos" : "neg"}">${Math.abs(d) < 500 ? "0" : (d > 0 ? "+" : "−") + K(Math.abs(d))}</span>`;
-  const row = r => { const a = A(r), p = Pv(r), d = a - p; return `<div class="r"><span>${esc(r.name)}</span><span class="t"><i style="width:${Math.max(0, a) / dm * 100}%"></i><u style="left:${Math.min(Math.max(0, p) / dm * 100, 99.5)}%"></u></span><span class="n">${K(a)}</span><span class="n mut">${K(p)}</span>${vcell(d, good(r, a, p))}</div>`; };
-  const totR = (lab, a, p, isRev) => `<div class="r tot"><span>${lab}</span><span class="t0"></span><span class="n">${K(a)}</span><span class="n mut">${K(p)}</span>${vcell(a - p, isRev ? a >= p : a <= p)}</div>`;
+  // variance as a % of plan (hover for $); a line with no plan shows a dash
+  const vcell = (a, p, ok) => {
+    const d = a - p; if (Math.abs(d) < 500) return `<span class="n mut">0%</span>`;
+    if (Math.abs(p) < 1) return `<span class="n mut" title="No plan">—</span>`;
+    const m = Math.abs(d / p) * 100, t = m < 10 ? m.toFixed(1) : m >= 999 ? "999+" : Math.round(m);
+    return `<span class="n ${ok ? "pos" : "neg"}" title="${d > 0 ? "+" : "−"}$${K(Math.abs(d))}k vs plan">${d > 0 ? "+" : "−"}${t}%</span>`;
+  };
+  const row = r => { const a = A(r), p = Pv(r), d = a - p; return `<div class="r"><span>${esc(r.name)}</span><span class="t"><i style="width:${Math.max(0, a) / dm * 100}%"></i><u style="left:${Math.min(Math.max(0, p) / dm * 100, 99.5)}%"></u></span><span class="n">${K(a)}</span><span class="n mut">${K(p)}</span>${vcell(a, p, good(r, a, p))}</div>`; };
+  const totR = (lab, a, p, isRev) => `<div class="r tot"><span>${lab}</span><span class="t0"></span><span class="n">${K(a)}</span><span class="n mut">${K(p)}</span>${vcell(a, p, isRev ? a >= p : a <= p)}</div>`;
   const grp = (t, g) => { const rs = rows.filter(r => r.group === g); return rs.length ? `<div class="g">${t}</div>` + rs.map(row).join("") : ""; };
   const bA = side(r => r.below, A), bP = side(r => r.below, Pv);
   $("deb").innerHTML = '<div class="r hd"><span></span><span class="t0"></span><span class="n">Actual</span><span class="n">Plan</span><span class="n">Variance</span></div>' +

@@ -71,6 +71,7 @@ A running record of the owner's reactions and observations, so the pieces can be
   - "Once we reach this point in a story, I want to be able to swipe left or right to go to the next or last story. I don't want that for the full article, just once we get to this point, and for the rest of the scroll."
   - "When we get to The Rabbit Hole, it should pause for a moment (like the caption does) and then if you keep scrolling it scrolls to the top. As it gets there the image fades to black for a moment and then the next story fades in. It starts with the photo and then the story card comes up with the scroll and you're right into the next one."
   - "The gap between stories should be a little longer than the gap between story blocks, to signify the shift to a new story."
+- **The Rabbit Hole should stay on the story's subject** (round 14, with a screenshot): the Iditarod story's first related story was "Navy destroyer named for late Sen. Ted Stevens commissioned in Whittier". "This story has nothing to do with the Iditarod. Was it actually linked in the story somewhere?" It was: the reporter linked it from a line on the new CEO's background ("She was on the commissioning committees for the USS Ted Stevens, which was officially put into service in October"). The old rule put every linked story first, newest first, so this side link beat the Iditarod stories.
 
 ## What the owner liked
 
@@ -136,6 +137,7 @@ A running record of the owner's reactions and observations, so the pieces can be
   - The story slides with the finger. The other story's photo fades in and its first card slides in from the side to where it sits when that story opens. Letting go past 30% of the screen's width, or flicking, finishes the swipe; less springs back.
   - At either end of the edition the story gives a little and springs back.
   - The first time a reader reaches the zone, a short note says they can swipe.
+- **Related stories, on-topic links first (round 14):** when a story has a subsection (Iditarod, say), linked stories from that subsection come before side links, newest first within each group. Of the 16 stories, only the Iditarod story changed. Its Rabbit Hole is now Mark Nordman named interim CEO, Rob Urbach to step down, and the Expedition Class story. In production, Arc's story tags would make this match more precise than the URL's subsection.
 - **Related stories (round 8):** adn.com's section and tag RSS feeds came back empty, so the mockup uses (1) earlier ADN stories the reporter linked to in the text, newest first, with titles read from each linked page; (2) stories in today's feed sharing the section and headline words; (3) more from the same section; (4) failing all of those, what's next in the reader's edition. A production build should use the story tags in Arc's content API.
 
 ## References the owner responded to

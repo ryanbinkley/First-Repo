@@ -134,8 +134,15 @@ def related(s, key):
             if re.match(r'https://www\.adn\.com/.+/\d{4}/\d{2}/\d{2}/', h + '/') and h not in seen and 'guidelines' not in h:
                 seen.add(h); hit = [x for x in F if x['link'].rstrip('/') == h]
                 sec = h.split('adn.com/')[1].split('/')
-                out.append({'title': hit[0]['title'] if hit else LT.get(h) or slug_title(h), 'meta': label(sec[0], sec[1] if len(sec) > 1 and not sec[1].isdigit() else '') + ' · ' + date_of(h + '/'), 'href': h + '/', 'why': 'link'})
+                lsub = sec[1] if len(sec) > 1 and not sec[1].isdigit() else ''
+                out.append({'title': hit[0]['title'] if hit else LT.get(h) or slug_title(h), 'meta': label(sec[0], lsub) + ' · ' + date_of(h + '/'), 'href': h + '/', 'why': 'link',
+                            'same': bool(s['sub']) and sec[0] == s['section'] and lsub == s['sub']})
+    # Links on the story's own subject first: when the story has a subsection (Iditarod, say), linked stories
+    # from that subsection come before side links, such as background on a person (round 14: the new
+    # Iditarod CEO's work on the USS Ted Stevens commissioning). Newest first within each group.
     out.sort(key=lambda r: re.search(r'/(\d{4}/\d{2}/\d{2})/', r['href']).group(1), reverse=True)
+    out.sort(key=lambda r: not r['same'])
+    for r in out: del r['same']
     out = out[:3]
     stop = set('the a an of to in for on and at as is are be with by from after before over its it new how what why who says said will can'.split())
     tw = set(w for w in re.findall(r'[a-z]+', s['title'].lower()) if w not in stop and len(w) > 3)

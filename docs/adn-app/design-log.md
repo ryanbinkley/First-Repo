@@ -120,6 +120,9 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Less zooming, and the caption under the photo** (round 27): "now that there is a lot of black space below the zoomed out photo, the caption needs to rise all the way to the bottom of the photo. Then as the photo zooms back in, it fades out." Then: "Another thing: there is too much zooming going on. Once the photo is zoomed out, lets leave it that way for the rest of the scroll."
   - Read as: once a photo is whole it stays whole as the reader reads on; only scrolling back up past its gap zooms it back in. The caption rises with the card above and stops right under the whole photo.
   - With no zoom back in, the caption fades as the next card slides up over it, as it did before round 26.
+- **The same photo on the edition and in the story** (round 28, with a screen recording): "Sometimes the photo for the edition view is less zoomed in than the photo for the story view. So as you're swiping up, it's zooming into the photo more. I don't like that. They should be the same (they should both be the more zoomed version)."
+  - Cause: each layout framed photos for its own open window, and the edition card leaves less room above it. 55 of the 63 photos were framed differently, most of them shown about 1.28× larger in the story (the cross-country photo in the recording went from shown whole above the card to filling more of the screen).
+  - Done: each photo now has one framing, the more zoomed in of the two, on both screens. The edition photo's slow drift (up to 6% zoom and a few pixels of pan) also stops where it is on screen as a story opens, and the story's lead photo is drawn exactly there, so nothing moves. Back on the edition, the drift picks up again.
 
 ## What the owner liked
 
@@ -296,6 +299,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 25: a clipped story leaves the Saved Edition once read, and stays in the Clippings Edition.
 - Dec. 3, round 26: plain cards are the final design (screens 1 and 4); the other screens stay as they were in round 25. In a story, each photo zooms out in its gap to show the whole picture, holds and zooms back in with the scroll, and a reader who stops near the middle is eased there. Tapping the whole photo opens it on its own, to pinch, pan and close with an X. In plain cards, The Rabbit Hole unfolds as it comes up and folds away at the top.
 - Dec. 3, round 27: once a photo has zoomed out it stays whole as the reader reads on (no zooming back in), and its caption rises to sit right under it.
+- Dec. 3, round 28: each photo is framed the same on the edition and in the story (the more zoomed in framing), and its drift holds as a story opens, so swiping up no longer zooms the photo.
 
 ## Open questions
 

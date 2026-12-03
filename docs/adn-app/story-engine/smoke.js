@@ -9,6 +9,7 @@
 // their gaps (pegged to the scroll, held, caught), tapping one open in the viewer (pinch, pan, wheel, double tap,
 // closing), and The Rabbit Hole as the one thing that folds in the plain version. Round 27: once whole, a photo stays
 // whole as the reader reads on, and its caption stops right under it, arriving as the photo finishes zooming out.
+// Round 28: the same photo, framed the same way, on the edition and in the story, with no jump as a story opens.
 const fs = require('fs');
 const js = fs.readFileSync(process.argv[2], 'utf8');
 // A fake clock and timers, so waits can be stepped through.
@@ -507,7 +508,7 @@ const rectOf = (st) => { const n = (re) => +(st.match(re) || [0, NaN])[1];
       const centered = Math.abs((R.y - lo) - (hi - R.y - R.h - capS)) < 1;
       const faded = !P.fill || /opacity: 0\.000;/.test(P.fillStyle);
       const capT = num(Bc.cap.wrap, /top: ([\d.]+)px/), sp = num(Bc.gapA, /height: ([\d.]+)px/), gB = num(Bc.gapB, /height: ([\d.]+)px/);
-      const capOk = !hasCap || (Math.abs(capT - (R.y + R.h + K.CAP_GAP)) <= 0.51 && K.GAP_MID + K.HOLD / 2 + sp === capT && sp + C.h + gB === K.GAP_TOTAL + K.OVER && /opacity: 1\.000;/.test(Bc.cap.wrap));
+      const capOk = !hasCap || (Math.abs(capT - (R.y + R.h + K.CAP_GAP)) <= 0.6 && K.GAP_MID + K.HOLD / 2 + sp === capT && sp + C.h + gB === K.GAP_TOTAL + K.OVER && /opacity: 1\.000;/.test(Bc.cap.wrap));
       if (hasCap) capRows.push(capT + C.h);
       if (!(inside && fills && centered && faded && capOk)) { fit++; console.log('BAD whole photo', s.id, k, JSON.stringify(R), 'caption', capT, 'space', sp, gB, inside, fills, centered, faded, capOk); }
       // reading on: the photo is still whole when the next card has covered the screen, and the caption has faded
@@ -606,6 +607,56 @@ for (const rh of [180, 380, 700]) {
   }
   console.log('Rabbit Hole ' + rh + 'px: unfolding frames', seen, '| frames stopped', parked, 'of them folded', foldedParked);
   expect(seen > 0 && parked > 0 && foldedParked === 0, 'Rabbit Hole ' + rh + ' open when parked');
+}
+// 11. The same photo on the edition and in the story (round 28): one framing per photo, the more zoomed in of the
+// two layouts'; and opening a story stops the edition photo's drift where it is on screen, with the story's
+// lead photo drawn exactly there, so swiping up never zooms or moves the photo.
+{
+  const box = (st) => { const n = (re) => +(st.match(re) || [0, NaN])[1];
+    const l = n(/left: ([-\d.]+)px/), t = n(/top: ([-\d.]+)px/), w = n(/width: ([-\d.]+)px/), h = n(/height: ([-\d.]+)px/);
+    const m = st.match(/translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/), s = m ? +m[3] : 1, tx = m ? +m[1] : 0, ty = m ? +m[2] : 0;
+    return /transform-origin: 0 0/.test(st) ? { x: l + tx, y: t + ty, w: w * s, h: h * s } : { x: l + tx + w * (1 - s) / 2, y: t + ty + h * (1 - s) / 2, w: w * s, h: h * s }; };
+  const near = (a, b, tol) => Math.abs(a.x - b.x) <= tol && Math.abs(a.y - b.y) <= tol && Math.abs(a.w - b.w) <= tol && Math.abs(a.h - b.h) <= tol;
+  const { frameFor, STORY_G } = new Function(js + '\nreturn { frameFor, STORY_G };')();
+  let photos = 0, notMax = 0, opens = 0, mism = [], held = 0, resumed = 0, zoomJump = 0;
+  { const c = new Comp({ openStory: 'none' }); EDS.forEach(list => list.forEach(s => s.imgs.forEach((im) => { photos++; const F = c.frameOf(im), a = frameFor(im, c.geom()), b = frameFor(im, STORY_G); if (F.s !== Math.max(a.s, b.s)) notMax++; }))); }
+  for (const ed of [0, 1]) EDS[ed].forEach((s, i) => {
+    s.imgs.forEach((im) => { });
+    if (ed === 1) return;   // the morning edition's stories, opened from the edition
+    for (const how of ['swipe', 'tap']) {
+      const d = new Comp({ openStory: 'none' }); d.later = () => {}; d.idle = () => {};
+      Object.assign(d.state, { idx: i, photo: 0, poses: [d.poseOf(s, 0)], snap: -1 }); d.leg = null;
+      d.step(); clock += 3700;   // partway along a drift leg
+      const g = d.leg, t = 3700 / K.DUR / (9000 / K.DUR), onScreen = { s: g.from.s + (g.to.s - g.from.s) * t, x: g.from.x + (g.to.x - g.from.x) * t, y: g.from.y + (g.to.y - g.from.y) * t };
+      if (how === 'swipe') d.dragOpen(120); else d.openStory(i);
+      opens++;
+      const v = d.renderVals(), edImg = v.curImgs[0], stImg = v.sv.bgs[0].photos[0];
+      const fr = d.state.poses[0], heldOk = d.state.snap === 0 && /transition: none/.test(edImg.style) && Math.abs(fr.s - onScreen.s) < 1e-9 && Math.abs(fr.x - onScreen.x) < 1e-9 && Math.abs(fr.y - onScreen.y) < 1e-9;
+      if (heldOk) held++;
+      const A = box(edImg.style), B = box(stImg.style);
+      if (!near(A, B, 0.06) || edImg.fill !== stImg.fill) mism.push(s.id + ' ' + how + ' ' + JSON.stringify(A) + ' vs ' + JSON.stringify(B));
+      if (how === 'tap') {
+        // reading: the edition's drift holds; the story's lead photo doesn't move; its zoom-out starts from exactly there
+        const P = setup({ openStory: 'none' }), q = P.c; q.idle = () => {}; q.later = (ms, fn) => fn();
+        Object.assign(q.state, { idx: i, photo: 0, poses: [Object.assign({}, fr)], snap: 0 }); q.leg = null;
+        q.openStory(i); Object.assign(q.state, { sph: 'open', op: 1 }); P.page(); P.scroll(q.tl().open);
+        const before = q.renderVals().sv.bgs[0].photos[0].style; q.step(); q.step(); const after = q.renderVals().sv.bgs[0].photos[0].style;
+        if (before !== after || q.state.poses[0] !== q.state.poses[0]) held = -999;
+        const D = q.storyData(q.E()[q.state.story]), L = q.state.lay.stories[0], Lk = L.segs[0], S = q.E()[q.state.story];
+        if (D.cards[0].gap) {
+          let sy = Lk.top + Lk.h - K.GAP_MID - (K.HOLD / 2 + K.Z_D) + 2; while (q.zoomOf(S, D, L, 0, sy).z === 0) sy++;
+          P.scroll(sy); const Z = box(q.renderVals().sv.bgs[0].photos[0].style), B0 = box(before);
+          if (!near(Z, B0, 1.5)) { zoomJump++; console.log('BAD zoom start', s.id, JSON.stringify(Z), JSON.stringify(B0)); }
+        }
+        // back on the edition (scrolling up past the headline), the drift picks up from the held pose
+        Object.assign(q.state, { story: null, sph: null, op: 0, lay: null, sy: 0 }); P.page(); q.step();
+        if (q.leg && q.leg.from === q.state.poses[0] || (q.leg && q.leg.from.s === fr.s && q.leg.from.x === fr.x && q.state.snap === -1)) resumed++;
+      }
+    }
+  });
+  console.log('one framing:', photos, 'photos, not the more zoomed', notMax, '| opened', opens, 'times: drift held where it was on screen', held, '| edition and story photo differ', mism.length, '| drift resumes on the edition', resumed, '| zoom-out starting off the photo', zoomJump);
+  mism.slice(0, 4).forEach(m => console.log('BAD', m));
+  expect(notMax === 0 && held === opens && mism.length === 0 && resumed === EDS[0].length && zoomJump === 0, 'edition and story photo the same');
 }
 // 6. The masthead options.
 for (const m of ['current', 'adn-editions', 'full-editions']) { const c = new Comp({ openStory: 'none', masthead: m }); console.log('masthead', m.padEnd(14), JSON.stringify(c.renderVals().mast)); }

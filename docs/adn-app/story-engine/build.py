@@ -293,7 +293,7 @@ VARIANTS = [('Edition.dc.html', 'Edition: plain cards', 'fade', False, 'top', 'n
 if __name__ == '__main__':
     import sys
     args = [a for a in sys.argv[1:] if a != '--all']
-    out = args[0] if args else 'canvas8/project/'
+    out = args[0] if args else 'canvas9/project/'
     for fn, title, tr, fold, edge, story, refold, mast in VARIANTS:
         if fn not in FINAL and '--all' not in sys.argv: continue
         js = LOGIC.replace('__DATA__', DATA)

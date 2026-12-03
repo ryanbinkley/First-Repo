@@ -106,7 +106,8 @@ var OPEN_MS = 820, CLOSE_MS = 700;
 // Folded notes in a story: a card folds itself away as its end nears the top of the screen (its bottom
 // edge moving from FOLD_START to FOLD_END), and captions and cards unfold as they rise UNF_R pixels.
 var FOLD_START = Math.round(H * 0.5), FOLD_END = Math.round(H * 0.18), UNF_R = Math.round(H * 0.46);
-// Story photos are framed for the window above the lower third of the screen, and do not move.
+// The story's layout, for framing photos: the window above the lower third of the screen. Each photo is framed
+// for this and for the edition's layout, and both use whichever framing is the more zoomed in (frameOf).
 var STORY_G = { cardTop: CAP_Y, cardH: 100, blurEdge: 'middle', winTop: 44 };
 var PAPER = '#FAFAF8', CARD_PAD = 'padding: 24px 22px 26px;', CAP_PAD = 'padding: 14px 17px 15px;', END_PAD = 'padding: 18px 20px 6px;';
 var CARD_BASE = 'position: relative; box-sizing: border-box; border-radius: ' + RADIUS + 'px; background: ' + PAPER + '; color: #141414; box-shadow: 0 18px 40px rgba(0,0,0,0.3);';
@@ -296,8 +297,31 @@ class Component extends DCLogic {
   // Advance the visible photo to its next waypoint.
   step() {
     var st = this.state, poses = st.poses.slice();
-    poses[st.photo] = this.pose(st.idx, st.photo, poses[st.photo]);
-    this.setState({ poses: poses });
+    // While a story is open, the photo it opened on holds the pose it had (round 28), so it's the same when
+    // the reader comes back.
+    if (st.story !== null && poses[st.photo]) return;
+    // The browser moves the photo to each new waypoint linearly over DRIFT_MS (see renderVals); remember the
+    // leg, so where the photo is on screen can be worked out at any moment (driftNow).
+    var k = st.photo, from = this.driftNow(k);
+    poses[k] = this.pose(st.idx, k, poses[k]);
+    this.leg = { k: k, from: from, to: poses[k], at: Date.now() };
+    this.setState({ poses: poses, snap: -1 });
+  }
+  // Where photo k is on screen right now: partway along its current leg, or at its pose if that was set
+  // without a leg (snapped).
+  driftNow(k) {
+    var st = this.state, to = st.poses[k], g = this.leg;
+    if (!to || !g || g.k !== k || g.to !== to || !g.from || st.snap === k) return to || null;
+    var t = clamp((Date.now() - g.at) / DRIFT_MS, 0, 1);
+    return { s: g.from.s + (to.s - g.from.s) * t, x: g.from.x + (to.x - g.from.x) * t, y: g.from.y + (to.y - g.from.y) * t, h: to.h };
+  }
+  // Opening the story in front stops its photo's drift where it is on screen (no jump: the transform is set
+  // to the value the browser is showing), and the story opens on the photo there (leadPose).
+  holdDrift(i) {
+    var st = this.state, k = st.photo, p = i === st.idx ? this.driftNow(k) : null;
+    if (!p) return {};
+    var poses = st.poses.slice(); poses[k] = p; this.leg = null;
+    return { poses: poses, snap: k };
   }
   rotate() {
     var self = this, st = this.state, s = this.E()[st.idx];
@@ -515,13 +539,13 @@ class Component extends DCLogic {
   }
   openStory(i) {
     if (!this.E()[i] || this.state.story !== null || this.recentDrag()) return;
-    this.setState({ story: i, chain0: i, sph: 'opening', op: 0, sy: 0, lay: null, sw: null });
+    this.setState(Object.assign({ story: i, chain0: i, sph: 'opening', op: 0, sy: 0, lay: null, sw: null }, this.holdDrift(i)));
     this.finishOpen(ease);
   }
   // Swiping up on the edition pulls the story open under the finger.
   dragOpen(dist) {
     var st = this.state, op = clamp(dist / (this.geom().cardTop - S_TOP), 0, 1);
-    if (st.story === null) this.setState({ story: st.idx, chain0: st.idx, sph: 'drag', op: op, sy: 0, lay: null, sw: null });
+    if (st.story === null) this.setState(Object.assign({ story: st.idx, chain0: st.idx, sph: 'drag', op: op, sy: 0, lay: null, sw: null }, this.holdDrift(st.idx)));
     else this.setState({ op: op });
   }
   releaseOpen(flick) {
@@ -802,11 +826,22 @@ class Component extends DCLogic {
   poseOf(s, k, prev) {
     if (!s) return { s: 1, x: 0, y: 0, h: 0 };
     var im = s.imgs[k] || s.imgs[0];
-    return drift(s.tone === 'quiet', prev, frameFor(im, this.geom()));
+    return drift(s.tone === 'quiet', prev, this.frameOf(im));
   }
   // The sharp photo at its automatic frame, plus a blurred fill when it doesn't cover the screen.
-  photo(im, pose, extra, G) {
-    var F = frameFor(im, G || this.geom());
+  // One framing per photo, on the edition and in the story (round 28): of the two layouts' framings, the more
+  // zoomed in. The edition's card leaves less room above it, so on its own it would often show a photo smaller
+  // than the story does, and opening the story would zoom in.
+  frameOf(im) { var a = frameFor(im, this.geom()), b = frameFor(im, STORY_G); return b.s > a.s ? b : a; }
+  // The open story's lead photo keeps the pose (drift) it had on the edition, so opening doesn't move it.
+  leadPose(s) { var st = this.state; return st.story !== null && st.idx === st.story && this.storyS() === s && st.poses[0] ? st.poses[0] : null; }
+  // Photo k's frame in the story as drawn: the lead photo's moved and scaled by its pose.
+  photoF(s, D, k) {
+    var F = D.photos[k].F, p = k === 0 ? this.leadPose(s) : null;
+    return p ? Object.assign({}, F, { ox: F.ox + p.x + F.dw * (1 - p.s) / 2, oy: F.oy + p.y + F.dh * (1 - p.s) / 2, dw: F.dw * p.s, dh: F.dh * p.s }) : F;
+  }
+  photo(im, pose, extra) {
+    var F = this.frameOf(im);
     var mask = '';
     if (!F.full) {
       var top = F.oy > 0 ? 'transparent 0px, #000 46px' : '#000 0px';
@@ -864,7 +899,7 @@ class Component extends DCLogic {
       }) } });
     }
     var photos = s.imgs.slice(0, Math.max(1, m)).map(function (im) {
-      var P = self.photo(im, STILL, '', STORY_G); P.src = im.src; P.cap = im.cap; return P;
+      var P = self.photo(im, STILL, ''); P.src = im.src; P.cap = im.cap; return P;
     });
     var r = s.related || { head: 'Keep reading', items: [] }, why = {};
     r.items.forEach(function (it) { why[it.why] = true; });
@@ -958,7 +993,7 @@ class Component extends DCLogic {
   viewIm() { var s = this.storyS(), v = this.state.view; return s && v ? s.imgs[v.k] : null; }
   openView(k) {
     var self = this, st = this.state, s = this.storyS(), D = this.storyData(s), L = st.lay.stories[0], im = s.imgs[k];
-    var R = this.zoomRect(D.photos[k].F, this.wholeRect(s, D, L, k), ease(this.zoomOf(s, D, L, k, st.sy).z)), V = this.viewFit(im);
+    var R = this.zoomRect(this.photoF(s, D, k), this.wholeRect(s, D, L, k), ease(this.zoomOf(s, D, L, k, st.sy).z)), V = this.viewFit(im);
     // It starts exactly where the photo is in the story, and grows to fit as the rest melts away.
     var from = { s: R.w / V.w, x: R.x - V.x, y: R.y - V.y };
     clearTimeout(this.settleT); cancelAnimationFrame(this.soRaf); this.vPts = {}; this.vTap = null;
@@ -1168,12 +1203,14 @@ class Component extends DCLogic {
     var tr = st.bgSnap ? 'none' : 'opacity 1.2s ease', bk = this.bgOf(D, L);
     var oOut = E ? 1 - clamp((sy - (E.top + E.h - BLACK_D - OUT_D)) / OUT_D, 0, 1) : 1;
     // Each photo zooms out in its gap to show the whole picture, and back in (round 26).
-    var zooming = !!L && (ph === 'open' || ph === 'handoff');
+    var zooming = !!L && (ph === 'open' || ph === 'handoff'), lp = this.leadPose(s);
     var bgs = [{ wrap: 'position: absolute; inset: 0; opacity: ' + oOut.toFixed(3) + ';',
       photos: D.photos.map(function (P, k) {
         var o = Object.assign({}, P, { wrap: 'position: absolute; inset: 0; overflow: hidden; opacity: ' + (k === bk ? 1 : 0) + '; transition: ' + tr + ';' });
-        var e = zooming ? ease(self.zoomOf(s, D, L, k, sy).z) : 0;
-        if (e > 0.0005) { o.style = self.zoomStyle(P.F, self.zoomRect(P.F, self.wholeRect(s, D, L, k), e), e); o.fillStyle = P.fillStyle + ' opacity: ' + (1 - e).toFixed(3) + ';'; }
+        // The lead photo exactly as it is on the edition (round 28).
+        if (k === 0 && lp) o.style = self.photo(s.imgs[0], lp).style;
+        var e = zooming ? ease(self.zoomOf(s, D, L, k, sy).z) : 0, PF = self.photoF(s, D, k);
+        if (e > 0.0005) { o.style = self.zoomStyle(PF, self.zoomRect(PF, self.wholeRect(s, D, L, k), e), e); o.fillStyle = P.fillStyle + ' opacity: ' + (1 - e).toFixed(3) + ';'; }
         return o;
       }) }];
     // The window: the edition card stretching into the story. It plays as a story opens from the edition

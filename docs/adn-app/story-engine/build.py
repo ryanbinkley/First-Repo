@@ -214,7 +214,7 @@ def props(tr, fold, edge, story):
       "progressBar": {"editor": "boolean", "default": True, "section": "Layout"},
       "openStory": {"editor": "enum", "options": ["none"] + IDS, "default": story, "section": "Start"},
       "startAt": {"editor": "enum", "options": ["first", "end"], "default": "first", "section": "Start"},
-      "captionStyle": {"editor": "enum", "options": ["shaded", "mat", "italic", "glass"], "default": "shaded", "section": "Story"},
+      "captionStyle": {"editor": "enum", "options": ["glass", "shaded", "mat", "italic"], "default": "glass", "section": "Story"},
       "$preview": {"width": 390, "height": 844}})
 
 VARIANTS = [('Edition.dc.html', 'Edition: plain cards', 'fade', False, 'top', 'none'),

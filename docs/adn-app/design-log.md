@@ -65,6 +65,7 @@ A running record of the owner's reactions and observations, so the pieces can be
   - **An author bio card** at the end, in its own card, before The Rabbit Hole.
   - **A tighter caption handoff.** "The animation of the next story block coming up as the caption is dissolving is great, but I want it a little tighter": the next card should come up a little sooner, maybe even starting to cover the caption as it dissolves.
   - **Set the caption apart as a different entity**: a subtle border, shading, italics or some other design element. If unsure, show a few options.
+- **Caption style chosen** (round 12): **D, dark glass**, "but let's also put it in italics." And: "The text needs to be justified better so that it runs the full width of the caption card."
 
 ## What the owner liked
 
@@ -93,6 +94,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 | Folded notes with the blur at the top of the card | Dropped (round 8) for the halfway version. | Let the photo run further down behind the card. |
 | Opening a story by lifting a blank card to the top | Replaced (round 9). | The card stretches in place with its text inside; the story is drawn up within it. |
 | Sharp card corners | Round them (round 9). | Cards use a 10 px radius, captions 8 px. |
+| White caption cards (shaded, mat, plain italic) | Chose dark glass in italics (round 12). | Captions read as part of the photo, not the story. |
 | Captions narrower than the story cards | Match the card width (round 11). | Captions are 362 px, the same as story cards. |
 
 ## Constraints and practical notes
@@ -141,6 +143,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 9: same 4 screens. Captions stop 60 px above the bottom; rounded corners on every card, including the folding ones; swipe up on a card to open it (the card's top follows the finger); the opening is now a stretch with the story drawn up inside the card.
 - Dec. 3, round 10: same 4 screens with subject-centered photo framing (YuNet faces, in-focus subject, caption cues). Urbach's face is now centered; so are Rosen, Sullivan, Rollins and Browning (the runner, who was previously framed as a scene).
 - Dec. 3, round 11: same 4 screens plus a **caption options** board (A: shaded warm gray; B: white with a thin inner frame, like a photo mat; C: italic serif; D: dark frosted glass). The story screens use A until the owner picks one; on a computer, the captionStyle Tweak switches between them. Captions are full card width, links are ADN blue and underlined, embeds are gone, and every story with a named author ends with an author card, then The Rabbit Hole.
+- Dec. 3, round 12: captions are dark frosted glass with the text in italic serif (Newsreader, 16 px), justified with hyphenation so each line runs the full width of the card. Every screen uses it; the caption options board marks D as chosen.
 
 ## Open questions
 

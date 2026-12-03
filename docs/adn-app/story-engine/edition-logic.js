@@ -10,17 +10,18 @@ var S_TOP = 56, S_SIDE = 14, S_W = W - 2 * S_SIDE;
 // GAP_B later and slides over the caption as it fades: the next card overlaps the end of the photo's
 // gap by OVER pixels, so the caption stays frozen (sticky) underneath it instead of being pushed up.
 var CAP_Y = 548, CAP_BOTTOM = 60, CAP_W = S_W, GAP_A = 600, GAP_B = 320, OVER = 260, END_GAP = 300;
-// Links in story text, and the four caption treatments (Tweak: captionStyle).
+// Links in story text, and the four caption treatments (Tweak: captionStyle). The owner chose glass, in
+// italic serif, with justified text so each line runs the full width of the caption card.
 var LINK = '#1D5A96';
 var CAP_SKINS = {
   shaded: { box: 'background: #E6E2D8; box-shadow: 0 10px 28px rgba(0,0,0,0.35);', fold: 'background: #E6E2D8; color: #26241F;',
-    text: 'margin-bottom: 6px; font-size: 13px; line-height: 1.45; color: #26241F;', credit: 'font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6F6A5F;' },
+    text: 'margin-bottom: 6px; font-size: 13px; line-height: 1.45; color: #26241F; text-align: justify; -webkit-hyphens: auto; hyphens: auto;', credit: 'font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6F6A5F;' },
   mat: { box: 'background: #FAFAF8; box-shadow: 0 10px 28px rgba(0,0,0,0.35), inset 0 0 0 5px #FAFAF8, inset 0 0 0 6px #C4BFB3;', fold: 'background: #FAFAF8; color: #2A2A2A;',
-    text: 'margin-bottom: 6px; font-size: 13px; line-height: 1.45; color: #2A2A2A;', credit: 'font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #7A7A7A;' },
+    text: 'margin-bottom: 6px; font-size: 13px; line-height: 1.45; color: #2A2A2A; text-align: justify; -webkit-hyphens: auto; hyphens: auto;', credit: 'font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #7A7A7A;' },
   italic: { box: 'background: #FAFAF8; box-shadow: 0 10px 28px rgba(0,0,0,0.35);', fold: 'background: #FAFAF8; color: #2A2A2A;',
-    text: 'margin-bottom: 7px; font-family: Newsreader, Georgia, serif; font-style: italic; font-size: 15.5px; line-height: 1.4; color: #2A2A2A;', credit: 'font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #7A7A7A;' },
+    text: 'margin-bottom: 7px; font-family: Newsreader, Georgia, serif; font-style: italic; font-size: 15.5px; line-height: 1.4; color: #2A2A2A; text-align: justify; -webkit-hyphens: auto; hyphens: auto;', credit: 'font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #7A7A7A;' },
   glass: { box: 'background: rgba(16,16,16,0.58); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); box-shadow: 0 10px 28px rgba(0,0,0,0.3), inset 0 0 0 1px rgba(255,255,255,0.14);', fold: 'background: rgba(26,26,26,0.9); color: #F3F3F1;',
-    text: 'margin-bottom: 6px; font-size: 13px; line-height: 1.45; color: #F3F3F1;', credit: 'font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255,255,255,0.62);' }
+    text: 'margin-bottom: 8px; font-family: Newsreader, Georgia, serif; font-style: italic; font-size: 16px; line-height: 1.42; color: #F3F3F1; text-align: justify; -webkit-hyphens: auto; hyphens: auto;', credit: 'font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255,255,255,0.62);' }
 };
 // Rounded paper: story and edition cards, and the smaller caption cards.
 var RADIUS = 10, CAP_RADIUS = 8;
@@ -391,7 +392,7 @@ class Component extends DCLogic {
       kicker: '', title: '', dek: '', hasDek: false, byline: '', meta: '', saveLabel: '', save: function () {},
       closeStyle: '', close: function () {}, back: function () {}, next: function () {}, nextLabel: '', link: '' };
     var fold = this.opt('fold', false), D = this.storyData(s), lay = st.lay, sy = st.sy, ph = st.sph, G = this.geom();
-    var skin = CAP_SKINS[this.opt('captionStyle', 'shaded')] || CAP_SKINS.shaded;
+    var skin = CAP_SKINS[this.opt('captionStyle', 'glass')] || CAP_SKINS.glass;
     // The background dissolves to photo k once the middle of card k passes the middle of the screen.
     var bgK = 0;
     for (var j = 1; j < D.m; j++) { var Lj = lay && lay.segs[j]; if (Lj && Lj.top - sy + Lj.h / 2 < H / 2) bgK = j; }

@@ -26,7 +26,7 @@ e = html.escape
 opts = [('A', 'shaded', 'Shaded', 'A warm gray card: still paper, but a different stock from the white story cards.'),
         ('B', 'mat', 'Mat', 'White, with a thin inner frame, like the mat around a printed photo.'),
         ('C', 'italic', 'Italic', 'White, with the caption set in italic serif, the way print captions often are.'),
-        ('D', 'glass', 'Dark glass', 'Frosted dark glass: it belongs to the photo, not to the story.')]
+        ('D', 'glass', 'Dark glass, italic (chosen)', 'Frosted dark glass in italic serif, justified to the full width. Now on every story screen.')]
 panels = []
 for letter, key, name, desc in opts:
     box, text, credit = skins[key]

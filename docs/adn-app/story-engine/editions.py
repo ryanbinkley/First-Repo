@@ -3,6 +3,7 @@
 import json, re
 from datetime import datetime
 F = json.load(open('pipe/feed.json'))
+AUTH = json.load(open('pipe/authors.json')); HEADS = json.load(open('pipe/headblobs.json'))
 ROI = {**json.load(open('pipe/roi.json')), **json.load(open('pipe/roi2.json'))}
 BLOB = {**json.load(open('pipe/blobs.json')), **json.load(open('pipe/blobs2.json'))}
 ED1 = ['housing-density', 'education-commissioner', 'pebble', 'clemency', 'abbott-loop', 'iditarod-names', 'uaa-mens-cross-country', 'this-weekend-around-anchorage']
@@ -48,6 +49,45 @@ def anchor(r, cap):
     if g[r['main']][2] > 1.3 * fw: return a   # the photo has a clear main subject: it wins
     a['mx'], a['my'], a['cue'] = round(x + fw / 2, 3), round(y + fh / 2, 3), pos
     return a
+
+OUTLET = re.compile(r'Associated Press|Washington Post|New York Times|Alaska Beacon|Bloomberg|Reuters|Wall Street Journal|Los Angeles Times|Special to|Daily News|Public Media', re.I)
+
+def split_byline(by):
+    """'Fatima Hussein and Matthew Perrone, Associated Press' -> (['Fatima Hussein', 'Matthew Perrone'], 'Associated Press')."""
+    parts = [x.strip() for x in by.split(',')]; outlet = ''
+    if len(parts) > 1 and OUTLET.search(parts[-1]): outlet = parts.pop()
+    elif len(parts) == 1 and OUTLET.search(parts[0]): return [], parts[0]
+    names = [n.strip() for x in parts for n in re.split(r'\s+and\s+', x) if n.strip()]
+    return names, outlet
+
+def plain_text(p): return ''.join(r['t'] for r in p).strip()
+
+def author_card(key, s):
+    """The end-of-story author card, and the story's paragraphs without any tagline moved into it.
+    Staff: name, headshot and bio from adn.com (Arc's credits). Opinion writers and contributors:
+    the italic tagline at the end of the piece ("Trevor Storrs is president and CEO of ..."), moved
+    out of the story. Wire stories: the reporters' names and their news organization.
+    No card when the only byline is an organization ("Associated Press", "Anchorage Daily News")."""
+    paras = list(s['paras']); credits = [c for c in AUTH.get(key, {}).get('people', []) if c['name']]
+    names, outlet = split_byline(s['author'])
+    staff = [c for c in credits if c['bio']]
+    if staff: names, outlet = [c['name'] for c in staff], ''
+    people = []
+    for n in names:
+        c = next((c for c in staff if c['name'] == n), None)
+        people.append({'name': n, 'bio': c['bio'] if c else '', 'img': HEADS.get(n, ''), 'page': c['page'] if c else '', 'org': outlet})
+    # A contributor's tagline: one of the last paragraphs, all in italics, starting with their name.
+    for k in range(len(paras) - 1, max(-1, len(paras) - 4), -1):
+        r = paras[k]; t = plain_text(r)
+        if not all(x['i'] or not x['t'].strip() for x in r): continue
+        who = next((pp for pp in people if t.startswith(pp['name'])), None)
+        if who and not who['bio']:
+            who['bio'] = re.sub(r'\s+([.,])', r'\1', t); paras.pop(k); break
+    if not people: return None, paras, s['author']
+    byline = s['author']
+    if staff and (s['author'] in ('Anchorage Daily News', '') or not any(n in s['author'] for n in names)):
+        byline = ' and '.join(names)
+    return {'label': 'About the author' + ('s' if len(people) > 1 else ''), 'people': people}, paras, byline
 
 def split_cap(alt):
     alt = alt.strip(); m = re.search(r'\(([^()]*)\)\s*$', alt)
@@ -126,11 +166,12 @@ def build(keys, carried):
             r = ROI[n]; cap, cr = split_cap(im['alt'])
             imgs.append({'src': BLOB[n], 'fx': r['fx'], 'fy': r['fy'], 'w': r['w'], 'h': r['h'], 'kind': r['kind'], 'roi': r['roi'], 'fill': r['fill'], **anchor(r, cap),
                          'cap': cap, 'credit': cr, 'at': im['at']})
-        n = len(s['paras']); bk = breaks([im['at'] for im in imgs], n)
+        card, paras, byline = author_card(key, s)
+        n = len(paras); bk = breaks([im['at'] for im in imgs], n)
         imgs = imgs[:len(bk)]
-        ed.append({'id': key, 'kicker': label(s['section'], s['sub']), 'title': s['title'], 'dek': s['dek'], 'byline': s['author'],
+        ed.append({'id': key, 'kicker': label(s['section'], s['sub']), 'title': s['title'], 'dek': s['dek'], 'byline': byline, 'author': card,
                    'mins': max(1, round(s['words'] / 230)), 'nphotos': len(imgs), 'carried': key in carried, 'tone': tone(s),
-                   'imgs': imgs, 'paras': s['paras'], 'breaks': bk, 'related': related(s, key), 'link': s['link']})
+                   'imgs': imgs, 'paras': paras, 'breaks': bk, 'related': related(s, key), 'link': s['link']})
     return ed
 
 E = [build(ED1, CARRIED), build(ED2, set())]

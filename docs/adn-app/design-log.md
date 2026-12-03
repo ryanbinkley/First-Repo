@@ -58,6 +58,13 @@ A running record of the owner's reactions and observations, so the pieces can be
   - **Opening is a stretch, not a lift.** Keep the card's text inside the card the whole time. The card stretches to fill the screen with the headline and subhead at its top, and the article text is pulled up with it, "as if the full size card existed and it's being drawn upward inside the card."
 - **Center the subject of the photo** (round 10). In story mode, the Iditarod story's third photo (Rob Urbach at a media briefing) showed most of his face cut off at the screen's edge, though there was room to move the picture over. "We should use this as training for the app, to center the subject of the photo."
   - **Photo over caption** (owner's rule): "Most times the caption will align with the photo, but if there is a question, default to the natural main subject of the photo over the caption text."
+- **Story mode, round 11 feedback** (from a phone, on a story opened from the edition):
+  - **Captions as wide as the story cards.**
+  - **Links in the story as clickable text** that opens the linked story. "I do like how those are summarized at the end too": call that card **The Rabbit Hole**.
+  - **Leave out scripts** at the end of stories, such as the Hearken question form.
+  - **An author bio card** at the end, in its own card, before The Rabbit Hole.
+  - **A tighter caption handoff.** "The animation of the next story block coming up as the caption is dissolving is great, but I want it a little tighter": the next card should come up a little sooner, maybe even starting to cover the caption as it dissolves.
+  - **Set the caption apart as a different entity**: a subtle border, shading, italics or some other design element. If unsure, show a few options.
 
 ## What the owner liked
 
@@ -86,6 +93,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 | Folded notes with the blur at the top of the card | Dropped (round 8) for the halfway version. | Let the photo run further down behind the card. |
 | Opening a story by lifting a blank card to the top | Replaced (round 9). | The card stretches in place with its text inside; the story is drawn up within it. |
 | Sharp card corners | Round them (round 9). | Cards use a 10 px radius, captions 8 px. |
+| Captions narrower than the story cards | Match the card width (round 11). | Captions are 362 px, the same as story cards. |
 
 ## Constraints and practical notes
 
@@ -106,6 +114,9 @@ A running record of the owner's reactions and observations, so the pieces can be
   - **Five or more small faces of similar size** are a crowd, framed as a scene.
   - **Focus beats the caption.** "President Donald Trump, left, speaks as … Pete Hegseth listens" names Trump first, but he is a blurred shape at the frame's edge and the photographer focused on Hegseth. The app centers Hegseth, and the owner confirmed this is right.
   - **Results:** 12 of 31 photos now frame differently. Every subject photo puts its anchor at the screen's center line. See `story-engine/analyze3.py`.
+- **Story text cleanup (round 11):** inside each paragraph, the RSS feed escapes the story's own markup (sometimes twice), so the mockups showed literal tags (`<i>`, `<b>`, `&amp;`) and the raw embed code for Hearken forms and newsletter sign-ups. The parser now keeps links, bold, italics and subheads and leaves embeds out. The kitchen story got back its 9 section subheads; the weekend guide got back its event names.
+- **Author card (round 11):** ADN staff get their headshot, bio and a "More by" link to their author page, all from the credits Arc embeds in each adn.com story page. Opinion writers and contributors get the italic tagline at the end of their piece ("Trevor Storrs is president and CEO of …"), which moves out of the story into the card. Wire stories list the reporters and their news organization. No card when the byline is only an organization ("Associated Press"). The Iditarod story's RSS byline said "Anchorage Daily News", but its page now credits Zachariah Hughes, so the app uses the page's credit.
+- **Caption handoff (round 11):** the caption freezes, holds for about 260 px of scrolling (was about 460), and the next card then rises over it. The caption fades from the moment the card appears until the card has covered about a third of it. To let the card slide over a frozen caption rather than push it up, each card after a photo overlaps the end of that photo's gap.
 - **Related stories (round 8):** adn.com's section and tag RSS feeds came back empty, so the mockup uses (1) earlier ADN stories the reporter linked to in the text, newest first, with titles read from each linked page; (2) stories in today's feed sharing the section and headline words; (3) more from the same section; (4) failing all of those, what's next in the reader's edition. A production build should use the story tags in Arc's content API.
 
 ## References the owner responded to
@@ -129,6 +140,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 8: 4 screens on two rows. Row 1: plain cards and folded notes (halfway blur), now with a "You're caught up" end card and **Load a new edition** (8 more stories from today, led by any saved-but-unopened stories). Row 2: **story mode**, plain and folded, opening on the Iditarod story. Every one of the 16 stories in both editions opens in story mode.
 - Dec. 3, round 9: same 4 screens. Captions stop 60 px above the bottom; rounded corners on every card, including the folding ones; swipe up on a card to open it (the card's top follows the finger); the opening is now a stretch with the story drawn up inside the card.
 - Dec. 3, round 10: same 4 screens with subject-centered photo framing (YuNet faces, in-focus subject, caption cues). Urbach's face is now centered; so are Rosen, Sullivan, Rollins and Browning (the runner, who was previously framed as a scene).
+- Dec. 3, round 11: same 4 screens plus a **caption options** board (A: shaded warm gray; B: white with a thin inner frame, like a photo mat; C: italic serif; D: dark frosted glass). The story screens use A until the owner picks one; on a computer, the captionStyle Tweak switches between them. Captions are full card width, links are ADN blue and underlined, embeds are gone, and every story with a named author ends with an author card, then The Rabbit Hole.
 
 ## Open questions
 

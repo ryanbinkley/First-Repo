@@ -17,10 +17,11 @@ function check(v, tag) {
 function fakeLay(c, s) {
   const D = c.storyData(s); let y = 56; const segs = [], gaps = [], caps = [];
   D.cards.forEach((card, j) => {
-    let h = 50 + (card.head ? 230 : 0);
+    let h = 50 + (card.head ? 230 : 0) + (card.author ? 130 * card.au.people.length : 0);
     card.paras.forEach(p => { const n = p.runs.reduce((a, r) => a + r.t.length, 0); h += Math.ceil(n / 36) * 27.9 + 16; });
+    if (card.author) y += 16; else if (j > 0) y -= 260;   // OVER: cards after a photo overlap its gap
     segs.push({ top: y, h: Math.round(h) }); y += Math.round(h);
-    if (card.gap) { const capH = 30 + Math.ceil((card.img.cap || '').length / 45) * 18; gaps.push({ top: y, h: 600 + capH + 520 }); caps.push({ top: 0, h: capH }); y += 600 + capH + 520; }
+    if (card.gap) { const capH = 30 + Math.ceil((card.img.cap || '').length / 56) * 19; gaps.push({ top: y, h: 600 + capH + 580 }); caps.push({ top: 0, h: capH }); y += 600 + capH + 580; }
   });
   y += 300; const end = [{ top: y, h: 280 }];
   return { lay: { segs, gaps, caps, end }, total: y + 280 + 200 };
@@ -43,6 +44,15 @@ for (const fold of [false, true]) {
         const bg = v.sv.photos.findIndex(p => p.wrap.includes('opacity: 1;'));
         if (bg !== lastBg) { stats.bgSwitch++; lastBg = bg; }
       }
+      // caption handoff: caption opacity against where the next card's top is on screen
+      if (i === 5 && ed === 0 && !fold) {
+        const g = lay.gaps[0], nx = lay.segs[1], C = lay.caps[0], rows = [];
+        for (let sy = g.top; sy < nx.top; sy += 20) { c.state.sy = sy; const b = c.renderVals().sv.cards[0]; const capTop = 844 - 60 - C.h;
+          const natCap = g.top + 600 - sy; rows.push([sy - g.top, Math.round(Math.max(natCap, capTop)), Math.round(nx.top - sy), +b.cap.wrap.match(/opacity: ([\d.]+)/)[1]]); }
+        const frozen = rows.find(r => r[1] === 844 - 60 - C.h), enters = rows.find(r => r[2] <= 844), first = rows.find(r => r[3] < 1), gone = rows.find(r => r[3] === 0);
+        console.log('handoff (scroll, captionTop, nextTop, opacity): frozen', frozen, '| card enters', enters, '| fade starts', first, '| caption gone', gone, '| capTop', 844 - 60 - C.h);
+      }
+      if (c.storyData(s).cards.some(b => b.author)) stats.authorCards = (stats.authorCards || 0) + 1;
       // phases of the open/close animation
       for (const [ph, op] of [['drag', 0.05], ['drag', 0.5], ['opening', 0.8], ['open', 1], ['leaving', 1], ['closing', 0.3], ['closing', 0]]) { c.state.sph = ph; c.state.op = op; check(c.renderVals(), `${fold} ${s.id} ${ph}`); }
       // caption stop positions

@@ -46,8 +46,18 @@ def edcol(side, lst):
 
 # ---- Story mode pieces ----
 RUNS = ('<sc-for list="{{ p.runs }}" as="r" hint-placeholder-count="2"><sc-if value="{{ r.link }}" hint-placeholder-val="{{ false }}">'
-        '<a href="{{ r.href }}" target="_blank" rel="noopener" style="color: #141414; text-decoration: underline; text-decoration-color: #B4B2AA; text-decoration-thickness: 1px; text-underline-offset: 2px">{{ r.t }}</a></sc-if>'
-        '<sc-if value="{{ r.plain }}" hint-placeholder-val="{{ true }}"><span>{{ r.t }}</span></sc-if></sc-for>')
+        '<a href="{{ r.href }}" target="_blank" rel="noopener" style="{{ r.style }}">{{ r.t }}</a></sc-if>'
+        '<sc-if value="{{ r.plain }}" hint-placeholder-val="{{ true }}"><span style="{{ r.style }}">{{ r.t }}</span></sc-if></sc-for>')
+# The author card: who wrote the story, with their headshot and bio (staff) or their news organization (wire).
+AUTHOR = ('<div style="font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ b.au.label }}</div>'
+  '<sc-for list="{{ b.au.people }}" as="pp" hint-placeholder-count="1"><div style="{{ pp.row }}">'
+  '<div style="display: flex; align-items: center; gap: 12px">'
+  '<sc-if value="{{ pp.hasImg }}" hint-placeholder-val="{{ true }}"><img src="{{ pp.img }}" alt="" draggable="false" style="width: 52px; height: 52px; border-radius: 26px; object-fit: cover; flex-shrink: 0; background: #E3E3E0"></sc-if>'
+  '<div><div style="font-family: Newsreader, Georgia, serif; font-size: 20px; font-weight: 600; line-height: 1.15; color: #141414">{{ pp.name }}</div>'
+  '<sc-if value="{{ pp.hasOrg }}" hint-placeholder-val="{{ false }}"><div style="margin-top: 3px; font-size: 12px; color: #6B6B6B">{{ pp.org }}</div></sc-if></div></div>'
+  '<sc-if value="{{ pp.hasBio }}" hint-placeholder-val="{{ true }}"><p style="margin: 10px 0 0; font-size: 14px; line-height: 1.5; color: #3A3A3A">{{ pp.bio }}</p></sc-if>'
+  '<sc-if value="{{ pp.hasPage }}" hint-placeholder-val="{{ true }}"><a href="{{ pp.page }}" target="_blank" rel="noopener" style="display: inline-block; margin-top: 10px; font-size: 12.5px; font-weight: 600; color: #1D5A96; text-decoration: none">{{ pp.more }} →</a></sc-if>'
+  '</div></sc-for>')
 STORYCARD = ('<sc-if value="{{ b.head }}" hint-placeholder-val="{{ true }}">'
   '<div style="font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ sv.kicker }}</div>'
   '<h1 style="margin: 10px 0 0; font-family: Newsreader, Georgia, serif; font-size: 30px; font-weight: 600; line-height: 1.1; color: #141414">{{ sv.title }}</h1>'
@@ -56,11 +66,12 @@ STORYCARD = ('<sc-if value="{{ b.head }}" hint-placeholder-val="{{ true }}">'
   '<div style="font-size: 12px; line-height: 1.4; color: #3A3A3A">{{ sv.byline }}<br><span style="color: #8A8A8A">{{ sv.meta }}</span></div>'
   '<button type="button" onClick="{{ sv.save }}" style="flex-shrink: 0; height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A; font-family: Inter, sans-serif; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 5px">__BOOKS__{{ sv.saveLabel }}</button>'
   '</div></sc-if>'
-  '<sc-for list="{{ b.paras }}" as="p" hint-placeholder-count="3"><p style="{{ p.style }}">' + RUNS + '</p></sc-for>')
-CAPTION = ('<sc-if value="{{ b.cap.hasText }}" hint-placeholder-val="{{ true }}"><div style="margin-bottom: 6px; font-size: 12.5px; line-height: 1.42; color: #2A2A2A">{{ b.cap.text }}</div></sc-if>'
-  '<div style="font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #7A7A7A">{{ b.cap.credit }}</div>')
-RELATED = ('<div style="font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ sv.rel.head }}</div>'
-  '<div style="margin: 4px 0 8px; font-size: 12px; line-height: 1.4; color: #8A8A8A">{{ sv.rel.sub }}</div>'
+  '<sc-for list="{{ b.paras }}" as="p" hint-placeholder-count="3"><p style="{{ p.style }}">' + RUNS + '</p></sc-for>'
+  '<sc-if value="{{ b.author }}" hint-placeholder-val="{{ false }}">' + AUTHOR + '</sc-if>')
+CAPTION = ('<sc-if value="{{ b.cap.hasText }}" hint-placeholder-val="{{ true }}"><div style="{{ b.cap.textStyle }}">{{ b.cap.text }}</div></sc-if>'
+  '<div style="{{ b.cap.creditStyle }}">{{ b.cap.credit }}</div>')
+RELATED = ('<div style="font-family: Newsreader, Georgia, serif; font-size: 25px; font-weight: 600; font-style: italic; line-height: 1.15; color: #141414">{{ sv.rel.head }}</div>'
+  '<div style="margin: 5px 0 10px; font-size: 12px; line-height: 1.4; color: #8A8A8A">{{ sv.rel.sub }}</div>'
   '<sc-for list="{{ sv.rel.items }}" as="it" hint-placeholder-count="3"><a href="{{ it.href }}" target="_blank" rel="noopener" style="display: block; padding: 12px 0 14px; border-top: 1px solid #E3E3E0; color: #141414; text-decoration: none">'
   '<div style="font-family: Newsreader, Georgia, serif; font-size: 17px; font-weight: 600; line-height: 1.22">{{ it.title }}</div><div style="margin-top: 5px; font-size: 11px; color: #6B6B6B">{{ it.meta }}</div></a></sc-for>')
 
@@ -203,6 +214,7 @@ def props(tr, fold, edge, story):
       "progressBar": {"editor": "boolean", "default": True, "section": "Layout"},
       "openStory": {"editor": "enum", "options": ["none"] + IDS, "default": story, "section": "Start"},
       "startAt": {"editor": "enum", "options": ["first", "end"], "default": "first", "section": "Start"},
+      "captionStyle": {"editor": "enum", "options": ["shaded", "mat", "italic", "glass"], "default": "shaded", "section": "Story"},
       "$preview": {"width": 390, "height": 844}})
 
 VARIANTS = [('Edition.dc.html', 'Edition: plain cards', 'fade', False, 'top', 'none'),

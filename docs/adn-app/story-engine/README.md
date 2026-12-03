@@ -2,22 +2,24 @@
 
 Turns stories from the adn.com RSS feed into a swipeable, photo-first edition and a scrolling story mode, making every layout decision automatically. Built for the Dec. 3 mockups.
 
-## Current pipeline (round 10)
+## Current pipeline (round 11)
 
 Run from a working folder that has a `pipe/` subfolder for inputs and outputs.
 
 | Step | Script | What it decides |
 |---|---|---|
-| 1 | `feed.py` | Reads the RSS feed (full text, photos and captions are already in it). Splits each story into paragraphs, keeping the reporter's links, and records where each photo sits. `python3 feed.py rss.xml pipe/feed.json` |
+| 1 | `feed.py` | Reads the RSS feed (full text, photos and captions are already in it). Splits each story into paragraphs and subheads, keeping the reporter's links, bold and italics, and records where each photo sits. The feed escapes the story's own markup inside each paragraph, sometimes twice, so each paragraph is unescaped until it stops changing. Embeds (Hearken question forms, newsletter sign-ups: anything with a script, iframe or form) are left out. `python3 feed.py rss.xml pipe/feed.json` |
+| 1b | `authors.py` | Reads each story's author credits (name, bio, headshot, author page) from its adn.com page, where Arc embeds them. Production would get these from Arc's author service or the app feed. `python3 authors.py <folder of saved story pages>` writes `pipe/authors.json`. |
 | 2 | `analyze3.py` | Finds how to frame each photo on a tall phone screen. It finds faces with YuNet, picks the subject (the biggest face in focus, ignoring people behind the subject and faces low in the frame), and records an anchor to put in the middle of the screen: that face, or the middle of a group. It also records a box to keep in view. Five or more small faces of similar size count as a crowd, and photos without faces fall back to the salient part of the scene. It flags textures (city aerials, crowds) that can fill the screen. `python3 analyze3.py <photo folder> pipe/roi2.json <path to yunet.onnx>` |
-| 3 | `editions.py` | Builds two editions of 8 stories (the morning edition, then "more of today"). Sets each story's tone, splits captions from credits, uses the caption to pick a group's main person ("Brooke Rollins, left, is joined by…"), places a gap for each photo (the lead photo's after the opening paragraphs, the rest where they sit on adn.com) and picks related stories. Writes `pipe/editions.json`. |
+| 3 | `editions.py` | Builds two editions of 8 stories (the morning edition, then "more of today"). Sets each story's tone, splits captions from credits, uses the caption to pick a group's main person ("Brooke Rollins, left, is joined by…"), builds the author card (staff bio and headshot; an opinion writer's italic tagline, moved out of the story; or a wire story's names and news organization), places a gap for each photo (the lead photo's after the opening paragraphs, the rest where they sit on adn.com) and picks related stories. Writes `pipe/editions.json`. |
 | 4 | `build.py` | Writes the four interactive screens for the design canvas: plain and folded editions, and plain and folded story mode. Uses `edition-logic.js`. |
 | 5 | `smoke.js` | Headless check: opens every story in both editions, scrolls it top to bottom folded and plain, and fails on any NaN or undefined value. `node smoke.js <built script>` |
 | 6 | `anchor-check.js` | Checks that every subject photo's anchor lands on the screen's center line in story framing. `node anchor-check.js <built script>` |
+| 7 | `caption-options.py` | Writes the static board comparing the four caption treatments. |
 
 Related stories need the titles of the pages each story links to. `editions.py` reads them from `pipe/linktitles.tsv` (URL, tab, title), made by fetching each linked adn.com page once and reading its `og:title`. adn.com's section and tag feeds came back empty, so a production build should use the story tags in Arc's content API instead.
 
-`roi.json` and `roi2.json` are the framing results for the two editions' photos. `editions.py` also reads `pipe/blobs.json` and `pipe/blobs2.json`, which map each photo to its uploaded copy on the design canvas.
+`roi.json` and `roi2.json` are the framing results for the two editions' photos. `editions.py` also reads `pipe/blobs.json` and `pipe/blobs2.json`, which map each photo to its uploaded copy on the design canvas, and `pipe/headblobs.json`, which does the same for author headshots (fetched through adn.com's image resizer, cropped square around the face).
 
 ## Earlier rounds
 

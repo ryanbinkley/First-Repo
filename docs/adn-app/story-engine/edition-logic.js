@@ -5,9 +5,23 @@ var ARC_DROP = 58, FOLD_SCALE = 0.56, PLAIN_SCALE = 0.38, EDGE = 8, SLOW_MS = 17
 var SIDE = W - EDGE - (CARD_W / 4) * FOLD_SCALE - W / 2, PLAIN_SIDE = W - EDGE - (CARD_W / 2) * PLAIN_SCALE - W / 2;
 // Story mode: the open story is a column of white cards over its photos, S_SIDE in from each edge.
 var S_TOP = 56, S_SIDE = 14, S_W = W - 2 * S_SIDE;
-// Each photo gets a long gap where it shows on its own. Its caption rises in a small card and freezes
-// with its bottom CAP_BOTTOM above the bottom of the screen, then fades just before the next card comes up.
-var CAP_Y = 548, CAP_BOTTOM = 60, CAP_W = 292, GAP_A = 600, GAP_B = 520, END_GAP = 300;
+// Each photo gets a long gap where it shows on its own. Its caption rises in a card as wide as the story
+// cards and freezes with its bottom CAP_BOTTOM above the bottom of the screen. The next card comes up
+// GAP_B later and slides over the caption as it fades: the next card overlaps the end of the photo's
+// gap by OVER pixels, so the caption stays frozen (sticky) underneath it instead of being pushed up.
+var CAP_Y = 548, CAP_BOTTOM = 60, CAP_W = S_W, GAP_A = 600, GAP_B = 320, OVER = 260, END_GAP = 300;
+// Links in story text, and the four caption treatments (Tweak: captionStyle).
+var LINK = '#1D5A96';
+var CAP_SKINS = {
+  shaded: { box: 'background: #E6E2D8; box-shadow: 0 10px 28px rgba(0,0,0,0.35);', fold: 'background: #E6E2D8; color: #26241F;',
+    text: 'margin-bottom: 6px; font-size: 13px; line-height: 1.45; color: #26241F;', credit: 'font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6F6A5F;' },
+  mat: { box: 'background: #FAFAF8; box-shadow: 0 10px 28px rgba(0,0,0,0.35), inset 0 0 0 5px #FAFAF8, inset 0 0 0 6px #C4BFB3;', fold: 'background: #FAFAF8; color: #2A2A2A;',
+    text: 'margin-bottom: 6px; font-size: 13px; line-height: 1.45; color: #2A2A2A;', credit: 'font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #7A7A7A;' },
+  italic: { box: 'background: #FAFAF8; box-shadow: 0 10px 28px rgba(0,0,0,0.35);', fold: 'background: #FAFAF8; color: #2A2A2A;',
+    text: 'margin-bottom: 7px; font-family: Newsreader, Georgia, serif; font-style: italic; font-size: 15.5px; line-height: 1.4; color: #2A2A2A;', credit: 'font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #7A7A7A;' },
+  glass: { box: 'background: rgba(16,16,16,0.58); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); box-shadow: 0 10px 28px rgba(0,0,0,0.3), inset 0 0 0 1px rgba(255,255,255,0.14);', fold: 'background: rgba(26,26,26,0.9); color: #F3F3F1;',
+    text: 'margin-bottom: 6px; font-size: 13px; line-height: 1.45; color: #F3F3F1;', credit: 'font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255,255,255,0.62);' }
+};
 // Rounded paper: story and edition cards, and the smaller caption cards.
 var RADIUS = 10, CAP_RADIUS = 8;
 // Opening a story stretches the card to fill the screen over OPEN_MS (or under the finger, swiping up).
@@ -17,10 +31,11 @@ var OPEN_MS = 820, CLOSE_MS = 700;
 var FOLD_START = Math.round(H * 0.5), FOLD_END = Math.round(H * 0.18), UNF_R = Math.round(H * 0.46);
 // Story photos are framed for the window above the lower third of the screen, and do not move.
 var STORY_G = { cardTop: CAP_Y, cardH: 100, blurEdge: 'middle', winTop: 44 };
-var PAPER = '#FAFAF8', CARD_PAD = 'padding: 24px 22px 26px;', CAP_PAD = 'padding: 12px 14px 13px;', END_PAD = 'padding: 18px 20px 6px;';
+var PAPER = '#FAFAF8', CARD_PAD = 'padding: 24px 22px 26px;', CAP_PAD = 'padding: 14px 17px 15px;', END_PAD = 'padding: 18px 20px 6px;';
 var STILL = { s: 1, x: 0, y: 0, h: 0 };
 var NOF = { box: '', shadow: '', left: '', right: '', lt: [], rt: [] };
-var NOCAP = { text: '', credit: '', hasText: false, show: false, wrap: '', box: '', foldOn: false, F: NOF };
+var NOCAP = { text: '', credit: '', hasText: false, show: false, wrap: '', box: '', textStyle: '', creditStyle: '', foldOn: false, F: NOF };
+var NOAU = { label: '', people: [] };
 function easeOut(k) { return 1 - Math.pow(1 - k, 3); }
 function ease(k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -115,9 +130,9 @@ function sheet(o) {
 // A piece of a story (a card's end, a card's start, a caption) folded by g: 0 flat, 1 a small square.
 // Folding, the flap goes first and then the right half; unfolding plays it backwards, so a rising card
 // opens left to right first and then top to bottom.
-function paperFold(g, flap, w, hs, ch, offY, pad, r, rt, rb) {
+function paperFold(g, flap, w, hs, ch, offY, pad, r, rt, rb, skin) {
   var ka = clamp((g - 0.5) / 0.5, 0, 1), kb = clamp(g / 0.5, 0, 1);
-  var S = sheet({ w: w, h: hs, a: A_MAX * ease(ka), b: B_MAX * ease(kb), lift: ka, flap: flap, crease: 0.09 * clamp(g * 4, 0, 1), cw: w, ch: ch, offY: offY, inner: pad + ' background: ' + PAPER + '; color: #141414;', r: r, rt: rt, rb: rb });
+  var S = sheet({ w: w, h: hs, a: A_MAX * ease(ka), b: B_MAX * ease(kb), lift: ka, flap: flap, crease: 0.09 * clamp(g * 4, 0, 1), cw: w, ch: ch, offY: offY, inner: pad + ' ' + (skin || 'background: ' + PAPER + '; color: #141414;'), r: r, rt: rt, rb: rb });
   S.box = 'position: absolute; left: 0; top: ' + offY.toFixed(1) + 'px; width: ' + w + 'px; height: ' + hs.toFixed(1) + 'px; perspective: 1400px; pointer-events: none; z-index: 3;';
   return S;
 }
@@ -339,10 +354,24 @@ class Component extends DCLogic {
     for (var j = 0; j <= m; j++) {
       var a = j === 0 ? 0 : B[j - 1], z = j < m ? B[j] : n;
       var paras = s.paras.slice(a, z).map(function (runs, q, arr) {
-        return { style: 'margin: 0 0 ' + (q === arr.length - 1 ? 0 : 16) + 'px; font-family: Newsreader, Georgia, serif; font-size: 18px; line-height: 1.55; color: #1E1E1E;',
-          runs: runs.map(function (r) { return { t: r.t, href: r.href || '', link: !!r.href, plain: !r.href }; }) };
+        var lastP = q === arr.length - 1, sub = !!(runs[0] && runs[0].sub);
+        var style = sub ? 'margin: ' + (q === 0 ? 0 : 12) + 'px 0 ' + (lastP ? 0 : 8) + 'px; font-family: Inter, sans-serif; font-size: 17px; font-weight: 700; line-height: 1.3; color: #141414;'
+          : 'margin: 0 0 ' + (lastP ? 0 : 16) + 'px; font-family: Newsreader, Georgia, serif; font-size: 18px; line-height: 1.55; color: #1E1E1E;';
+        return { style: style, runs: runs.map(function (r) {
+          // Links read as links: ADN blue with an underline. Tapping one opens that story.
+          var st = (r.b ? 'font-weight: 700;' : '') + (r.i ? ' font-style: italic;' : '');
+          if (r.href) st += ' color: ' + LINK + '; text-decoration: underline; text-decoration-color: rgba(29,90,150,0.45); text-decoration-thickness: 1.5px; text-underline-offset: 3px;';
+          return { t: r.t, href: r.href || '', link: !!r.href, plain: !r.href, style: st };
+        }) };
       });
-      cards.push({ head: j === 0, paras: paras, gap: j < m, img: j < m ? s.imgs[j] : null });
+      cards.push({ head: j === 0, paras: paras, gap: j < m, img: j < m ? s.imgs[j] : null, author: false, au: NOAU });
+    }
+    // The author card: its own card right after the story, before The Rabbit Hole.
+    if (s.author && s.author.people && s.author.people.length) {
+      cards.push({ head: false, paras: [], gap: false, img: null, author: true, au: { label: s.author.label, people: s.author.people.map(function (pp, k) {
+        return { name: pp.name, bio: pp.bio, hasBio: !!pp.bio, img: pp.img, hasImg: !!pp.img, org: pp.org, hasOrg: !!pp.org, page: pp.page, hasPage: !!pp.page,
+          more: 'More by ' + pp.name, row: k ? 'margin-top: 16px; padding-top: 16px; border-top: 1px solid #E3E3E0;' : 'margin-top: 14px;' };
+      }) } });
     }
     var photos = s.imgs.slice(0, Math.max(1, m)).map(function (im) {
       var P = self.photo(im, STILL, '', STORY_G); P.src = im.src; P.cap = im.cap; return P;
@@ -350,18 +379,19 @@ class Component extends DCLogic {
     var r = s.related || { head: 'Keep reading', items: [] }, why = {};
     r.items.forEach(function (it) { why[it.why] = true; });
     var sub = why.link && why.topic ? 'From this story’s links, and more on the topic' : why.link ? 'Earlier coverage linked in this story' : why.topic ? 'More on this topic today' : 'Also on adn.com today';
-    var D = { m: m, cards: cards, photos: photos, rel: { head: r.head, sub: sub, items: r.items.slice(0, 3) } };
+    var D = { m: m, cards: cards, photos: photos, rel: { head: 'The Rabbit Hole', sub: sub, items: r.items.slice(0, 3) } };
     this.cache[s.id] = D;
     return D;
   }
   storyVals() {
     var self = this, st = this.state, list = this.E();
     var s = st.story !== null ? list[st.story] : null;
-    if (!s) return { on: false, bg: '', photos: [], showWin: false, win: '', winStory: '', winEd: '', first: { head: true, paras: [] }, ed: {}, scroll: '', content: '', onScroll: function () {}, cards: [],
+    if (!s) return { on: false, bg: '', photos: [], showWin: false, win: '', winStory: '', winEd: '', first: { head: true, paras: [], author: false, au: NOAU }, ed: {}, scroll: '', content: '', onScroll: function () {}, cards: [],
       gapA: '', gapB: '', endGap: '', rel: { head: '', sub: '', items: [] }, end: { wrap: '', flat: '', foldOn: false, F: NOF },
       kicker: '', title: '', dek: '', hasDek: false, byline: '', meta: '', saveLabel: '', save: function () {},
       closeStyle: '', close: function () {}, back: function () {}, next: function () {}, nextLabel: '', link: '' };
     var fold = this.opt('fold', false), D = this.storyData(s), lay = st.lay, sy = st.sy, ph = st.sph, G = this.geom();
+    var skin = CAP_SKINS[this.opt('captionStyle', 'shaded')] || CAP_SKINS.shaded;
     // The background dissolves to photo k once the middle of card k passes the middle of the screen.
     var bgK = 0;
     for (var j = 1; j < D.m; j++) { var Lj = lay && lay.segs[j]; if (Lj && Lj.top - sy + Lj.h / 2 < H / 2) bgK = j; }
@@ -374,7 +404,7 @@ class Component extends DCLogic {
       if (fold && L && L.h > 0) {
         var top = L.top - sy, h = L.h, bot = top + h;
         var start = j === 0 ? Math.min(FOLD_START, S_TOP + h) : FOLD_START;
-        if (j > 0 && top > H - UNF_R && top < H + 40) {
+        if (j > 0 && !c.author && top > H - UNF_R && top < H + 40) {
           // Rising from the bottom: its first stretch arrives as a folded square and opens up.
           var UH = Math.min(h, UNF_R + 30);
           F = paperFold(1 - clamp((H - top) / UNF_R, 0, 1), 'bottom', S_W, UH, h, 0, CARD_PAD, RADIUS, true, UH >= h); foldOn = true;
@@ -392,17 +422,22 @@ class Component extends DCLogic {
         // The caption stops with its bottom CAP_BOTTOM above the screen's bottom edge, holds, and has faded
         // by the time the next card's top comes on screen.
         var capH = C ? C.h : 110, capTop = H - CAP_BOTTOM - capH, next = nx ? nx.top - sy : 1e5;
-        var op = clamp((next - (H - 40)) / 160, 0, 1);
-        var box = 'box-sizing: border-box; width: ' + CAP_W + 'px; ' + CAP_PAD + ' border-radius: ' + CAP_RADIUS + 'px; background: ' + PAPER + '; box-shadow: 0 10px 28px rgba(0,0,0,0.35);';
+        // Fully there until the next card's top comes on screen; gone once that card has covered about a
+        // third of it. So the card rises over the caption as the caption dissolves.
+        var lo = capTop + capH * 0.35, op = clamp((next - lo) / (H + 10 - lo), 0, 1);
+        var box = 'box-sizing: border-box; width: ' + CAP_W + 'px; ' + CAP_PAD + ' border-radius: ' + CAP_RADIUS + 'px; ' + skin.box;
         var CF = NOF, cOn = false;
         if (fold && Gp && C) {
           var nat = Gp.top + GAP_A - sy, cu = clamp((H - nat) / (H - capTop), 0, 1);
-          if (cu < 1 && nat < H + 20) { CF = paperFold(1 - cu, 'bottom', CAP_W, capH, capH, 0, CAP_PAD, CAP_RADIUS, true, true); cOn = true; box += ' visibility: hidden;'; }
+          if (cu < 1 && nat < H + 20) { CF = paperFold(1 - cu, 'bottom', CAP_W, capH, capH, 0, CAP_PAD, CAP_RADIUS, true, true, skin.fold); cOn = true; box += ' visibility: hidden;'; }
         }
         cap = { text: c.img.cap, credit: c.img.credit, hasText: !!c.img.cap, show: !!(c.img.cap || c.img.credit),
-          wrap: 'position: sticky; top: ' + capTop.toFixed(0) + 'px; z-index: 1; width: ' + CAP_W + 'px; opacity: ' + op.toFixed(3) + ';', box: box, foldOn: cOn, F: CF };
+          wrap: 'position: sticky; top: ' + capTop.toFixed(0) + 'px; z-index: 1; width: ' + CAP_W + 'px; opacity: ' + op.toFixed(3) + ';', box: box,
+          textStyle: skin.text, creditStyle: skin.credit, foldOn: cOn, F: CF };
       }
-      return { head: c.head, paras: c.paras, gap: c.gap, wrap: 'position: relative; z-index: 2;', flat: flat, foldOn: foldOn, F: F, cap: cap };
+      // Cards after a photo overlap the end of its gap (see OVER); the author card sits just below the story.
+      var wrap = 'position: relative; z-index: 2;' + (c.author ? ' margin-top: 16px;' : j > 0 ? ' margin-top: -' + OVER + 'px;' : '');
+      return { head: c.head, paras: c.paras, gap: c.gap, author: c.author, au: c.au, wrap: wrap, flat: flat, foldOn: foldOn, F: F, cap: cap };
     });
     // Related stories: the reporter's links, then same-topic stories. With none, what's next in the edition.
     var rel = D.rel;
@@ -412,7 +447,7 @@ class Component extends DCLogic {
         var o = list[(st.story + q) % list.length];
         if (o.id !== s.id) items.push({ title: o.title, meta: o.kicker + ' · ' + o.mins + ' min read', href: o.link });
       }
-      rel = { head: 'Next in your edition', sub: 'Nothing related on adn.com yet, so here’s what’s ahead', items: items };
+      rel = { head: 'The Rabbit Hole', sub: 'Nothing related on adn.com yet, so here’s what’s next in your edition', items: items };
     }
     var EL = lay && lay.end[0], endFlat = cardBase + ' ' + END_PAD, EF = NOF, eOn = false;
     if (fold && EL && EL.h > 0) {
@@ -449,7 +484,7 @@ class Component extends DCLogic {
         if (self.scrollRaf) return;
         self.scrollRaf = requestAnimationFrame(function () { self.scrollRaf = 0; self.measure(el); });
       },
-      cards: cards, gapA: 'height: ' + GAP_A + 'px;', gapB: 'height: ' + GAP_B + 'px;', endGap: 'height: ' + END_GAP + 'px;',
+      cards: cards, gapA: 'height: ' + GAP_A + 'px;', gapB: 'height: ' + (GAP_B + OVER) + 'px;', endGap: 'height: ' + END_GAP + 'px;',
       rel: rel, end: { wrap: 'position: relative; z-index: 2;', flat: endFlat, foldOn: eOn, F: EF },
       kicker: s.kicker, title: s.title, dek: s.dek, hasDek: !!s.dek,
       byline: s.byline === 'Anchorage Daily News' ? 'Anchorage Daily News' : 'By ' + s.byline,

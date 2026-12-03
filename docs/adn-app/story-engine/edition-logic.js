@@ -13,7 +13,7 @@ var S_TOP = 56, S_SIDE = 14, S_W = W - 2 * S_SIDE;
 // pixels left on screen (the owner's mark, round 13), and slides over the caption as it fades. To let it
 // slide over rather than push the frozen (sticky) caption up, the next card overlaps the end of the
 // photo's gap by OVER pixels.
-var CAP_Y = 548, CAP_BOTTOM = 110, RH_BOTTOM = 90, CAP_W = S_W, GAP_A = 480, NEXT_AT = 80, OVER = 260;
+var CAP_Y = 548, CAP_BOTTOM = 110, CAP_W = S_W, GAP_A = 480, NEXT_AT = 80, OVER = 260;
 // The author card sits 16 px below the story. The Rabbit Hole is a little bonus at the end (round 29): it comes up
 // from the bottom of the screen, folded, as the bottom of the author card (the story's last card) reaches three
 // quarters of the way up the screen. END_GAP is the space between them, where the story's last photo shows.
@@ -35,14 +35,16 @@ var HOLD = 200, Z_D = 280, CATCH = HOLD / 2 + 40, GAP_MID = NEXT_AT / 2, WHOLE_P
 // over VIEW_MS. Pinching (two fingers, a trackpad pinch, or a double tap) zooms up to ZOOM_MAX, and a zoomed
 // photo pans with a drag. The X, top right, shrinks it back into the story.
 var ZOOM_MAX = 4, VIEW_MS = 320, VIEW_TOP = 64;
-// Leaving a story (rounds 14, 16 and 18): The Rabbit Hole stops once it is all on screen, its bottom
-// RH_BOTTOM above the bottom of the screen (90 px since round 22, was 60), and holds there for PAUSE pixels
-// of scrolling.
+// Leaving a story (rounds 14, 16, 18 and 30): reading on, the page stops as The Rabbit Hole reaches the middle of
+// the screen and rests there for END_REST ms, then scrolls on (the owner, round 30: "pause for a second before
+// scrolling on"). Until round 29 it held for PAUSE pixels of scrolling instead, its bottom 90 px above the bottom
+// of the screen; PAUSE is 0 now. rhStop is its top while it rests: centered, or S_TOP if it's taller than that.
 // Then it scrolls on up and the photo fades to black over OUT_D pixels of scrolling. After BLACK_D more, as
 // The Rabbit Hole leaves the top of the screen, the reader is back on the edition, at the next story (or
 // the end of the edition), fading in from black (the owner's rule, round 18). From there, swipe for other
 // stories or keep scrolling to open it.
-var PAUSE = 240, OUT_D = 300, BLACK_D = 160;
+var PAUSE = 0, OUT_D = 300, BLACK_D = 160, END_REST = 1000;
+function rhStop(h) { return Math.max(S_TOP, Math.round((H - h) / 2)); }
 // Above each story's first card is the lead: room to scroll up as long as the opening (tl().open). Scrolling
 // up into it folds the story back into its card, following the scroll; at the top the reader is on the
 // edition. That is the way back from a story (round 18; the close button is gone). Let go part way and the
@@ -247,7 +249,7 @@ class Component extends DCLogic {
     }
     if (story === null && this.opt('startAt', 'first') === 'end') idx = list.length;
     this.state = { ed: ed, list: list, idx: idx, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, poses: [],
-      inPose: null, saved: saved, clipped: clipped, led: led, read: {}, passed: {}, opened: opened, toast: '', black: 0, imgWait: null,
+      inPose: null, saved: saved, clipped: clipped, led: led, read: {}, passed: {}, opened: opened, toast: '', rest: false, black: 0, imgWait: null,
       // kind: the edition ('main'), the Saved Edition ('saved'), the Clippings Edition ('clips') or a story down the rabbit hole
       // ('hole'); back: where each way back leads.
       kind: 'main', back: [],
@@ -280,7 +282,7 @@ class Component extends DCLogic {
   }
   componentWillUnmount() {
     if (typeof window !== 'undefined' && window.removeEventListener) window.removeEventListener('keydown', this.onKey);
-    clearTimeout(this.kick); clearInterval(this.driftTimer); clearInterval(this.rotTimer); clearTimeout(this.toastT);
+    clearTimeout(this.kick); clearInterval(this.driftTimer); clearInterval(this.rotTimer); clearTimeout(this.toastT); clearTimeout(this.restT);
     cancelAnimationFrame(this.raf); cancelAnimationFrame(this.scrollRaf); cancelAnimationFrame(this.opRaf); cancelAnimationFrame(this.swRaf); cancelAnimationFrame(this.soRaf); clearTimeout(this.settleT); clearTimeout(this.wheelT); this.timers.forEach(clearTimeout); this.gone = true;
   }
   later(ms, fn) { this.timers.push(setTimeout(fn, ms)); }
@@ -441,7 +443,6 @@ class Component extends DCLogic {
       self.later(HOLE_OPEN_MS, function () {
         if (self.state.kind !== 'hole' || self.state.story !== null || self.state.black) return;
         self.openStory(0);
-        if (!self.hintedHole) { self.hintedHole = true; self.showToast('Swipe either way to go back to ' + placeName(back[back.length - 1].kind)); }
       });
     });
   }
@@ -597,7 +598,6 @@ class Component extends DCLogic {
       lifted = true;
       self.setState({ black: 0, blackSnap: false, snap: -1 }); self.step();
       if (returning) self.showToast('Back in ' + placeName(T.kind));
-      else if (!self.hintedEd && to < list.length) { self.hintedEd = true; self.showToast('Scroll on to open it, or swipe for others'); }
     }
     var ready = to >= list.length || this.photoReady(list[to], function () { self.later(Math.max(0, BLACK_MIN - (Date.now() - t0)), lift); });
     this.setState({ black: 1, blackSnap: true, story: null, sph: null, op: 0, lay: null, sy: 0, sw: null, hs: null,
@@ -666,8 +666,9 @@ class Component extends DCLogic {
       var sk = k === 0 ? this.storyS() : list[st.chain0 + k];
       if (sk && L.segs.length) this.hc[sk.id] = { caps: L.caps.map(function (c) { return c.h; }), h: L.h };
     }
-    var sy = el.scrollTop, open = this.tl().open, ch = { sy: sy, lay: { stories: stories } };
-    var reading = st.story !== null && st.sph === 'open';
+    var sy = el.scrollTop, open = this.tl().open, reading = st.story !== null && st.sph === 'open';
+    if (reading) sy = this.rest(stories[0], sy, el);
+    var ch = { sy: sy, lay: { stories: stories } };
     if (this.opt('fold', false) && !this.opt('refold', true)) this.markOpened(stories, sy);
     if (reading) {
       ch.op = clamp(sy / open, 0, 1); if (sy >= open - 1) this.backReady = true; this.preload(st.story + 1); this.preload(st.story - 1);
@@ -683,20 +684,43 @@ class Component extends DCLogic {
     if (sy <= 0 && this.backReady) { this.backToEdition(); return; }
     if (sy > 0 && sy < open) this.idle(220, function () { self.settle(); });
     else if (sy >= open && !this.state.sw && this.nearGap(stories[0], sy)) this.idle(220, function () { self.catchPhoto(); });
-    // Two hints, once each: swiping changes stories; scrolling back up past the headline leads to the edition.
-    if (!this.hinted && sy > open + 300) { this.hinted = true; this.showToast('Swipe left or right for other stories'); }
-    else if (this.hinted && !this.hintedBack && sy > 0 && sy < open - 40) { this.hintedBack = true; this.showToast('Keep scrolling up to go back to the edition'); }
   }
+  // The Rabbit Hole's rest (the owner, round 30): reading on, the page stops as The Rabbit Hole reaches the middle of
+  // the screen (its top at rhStop) and stays put for END_REST ms, and until a trackpad's momentum has died away (no
+  // wheel for 160 ms, as on the edition), before scrolling on. The scroller stops scrolling meanwhile (overflow
+  // hidden, which also ends a phone's fling). Once each time The Rabbit Hole comes up from below the screen.
+  rest(L, sy, el) {
+    var st = this.state, s = this.storyS(), E = L && L.endwrap[0], R = L && L.end[0];
+    if (!E || !s) return sy;
+    var at = E.top - rhStop(R && R.h ? R.h : 380);
+    if (st.rest) {
+      if (this.restId === s.id) { if (el.scrollTop !== at) el.scrollTop = at; return at; }
+      this.endRest();
+    }
+    if (sy < E.top - H) this.restArmed = true;
+    else if (this.restArmed && sy >= at && sy < E.top + E.h) {
+      var self = this;
+      this.restArmed = false; this.restId = s.id; el.scrollTop = at;
+      clearTimeout(this.restT);
+      this.restT = setTimeout(function wait() {
+        if (Date.now() - (self.lastWheel || 0) < 160) self.restT = setTimeout(wait, 60); else self.endRest();
+      }, END_REST);
+      this.setState({ rest: true });
+      return at;
+    }
+    return sy;
+  }
+  endRest() { clearTimeout(this.restT); this.restT = null; if (this.state.rest) this.setState({ rest: false }); }
   // Reading on until the middle of the screen is READ_AT of the way down the story's text (from its first card's
   // top to its last text card's bottom) counts as reading it. A saved story then leaves the Saved Edition; if
-  // it's clipped, it stays in the Clippings Edition (the owner, round 25).
+  // it's clipped, it stays in the Clippings Edition (the owner, round 25). No note says so (round 30).
   readCheck(L, sy) {
     var st = this.state, s = this.storyS();
     if (!s || !L || st.read[s.id]) return;
     var D = this.storyData(s), nT = D.cards.filter(function (c) { return !c.author; }).length, a = L.segs[0], z = L.segs[nT - 1];
     if (!a || !z || (sy + H / 2 - a.top) / Math.max(1, z.top + z.h - a.top) < READ_AT) return;
     var read = Object.assign({}, st.read), ch = { read: read }; read[s.id] = true;
-    if (st.saved[s.id]) { var saved = Object.assign({}, st.saved); delete saved[s.id]; ch.saved = saved; this.showToast(st.clipped[s.id] ? 'Read. Out of your Saved Edition. Still clipped.' : 'Read. Removed from your Saved Edition'); }
+    if (st.saved[s.id]) { var saved = Object.assign({}, st.saved); delete saved[s.id]; ch.saved = saved; }
     this.setState(ch);
   }
   // Folded notes that stay open: a card counts as open once it has risen UNF_R up the screen (fully
@@ -1164,9 +1188,9 @@ class Component extends DCLogic {
       rel = { head: 'The Rabbit Hole', sub: 'Nothing related on adn.com yet, so here’s what’s next in ' + placeName(hole ? b.kind : st.kind), items: items };
     }
     rel.items = rel.items.map(function (it) { return Object.assign({}, it, { go: function () { self.relTap(it); } }); });
-    // The Rabbit Hole stops once it is all on screen (top T) and holds for PAUSE pixels of scrolling.
+    // The Rabbit Hole rests at T, centered on the screen (round 30, see rest); with PAUSE 0 it doesn't stick there.
     var EW = L && L.endwrap[0], EL = L && L.end[0], rhH = EL && EL.h ? EL.h : 380;
-    var T = Math.max(S_TOP, H - RH_BOTTOM - rhH), rhTop = null;
+    var T = rhStop(rhH), rhTop = null;
     if (EW) { var natT = EW.top - sy; rhTop = natT > T ? natT : Math.min(T, natT + PAUSE); }
     var endFlat = CARD_BASE + ' ' + END_PAD, EF = NOF, eOn = false;
     if (rhTop !== null) {
@@ -1244,7 +1268,7 @@ class Component extends DCLogic {
         st.view ? ' opacity: ' + (st.view.ph === 'open' ? 0 : 1) + '; transition: opacity ' + VIEW_MS + 'ms ease; pointer-events: none;' : ''),
       bg: 'position: absolute; inset: 0; overflow: hidden; background: #000000; opacity: ' + clamp((st.op - 0.1) / 0.6, 0, 1).toFixed(3) + ';',
       bgs: bgs, inc: inc, ecards: ecards, w: w,
-      scroll: 'position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-y; user-select: none; -webkit-user-select: none; opacity: ' + (isOpen ? 1 : 0) + '; pointer-events: ' + (isOpen ? 'auto' : 'none') + ';' + (sw ? ' transform: translateX(' + sw.dx.toFixed(1) + 'px);' : ''),
+      scroll: 'position: absolute; inset: 0; overflow-x: hidden; overflow-y: ' + (st.rest ? 'hidden' : 'auto') + '; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-y; user-select: none; -webkit-user-select: none; opacity: ' + (isOpen ? 1 : 0) + '; pointer-events: ' + (isOpen ? 'auto' : 'none') + ';' + (sw ? ' transform: translateX(' + sw.dx.toFixed(1) + 'px);' : ''),
       scrollRef: this.scrollRef,
       content: 'position: relative; padding: ' + (S_TOP + open) + 'px ' + S_SIDE + 'px 0;',
       onScroll: function (e) {

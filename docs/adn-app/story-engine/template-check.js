@@ -7,7 +7,7 @@ const tpl = html.slice(html.indexOf('<x-dc>'), html.indexOf('</x-dc>'));
 const js = html.slice(html.indexOf('data-dc-script'), html.lastIndexOf('</script>')); const code = js.slice(js.indexOf('>') + 1);
 global.DCLogic = class { constructor(p) { this.props = p; this.state = {}; } setState(o) { Object.assign(this.state, o); } };
 global.requestAnimationFrame = () => 0; global.cancelAnimationFrame = () => 0; global.setTimeout = () => 0; global.clearTimeout = () => 0;
-const [Comp, END_GAP] = new Function(code + '\nreturn [Component, END_GAP];')();
+const [Comp, END_GAP, PAUSE] = new Function(code + '\nreturn [Component, END_GAP, PAUSE];')();
 const smoke = fs.readFileSync(__dirname + '/smoke.js', 'utf8');
 const get = (scope, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), scope);
 function run(vals, tag) {
@@ -39,7 +39,7 @@ if (require.main === module) {
   // the edition; a story opening (the stretch), reading, scrolled back up into the lead (folding back),
   // swiping mid-article, the handoff to the edition, the edition after it; reading on to the story's end,
   // the edition at the next story from black, the end card; and the three mastheads
-  const K = { H: 844, W: 390, S_TOP: 56, PAUSE: 240, END_GAP };
+  const K = { H: 844, W: 390, S_TOP: 56, PAUSE, END_GAP };
   let c = new Comp({}); c.later = () => {}; c.idle = () => {};
   run(c.renderVals(), 'start (' + (c.state.story === null ? 'edition' : 'story') + ')');
   c = new Comp({ openStory: 'none' }); c.later = () => {}; c.idle = () => {};
@@ -61,6 +61,7 @@ if (require.main === module) {
   Object.assign(c.state, { story: null, sph: null, sw: null, lay: null, sy: 0, snap: -1 }); c.scrollRef(null); run(c.renderVals(), 'edition after a swipe');
   c.state.idx = at; c.dragOpen(open); c.state.sph = 'open'; c.state.op = 1; c.needTop = open; c.scrollRef(el);
   const E = F(at).endwrap[0], top = K.S_TOP + open;
+  el.scrollTop = top + E.top + E.h - 200; c.measure(el); run(c.renderVals(), 'The Rabbit Hole resting (' + (c.state.rest ? 'resting' : 'NOT RESTING') + ', scroller ' + (/overflow-y: hidden/.test(c.renderVals().sv.scroll) ? 'held' : 'NOT HELD') + ')'); c.endRest();
   el.scrollTop = top + E.top + E.h - 200; c.measure(el); run(c.renderVals(), 'story end, fading to black');
   el.scrollTop = top + E.top + E.h; c.measure(el); run(c.renderVals(), 'edition at the next story (story ' + c.state.story + ', card ' + c.state.idx + ', black ' + c.state.black + ')');
   c.state.idx = c.n(); c.state.black = 0; run(c.renderVals(), 'end card on the edition');
@@ -85,7 +86,7 @@ if (require.main === module) {
   const cacheH = {}, FH = (k) => { const s = h.E()[k]; return cacheH[s.id] || (cacheH[s.id] = ctx.fakeStory(h, s)); };
   const elH = ctx.fakeEl(h, FH); h.state.sph = 'open'; h.state.op = 1; h.needTop = open; h.scrollRef(elH);
   elH.scrollTop = open + 900; h.measure(elH); run(h.renderVals(), 'down the rabbit hole: reading');
-  const EH = FH(0).endwrap[0]; elH.scrollTop = K.S_TOP + open + EH.top - 100; h.measure(elH); run(h.renderVals(), 'down the rabbit hole: its Rabbit Hole');
+  const EH = FH(0).endwrap[0]; elH.scrollTop = K.S_TOP + open + EH.top - 100; h.measure(elH); run(h.renderVals(), 'down the rabbit hole: its Rabbit Hole'); h.endRest();
   const b = h.state.back[0], sB = b.list[b.idx];
   h.state.sw = { to: -1, home: true, s: sB, dir: 1, dx: -200, pose: h.poseOf(sB, 0) }; run(h.renderVals(), 'swiping out (' + h.renderVals().sv.ecards.length + ' card: ' + h.renderVals().sv.ecards[0].title.slice(0, 20) + ')');
   Object.assign(h.state, { hs: h.storyS(), kind: 'main', list: b.list, idx: b.idx, back: [], sph: 'handoff', op: 0 }); run(h.renderVals(), 'handing back to the edition');

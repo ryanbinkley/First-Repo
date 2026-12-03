@@ -11,6 +11,7 @@
 // whole as the reader reads on, and its caption stops right under it, arriving as the photo finishes zooming out.
 // Round 28: the same photo, framed the same way, on the edition and in the story, with no jump as a story opens.
 // Round 29: The Rabbit Hole comes on screen as the story's last card is three-quarters of the way up.
+// Round 30: reading on, the page rests a second as The Rabbit Hole reaches mid screen; no gesture hints.
 const fs = require('fs');
 const js = fs.readFileSync(process.argv[2], 'utf8');
 // A fake clock and timers, so waits can be stepped through.
@@ -24,7 +25,9 @@ global.DCLogic = class { constructor(p) { this.props = p; this.state = {}; } set
 let rafT = 0, rafSync = false;
 global.requestAnimationFrame = (f) => { if (rafSync) { rafT += 16; f(rafT); } return 0; }; global.cancelAnimationFrame = () => 0;
 const sync = (f) => { rafSync = true; try { return f(); } finally { rafSync = false; } };
-const [Comp, EDS, K] = new Function(js + '\nreturn [Component, EDITIONS, {H, W, S_TOP, S_SIDE, S_W, PAUSE, CAP_BOTTOM, END_GAP, UNF_R, EDITION_SIZE, HANDOFF_MS, CARD_W, DUR, HOLE_OPEN_MS, READ_AT, HOLD, Z_D, CATCH, GAP_MID, TAP_AT, ZOOM_MAX, VIEW_MS, NEXT_AT, GAP_TOTAL, UNF_R, CAP_GAP, OVER}];')();
+const [Comp, EDS, K] = new Function(js + '\nreturn [Component, EDITIONS, {H, W, S_TOP, S_SIDE, S_W, PAUSE, END_REST, CAP_BOTTOM, END_GAP, UNF_R, EDITION_SIZE, HANDOFF_MS, CARD_W, DUR, HOLE_OPEN_MS, READ_AT, HOLD, Z_D, CATCH, GAP_MID, TAP_AT, ZOOM_MAX, VIEW_MS, NEXT_AT, GAP_TOTAL, UNF_R, CAP_GAP, OVER}];')();
+// Every note shown in the run, for the check that no scrolling instructions are left (round 30).
+const shownToasts = new Set(); { const t0 = Comp.prototype.showToast; Comp.prototype.showToast = function (t) { shownToasts.add(t); return t0.call(this, t); }; }
 let bad = 0;
 function check(v, tag) {
   const str = JSON.stringify(v, (k, x) => typeof x === 'function' ? undefined : x);
@@ -71,9 +74,11 @@ function setup(props) {
     else if (c.state.story !== null && !c.scrollEl) c.scrollRef(el);
   };
   page();
-  const scroll = (y) => { el.scrollTop = Math.max(0, Math.min(y, el.maxScroll || y)); c.measure(el); page(); };
+  const rests = [];
+  const scroll = (y) => { el.scrollTop = Math.max(0, Math.min(y, el.maxScroll || y)); c.measure(el); page();
+    if (c.state.rest && !c.holdRest) { rests.push({ sy: c.state.sy, at: clock }); flush(K.END_REST); page(); } };
   const wheel = (dy, dt) => { clock += dt; c.renderVals().wheel({ deltaY: dy, deltaMode: 0 }); page(); };
-  return { c, F, el, page, scroll, wheel };
+  return { c, F, el, page, scroll, wheel, rests };
 }
 const VERS = { plain: { fold: false }, folded: { fold: true, blurEdge: 'middle' }, stayOpen: { fold: true, refold: false, blurEdge: 'middle' } };
 const winDesc = (sv) => sv.w.on ? 'card left ' + num(sv.w.win, /left: ([\d.]+)/) + ' top ' + num(sv.w.win, /top: ([\d.]+)px; width/) + ' width ' + num(sv.w.win, /width: ([\d.]+)/) : 'no card';
@@ -106,7 +111,7 @@ for (const [vn, vp] of Object.entries(VERS)) for (const ed of [0, 1]) EDS[ed].fo
 // 2. Reading on: past the Iditarod story's end, the edition at the next story, from black; a wheel opens it;
 // and so on through the edition to its end card.
 {
-  const { c, F, el, scroll, wheel } = setup({ openStory: 'iditarod-names' }), list = c.E(), open = c.tl().open;
+  const { c, F, el, scroll, wheel, rests } = setup({ openStory: 'iditarod-names' }), list = c.E(), open = c.tl().open;
   c.idle = () => {};
   let sv = c.renderVals().sv;
   console.log('opens at scrollTop', el.scrollTop, '(lead', open + ') | op', c.state.op, '|', winDesc(sv), '|', headDesc(sv));
@@ -116,8 +121,8 @@ for (const [vn, vp] of Object.entries(VERS)) for (const ed of [0, 1]) EDS[ed].fo
     wheel(4, 16); scroll(sy);
     if (c.state.story === null) { mark('on the edition', sy, ['card ' + c.state.idx + ' (' + list[c.state.idx].id + ')', 'black ' + c.state.black, 'snap ' + c.state.blackSnap]); break; }
     const v = c.renderVals(); sv = v.sv;
-    const ew = c.state.lay.stories[0].endwrap[0], T0 = num(sv.chain[0].end.wrap, /top: (\d+)/), nat = ew.top - sy, rhTop = nat > T0 ? nat : Math.min(T0, nat + K.PAUSE);
-    if (rhTop === T0) { mark('Rabbit Hole stops', sy); ev['Rabbit Hole moves on'] = [sy + 4]; }
+    const ew = c.state.lay.stories[0].endwrap[0], rhTop = ew.top - c.state.sy;
+    if (rests.length) mark('Rabbit Hole rests ' + K.END_REST + ' ms', rests[0].sy, ['its top at ' + Math.round(ew.top - rests[0].sy) + ', middle at ' + Math.round(ew.top - rests[0].sy + RH / 2)]);
     const o = num(sv.bgs[0].wrap, /opacity: ([\d.]+)/);
     if (o < 1) mark('photo fading out', sy, ['Rabbit Hole top ' + Math.round(rhTop)]);
     if (o === 0) mark('black', sy, ['Rabbit Hole bottom ' + Math.round(rhTop + RH)]);
@@ -173,7 +178,8 @@ for (const [vn, vp] of Object.entries(VERS)) {
     if ([open, Math.round(open * 0.75 / 8) * 8, Math.round(open / 2 / 8) * 8, Math.round(open / 4 / 8) * 8, 8].includes(y)) { const sv = c.renderVals().sv; path.push(y + ': op ' + c.state.op.toFixed(2) + ', ' + winDesc(sv).replace('card ', '') + ', ' + headDesc(sv)); }
   }
   console.log('--', vn, '| scrolling up:', path.join(' | '));
-  console.log('  hints:', toasts.filter(Boolean).join(' / '));
+  console.log('  hints:', toasts.filter(Boolean).join(' / ') || 'none');
+  expect(toasts.filter(Boolean).length === 0, vn + ' no hints scrolling back up');
   expect(c.state.story === null && c.state.idx === i0, vn + ' back on the edition at the same story');
   const md = midCard(c);
   console.log('  edition card at op 0: window left', (K.W - K.CARD_W) / 2, 'top', G.cardTop, 'width', K.CARD_W, '| edition card', cardDesc(md), '| masthead blur', num(c.renderVals().mastStyle, /blur\(([\d.]+)px/));
@@ -247,7 +253,7 @@ for (const [vn, vp] of Object.entries(VERS)) {
     c.idle = () => {};
     const n = { unfold: 0, foldTop: 0, capFold: 0, rhUnfold: 0, rhFold: 0 }, back = { unfold: 0, foldTop: 0, capFold: 0 }, path = [];
     const endTop = open + F(c.state.story).endwrap[0].top;
-    for (let sy = open; sy < endTop + K.PAUSE + 300; sy += 23) path.push(sy);
+    for (let sy = open; sy < endTop + K.PAUSE + 300; sy += 23) path.push(sy);   // PAUSE is 0 since round 30
     for (let sy = endTop; sy > open; sy -= 23) path.push(sy);
     let down = true;
     path.forEach((sy, q) => { if (q > 0 && sy < path[q - 1]) down = false;
@@ -597,17 +603,17 @@ const rectOf = (st) => { const n = (re) => +(st.match(re) || [0, NaN])[1];
 }
 // A short Rabbit Hole is all open by the time it stops; a tall one too.
 for (const rh of [180, 380, 700]) {
-  const { c, F, scroll } = setup({ openStory: 'iditarod-names' }); c.idle = () => {};
+  const { c, F, scroll, rests } = setup({ openStory: 'iditarod-names' }); c.idle = () => {};
   const f = F(c.state.story); f.end[0].h = rh; f.endwrap[0].h = rh + K.PAUSE; scroll(c.tl().open);
-  const EW = c.state.lay.stories[0].endwrap[0], T = Math.max(K.S_TOP, K.H - 90 - rh);
+  const EW = c.state.lay.stories[0].endwrap[0], T = Math.max(K.S_TOP, Math.round((K.H - rh) / 2));
   let seen = 0, parked = 0, foldedParked = 0;
-  for (let sy = EW.top - K.H - 50; sy < EW.top - T + K.PAUSE - 5; sy += 5) {
-    scroll(sy); const e = c.renderVals().sv.chain[0].end, natT = c.state.lay.stories[0].endwrap[0].top - sy;
+  for (let sy = EW.top - K.H - 50; sy < EW.top - T + 60; sy += 5) {
+    const n0 = rests.length; scroll(sy); const e = c.renderVals().sv.chain[0].end, natT = c.state.lay.stories[0].endwrap[0].top - c.state.sy;
     if (e.foldOn) seen++;
-    if (natT <= T) { parked++; if (e.foldOn) foldedParked++; }
+    if (rests.length > n0) { parked++; if (e.foldOn || natT !== T) foldedParked++; }
   }
-  console.log('Rabbit Hole ' + rh + 'px: unfolding frames', seen, '| frames stopped', parked, 'of them folded', foldedParked);
-  expect(seen > 0 && parked > 0 && foldedParked === 0, 'Rabbit Hole ' + rh + ' open when parked');
+  console.log('Rabbit Hole ' + rh + 'px: unfolding frames', seen, '| rested', parked, 'time(s), its top at', T, '| folded or off the middle then', foldedParked);
+  expect(seen > 0 && parked === 1 && foldedParked === 0, 'Rabbit Hole ' + rh + ' open when it rests');
 }
 // 11. The same photo on the edition and in the story (round 28): one framing per photo, the more zoomed in of the
 // two layouts'; and opening a story stops the edition photo's drift where it is on screen, with the story's
@@ -677,6 +683,56 @@ for (const rh of [180, 380, 700]) {
   });
   console.log('The Rabbit Hole comes on screen in', stories, 'stories with the last card\'s bottom at', Math.min(...rows), '-', Math.max(...rows), 'px (3/4 up: ' + K.H / 4 + ') | off', off, '| not folded as it comes in', notFolded, '| on screen early', early, '| END_GAP', K.END_GAP);
   expect(stories > 0 && off === 0 && notFolded === 0 && early === 0, 'The Rabbit Hole comes in at 3/4');
+}
+// 13. The Rabbit Hole's rest (round 30): in every story, reading on, the page stops once, as The Rabbit Hole reaches
+// the middle of the screen (open, not folded), holds still for a second however the reader scrolls, then scrolls
+// on; a trackpad's leftover momentum keeps it still until it dies away; it rests again only after going back below
+// the screen.
+{
+  let stories = 0, offMid = 0, folded = 0, notHeld = 0, notFreed = 0, twice = 0, again = 0, flow = 0; const tops = [];
+  for (const ed of [0, 1]) EDS[ed].forEach((s) => {
+    const P = setup({ openStory: s.id }), { c, el, scroll } = P; c.idle = () => {}; c.holdRest = true;
+    const open = c.tl().open; scroll(open);
+    const L = c.state.lay.stories[0], EW = L.endwrap[0], rh = L.end[0].h, T = Math.max(K.S_TOP, Math.round((K.H - rh) / 2)), at = EW.top - T;
+    let hit = null;
+    for (let sy = open; sy < EW.top + EW.h && c.state.story !== null; sy += 37) { scroll(sy); if (c.state.rest) { hit = sy; break; } }
+    stories++;
+    if (hit === null) { offMid++; console.log('BAD no rest', s.id); return; }
+    const natT = EW.top - c.state.sy; tops.push(natT);
+    if (c.state.sy !== at || el.scrollTop !== at || (rh <= K.H - 2 * K.S_TOP && Math.abs(natT + rh / 2 - K.H / 2) > 1)) { offMid++; console.log('BAD rest at', s.id, c.state.sy, at, natT); }
+    const v = c.renderVals();
+    if (v.sv.chain[0].end.foldOn) folded++;
+    if (!/overflow-y: hidden/.test(v.sv.scroll) || /^(Read|Swipe|Scroll|Keep)/.test(v.toast || '')) flow++;
+    // scrolling on (or back) during the second does nothing
+    scroll(at + 200); flush(400); scroll(at - 120); flush(500);
+    if (!c.state.rest || c.state.sy !== at) notHeld++;
+    flush(110);
+    if (c.state.rest || !/overflow-y: auto/.test(c.renderVals().sv.scroll)) notFreed++;
+    scroll(at + 60); if (c.state.rest || c.state.sy !== at + 60) twice++;
+    // back up until it's below the screen, and down again: it rests again
+    scroll(EW.top - K.H - 20); scroll(at - 30); scroll(at + 15);
+    if (!(c.state.rest && c.state.sy === at)) again++;
+    flush(K.END_REST + 10); c.holdRest = false;
+    for (let sy = at + 40; c.state.story !== null && sy < 60000; sy += 37) scroll(sy);
+    if (c.state.story !== null || P.rests.length) flow++;
+  });
+  console.log('The Rabbit Hole rests in', stories, 'stories, its top at', Math.min(...tops), '-', Math.max(...tops), 'px | off the middle', offMid, '| folded while resting', folded,
+    '| not held for the second', notHeld, '| not free after it', notFreed, '| stopped twice on the way down', twice, '| not again after going back below', again, '| other trouble', flow);
+  expect(stories > 0 && offMid + folded + notHeld + notFreed + twice + again + flow === 0, 'The Rabbit Hole rests a second at mid screen');
+  // a trackpad's momentum still coming in: it stays still until the wheel has been quiet for 160 ms
+  const { c, scroll } = setup({ openStory: 'iditarod-names' }); c.idle = () => {}; c.holdRest = true; scroll(c.tl().open);
+  const L = c.state.lay.stories[0], at = L.endwrap[0].top - Math.max(K.S_TOP, Math.round((K.H - L.end[0].h) / 2));
+  scroll(at + 5); const t0 = clock;
+  for (let k = 0; k < 90; k++) { flush(16); c.renderVals().wheel({ deltaY: 10, deltaMode: 0 }); }
+  const during = c.state.rest; flush(140); const just = c.state.rest; flush(100);
+  console.log('momentum for', clock - t0 - 240, 'ms: still resting', during, '| 140 ms after the last wheel', just, '| 240 ms after', c.state.rest);
+  expect(during && just && !c.state.rest, 'momentum keeps the rest');
+}
+// 14. No scrolling or swiping instructions, and no note when reading takes a story out of the Saved Edition (round 30).
+{
+  const bad14 = [...shownToasts].filter(t => /swipe|scroll|^Read\./i.test(t));
+  console.log('notes shown in this run:', [...shownToasts].join(' / '), '| instructions or "Read." notes', bad14.length);
+  expect(bad14.length === 0, 'no hints');
 }
 // 6. The masthead options.
 for (const m of ['current', 'adn-editions', 'full-editions']) { const c = new Comp({ openStory: 'none', masthead: m }); console.log('masthead', m.padEnd(14), JSON.stringify(c.renderVals().mast)); }

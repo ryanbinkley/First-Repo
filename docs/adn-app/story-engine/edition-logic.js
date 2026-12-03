@@ -14,8 +14,10 @@ var S_TOP = 56, S_SIDE = 14, S_W = W - 2 * S_SIDE;
 // slide over rather than push the frozen (sticky) caption up, the next card overlaps the end of the
 // photo's gap by OVER pixels.
 var CAP_Y = 548, CAP_BOTTOM = 110, RH_BOTTOM = 90, CAP_W = S_W, GAP_A = 480, NEXT_AT = 80, OVER = 260;
-// The author card sits 16 px below the story; The Rabbit Hole a little further below that, END_GAP (round 15).
-var END_GAP = 28;
+// The author card sits 16 px below the story. The Rabbit Hole is a little bonus at the end (round 29): it comes up
+// from the bottom of the screen, folded, as the bottom of the author card (the story's last card) reaches three
+// quarters of the way up the screen. END_GAP is the space between them, where the story's last photo shows.
+var END_GAP = Math.round(H * 3 / 4);
 // From the bottom of one card to the top of the next: the whole screen less NEXT_AT.
 var GAP_TOTAL = H - NEXT_AT;
 // Photos in story view (the owner, rounds 26 and 27). The edition and the start of a story are unchanged. As a

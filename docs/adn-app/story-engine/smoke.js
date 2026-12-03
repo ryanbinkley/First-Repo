@@ -10,6 +10,7 @@
 // closing), and The Rabbit Hole as the one thing that folds in the plain version. Round 27: once whole, a photo stays
 // whole as the reader reads on, and its caption stops right under it, arriving as the photo finishes zooming out.
 // Round 28: the same photo, framed the same way, on the edition and in the story, with no jump as a story opens.
+// Round 29: The Rabbit Hole comes on screen as the story's last card is three-quarters of the way up.
 const fs = require('fs');
 const js = fs.readFileSync(process.argv[2], 'utf8');
 // A fake clock and timers, so waits can be stepped through.
@@ -657,6 +658,25 @@ for (const rh of [180, 380, 700]) {
   console.log('one framing:', photos, 'photos, not the more zoomed', notMax, '| opened', opens, 'times: drift held where it was on screen', held, '| edition and story photo differ', mism.length, '| drift resumes on the edition', resumed, '| zoom-out starting off the photo', zoomJump);
   mism.slice(0, 4).forEach(m => console.log('BAD', m));
   expect(notMax === 0 && held === opens && mism.length === 0 && resumed === EDS[0].length && zoomJump === 0, 'edition and story photo the same');
+}
+// 12. The Rabbit Hole, a bonus at the end (round 29): in every story it comes on screen, folded and unfolding, just
+// as the bottom of the story's last card (the author card) is three-quarters of the way up the screen.
+{
+  let stories = 0, off = 0, notFolded = 0, early = 0; const rows = [];
+  for (const ed of [0, 1]) EDS[ed].forEach((s) => {
+    const { c, scroll } = setup({ openStory: s.id }); c.idle = () => {};
+    scroll(c.tl().open); const L = c.state.lay.stories[0], last = L.segs[L.segs.length - 1], EW = L.endwrap[0];
+    const D = c.storyData(c.E()[c.state.story]), auth = D.cards[D.cards.length - 1].author;
+    // the first scroll position where The Rabbit Hole's top is on screen
+    const enter = EW.top - K.H + 1;
+    scroll(enter - 1); if (EW.top - c.state.sy < K.H || c.state.story === null) early++;   // still below the screen
+    scroll(enter); const at = c.renderVals().sv.chain[0], bio = last.top + last.h - c.state.sy;
+    stories++; rows.push(bio);
+    if (Math.abs(bio - K.H / 4) > 2) { off++; console.log('BAD end gap', s.id, 'last card bottom at', bio, auth ? '(author card)' : '(story card)'); }
+    if (!at.end.foldOn) notFolded++;
+  });
+  console.log('The Rabbit Hole comes on screen in', stories, 'stories with the last card\'s bottom at', Math.min(...rows), '-', Math.max(...rows), 'px (3/4 up: ' + K.H / 4 + ') | off', off, '| not folded as it comes in', notFolded, '| on screen early', early, '| END_GAP', K.END_GAP);
+  expect(stories > 0 && off === 0 && notFolded === 0 && early === 0, 'The Rabbit Hole comes in at 3/4');
 }
 // 6. The masthead options.
 for (const m of ['current', 'adn-editions', 'full-editions']) { const c = new Comp({ openStory: 'none', masthead: m }); console.log('masthead', m.padEnd(14), JSON.stringify(c.renderVals().mast)); }

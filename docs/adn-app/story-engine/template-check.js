@@ -7,7 +7,7 @@ const tpl = html.slice(html.indexOf('<x-dc>'), html.indexOf('</x-dc>'));
 const js = html.slice(html.indexOf('data-dc-script'), html.lastIndexOf('</script>')); const code = js.slice(js.indexOf('>') + 1);
 global.DCLogic = class { constructor(p) { this.props = p; this.state = {}; } setState(o) { Object.assign(this.state, o); } };
 global.requestAnimationFrame = () => 0; global.cancelAnimationFrame = () => 0; global.setTimeout = () => 0; global.clearTimeout = () => 0;
-const Comp = new Function(code + '\nreturn Component;')();
+const [Comp, END_GAP] = new Function(code + '\nreturn [Component, END_GAP];')();
 const smoke = fs.readFileSync(__dirname + '/smoke.js', 'utf8');
 const get = (scope, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), scope);
 function run(vals, tag) {
@@ -39,7 +39,7 @@ if (require.main === module) {
   // the edition; a story opening (the stretch), reading, scrolled back up into the lead (folding back),
   // swiping mid-article, the handoff to the edition, the edition after it; reading on to the story's end,
   // the edition at the next story from black, the end card; and the three mastheads
-  const K = { H: 844, W: 390, S_TOP: 56, PAUSE: 240, END_GAP: 28 };
+  const K = { H: 844, W: 390, S_TOP: 56, PAUSE: 240, END_GAP };
   let c = new Comp({}); c.later = () => {}; c.idle = () => {};
   run(c.renderVals(), 'start (' + (c.state.story === null ? 'edition' : 'story') + ')');
   c = new Comp({ openStory: 'none' }); c.later = () => {}; c.idle = () => {};

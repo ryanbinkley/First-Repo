@@ -37,6 +37,20 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Use judgement on blur**: some photos don't need it and can fill the phone (e.g. downtown Anchorage from the air).
 - **Plain cards too**: side cards smaller and lower, arcing in like the folded ones.
 - **No editorial/debug overlays for readers**: the "AUTO" note was a mockup aid only and is gone.
+- **Folded notes: blur halfway down the card wins** (Dec. 3, round 8). The top-blur folded version is dropped; keep the plain cards and the halfway-blur folded notes.
+- **An end-of-edition card that offers more** (round 8): "I like that they can feel caught up, but also want them to be able to read more if they want." Chosen: **more of today** (the next batch of today's adn.com stories not in this edition, Alaska first, then national/wire and opinion).
+- **Story mode** (round 8, owner's spec):
+  - Same theme: a large, image-forward background with the text on cards in front.
+  - Opening: the card **rises and expands**, the **masthead blurs out**, the card covers it and **expands downward**.
+  - The first photo shows around the edges, **static, no effects**.
+  - Scroll down to where the photo sits in the story on the website: the card ends and a **huge gap** shows the photo.
+  - The **caption comes up in its own small card**, stops about **a third of the way up** from the bottom and freezes.
+  - Scrolling on **fades the caption** and brings up the **next card**, which covers the photo again.
+  - With 2–3 photos, the background **dissolves to the next photo halfway through the next card**. Repeat to the end.
+  - At the end, a **small separate card of related stories**.
+  - Same for plain and folded. Folded difference: as a card reaches the top of the screen **it folds itself**, and the **caption and next card unfold** as they rise from the bottom.
+  - Where the first gap goes: **after the opening paragraphs** (about 4, sooner if the second photo is close). Later gaps go exactly where each photo sits on adn.com.
+  - Related stories: **both** the reporter's own links in the story and same-topic stories.
 
 ## What the owner liked
 
@@ -47,6 +61,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Pry's animations, and stories layered over video and photos (Dec. 3). Shared a screen recording of its chapter menu.
 - The **low-positioned card** (photo-forward) and the **progress bar** (Dec. 3, round 3).
 - The edition mockup direction overall (Dec. 3): "I like this direction." Specifically the **Anchorage Daily News masthead** and the **white story cards**.
+- The **folded notes with the blur halfway down the card** (Dec. 3, round 8): "the best version of the folded notes."
 
 ## What the owner rejected, and why
 
@@ -60,6 +75,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 | Wipe with the finger, wipe from the top, slide | Ditched (Dec. 3). | Keep transitions simple: crossfade or opposite-side wipe. |
 | Typewriter / typed-note look | "It's weird" (Dec. 3). | Keep ADN's own type on cards. |
 | Caption bar on the edition screen | Remove (Dec. 3). | Captions belong in the story view. |
+| Folded notes with the blur at the top of the card | Dropped (round 8) for the halfway version. | Let the photo run further down behind the card. |
 
 ## Constraints and practical notes
 
@@ -68,6 +84,8 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Needs a **focal point** for each photo so automatic cropping never cuts off faces. Software sets it automatically (face detection plus "what stands out" analysis); editors can correct it but never have to.
 - Stories with zero or one photo need a good **text-led fallback**.
 - **Framing rule (Dec. 3):** a phone held upright shows only about a third of a horizontal photo when it fills the screen. So the app finds a region of interest (people, or the salient part of a scene) and fits it in the open window between the masthead and the card. Close shots still fill the screen; wide scenes are shown as wide as possible over a blurred copy of themselves and pan slowly. Face detection must reject false faces (doors, roofs) by checking for skin tones and an eye. See `story-engine/analyze2.py`. Judgement added Dec. 3: photos whose detail is spread evenly (city aerials, crowds) are textures and fill the screen; so does any photo that loses only a sliver (≤15% of scale) by filling.
+- **Story-mode layout rule (round 8):** the story text is split into cards at each photo's position in the adn.com story. The lead photo's gap goes after paragraph 4 (or 2 paragraphs before the second photo, if that comes sooner); gaps are at least 2 paragraphs apart (a photo too close to the one before moves down; with no room left before the end, it is left out). Story photos are framed for the open window above the frozen caption and do not move.
+- **Related stories (round 8):** adn.com's section and tag RSS feeds came back empty, so the mockup uses (1) earlier ADN stories the reporter linked to in the text, newest first, with titles read from each linked page; (2) stories in today's feed sharing the section and headline words; (3) more from the same section; (4) failing all of those, what's next in the reader's edition. A production build should use the story tags in Arc's content API.
 
 ## References the owner responded to
 
@@ -87,10 +105,11 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 5: folded notes now sit fully on screen at the left and right edges (about 68×84 px); a full-width drag plays both unfolds in order; auto-finish takes up to 1.7 s; tap a folded note to bring it in.
 - Dec. 3, round 6: smart framing on both screens; folded notes rest lower and arc up as they unfold.
 - Dec. 3, round 7: 3 screens. Plain cards with small, low side cards; folded notes with blur at the card's top; folded notes with blur halfway down the card. Texture photos fill the screen.
-- Next: **story mode** (what happens when you tap into a story).
+- Dec. 3, round 8: 4 screens on two rows. Row 1: plain cards and folded notes (halfway blur), now with a "You're caught up" end card and **Load a new edition** (8 more stories from today, led by any saved-but-unopened stories). Row 2: **story mode**, plain and folded, opening on the Iditarod story. Every one of the 16 stories in both editions opens in story mode.
 
 ## Open questions
 
+- When does a saved story stop carrying over? (Mockup: once the reader opens it.)
 - How many stories per edition, and how many editions a day?
 - Who decides the order: editors, the reader's history, or both?
 - What happens to a carried-over story that has been updated since the reader saved it?

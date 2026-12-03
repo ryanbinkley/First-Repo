@@ -1,0 +1,115 @@
+# Story engine, v3: builds two editions from the adn.com feed with everything story mode needs:
+# paragraphs (with links), where each photo's gap goes, captions, photo framing data and related stories.
+import json, re
+from datetime import datetime
+F = json.load(open('pipe/feed.json'))
+ROI = {**json.load(open('pipe/roi.json')), **json.load(open('pipe/roi2.json'))}
+BLOB = {**json.load(open('pipe/blobs.json')), **json.load(open('pipe/blobs2.json'))}
+ED1 = ['housing-density', 'education-commissioner', 'pebble', 'clemency', 'abbott-loop', 'iditarod-names', 'uaa-mens-cross-country', 'this-weekend-around-anchorage']
+# Edition 2, "more of today": Alaska-section stories first, then national/wire, then opinion.
+ED2 = ['trump-has-asked', 'transportation-secretary', 'crazy-november', 'supreme-court-weighs', 'trump-administration-proposes-new-school-lunch', '9-kitchen', 'opinion-measles', 'opinion-before-you-ban']
+import html
+LT = {}
+for line in open('pipe/linktitles.tsv'):
+    u, _, t = line.rstrip('\n').partition('\t')
+    if t: LT[u.rstrip('/')] = html.unescape(t)
+CARRIED = {'housing-density', 'education-commissioner'}
+KICK = {('alaska-news', 'anchorage'): 'Anchorage', ('alaska-news', ''): 'Alaska', ('alaska-news', 'crime-courts'): 'Crime & courts', ('politics', ''): 'Politics',
+        ('sports', 'uaa-athletics'): 'Sports · UAA', ('outdoors-adventure', 'iditarod'): 'Iditarod', ('arts', ''): 'Things to do', ('alaska-news', 'military'): 'Military',
+        ('alaska-news', 'aviation'): 'Aviation', ('nation-world', ''): 'Nation & world', ('opinions', ''): 'Opinion', ('alaska-life', 'advice'): 'Life',
+        ('business-economy', ''): 'Business', ('sports', 'national-sports'): 'Sports'}
+VIOLENT = r'\b(killed|died|death|dead|murder\w*|shooting|shot|homicide|fatal|execution|assault|rape|manslaughter|victim\w*)\b'
+PROPER = {'anchorage', 'alaska', 'alaskans', 'alaskan', 'iditarod', 'assembly', 'dunleavy', 'pebble', 'juneau', 'fairbanks', 'trump', 'senate', 'legislature', 'bristol',
+          'bay', 'kenai', 'mat-su', 'sullivan', 'murkowski', 'begich', 'peltola', 'dec', 'nov', 'abbott', 'loop', 'mmhop', 'hegseth', 'pentagon', 'cashman', 'mackey', 'nome', 'willow'}
+ACRO = {'epa', 'uaa', 'faa', 'cfp', 'ceo', 'us', 'u.s.', 'mmhop', 'apd', 'gop', 'nfl'}
+
+def plain(p): return ''.join(r['t'] for r in p)
+def find(key): return [x for x in F if key in x['link']][0]
+def split_cap(alt):
+    alt = alt.strip(); m = re.search(r'\(([^()]*)\)\s*$', alt)
+    return (alt[:m.start()].strip(), m.group(1).strip()) if m else (alt, '')
+def tone(s):
+    hits = set(re.findall(VIOLENT, ' '.join(plain(p) for p in s['paras']).lower()))
+    if s['sub'] == 'crime-courts' or len(hits) >= 3: return 'quiet'
+    return 'lively' if s['section'] in ('sports', 'outdoors-adventure', 'arts') else 'civic'
+def slug_title(url):
+    slug = [p for p in url.rstrip('/').split('/') if p][-1]
+    words = slug.split('-'); out = []
+    fix = {'heres': "here's", 'whats': "what's", 'dont': "don't", 'cant': "can't", 'wont': "won't", 'isnt': "isn't", 'doesnt': "doesn't", 'theyre': "they're", 'youre': "you're"}
+    for i, w in enumerate(words):
+        w = fix.get(w, w)
+        if w in ACRO: w = w.upper()
+        elif w in PROPER or i == 0: w = w[:1].upper() + w[1:]
+        out.append(w)
+    return ' '.join(out)
+def date_of(url):
+    m = re.search(r'/(\d{4})/(\d{2})/(\d{2})/', url)
+    if not m: return ''
+    d = datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    return d.strftime('%b. ') + str(d.day) + ('' if d.year == 2026 else d.strftime(', %Y'))
+def label(sec, sub): return KICK.get((sec, sub), KICK.get((sec, ''), sec.replace('-', ' ').title()))
+
+def breaks(at, n):
+    """Where each photo's gap goes, as a paragraph index. The lead photo (at the top on adn.com) gets its gap
+    after the opening, about 4 paragraphs in, sooner if the second photo is close. The rest go where adn.com has them."""
+    pos = []
+    for k, a in enumerate(at):
+        if k == 0 and a == 0:
+            a = 4 if len(at) < 2 else min(4, max(2, at[1] - 2))
+        if pos: a = max(a, pos[-1] + 2)
+        a = min(max(a, 1), max(1, n - 1))
+        if pos and a <= pos[-1]: break
+        pos.append(a)
+    return pos
+
+def related(s, key):
+    out, seen = [], {s['link'].rstrip('/')}
+    for p in s['paras']:                       # 1) what the reporter linked in the story
+        for r in p:
+            h = r['href'].split('?')[0].rstrip('/')
+            if re.match(r'https://www\.adn\.com/.+/\d{4}/\d{2}/\d{2}/', h + '/') and h not in seen and 'guidelines' not in h:
+                seen.add(h); hit = [x for x in F if x['link'].rstrip('/') == h]
+                sec = h.split('adn.com/')[1].split('/')
+                out.append({'title': hit[0]['title'] if hit else LT.get(h) or slug_title(h), 'meta': label(sec[0], sec[1] if len(sec) > 1 and not sec[1].isdigit() else '') + ' · ' + date_of(h + '/'), 'href': h + '/', 'why': 'link'})
+    out.sort(key=lambda r: re.search(r'/(\d{4}/\d{2}/\d{2})/', r['href']).group(1), reverse=True)
+    out = out[:3]
+    stop = set('the a an of to in for on and at as is are be with by from after before over its it new how what why who says said will can'.split())
+    tw = set(w for w in re.findall(r'[a-z]+', s['title'].lower()) if w not in stop and len(w) > 3)
+    cands = []
+    for x in F:                                  # 2) same topic in today's feed
+        if x['link'].rstrip('/') in seen: continue
+        sc = (2 if x['sub'] and x['sub'] == s['sub'] and x['section'] == s['section'] else 0)
+        sc += 1.5 * len(tw & set(w for w in re.findall(r'[a-z]+', x['title'].lower()) if len(w) > 3))
+        if sc >= 3: cands.append((sc, x))
+    for sc, x in sorted(cands, key=lambda c: -c[0]):
+        if len(out) >= 3: break
+        out.append({'title': x['title'], 'meta': label(x['section'], x['sub']) + ' · ' + date_of(x['link']), 'href': x['link'], 'why': 'topic'})
+    out = out[:3]
+    head = 'Keep reading'
+    if not out:                                  # 3) nothing on the subject: say so, and offer the section instead
+        same = [x for x in F if x['section'] == s['section'] and x['link'] != s['link']][:3]
+        head = 'More in ' + label(s['section'], '')
+        out = [{'title': x['title'], 'meta': label(x['section'], x['sub']) + ' · ' + date_of(x['link']), 'href': x['link'], 'why': 'section'} for x in same]
+    return {'head': head, 'items': out}
+
+def build(keys, carried):
+    ed = []
+    for key in keys:
+        s = find(key); imgs = []
+        for i, im in enumerate(s['images'][:3]):
+            n = f'{key}-{i}'
+            if n not in BLOB: continue
+            r = ROI[n]; cap, cr = split_cap(im['alt'])
+            imgs.append({'src': BLOB[n], 'fx': r['fx'], 'fy': r['fy'], 'w': r['w'], 'h': r['h'], 'kind': r['kind'], 'roi': r['roi'], 'fill': r['fill'],
+                         'cap': cap, 'credit': cr, 'at': im['at']})
+        n = len(s['paras']); bk = breaks([im['at'] for im in imgs], n)
+        imgs = imgs[:len(bk)]
+        ed.append({'id': key, 'kicker': label(s['section'], s['sub']), 'title': s['title'], 'dek': s['dek'], 'byline': s['author'],
+                   'mins': max(1, round(s['words'] / 230)), 'nphotos': len(imgs), 'carried': key in carried, 'tone': tone(s),
+                   'imgs': imgs, 'paras': s['paras'], 'breaks': bk, 'related': related(s, key), 'link': s['link']})
+    return ed
+
+E = [build(ED1, CARRIED), build(ED2, set())]
+json.dump(E, open('pipe/editions.json', 'w'), ensure_ascii=False)
+for ed in E:
+    for s in ed: print(s['id'][:28].ljust(28), s['breaks'], s['related']['head'], [(r['why'], r['title'][:44]) for r in s['related']['items']])

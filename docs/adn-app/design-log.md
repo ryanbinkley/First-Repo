@@ -29,6 +29,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Folded-paper cards** (owner's idea): side cards are folded notes that unfold as they're swiped to the center; creases stay faintly visible; looks like a typed note.
 - **Fold, refined** (Dec. 3, round 4): side cards start as a **small blank square folded twice** (once horizontally, once vertically), fully folded when off to the side. Swiping in, it unfolds **left to right, then top to bottom**, revealing the card. Card keeps the headline and a small subhead.
 - **Progress bar at the very bottom** of the screen.
+- **Fold, round 5** (Dec. 3): the folded paper must be **visible at the sides**; it must visibly **unfold twice** (vertical fold, then horizontal fold); and the swipe/unfold must be **slower**, so the paper visibly opens under the finger.
 - **No editorial/debug overlays for readers**: the "AUTO" note was a mockup aid only and is gone.
 
 ## What the owner liked
@@ -76,6 +77,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, revised: 4 screens. Crossfade, opposite-side wipe, a photo-forward version with low compact cards, and a version with an edition progress bar. Photos drift randomly and rotate every ~7 seconds; crime stories get a gentler push-in only.
 - Dec. 3, round 3: 3 screens. Low card with a thin wordless progress bar; folded typed notes that unfold as you swipe; folded cards in ADN type. Photos drift endlessly between random waypoints.
 - Dec. 3, round 4: 2 screens. Low card with the progress line at the bottom; and the two-way fold (blank square → opens left-right → top-bottom).
+- Dec. 3, round 5: folded notes now sit fully on screen at the left and right edges (about 68×84 px); a full-width drag plays both unfolds in order; auto-finish takes up to 1.7 s; tap a folded note to bring it in.
 - Next: **story mode** (what happens when you tap into a story).
 
 ## Open questions

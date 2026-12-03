@@ -1,5 +1,9 @@
 var EDITION = __DATA__;
-var W = 390, H = 844, SPACING = 264, CARD_W = 252, DUR = 460, ROTATE_MS = 8000, DRIFT_MS = 9000, A_MAX = 176, B_MAX = 179;
+var W = 390, H = 844, SPACING = 264, CARD_W = 244, DUR = 460, ROTATE_MS = 8000, DRIFT_MS = 9000, A_MAX = 174, B_MAX = 177;
+// Folded notes wait at the screen edges at this size; a full swipe or tap plays over SLOW_MS.
+var FOLD_SCALE = 0.56, EDGE = 8, SLOW_MS = 1700, FAST_MS = 600;
+var SIDE = W - EDGE - (CARD_W / 4) * FOLD_SCALE - W / 2;
+function easeOut(k) { return 1 - Math.pow(1 - k, 3); }
 function ease(k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 // Endless drift: each photo wanders between random waypoints at a constant, slow speed.
@@ -50,18 +54,20 @@ class Component extends DCLogic {
     setTimeout(function () { self.setState({ snap: -1 }); self.step(); }, 60);
   }
   // Animate the swipe in JavaScript so the fold plays in order (left-right, then top-bottom) even on arrow taps.
-  tween(toDx, toP, done) {
+  tween(toDx, toP, done, fromRest) {
     var self = this, d0 = this.state.dx, p0 = this.state.p, t0 = null;
+    var frac = Math.max(0.25, Math.abs(toDx - d0) / W);
+    var dur = (this.opt('fold', false) ? SLOW_MS : FAST_MS) * frac, fn = fromRest ? ease : easeOut;
     cancelAnimationFrame(this.raf);
     function frame(now) {
       if (t0 === null) t0 = now;
-      var k = Math.min(1, (now - t0) / DUR), e = ease(k);
+      var k = Math.min(1, (now - t0) / dur), e = fn(k);
       self.setState({ dragging: true, dx: d0 + (toDx - d0) * e, p: p0 + (toP - p0) * e });
       if (k < 1) self.raf = requestAnimationFrame(frame); else done();
     }
     this.raf = requestAnimationFrame(frame);
   }
-  commit(to) {
+  commit(to, fromRest) {
     var self = this, dir = to > this.state.idx ? 1 : -1;
     var passed = Object.assign({}, this.state.passed);
     if (dir > 0 && EDITION[this.state.idx]) passed[EDITION[this.state.idx].id] = true;
@@ -70,7 +76,7 @@ class Component extends DCLogic {
     this.tween(-dir * W, 1, function () {
       self.setState({ idx: to, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, poses: [inPose], inPose: null, snap: 0 });
       setTimeout(function () { self.setState({ snap: -1 }); self.step(); }, 60);
-    });
+    }, fromRest);
   }
   snapBack() {
     var self = this;
@@ -80,7 +86,7 @@ class Component extends DCLogic {
     var to = this.state.idx + dir;
     if (to < 0 || to > this.n() || this.state.to !== null) return;
     this.setState({ to: to, inPose: drift(isQuiet(to)) });
-    this.commit(to);
+    this.commit(to, true);
   }
   showToast(t) { var self = this; clearTimeout(this.toastT); this.setState({ toast: t }); this.toastT = setTimeout(function () { self.setState({ toast: '' }); }, 2200); }
   toggleSave(id) {
@@ -124,7 +130,7 @@ class Component extends DCLogic {
     var ar = a * Math.PI / 180, br = b * Math.PI / 180;
     var extW = hw + hw * Math.max(0, Math.cos(ar)), extH = hh + hh * Math.max(0, Math.cos(br));
     var crease = on ? 0.09 : 0;
-    var paper = 'background: #FAFAF8;', back = 'background: #EFEEE9; background-image: linear-gradient(135deg, rgba(255,255,255,0.5), rgba(0,0,0,0.04));';
+    var paper = 'background: #FAFAF8;', back = 'background: #F1F0EB; background-image: linear-gradient(90deg, rgba(0,0,0,0) 78%, rgba(0,0,0,0.07)), linear-gradient(180deg, rgba(0,0,0,0) 78%, rgba(0,0,0,0.07)), linear-gradient(135deg, rgba(255,255,255,0.55), rgba(255,255,255,0) 60%); box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.10);';
     function shade(angle, axis, row, col) {
       var sn = Math.abs(Math.sin(angle * Math.PI / 180)), layers = [];
       if (crease && row === 1) layers.push('linear-gradient(180deg, rgba(0,0,0,' + crease + ') 0px, rgba(0,0,0,0) 3px, rgba(255,255,255,0.5) 3px, rgba(255,255,255,0) 6px)');
@@ -144,9 +150,9 @@ class Component extends DCLogic {
       return { style: style, front: face, inner: inner, back: face + ' transform: ' + backT + '; ' + back, shade: shade(ang, flap ? 'x' : 'y', row, col), backShade: shade(ang, flap ? 'x' : 'y', -1, -1) };
     }
     var left = 'position: absolute; left: 0; top: 0; width: ' + hw + 'px; height: ' + cardH + 'px; transform-style: preserve-3d;';
-    var right = 'position: absolute; left: ' + hw + 'px; top: 0; width: ' + hw + 'px; height: ' + cardH + 'px; transform-style: preserve-3d; transform-origin: 0 50%; transform: translateZ(' + (6 * ka).toFixed(2) + 'px) rotateY(' + (-a).toFixed(2) + 'deg);';
+    var right = 'position: absolute; left: ' + hw + 'px; top: 0; width: ' + hw + 'px; height: ' + cardH + 'px; transform-style: preserve-3d; transform-origin: 0 50%; transform: translateZ(' + (12 * ka).toFixed(2) + 'px) rotateY(' + (-a).toFixed(2) + 'deg);';
     var shadow = 'position: absolute; left: 0; top: 0; width: ' + extW.toFixed(1) + 'px; height: ' + extH.toFixed(1) + 'px; border-radius: 2px; box-shadow: 0 18px 40px rgba(0,0,0,0.38); transform: translateZ(-1px); pointer-events: none;';
-    return { left: left, right: right, shadow: shadow, lt: [tile(0, 0), tile(1, 0)], rt: [tile(0, 1), tile(1, 1)], dx: (CARD_W - extW) / 2, dy: (cardH - extH) / 2 };
+    return { left: left, right: right, shadow: shadow, lt: [tile(0, 0), tile(1, 0)], rt: [tile(0, 1), tile(1, 1)], extW: extW, extH: extH };
   }
   renderVals() {
     var self = this, st = this.state, N = this.n();
@@ -169,14 +175,24 @@ class Component extends DCLogic {
     var inLayer = L.inc + ' background: #0B0B0B;';
     var cardH = showDek ? 300 : 262;
     var cardTop = low ? (H - 40 - cardH) : Math.round(450 - cardH / 2 + 30);
-    var off = st.dx * SPACING / W, cards = [];
+    var off = st.dx * SPACING / W, cards = [], idle = st.to === null && !st.dragging;
     for (var i = Math.max(0, st.idx - 2); i <= Math.min(N, st.idx + 2); i++) {
-      var rel = (i - st.idx) + off / SPACING, t = Math.min(Math.abs(rel), 1);
-      var x = W / 2 - CARD_W / 2 + (i - st.idx) * SPACING + off;
+      var rel = (i - st.idx) + st.dx / W, ar = Math.abs(rel), t = Math.min(ar, 1), sg = rel < 0 ? -1 : 1;
+      var F = this.fold(t, cardH, fold), sc = 1, cx;
+      if (fold) {
+        // Folded notes sit fully on screen at the edges; past one step away they slide off.
+        cx = W / 2 + sg * (ar <= 1 ? SIDE * ar : SIDE + (ar - 1) * 260);
+        sc = 1 - (1 - FOLD_SCALE) * t;
+      } else {
+        cx = W / 2 + (i - st.idx) * SPACING + off;
+      }
+      var cy = cardTop + cardH / 2;
+      var tx = cx - sc * F.extW / 2, ty = cy - sc * F.extH / 2;
       var op = fold ? 1 : 1 - 0.45 * t;
-      var F = this.fold(t, cardH, fold);
-      var style = 'position: absolute; left: 0; top: ' + cardTop + 'px; width: ' + CARD_W + 'px; height: ' + cardH + 'px; color: #141414; perspective: 1100px; transform-style: preserve-3d; transform: translate(' + (x + F.dx).toFixed(1) + 'px, ' + F.dy.toFixed(1) + 'px); opacity: ' + op.toFixed(3) + '; pointer-events: ' + (i === st.idx && st.to === null ? 'auto' : 'none') + ';';
-      var base = { style: style, F: F, showDek: showDek };
+      var tappable = idle && (i === st.idx || (fold && ar === 1));
+      var style = 'position: absolute; left: 0; top: 0; width: ' + CARD_W + 'px; height: ' + cardH + 'px; color: #141414; perspective: 1100px; transform-style: preserve-3d; transform-origin: 0 0; transform: translate(' + tx.toFixed(1) + 'px, ' + ty.toFixed(1) + 'px) scale(' + sc.toFixed(4) + '); opacity: ' + op.toFixed(3) + '; z-index: ' + (50 - Math.round(ar * 10)) + '; cursor: ' + (i !== st.idx && tappable ? 'pointer' : 'auto') + '; pointer-events: ' + (tappable ? 'auto' : 'none') + ';';
+      var tap = (function (i) { return function () { if (i > self.state.idx) self.go(1); else if (i < self.state.idx) self.go(-1); }; })(i);
+      var base = { style: style, F: F, showDek: showDek, tap: tap };
       if (i < N) {
         var s = EDITION[i];
         cards.push((function (s, i) { return Object.assign(base, { isStory: true, isEnd: false, kicker: s.kicker, title: s.title, dek: s.dek, carried: !!s.carried,
@@ -225,7 +241,7 @@ class Component extends DCLogic {
         self.startX = null;
         if (!self.moved) return;
         var s2 = self.state;
-        if (s2.to !== null && s2.p > 0.2) { self.commit(s2.to); }
+        if (s2.to !== null && s2.p > 0.3) { self.commit(s2.to, false); }
         else if (s2.to !== null || s2.dx !== 0) { self.snapBack(); }
       },
       stop: function (e) { e.stopPropagation(); },
@@ -236,7 +252,7 @@ class Component extends DCLogic {
       cards: cards, endText: endText, restart: function () { self.setState({ idx: 0, photo: 0, prevPhoto: -1, poses: [drift(isQuiet(0))] }); },
       prev: function () { self.go(-1); }, next: function () { self.go(1); },
       prevOpacity: st.idx > 0 ? 1 : 0.25, nextOpacity: st.idx < N ? 1 : 0.25,
-      arrowTop: cardTop + cardH / 2 - 22,
+      arrowTop: cardTop + cardH / 2 - 22, showArrows: !fold,
       toast: st.toast,
       readingOn: st.reading !== null, rd: rd, closeStory: function () { self.closeStory(false); },
       blackStyle: 'position: absolute; inset: 0; background: #000000; pointer-events: ' + (st.black ? 'auto' : 'none') + '; opacity: ' + st.black + '; transition: opacity ' + DUR + 'ms ease;'

@@ -49,6 +49,28 @@ var SWIPE_MS = 420, SWIPE_AT = 0.3, SW_REACH = 1.5, HANDOFF_MS = 320;
 // and decoded ahead, and after a story the black holds until the next photo is ready (at least BLACK_MIN,
 // at most LOAD_CAP; past that the edition comes up without its photo, which fades in once it arrives).
 var BLACK_MIN = 60, LOAD_CAP = 1200;
+// Down the rabbit hole (the owner, round 23): tapping a story in The Rabbit Hole opens it in the app, a detour
+// from the edition. It starts as every story does, its photo with its card, which opens HOLE_OPEN_MS later.
+// Swiping either way, reading on past its end, or scrolling back up past its headline all lead back to the
+// edition at the story the reader went down from. Its own Rabbit Hole goes deeper, with the same way back.
+// EDITIONS[2] holds the stories The Rabbit Hole links to.
+var HOLE = EDITIONS[2] || [], HOLE_OPEN_MS = 500;
+function allStories() { return EDITIONS[0].concat(EDITIONS[1], HOLE); }
+function byId(id) { var A = allStories(); for (var k = 0; k < A.length; k++) if (A[k].id === id) return A[k]; return null; }
+function isHoleStory(s) { return findIdx(HOLE, s.id) >= 0; }
+// Saved Articles and Clippings (the owner, round 23). Saving a story puts it in Saved Articles and at the start
+// of the next edition, once: if the reader doesn't read it there, it stays in Saved Articles only. Reading past
+// READ_AT of a story counts as reading it, and takes a saved story off the list unless it's clipped. Clippings
+// keep stories for good, read or not. Both are editions of their own, opened from the edition's masthead. In
+// the mockup, Clippings starts with two older stories the reader kept.
+var READ_AT = 2 / 3, CLIPPED_AT_START = ['suffering-in-style-expedition', 'epa-to-issue-long'];
+var OFF_BTN = 'border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A;', SAVE_ON = 'border: 1px solid #C9A04A; background: #FBF3E0; color: #8A5A00;',
+  CLIP_ON = 'border: 1px solid #1D5A96; background: #E8EFF6; color: #1D5A96;';
+var CARD_SAVE = 'flex: 1; height: 44px; border-radius: 10px; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; ',
+  CARD_CLIP = 'flex: 0 0 44px; width: 44px; height: 44px; padding: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center; ',
+  PILL_SAVE = 'flex-shrink: 0; height: 40px; padding: 0 14px; border-radius: 20px; font-family: Inter, sans-serif; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 5px; ',
+  PILL_CLIP = 'flex-shrink: 0; width: 40px; height: 40px; padding: 0; border-radius: 20px; display: flex; align-items: center; justify-content: center; ';
+function placeName(kind) { return kind === 'saved' ? 'Saved Articles' : kind === 'clips' ? 'Clippings' : 'your edition'; }
 // Links in story text, and the four caption treatments (Tweak: captionStyle). The owner chose glass, in
 // italic serif, with justified text so each line runs the full width of the caption card.
 var LINK = '#1D5A96';
@@ -78,12 +100,13 @@ var NOF = { box: '', shadow: '', left: '', right: '', lt: [], rt: [] };
 var NOCAP = { text: '', credit: '', hasText: false, show: false, wrap: '', box: '', textStyle: '', creditStyle: '', foldOn: false, F: NOF };
 var NOAU = { label: '', people: [] };
 function noop() {}
-var NOHEAD = { kicker: '', title: '', dek: '', hasDek: false, byline: '', meta: '', saveLabel: '', save: noop };
+var MARKS = { isSaved: false, notSaved: true, isClipped: false, notClipped: true, saveLabel: '', clipLabel: '', saveBtn: '', clipBtn: '' };
+var NOHEAD = Object.assign({ kicker: '', title: '', dek: '', hasDek: false, byline: '', meta: '', save: noop, clip: noop }, MARKS);
 var NOFIRST = { head: true, paras: [], author: false, au: NOAU };
 var NOEND = { wrap: '', flat: '', foldOn: false, F: NOF };
 var NOCS = Object.assign({ full: false, box: '', cards: [], endGap: '', endwrap: '', end: NOEND, pause: '', rel: { head: '', sub: '', items: [] }, after: '' }, NOHEAD);
 var NOINC = { on: false, photoWrap: '', fill: false, fillStyle: '', style: '', src: '' };
-var NOWIN = Object.assign({ on: false, first: NOFIRST, win: '', winStory: '', winEd: '', ed: { kicker: '', title: '', dek: '', showDek: false, carried: false, badge: '', meta: '', saveLabel: '' } }, NOHEAD);
+var NOWIN = Object.assign({ on: false, first: NOFIRST, win: '', winStory: '', winEd: '', ed: Object.assign({ kicker: '', title: '', dek: '', showDek: false, meta: '' }, MARKS) }, NOHEAD);
 var NOSV = { on: false, layer: '', bg: '', bgs: [], inc: NOINC, ecards: [], w: NOWIN, scroll: '', scrollRef: null, content: '', onScroll: noop, chain: [], gapA: '' };
 function easeOut(k) { return 1 - Math.pow(1 - k, 3); }
 function ease(k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; }
@@ -189,8 +212,12 @@ function paperFold(g, flap, w, hs, ch, offY, pad, r, rt, rb, skin) {
 class Component extends DCLogic {
   constructor(props) {
     super(props);
-    var saved = {}, self0 = this;
-    EDITIONS[0].forEach(function (s) { if (s.carried) saved[s.id] = true; });
+    var saved = {}, led = {}, clipped = {}, self0 = this;
+    // Saved and clipped stories, numbered in the order the reader saved or clipped them. The morning edition
+    // opens with two stories saved earlier; they have had their turn leading an edition.
+    this.seq = 0;
+    EDITIONS[0].forEach(function (s) { if (s.carried) { saved[s.id] = ++self0.seq; led[s.id] = true; } });
+    CLIPPED_AT_START.forEach(function (id) { if (byId(id)) clipped[id] = ++self0.seq; });
     // A board can open straight into a story, or start at the end of the edition.
     var id = this.opt('openStory', 'none'), ed = 0, list = EDITIONS[0], idx = 0, story = null, opened = {};
     if (id && id !== 'none') {
@@ -200,7 +227,10 @@ class Component extends DCLogic {
     }
     if (story === null && this.opt('startAt', 'first') === 'end') idx = list.length;
     this.state = { ed: ed, list: list, idx: idx, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, poses: [],
-      inPose: null, saved: saved, passed: {}, opened: opened, toast: '', black: 0, imgWait: null,
+      inPose: null, saved: saved, clipped: clipped, led: led, read: {}, passed: {}, opened: opened, toast: '', black: 0, imgWait: null,
+      // kind: the edition ('main'), Saved Articles ('saved'), Clippings ('clips') or a story down the rabbit hole
+      // ('hole'); back: where each way back leads.
+      kind: 'main', back: [],
       story: story, sph: story === null ? null : 'open', op: story === null ? 0 : 1, sy: story === null ? 0 : this.tl().open, lay: null,
       chain0: story === null ? 0 : story, sw: null, bgSnap: false, blackSnap: false, unf: {}, shown: {} };
     if (ed === 1) EDITIONS[1].forEach(function (s) { self0.state.shown[s.id] = true; });
@@ -291,17 +321,93 @@ class Component extends DCLogic {
     this.commit(to, true);
   }
   showToast(t) { var self = this; clearTimeout(this.toastT); this.setState({ toast: t }); this.toastT = setTimeout(function () { self.setState({ toast: '' }); }, 2400); }
+  // Save and clip are toggles; the badge on a saved or clipped story's card takes it off again.
   toggleSave(id) {
-    var saved = Object.assign({}, this.state.saved);
-    if (saved[id]) { delete saved[id]; this.showToast('Removed from saved'); }
-    else { saved[id] = true; this.showToast('Saved. It will lead your next edition.'); }
-    this.setState({ saved: saved });
+    var st = this.state, saved = Object.assign({}, st.saved), led = Object.assign({}, st.led);
+    if (saved[id]) { delete saved[id]; this.showToast('Removed from Saved Articles'); }
+    else { saved[id] = ++this.seq; delete led[id]; this.showToast(st.read[id] ? 'Saved to Saved Articles' : 'Saved. It will lead your next edition.'); }
+    this.setState({ saved: saved, led: led });
   }
-  // Saved stories the reader hasn't opened yet. They lead the next edition.
+  toggleClip(id) {
+    var clipped = Object.assign({}, this.state.clipped);
+    if (clipped[id]) { delete clipped[id]; this.showToast('Removed from Clippings'); }
+    else { clipped[id] = ++this.seq; this.showToast('Clipped. It’s in Clippings for good.'); }
+    this.setState({ clipped: clipped });
+  }
+  // Saved stories not yet read that haven't led an edition yet, in the order they were saved. They lead the
+  // next edition, once.
   carry() {
-    var st = this.state, seen = {};
-    return EDITIONS[0].concat(EDITIONS[1]).filter(function (s) { var ok = st.saved[s.id] && !st.opened[s.id] && !seen[s.id]; seen[s.id] = true; return ok; })
-      .map(function (s) { return Object.assign({}, s, { carried: true, badge: 'You saved this' }); });
+    var st = this.state;
+    return allStories().filter(function (s) { return st.saved[s.id] && !st.led[s.id] && !st.read[s.id]; })
+      .sort(function (a, b) { return st.saved[a.id] - st.saved[b.id]; })
+      .map(function (s) { return Object.assign({}, s, { carried: true }); });
+  }
+  // Saved Articles or Clippings: their stories, newest first.
+  shelf(kind) {
+    var m = kind === 'saved' ? this.state.saved : this.state.clipped;
+    return allStories().filter(function (s) { return m[s.id]; }).sort(function (a, b) { return m[b.id] - m[a.id]; });
+  }
+  // Where the reader is, for a way back.
+  spot(idx) { var st = this.state; return { kind: st.kind, ed: st.ed, list: st.list, idx: idx, passed: st.passed }; }
+  backTarget() { var st = this.state, b = st.back[st.back.length - 1]; return Object.assign({}, b, { back: st.back.slice(0, -1) }); }
+  // Saved Articles and Clippings open from the edition's masthead (and each from the other). The way back
+  // returns to the same spot in the edition.
+  openShelf(kind) {
+    var st = this.state;
+    if (st.story !== null || st.black || st.to !== null || st.kind === kind || st.kind === 'hole') return;
+    this.enterList({ kind: kind, list: this.shelf(kind), idx: 0, back: st.kind === 'main' ? [this.spot(st.idx)] : st.back });
+  }
+  goBack(toast) {
+    var st = this.state;
+    if (!st.back.length) return;
+    this.enterList(this.backTarget(), toast);
+  }
+  // A dip to black, then the edition (or shelf, or rabbit hole) o at o.idx, fading in once its photo is ready.
+  enterList(o, toast, after) {
+    var self = this;
+    this.setState({ black: 1, blackSnap: false });
+    this.later(DUR, function () {
+      var list = o.list, idx = Math.min(o.idx || 0, list.length), t0 = Date.now(), lifted = false;
+      function lift() {
+        if (lifted || self.gone) return;
+        lifted = true;
+        self.setState({ black: 0, blackSnap: false, snap: -1 }); self.step();
+        if (toast) self.showToast(toast);
+        if (after) after();
+      }
+      var ready = idx >= list.length || self.photoReady(list[idx], function () { self.later(Math.max(0, BLACK_MIN - (Date.now() - t0)), lift); });
+      self.setState({ kind: o.kind, ed: o.ed === undefined ? self.state.ed : o.ed, list: list, idx: idx, back: o.back || [], passed: o.passed || {},
+        story: null, sph: null, op: 0, lay: null, sy: 0, sw: null, hs: null, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, inPose: null,
+        poses: [self.poseOf(list[idx], 0)], snap: 0, blackSnap: true, unf: self.markUnf(idx, list, o.ed), imgWait: ready ? null : list[idx].id });
+      self.later(ready ? 80 : LOAD_CAP, lift);
+    });
+  }
+  // Down the rabbit hole: a story from The Rabbit Hole, opened in the app. The way back leads to the story the
+  // reader went down from; deeper stories keep that same way back.
+  enterHole(id) {
+    var self = this, st = this.state, s = byId(id);
+    if (!s || st.black) return;
+    var back = st.kind === 'hole' ? st.back : st.back.concat([this.spot(st.story !== null ? st.story : st.idx)]);
+    clearTimeout(this.settleT); this.wheelHold = true;
+    this.enterList({ kind: 'hole', list: [s], idx: 0, back: back }, '', function () {
+      self.later(HOLE_OPEN_MS, function () {
+        if (self.state.kind !== 'hole' || self.state.story !== null || self.state.black) return;
+        self.openStory(0);
+        if (!self.hintedHole) { self.hintedHole = true; self.showToast('Swipe either way to go back to ' + placeName(back[back.length - 1].kind)); }
+      });
+    });
+  }
+  // A story in The Rabbit Hole: down the rabbit hole. One of the edition's own (when nothing related was
+  // found): on the edition at that story.
+  relTap(it) {
+    var st = this.state;
+    if (st.black || st.sph !== 'open' || st.sw || this.recentDrag()) return;
+    if (it.idx !== undefined) {
+      var hole = st.kind === 'hole', T = hole ? this.backTarget() : Object.assign(this.spot(it.idx), { back: st.back });
+      T.idx = it.idx; this.landOn(T, hole); return;
+    }
+    if (it.id) { this.enterHole(it.id); return; }
+    if (it.href && typeof window !== 'undefined' && window.open) window.open(it.href, '_blank', 'noopener');
   }
   // New stories not yet in an edition, in the order they are recommended.
   fresh() {
@@ -310,22 +416,26 @@ class Component extends DCLogic {
   }
   // The next edition: saved stories first, then new ones, EDITION_SIZE in all.
   nextEdition() {
-    var c = this.carry().slice(0, EDITION_SIZE), f = this.fresh().slice(0, EDITION_SIZE - c.length);
+    var c = this.carry().slice(0, EDITION_SIZE), ids = {};
+    c.forEach(function (s) { ids[s.id] = true; });
+    var f = this.fresh().filter(function (s) { return !ids[s.id]; }).slice(0, EDITION_SIZE - c.length);
     return { saved: c, fresh: f, list: c.concat(f) };
   }
   switchEdition(ed, list, toast, extra) {
     var self = this;
     this.setState({ black: 1 });
     this.later(DUR, function () {
-      self.setState(Object.assign({ ed: ed, list: list, idx: 0, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, passed: {}, inPose: null, poses: [self.poseOf(list[0], 0)], snap: 0,
+      self.setState(Object.assign({ kind: 'main', back: [], ed: ed, list: list, idx: 0, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, passed: {}, inPose: null, poses: [self.poseOf(list[0], 0)], snap: 0,
         unf: self.markUnf(0, list, ed) }, extra || {}));
       self.later(80, function () { self.setState({ black: 0, snap: -1 }); self.step(); if (toast) self.showToast(toast); });
     });
   }
   loadNext() {
-    var N = this.nextEdition(), shown = Object.assign({}, this.state.shown), nc = N.saved.length;
+    var N = this.nextEdition(), shown = Object.assign({}, this.state.shown), led = Object.assign({}, this.state.led), nc = N.saved.length;
     N.fresh.forEach(function (s) { shown[s.id] = true; });
-    this.switchEdition(this.state.ed + 1, N.list, nc ? 'Your ' + nc + ' saved ' + (nc === 1 ? 'story leads' : 'stories lead') + ' this edition' : N.fresh.length + ' new stories', { shown: shown });
+    // Saved stories lead this one edition; after it they wait in Saved Articles only.
+    N.saved.forEach(function (s) { led[s.id] = true; });
+    this.switchEdition(this.state.ed + 1, N.list, nc ? 'Your ' + nc + ' saved ' + (nc === 1 ? 'story leads' : 'stories lead') + ' this edition' : N.fresh.length + ' new stories', { shown: shown, led: led });
   }
   backToMorning() { this.switchEdition(0, EDITIONS[0], 'Back to the morning edition', { shown: {} }); }
   // The end of the edition: caught up, with the choice to keep going. Reading past the last story lands
@@ -333,6 +443,18 @@ class Component extends DCLogic {
   endCard() {
     var self = this, st = this.state, N = this.n(), nCarry = this.carry().length, X = this.nextEdition();
     var restart = function () { self.restart(); }, next = function () { self.loadNext(); }, morning = function () { self.backToMorning(); };
+    var back = function () { self.goBack(); };
+    if (st.kind === 'saved' || st.kind === 'clips') {
+      var sv = st.kind === 'saved', other = function () { self.openShelf(sv ? 'clips' : 'saved'); };
+      if (!N) return { kicker: sv ? 'Saved Articles' : 'Clippings', title: sv ? 'Nothing saved right now.' : 'No clippings yet.',
+        text: sv ? 'Save a story to read it later. It leads your next edition, then waits here until you’ve read it.' : 'Clip a story to keep it for good, read or not.',
+        primary: 'Back to today’s edition', primarySub: '', hasSub: false, doPrimary: back, secondary: sv ? 'Clippings' : 'Saved Articles', doSecondary: other };
+      return { kicker: sv ? 'End of Saved Articles' : 'End of Clippings', title: sv ? 'That’s everything you saved.' : 'That’s all your clippings.',
+        text: sv ? 'A saved story leaves this list once you’ve read two-thirds of it, unless you’ve clipped it.' : 'Clippings stay until you take them out with the clip badge.',
+        primary: 'Back to today’s edition', primarySub: '', hasSub: false, doPrimary: back, secondary: 'Back to the first story', doSecondary: restart };
+    }
+    if (st.kind === 'hole') return { kicker: 'The Rabbit Hole', title: 'Back to where you were.', text: '', primary: 'Back', primarySub: '', hasSub: false,
+      doPrimary: back, secondary: 'Back to the story', doSecondary: restart };
     if (X.fresh.length) {
       var nc = X.saved.length, nf = X.fresh.length;
       return { kicker: 'End of this edition', title: 'You’re caught up.',
@@ -402,32 +524,47 @@ class Component extends DCLogic {
     this.wheelT = setTimeout(function () { self.wheelAcc = 0; self.releaseOpen(false); }, this.wheelAcc >= open ? 0 : 160);
   }
   // Scrolled all the way up into the lead: the story has folded back into its card, on the edition.
+  // Down the rabbit hole, the story folds back into its card, and then the reader is back where they went down.
   backToEdition() {
     clearTimeout(this.settleT);
     this.setState({ story: null, sph: null, op: 0, lay: null, sy: 0, sw: null });
+    if (this.state.kind === 'hole') this.goBack('Back in ' + placeName(this.backTarget().kind));
   }
   // Read past the end of a story, once the screen is black: on the edition, at the next story (or the end of
   // the edition), fading in from black.
+  // Down the rabbit hole, reading on leads back to the story the reader went down from instead.
   nextFromStory() {
-    var self = this, st = this.state, list = this.E(), to = Math.min(this.n(), st.story + 1);
+    var st = this.state, list = this.E();
+    if (st.kind === 'hole') { this.landOn(this.backTarget(), true); return; }
     var passed = Object.assign({}, st.passed); passed[list[st.story].id] = true;
+    this.landOn({ kind: st.kind, ed: st.ed, list: list, idx: Math.min(this.n(), st.story + 1), passed: passed, back: st.back }, false);
+  }
+  // Under the black (the photo has faded out): on the edition T at T.idx, fading in once its photo is ready.
+  landOn(T, returning) {
+    var self = this, list = T.list, to = T.idx;
     clearTimeout(this.settleT); this.wheelHold = true;
     var t0 = Date.now(), lifted = false;
     function lift() {
       if (lifted || self.gone) return;
       lifted = true;
       self.setState({ black: 0, blackSnap: false, snap: -1 }); self.step();
-      if (!self.hintedEd && to < self.n()) { self.hintedEd = true; self.showToast('Scroll on to open it, or swipe for others'); }
+      if (returning) self.showToast('Back in ' + placeName(T.kind));
+      else if (!self.hintedEd && to < list.length) { self.hintedEd = true; self.showToast('Scroll on to open it, or swipe for others'); }
     }
-    var ready = to >= this.n() || this.photoFor(to, function () { self.later(Math.max(0, BLACK_MIN - (Date.now() - t0)), lift); });
-    this.setState({ black: 1, blackSnap: true, story: null, sph: null, op: 0, lay: null, sy: 0, sw: null,
-      idx: to, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, inPose: null, passed: passed,
-      poses: [this.pose(to, 0)], snap: 0, unf: this.markUnf(to), imgWait: ready ? null : list[to].id });
+    var ready = to >= list.length || this.photoReady(list[to], function () { self.later(Math.max(0, BLACK_MIN - (Date.now() - t0)), lift); });
+    this.setState({ black: 1, blackSnap: true, story: null, sph: null, op: 0, lay: null, sy: 0, sw: null, hs: null,
+      kind: T.kind, ed: T.ed, list: list, back: T.back || [],
+      idx: to, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, inPose: null, passed: T.passed || {},
+      poses: [this.poseOf(list[to], 0)], snap: 0, unf: this.markUnf(to, list, T.ed), imgWait: ready ? null : list[to].id });
     this.later(ready ? BLACK_MIN : LOAD_CAP, lift);
   }
+  // The story being read. While a swipe out of the rabbit hole hands over to the edition, it's held (hs), as
+  // the edition underneath is already the one the reader is going back to.
+  storyS() { var st = this.state; return st.hs || (st.story !== null ? this.E()[st.story] : null); }
   // Fetch and decode story i's first photo ahead of time (once). Returns its record: ok once it's ready.
-  preload(i) {
-    var s = this.E()[i], src = s && s.imgs[0] && s.imgs[0].src;
+  preload(i) { return this.preloadS(this.E()[i]); }
+  preloadS(s) {
+    var src = s && s.imgs[0] && s.imgs[0].src;
     if (!src || typeof Image === 'undefined') return null;
     var p = this.pre[src];
     if (p) return p;
@@ -440,8 +577,9 @@ class Component extends DCLogic {
   }
   // Story i is now on the edition. If its photo isn't ready, keep it hidden (imgWait) rather than let the
   // <img> show the last story's picture, and show it once it is. Returns whether it was ready.
-  photoFor(i, fn) {
-    var self = this, s = this.E()[i], p = this.preload(i);
+  photoFor(i, fn) { return this.photoReady(this.E()[i], fn); }
+  photoReady(s, fn) {
+    var self = this, p = this.preloadS(s);
     if (!p || p.ok) return true;
     p.fns.push(function () {
       if (self.gone) return;
@@ -477,15 +615,19 @@ class Component extends DCLogic {
       var S = ss[k], L = { top: S.offsetTop, h: S.getBoundingClientRect().height, segs: q(S, '[data-role="seg"]'), gaps: q(S, '[data-role="gap"]'),
         caps: q(S, '[data-role="capbox"]'), endwrap: q(S, '[data-role="endwrap"]'), end: q(S, '[data-role="end"]') };
       stories.push(L);
-      var sk = list[st.chain0 + k];
+      var sk = k === 0 ? this.storyS() : list[st.chain0 + k];
       if (sk && L.segs.length) this.hc[sk.id] = { caps: L.caps.map(function (c) { return c.h; }), h: L.h };
     }
     var sy = el.scrollTop, open = this.tl().open, ch = { sy: sy, lay: { stories: stories } };
     var reading = st.story !== null && st.sph === 'open';
     if (this.opt('fold', false) && !this.opt('refold', true)) this.markOpened(stories, sy);
-    if (reading) { ch.op = clamp(sy / open, 0, 1); if (sy >= open - 1) this.backReady = true; this.preload(st.story + 1); this.preload(st.story - 1); }
+    if (reading) {
+      ch.op = clamp(sy / open, 0, 1); if (sy >= open - 1) this.backReady = true; this.preload(st.story + 1); this.preload(st.story - 1);
+      if (st.kind === 'hole') { var b = st.back[st.back.length - 1]; this.preloadS(b.list[b.idx]); }
+    }
     this.setState(ch);
     if (!reading) return;
+    this.readCheck(stories[0], sy);
     var E = stories[0] && stories[0].endwrap[0];
     if (E && sy >= E.top + E.h) { this.nextFromStory(); return; }
     // Only once the reader has been in the story (so a column that never got to the end of its lead
@@ -496,12 +638,24 @@ class Component extends DCLogic {
     if (!this.hinted && sy > open + 300) { this.hinted = true; this.showToast('Swipe left or right for other stories'); }
     else if (this.hinted && !this.hintedBack && sy > 0 && sy < open - 40) { this.hintedBack = true; this.showToast('Keep scrolling up to go back to the edition'); }
   }
+  // Reading on until the middle of the screen is READ_AT of the way down the story's text (from its first card's
+  // top to its last text card's bottom) counts as reading it. A saved story then leaves Saved Articles, unless
+  // it's clipped.
+  readCheck(L, sy) {
+    var st = this.state, s = this.storyS();
+    if (!s || !L || st.read[s.id]) return;
+    var D = this.storyData(s), nT = D.cards.filter(function (c) { return !c.author; }).length, a = L.segs[0], z = L.segs[nT - 1];
+    if (!a || !z || (sy + H / 2 - a.top) / Math.max(1, z.top + z.h - a.top) < READ_AT) return;
+    var read = Object.assign({}, st.read), ch = { read: read }; read[s.id] = true;
+    if (st.saved[s.id] && !st.clipped[s.id]) { var saved = Object.assign({}, st.saved); delete saved[s.id]; ch.saved = saved; this.showToast('Read. Removed from Saved Articles'); }
+    this.setState(ch);
+  }
   // Folded notes that stay open: a card counts as open once it has risen UNF_R up the screen (fully
   // unfolded), a caption once it has reached its stop. From then on they are drawn flat.
   markOpened(stories, sy) {
     var self = this, list = this.E(), c0 = this.state.chain0;
     stories.forEach(function (L, k) {
-      var s = list[c0 + k];
+      var s = k === 0 ? self.storyS() : list[c0 + k];
       if (!s || !L.segs.length) return;
       self.storyData(s).cards.forEach(function (c, j) {
         var Lj = L.segs[j];
@@ -526,9 +680,15 @@ class Component extends DCLogic {
       this.swAxis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
       if (this.swAxis === 'y') { this.swX = null; return; }   // scrolling: leave it to the page
     }
-    var dir = dx < 0 ? 1 : -1, to = this.state.story + dir, sw0 = this.state.sw;
+    var dir = dx < 0 ? 1 : -1, st = this.state, to = st.story + dir, sw0 = st.sw;
+    if (st.kind === 'hole') {
+      // Down the rabbit hole, either way leads back: the story the reader went down from comes in.
+      var b = st.back[st.back.length - 1], sB = b.list[b.idx];
+      this.setState({ sw: { to: -1, home: true, s: sB, dir: dir, dx: dx, pose: sw0 && sw0.home ? sw0.pose : this.poseOf(sB, 0) } });
+      return;
+    }
     if (to < 0 || to >= this.n()) this.setState({ sw: { to: null, dir: dir, dx: dx * 0.25 } });
-    else this.setState({ sw: { to: to, dir: dir, dx: dx, pose: sw0 && sw0.to === to ? sw0.pose : this.pose(to, 0) } });
+    else this.setState({ sw: { to: to, s: this.E()[to], dir: dir, dx: dx, pose: sw0 && sw0.to === to ? sw0.pose : this.pose(to, 0) } });
   }
   storyUp() {
     var sw = this.state.sw;
@@ -536,12 +696,12 @@ class Component extends DCLogic {
     if (!sw) return;
     this.dragEnd = Date.now();
     var flick = Math.abs(this.swV) > 0.5 && (this.swV < 0 ? 1 : -1) === sw.dir;
-    if (sw.to !== null && (Math.abs(sw.dx) > W * SWIPE_AT || flick)) this.swipeTo(sw);
+    if (sw.s && (Math.abs(sw.dx) > W * SWIPE_AT || flick)) this.swipeTo(sw);
     else this.swTween(0, function (self) { self.setState({ sw: null }); });
   }
   // In the folded versions, a card that unfolds as it comes in takes longer, as on the edition (SLOW_MS).
   swTween(toDx, done) {
-    var self = this, sw = this.state.sw, d0 = sw.dx, t0 = null, sT = sw.to !== null ? this.E()[sw.to] : null;
+    var self = this, sw = this.state.sw, d0 = sw.dx, t0 = null, sT = sw.s || null;
     var unfolds = sT && this.opt('fold', false) && !(!this.opt('refold', true) && this.state.unf[sT.id]);
     var dur = Math.max(160, (unfolds ? SLOW_MS : SWIPE_MS) * Math.abs(toDx - d0) / W);
     cancelAnimationFrame(this.swRaf);
@@ -558,13 +718,22 @@ class Component extends DCLogic {
   swipeTo(sw) {
     var to = sw.to;
     this.swTween(-sw.dir * W, function (self) {
-      var st = self.state, passed = Object.assign({}, st.passed);
-      if (sw.dir > 0) passed[self.E()[st.story].id] = true;
+      var st = self.state, passed = Object.assign({}, st.passed), ch, ready = self.photoReady(sw.s);
       clearTimeout(self.settleT);
-      var ready = self.photoFor(to);
-      self.setState({ sph: 'handoff', op: 0, idx: to, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, inPose: null,
-        poses: [sw.pose || self.pose(to, 0)], snap: 0, passed: passed, unf: self.markUnf(to), imgWait: ready ? null : self.E()[to].id });
-      self.later(HANDOFF_MS, function () { self.setState({ story: null, sph: null, op: 0, lay: null, sy: 0, sw: null, snap: -1 }); self.step(); });
+      if (sw.home) {
+        // Out of the rabbit hole: the edition underneath becomes the one the reader went down from.
+        var T = self.backTarget();
+        ch = { hs: self.storyS(), kind: T.kind, ed: T.ed, list: T.list, back: T.back, idx: T.idx, passed: T.passed || {}, unf: self.markUnf(T.idx, T.list, T.ed) };
+      } else {
+        if (sw.dir > 0) passed[self.E()[st.story].id] = true;
+        ch = { idx: to, passed: passed, unf: self.markUnf(to) };
+      }
+      self.setState(Object.assign(ch, { sph: 'handoff', op: 0, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, inPose: null,
+        poses: [sw.pose || self.poseOf(sw.s, 0)], snap: 0, imgWait: ready ? null : sw.s.id }));
+      self.later(HANDOFF_MS, function () {
+        self.setState({ story: null, sph: null, op: 0, lay: null, sy: 0, sw: null, hs: null, snap: -1 }); self.step();
+        if (sw.home) self.showToast('Back in ' + placeName(self.state.kind));
+      });
     });
   }
   // Where an edition card sits ar steps from the middle, on side sg: side cards wait lower and smaller at
@@ -585,11 +754,20 @@ class Component extends DCLogic {
     return { folds: fold && !keep, F: keep ? this.fold(0, cardH, true, CREASE_FAINT) : this.fold(t, cardH, fold, refold ? CREASE : CREASE_FAINT) };
   }
   // What a story's edition card says.
+  // Whether a story is saved or clipped, for its card's badges and buttons (pill: the story's own heading).
+  marks(s, pill) {
+    var st = this.state, sv = !!st.saved[s.id], cl = !!st.clipped[s.id];
+    return { isSaved: sv, notSaved: !sv, isClipped: cl, notClipped: !cl, saveLabel: sv ? 'Saved' : 'Save', clipLabel: cl ? 'Clipped' : 'Clip',
+      saveBtn: (pill ? PILL_SAVE : CARD_SAVE) + (sv ? SAVE_ON : OFF_BTN), clipBtn: (pill ? PILL_CLIP : CARD_CLIP) + (cl ? CLIP_ON : OFF_BTN) };
+  }
   edFields(s, i) {
-    var self = this, st = this.state;
-    return { isStory: true, isEnd: false, kicker: s.kicker, title: s.title, dek: s.dek, carried: !!s.carried, badge: s.badge || 'Saved this morning',
+    var self = this, here = function () { var q = self.state; return q.idx === i && q.story === null && !self.recentDrag(); };
+    return Object.assign({ isStory: true, isEnd: false, kicker: s.kicker, title: s.title, dek: s.dek, carried: !!s.carried,
       meta: s.mins + ' min read · ' + s.nphotos + (s.nphotos === 1 ? ' photo' : ' photos'), showDek: this.opt('showDek', true),
-      saveLabel: st.saved[s.id] ? 'Saved' : 'Later', save: function () { if (!self.recentDrag()) self.toggleSave(s.id); }, read: function () { self.openStory(i); } };
+      save: function () { if (here()) self.toggleSave(s.id); }, clip: function () { if (here()) self.toggleClip(s.id); },
+      // The badges: tapping one takes the story off that list.
+      unsave: function () { if (here() && self.state.saved[s.id]) self.toggleSave(s.id); }, unclip: function () { if (here() && self.state.clipped[s.id]) self.toggleClip(s.id); },
+      read: function () { self.openStory(i); } }, this.marks(s));
   }
   geom() {
     var showDek = this.opt('showDek', true), low = this.opt('cardPosition', 'low') === 'low';
@@ -666,8 +844,9 @@ class Component extends DCLogic {
     });
     var r = s.related || { head: 'Keep reading', items: [] }, why = {};
     r.items.forEach(function (it) { why[it.why] = true; });
-    var sub = why.link && why.topic ? 'From this story’s links, and more on the topic' : why.link ? 'Earlier coverage linked in this story' : why.topic ? 'More on this topic today' : 'Also on adn.com today';
-    var D = { m: m, cards: cards, photos: photos, rel: { head: 'The Rabbit Hole', sub: sub, items: r.items.slice(0, 3) } };
+    var deep = isHoleStory(s);
+    var sub = why.link && why.topic ? 'From this story’s links, and more on the topic' : why.link ? 'Earlier coverage linked in this story' : why.topic ? (deep ? 'More on this topic' : 'More on this topic today') : deep ? r.head : 'Also on adn.com today';
+    var D = { m: m, cards: cards, photos: photos, rel: { head: 'The Rabbit Hole', sub: sub, items: r.items.slice(0, 4) } };
     this.cache[s.id] = D;
     return D;
   }
@@ -677,10 +856,10 @@ class Component extends DCLogic {
   // The story's heading, for the top of its first card.
   headOf(s, D) {
     var self = this, nPh = D.photos.length;
-    return { kicker: s.kicker, title: s.title, dek: s.dek, hasDek: !!s.dek,
+    return Object.assign({ kicker: s.kicker, title: s.title, dek: s.dek, hasDek: !!s.dek,
       byline: s.byline === 'Anchorage Daily News' ? 'Anchorage Daily News' : 'By ' + s.byline,
       meta: s.mins + ' min read' + (nPh ? ' · ' + nPh + (nPh === 1 ? ' photo' : ' photos') : ''),
-      saveLabel: this.state.saved[s.id] ? 'Saved' : 'Save', save: function () { self.toggleSave(s.id); } };
+      save: function () { self.toggleSave(s.id); }, clip: function () { self.toggleClip(s.id); } }, this.marks(s, true));
   }
   // Which of a story's photos is behind it: photo k once the middle of card k passes the middle of the screen.
   bgOf(D, L) {
@@ -741,16 +920,20 @@ class Component extends DCLogic {
       var gapB = 'height: ' + Math.max(0, GAP_TOTAL - GAP_A - capHm + OVER) + 'px;';
       return { head: c.head, paras: c.paras, gap: c.gap, author: c.author, au: c.au, wrap: wrap, flat: flat, foldOn: foldOn, F: F, cap: cap, gapB: gapB };
     });
-    // Related stories: the reporter's links, then same-topic stories. With none, what's next in the edition.
-    var rel = D.rel;
-    if (!rel.items.length) {
-      var items = [];
-      for (var q = 1; q < list.length && items.length < 3; q++) {
-        var o = list[(i + q) % list.length];
-        if (o.id !== s.id) items.push({ title: o.title, meta: o.kicker + ' · ' + o.mins + ' min read', href: o.link });
+    // Related stories: the reporter's links, then same-topic stories, never this story or (down the rabbit hole)
+    // the one the reader went down from. With none, what's next in the edition (or shelf) the reader came from.
+    var st = this.state, hole = st.kind === 'hole', b = hole ? st.back[st.back.length - 1] : null, from = b ? b.list[b.idx] : null;
+    var items = D.rel.items.filter(function (it) { return it.id !== s.id && !(from && it.id === from.id); }).slice(0, 3), rel;
+    if (items.length) rel = { head: D.rel.head, sub: D.rel.sub, items: items };
+    else {
+      var src = hole ? b.list : list, i0 = hole ? b.idx : i;
+      for (var q = 1; q < src.length && items.length < 3; q++) {
+        var at = (i0 + q) % src.length, o = src[at];
+        if (o.id !== s.id) items.push({ title: o.title, meta: o.kicker + ' · ' + o.mins + ' min read', href: o.link, id: o.id, idx: at });
       }
-      rel = { head: 'The Rabbit Hole', sub: 'Nothing related on adn.com yet, so here’s what’s next in your edition', items: items };
+      rel = { head: 'The Rabbit Hole', sub: 'Nothing related on adn.com yet, so here’s what’s next in ' + placeName(hole ? b.kind : st.kind), items: items };
     }
+    rel.items = rel.items.map(function (it) { return Object.assign({}, it, { go: function () { self.relTap(it); } }); });
     // The Rabbit Hole stops once it is all on screen (top T) and holds for PAUSE pixels of scrolling.
     var EW = L && L.endwrap[0], EL = L && L.end[0], rhH = EL && EL.h ? EL.h : 380;
     var T = Math.max(S_TOP, H - RH_BOTTOM - rhH), rhTop = null;
@@ -776,7 +959,7 @@ class Component extends DCLogic {
   }
   storyVals() {
     var self = this, st = this.state, list = this.E();
-    var s = st.story !== null ? list[st.story] : null;
+    var s = this.storyS();
     if (!s) return NOSV;
     var fold = this.opt('fold', false), D = this.storyData(s), sy = st.sy, ph = st.sph, open = this.tl().open;
     var skin = CAP_SKINS[this.opt('captionStyle', 'glass')] || CAP_SKINS.glass;
@@ -802,11 +985,11 @@ class Component extends DCLogic {
     var sw = st.sw, inc = NOINC, ecards = [];
     if (sw) {
       var pp = clamp(Math.abs(sw.dx) / W, 0, 1);
-      if (sw.to !== null && list[sw.to]) {
-        var sT = list[sw.to], im = sT.imgs[0], P0 = this.photo(im, sw.pose || STILL), arI = SW_REACH * (1 - pp), FI = this.edFold(sT.id, Math.min(arI, 1));
+      if (sw.s) {
+        var sT = sw.s, im = sT.imgs[0], P0 = this.photo(im, sw.pose || STILL), arI = SW_REACH * (1 - pp), FI = this.edFold(sT.id, Math.min(arI, 1));
         inc = { on: true, photoWrap: 'position: absolute; inset: 0; overflow: hidden; opacity: ' + pp.toFixed(3) + ';',
           fill: P0.fill, fillStyle: P0.fillStyle, style: P0.style, src: im.src };
-        ecards.push(Object.assign(this.edFields(sT, sw.to), { F: FI.F, tap: noop, style: this.edPose(arI, sw.dir, FI.folds, FI.F) + ' z-index: 3; pointer-events: none;' }));
+        ecards.push(Object.assign(this.edFields(sT, sw.home ? -1 : sw.to), { F: FI.F, tap: noop, style: this.edPose(arI, sw.dir, FI.folds, FI.F) + ' z-index: 3; pointer-events: none;' }));
       }
       if (w.on) w = Object.assign({}, w, { win: w.win + ' transform: translateX(' + sw.dx.toFixed(1) + 'px);' });
     }
@@ -849,8 +1032,8 @@ class Component extends DCLogic {
       win: 'position: absolute; left: ' + wl.toFixed(1) + 'px; top: ' + wt.toFixed(1) + 'px; width: ' + ww.toFixed(1) + 'px; height: ' + (wb - wt).toFixed(1) + 'px; overflow: hidden; border-radius: ' + RADIUS + 'px; background: ' + PAPER + '; color: #141414; box-shadow: 0 18px 40px rgba(0,0,0,0.3); pointer-events: none; opacity: ' + alpha.toFixed(3) + ';',
       winStory: 'position: absolute; left: 0; top: 0; width: ' + S_W + 'px; box-sizing: border-box; ' + CARD_PAD + ' transform-origin: 0 0; transform: scale(' + (ww / S_W).toFixed(4) + '); opacity: ' + kIn.toFixed(3) + ';',
       winEd: 'position: absolute; left: 0; top: 0; width: ' + CARD_W + 'px; height: ' + G.cardH + 'px; box-sizing: border-box; padding: 18px 18px 16px; display: flex; flex-direction: column; opacity: ' + (1 - kIn).toFixed(3) + ';',
-      ed: { kicker: s.kicker, title: s.title, dek: s.dek, showDek: this.opt('showDek', true), carried: !!s.carried, badge: s.badge || 'Saved this morning',
-        meta: s.mins + ' min read · ' + s.nphotos + (s.nphotos === 1 ? ' photo' : ' photos'), saveLabel: st.saved[s.id] ? 'Saved' : 'Later' } });
+      ed: Object.assign({ kicker: s.kicker, title: s.title, dek: s.dek, showDek: this.opt('showDek', true),
+        meta: s.mins + ' min read · ' + s.nphotos + (s.nphotos === 1 ? ' photo' : ' photos') }, this.marks(s)) });
   }
   renderVals() {
     var self = this, st = this.state, list = this.E(), N = list.length;
@@ -877,6 +1060,7 @@ class Component extends DCLogic {
     var G = this.geom(), cardH = G.cardH, cardTop = G.cardTop;
     var cards = [], idle = st.to === null && !st.dragging && !reading;
     for (var i = Math.max(0, st.idx - 2); i <= Math.min(N, st.idx + 2); i++) {
+      if (i >= N && st.kind === 'hole') continue;
       var rel = (i - st.idx) + st.dx / W, ar = Math.abs(rel), t = Math.min(ar, 1), sg = rel < 0 ? -1 : 1;
       // Folded notes that stay open (refold off): a card that has been opened stays open, with faint
       // creases, and waits at the edge as a small open card, like the plain version.
@@ -891,8 +1075,15 @@ class Component extends DCLogic {
         cards.push(Object.assign(base, { isStory: false, isEnd: true }));
       }
     }
-    var end = this.endCard();
-    var nSaved = Object.keys(st.saved).length;
+    var end = this.endCard(), kind = st.kind;
+    // The masthead's links (round 23: in place of the count of saved stories): Saved Articles and Clippings
+    // from the edition; from either of those, the way back and the other one.
+    var link = function (label, icon, fn) { return { label: label, bm: icon === 'bm', clip: icon === 'clip', back: icon === 'back',
+      go: function () { var q = self.state; if (q.story === null && !q.black && q.to === null && !self.recentDrag()) fn(); } }; };
+    var toSaved = link('Saved Articles', 'bm', function () { self.openShelf('saved'); }), toClips = link('Clippings', 'clip', function () { self.openShelf('clips'); });
+    var home = link('Today’s edition', 'back', function () { self.goBack(); });
+    var links = kind === 'main' ? [toSaved, toClips] : kind === 'saved' ? [home, toClips] : kind === 'clips' ? [home, toSaved] : [];
+    var nStories = function (n) { return n + (n === 1 ? ' story' : ' stories'); };
     var segs = list.map(function (s, i) {
       var c = i === st.idx ? 'rgba(255,255,255,0.85)' : st.saved[s.id] ? 'rgba(226,182,91,0.75)' : (st.passed[s.id] || i < st.idx) ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.16)';
       return { style: 'flex: 1; height: 2px; border-radius: 1px; background: ' + c + '; transition: background 600ms ease;' };
@@ -922,6 +1113,8 @@ class Component extends DCLogic {
           self.axis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
           // Only an upward swipe on a story card opens it.
           if (self.axis === 'y' && (dy > 0 || self.state.idx >= N)) { self.startX = null; return; }
+          // Down the rabbit hole there are no other stories on the edition to swipe to.
+          if (self.axis === 'x' && self.state.kind === 'hole') { self.startX = null; return; }
           self.moved = true;
         }
         if (self.axis === 'y') { self.dragOpen(-dy); return; }
@@ -947,11 +1140,12 @@ class Component extends DCLogic {
       mast: { adn: mastOpt === 'current', short: mastOpt === 'adn-editions', long: mastOpt === 'full-editions', twoCol: mastOpt !== 'full-editions' },
       curLayerStyle: curLayer, curImgs: curImgs,
       hasIncoming: st.to !== null, inLayerStyle: inLayer, inIsStory: !!inS, inImg: inImg,
-      edLabel: 'Thursday, Dec. 3 · ' + (st.ed === 0 ? 'Morning edition' : 'Edition ' + (st.ed + 1)),
+      edLabel: kind === 'saved' ? 'Saved Articles · ' + nStories(N) : kind === 'clips' ? 'Clippings · ' + nStories(N) : kind === 'hole' ? 'Down the rabbit hole' :
+        'Thursday, Dec. 3 · ' + (st.ed === 0 ? 'Morning edition' : 'Edition ' + (st.ed + 1)),
       rootStyle: 'width: 390px; height: 844px; position: relative; overflow: hidden; background: #000000; font-family: Inter, system-ui, sans-serif; color: #FFFFFF; user-select: none; -webkit-user-select: none; touch-action: ' + (reading ? 'pan-y' : 'none') + ';',
       mastStyle: 'position: absolute; left: 20px; right: 16px; top: 22px; display: flex; align-items: flex-start; justify-content: space-between; text-shadow: 0 1px 6px rgba(0,0,0,0.5); filter: blur(' + (10 * k).toFixed(2) + 'px); opacity: ' + (1 - k).toFixed(3) + ';',
-      counter: st.idx < N ? (st.idx + 1) + ' of ' + N : 'Done', savedLabel: nSaved + ' saved',
-      showProgress: this.opt('progressBar', true), segs: segs,
+      counter: kind === 'hole' ? '' : st.idx < N ? (st.idx + 1) + ' of ' + N : N ? 'Done' : '', links: links,
+      showProgress: this.opt('progressBar', true) && kind !== 'hole', segs: segs,
       progStyle: 'position: absolute; left: 24px; right: 24px; bottom: 14px; display: flex; gap: 3px; opacity: ' + fade.toFixed(3) + ';',
       cardsLayer: 'position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: ' + fade.toFixed(3) + ';',
       cards: cards, end: end,

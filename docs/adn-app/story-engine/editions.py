@@ -1,11 +1,14 @@
-# Story engine, v3: builds two editions from the adn.com feed with everything story mode needs:
+# Story engine, v4: builds two editions from the adn.com feed with everything story mode needs:
 # paragraphs (with links), where each photo's gap goes, captions, photo framing data and related stories.
+# Round 23: also the stories The Rabbit Hole links to (deep.py), so a reader can go down the rabbit hole
+# inside the app. Every related story carries the id of the story it opens.
 import json, re
 from datetime import datetime
 F = json.load(open('pipe/feed.json'))
-AUTH = json.load(open('pipe/authors.json')); HEADS = json.load(open('pipe/headblobs.json'))
-ROI = {**json.load(open('pipe/roi.json')), **json.load(open('pipe/roi2.json'))}
-BLOB = {**json.load(open('pipe/blobs.json')), **json.load(open('pipe/blobs2.json'))}
+AUTH = {**json.load(open('pipe/authors.json')), **json.load(open('pipe/authors_deep.json'))}; HEADS = json.load(open('pipe/headblobs.json'))
+D = json.load(open('pipe/deep.json'))
+ROI = {**json.load(open('pipe/roi.json')), **json.load(open('pipe/roi2.json')), **json.load(open('pipe/roi_deep.json'))}
+BLOB = {**json.load(open('pipe/blobs.json')), **json.load(open('pipe/blobs2.json')), **json.load(open('pipe/blobs_deep.json'))}
 ED1 = ['housing-density', 'education-commissioner', 'pebble', 'clemency', 'abbott-loop', 'iditarod-names', 'uaa-mens-cross-country', 'this-weekend-around-anchorage']
 # Edition 2, "more of today": Alaska-section stories first, then national/wire, then opinion.
 ED2 = ['trump-has-asked', 'transportation-secretary', 'crazy-november', 'supreme-court-weighs', 'trump-administration-proposes-new-school-lunch', '9-kitchen', 'opinion-measles', 'opinion-before-you-ban']
@@ -163,25 +166,66 @@ def related(s, key):
         out = [{'title': x['title'], 'meta': label(x['section'], x['sub']) + ' · ' + date_of(x['link']), 'href': x['link'], 'why': 'section'} for x in same]
     return {'head': head, 'items': out}
 
-def build(keys, carried):
+def short(slug): return '-'.join(slug.split('-')[:4])
+
+def build(keys, carried, src=None):
     ed = []
     for key in keys:
-        s = find(key); imgs = []
+        s = src[key] if src else find(key); akey = s.get('key', key); imgs = []
         for i, im in enumerate(s['images'][:3]):
             n = f'{key}-{i}'
             if n not in BLOB: continue
             r = ROI[n]; cap, cr = split_cap(im['alt'])
             imgs.append({'src': BLOB[n], 'fx': r['fx'], 'fy': r['fy'], 'w': r['w'], 'h': r['h'], 'kind': r['kind'], 'roi': r['roi'], 'fill': r['fill'], **anchor(r, cap),
                          'cap': cap, 'credit': cr, 'at': im['at']})
-        card, paras, byline = author_card(key, s)
+        card, paras, byline = author_card(akey, s)
         n = len(paras); bk = breaks([im['at'] for im in imgs], n)
         imgs = imgs[:len(bk)]
         ed.append({'id': key, 'kicker': label(s['section'], s['sub']), 'title': s['title'], 'dek': s['dek'], 'byline': byline, 'author': card,
                    'mins': max(1, round(s['words'] / 230)), 'nphotos': len(imgs), 'carried': key in carried, 'tone': tone(s),
-                   'imgs': imgs, 'paras': paras, 'breaks': bk, 'related': related(s, key), 'link': s['link']})
+                   'imgs': imgs, 'paras': paras, 'breaks': bk, 'related': (deep_related(s) if src else related(s, key)), 'link': s['link']})
     return ed
 
-E = [build(ED1, CARRIED), build(ED2, set())]
-json.dump(E, open('pipe/editions.json', 'w'), ensure_ascii=False)
+
+# The Rabbit Hole's own stories (round 23). Each gets its own Rabbit Hole at the end, made only from stories
+# the app has (the editions' and these), so every tap stays in the app; production would draw on the archive.
+# The reporter's links come first; then stories on the same subject: the same subsection, or headlines that
+# share words with this one's (generic political words don't count, so "Trump administration" alone doesn't
+# tie Pebble to school lunches); with neither, more from the same section.
+DS = {short(d['key']): d for d in D}
+POOL = [x for x in F if any(x['link'].rstrip('/') == u.rstrip('/') for u in open('adn/story/urls.tsv').read().split())] + D
+GENERIC = set('trump administration biden federal says said will after over with from about their there this that what here know new more year years long final first last next time week weeks ago'.split())
+STOP = set('the a an of to in for on and at as is are be with by from its it how why who can alaska alaska’s alaskans alaskan anchorage anchorage’s state'.split()) | GENERIC
+def words(t): return set(w for w in re.findall(r"[a-z’]+", t.lower()) if w not in STOP and len(w) > 3)
+def item(x, why): return {'title': x['title'], 'meta': label(x['section'], x['sub']) + ' · ' + date_of(x['link']), 'href': x['link'], 'why': why}
+def deep_related(s):
+    me = s['link'].rstrip('/'); seen = {me}; out = []
+    for p in s['paras']:
+        for r in p:
+            h = r['href'].split('?')[0].rstrip('/'); x = [y for y in POOL if y['link'].rstrip('/') == h]
+            if x and h not in seen: seen.add(h); out.append(item(x[0], 'link'))
+    tw = words(s['title']); bw = words(' '.join(plain(p) for p in s['paras'][:6])); cands = []
+    for x in POOL:
+        if x['link'].rstrip('/') in seen: continue
+        same = bool(x['sub']) and x['sub'] == s['sub'] and x['section'] == s['section']; shared = tw & words(x['title'])
+        if not same and not shared: continue
+        sc = 2 * same + 1.5 * len(shared) + 0.5 * len(bw & words(x['title']))
+        if sc >= 3: cands.append((sc, x))
+    for sc, x in sorted(cands, key=lambda c: -c[0]):
+        if len(out) >= 4: break
+        seen.add(x['link'].rstrip('/')); out.append(item(x, 'topic'))
+    head = 'Keep reading'
+    if not out:
+        head = 'More in ' + label(s['section'], '')
+        out = [item(x, 'section') for x in POOL if x['section'] == s['section'] and x['link'].rstrip('/') not in seen][:4]
+    return {'head': head, 'items': out[:4]}
+
+E = [build(ED1, CARRIED), build(ED2, set()), build(list(DS), set(), DS)]
+for k, d in DS.items(): E[2][list(DS).index(k)]['id'] = k
+ID = {s['link'].rstrip('/'): s['id'] for ed in E for s in ed}
 for ed in E:
-    for s in ed: print(s['id'][:28].ljust(28), s['breaks'], s['related']['head'], [(r['why'], r['title'][:44]) for r in s['related']['items']])
+    for s in ed:
+        for r in s['related']['items']: r['id'] = ID.get(r['href'].rstrip('/'), '')
+json.dump(E, open('pipe/editions.json', 'w'), ensure_ascii=False)
+for n, ed in enumerate(E):
+    for s in ed: print(n, s['id'][:28].ljust(28), s['breaks'], s['related']['head'], [(r['why'], r['id'][:24] or 'NO ID', r['title'][:40]) for r in s['related']['items']])

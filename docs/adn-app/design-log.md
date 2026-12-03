@@ -98,6 +98,14 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Fold The Rabbit Hole away** (round 22): "On the folding mock ups, can you fold up the rabbit hole as it comes to the top of the screen. To feel like putting that article away as you move to the next one."
   - Done in both folded versions. Folded notes already folded it away at the top (since round 15); folded notes that stay open now do too. It's the one thing in that version that folds again: the story cards and captions above it still stay open.
   - It folds like a story card at the top: flat until its bottom rises to 422 px from the top, folded away by 152 px. That runs while the photo fades to black, so it is put away as the screen goes dark. Plain cards don't fold.
+- **A way back from the rabbit hole** (round 23): "We need a rule for readers who go down the rabbit hole. If they swipe left or right they should appear back in the edition where they were. At the end of that article they'll get another rabbit hole, but if they keep scrolling they go back to their spot in the edition."
+  - Read as: a story tapped in The Rabbit Hole now opens in the app, as a detour. Swiping either way, scrolling on past its end, or scrolling back up past its headline all return the reader to the edition at the story they went down from (not the one after it). Going deeper keeps the same way back.
+  - Links inside the story text still open adn.com. They could open in the app the same way if the owner wants.
+- **Saved Articles and an archive** (round 23): "Get rid of the 'two saved' at the top of the edition. Replace it with Saved Articles. When we save an article, it appears at the start of the next edition. It also goes into the Saved Articles list. If reader doesn't read it in the next edition, it doesn't roll over again, it's just kept in the Saved articles. Saved articles is its own edition. Saved articles should have a badge showing they are saved. You can click it to unsave something."
+  - "We should also build an archive (think of a better name) this is for articles (read or not) that you want to keep long-term. It should have a badge that goes along with the save badge."
+  - "For saved articles, if the reader scrolls past 2/3 of the article, its automatically unsaved (unless they archive it). Saved articles and archive are their own editions that can be accessed from the main edition page."
+  - The archive is named **Clippings**, after the newspaper habit of clipping a story to keep. Its badge is a blue paperclip beside Saved's gold bookmark.
+  - Read literally, "unless they archive it" means a clipped story stays in Saved Articles after it's read. The alternative: it leaves Saved Articles but stays in Clippings. Waiting on the owner.
 
 ## What the owner liked
 
@@ -210,6 +218,18 @@ A running record of the owner's reactions and observations, so the pieces can be
   - "Anchorage Daily News Editions": the masthead as it is (23 px rather than 24, so both fit on one line), then Editions in Inter, 19 px regular. The date and edition sit below, with the story and saved counts at the right of that line.
   - Every screen has a `masthead` Tweak (current, adn-editions, full-editions).
 - **Creases on story cards:** none for now (owner, round 18).
+- **Down the rabbit hole (round 23):** every story in The Rabbit Hole opens in the app.
+  - 17 stories were added for this: the earlier ADN stories the reporters linked to, read from their adn.com pages with their photos, captions and author cards (see `story-engine/deep.py`). Their own Rabbit Holes use only stories the app has, so every tap stays in the app. Production would draw on the whole archive.
+  - Tapping one dips to black, as reading past a story does. The story's photo comes up with its edition card, and half a second later it opens. The first time, a hint says "Swipe either way to go back to your edition."
+  - Swiping either way brings in the edition card of the story the reader went down from, and hands over to the edition there with "Back in your edition." Reading past the end or scrolling back up past the headline land in the same place. The edition's progress bar and story count are hidden on the way.
+  - From Saved Articles or Clippings, the way back is to that list, at the same story.
+  - A detour's own Rabbit Hole never offers the story the reader went down from. When it finds nothing related, it lists what's next in the edition, and tapping one lands on the edition at that story.
+- **Saved Articles and Clippings (round 23):** the masthead's "2 saved" is replaced by two links, Saved Articles and Clippings, each opening its own edition, newest first. From either one, the links lead back to today's edition (at the story the reader left) or to the other list. On the long masthead they get a line of their own.
+  - Cards have a Save button (a bookmark, filled gold when saved) and a Clip button (a paperclip, blue when clipped), and a story's heading has both. Badges by the kicker show a story is saved or clipped; tapping one takes it off. In Saved Articles, an unsaved card stays in the list until the reader leaves, so it can be saved again.
+  - A saved story leads the next edition once. If it isn't read there it doesn't lead again; it stays in Saved Articles. Saving it again (after unsaving) lets it lead again.
+  - Read means scrolling past two-thirds of the story's text. Reading a saved story unsaves it ("Read. Removed from Saved Articles"), unless it's clipped. A read story doesn't lead an edition.
+  - Clippings keep a story for good, read or not, until the reader takes the badge off. In the mockup, Clippings starts with two older stories so there's something to see.
+  - The two stories saved in the morning edition count as having led it.
 
 ## References the owner responded to
 
@@ -244,10 +264,12 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 20: captions stop higher, with their bottom 110 px above the screen's bottom (was 60), halfway back to where they first stopped.
 - Dec. 3, round 21: side cards on the edition 30% larger.
 - Dec. 3, round 22: The Rabbit Hole stops with its bottom 90 px above the screen's bottom (was 60), and in both folded versions it folds away at the top as the screen goes dark.
+- Dec. 3, round 23: stories in The Rabbit Hole open in the app as a detour (17 linked stories added); swiping, reading past the end or scrolling back up returns the reader to the edition where they were. Saved Articles and Clippings replace "2 saved": each is its own edition, with Save and Clip buttons and badges on the cards. A saved story leads the next edition once and is unsaved once two-thirds read, unless clipped.
 
 ## Open questions
 
-- When does a saved story stop carrying over? (Mockup: once the reader opens it.)
+- Once a clipped story is read, should it also leave Saved Articles? (Mockup: no, it stays saved, the literal reading of round 23.)
+- Should links inside a story's text open in the app as detours too? (Mockup: they still open adn.com.)
 - How many editions a day? (Stories per edition: 8 to start, then adjusted with engagement, round 16.)
 - Which engagement signals move the edition size up or down: stories opened, stories finished, editions loaded?
 - What does onboarding ask, so new stories can be ranked for each reader?

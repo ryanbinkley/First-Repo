@@ -3,9 +3,13 @@ import json, os, re
 E = json.load(open('pipe/editions.json'))
 DATA = json.dumps(E, ensure_ascii=False).replace('</', '<\\/').replace("'", "\\u0027")
 LOGIC = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'edition-logic.js')).read()
-IDS = [s['id'] for e in E for s in e]
-SVG = lambda d, s=18, c='currentColor': f'<svg width="{s}" height="{s}" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="{d}" fill="none" stroke="{c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>'
-BOOK = 'M6 3h12v18l-6-4-6 4z'; ARROW = 'M5 12h14M13 6l6 6-6 6'; CLOSE = 'M6 6l12 12M18 6L6 18'
+IDS = [s['id'] for e in E[:2] for s in e]
+SVG = lambda d, s=18, c='currentColor', f='none': f'<svg width="{s}" height="{s}" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="{d}" fill="{f}" stroke="{c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>'
+BOOK = 'M6 3h12v18l-6-4-6 4z'; ARROW = 'M5 12h14M13 6l6 6-6 6'; CLOSE = 'M6 6l12 12M18 6L6 18'; BACK = 'M19 12H5M11 6l-6 6 6 6'
+# A paperclip: Clippings (round 23).
+CLIPI = 'M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5'
+# The badges on a saved or clipped story's card (tap one to take the story off that list).
+BADGE = 'width: 22px; height: 22px; margin: -4px 0; padding: 0; border: none; border-radius: 11px; display: flex; align-items: center; justify-content: center; color: #FFFFFF; cursor: pointer;'
 
 def V(x):
     return '{{ ' + x + ' }}'
@@ -20,13 +24,14 @@ def folded(prefix, content):
 
 # ---- Edition card (front of each tile) ----
 CARD = '''<sc-if value="{{ c.isStory }}" hint-placeholder-val="{{ true }}">
-<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ c.kicker }}</span><sc-if value="{{ c.carried }}" hint-placeholder-val="{{ false }}"><span style="font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #8A5A00; border: 1px solid #C9A04A; border-radius: 4px; padding: 2px 5px">{{ c.badge }}</span></sc-if></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ c.kicker }}</span><span style="display: flex; gap: 4px; flex-shrink: 0"><sc-if value="{{ c.isSaved }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ c.unsave }}" aria-label="Saved. Tap to take it out of Saved Articles" title="Saved. Tap to take it out of Saved Articles" style="__BADGE__ background: #C9A04A">__BMW__</button></sc-if><sc-if value="{{ c.isClipped }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ c.unclip }}" aria-label="Clipped. Tap to take it out of Clippings" title="Clipped. Tap to take it out of Clippings" style="__BADGE__ background: #1D5A96">__CLIPW__</button></sc-if></span></div>
 <div style="margin-top: 10px; font-family: Newsreader, Georgia, serif; font-size: 21px; font-weight: 600; line-height: 1.16; color: #141414; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden">{{ c.title }}</div>
 <sc-if value="{{ c.showDek }}" hint-placeholder-val="{{ true }}"><div style="margin-top: 8px; font-size: 12px; line-height: 1.4; color: #555555; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{ c.dek }}</div></sc-if>
 <div style="flex: 1"></div>
 <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #E3E3E0; font-size: 11px; color: #6B6B6B">{{ c.meta }}</div>
 <div style="margin-top: 12px; display: flex; gap: 8px">
-<button type="button" onClick="{{ c.save }}" aria-label="Save for later" style="flex: 1; height: 44px; border-radius: 10px; border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">__BOOK__{{ c.saveLabel }}</button>
+<button type="button" onClick="{{ c.save }}" aria-label="Save for later" style="{{ c.saveBtn }}"><sc-if value="{{ c.isSaved }}" hint-placeholder-val="{{ false }}">__BOOKF__</sc-if><sc-if value="{{ c.notSaved }}" hint-placeholder-val="{{ true }}">__BOOK__</sc-if>{{ c.saveLabel }}</button>
+<button type="button" onClick="{{ c.clip }}" aria-label="{{ c.clipLabel }}" title="{{ c.clipLabel }}" style="{{ c.clipBtn }}">__CLIP__</button>
 <button type="button" onClick="{{ c.read }}" style="flex: 1; height: 44px; border-radius: 10px; border: none; background: #141414; color: #FFFFFF; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">Read__ARROW__</button>
 </div>
 </sc-if>
@@ -72,7 +77,8 @@ def storycard(hp, bp):
   '<sc-if value="{{ HP.hasDek }}" hint-placeholder-val="{{ true }}"><p style="margin: 12px 0 0; font-family: Newsreader, Georgia, serif; font-size: 17px; font-style: italic; line-height: 1.4; color: #4A4A4A">{{ HP.dek }}</p></sc-if>'
   '<div style="margin: 16px 0 20px; padding: 10px 0; border-top: 1px solid #E3E3E0; border-bottom: 1px solid #E3E3E0; display: flex; align-items: center; justify-content: space-between; gap: 10px">'
   '<div style="font-size: 12px; line-height: 1.4; color: #3A3A3A">{{ HP.byline }}<br><span style="color: #8A8A8A">{{ HP.meta }}</span></div>'
-  '<button type="button" onClick="{{ HP.save }}" style="flex-shrink: 0; height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A; font-family: Inter, sans-serif; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 5px">__BOOKS__{{ HP.saveLabel }}</button>'
+  '<div style="display: flex; gap: 6px; flex-shrink: 0"><button type="button" onClick="{{ HP.save }}" style="{{ HP.saveBtn }}"><sc-if value="{{ HP.isSaved }}" hint-placeholder-val="{{ false }}">__BOOKSF__</sc-if><sc-if value="{{ HP.notSaved }}" hint-placeholder-val="{{ true }}">__BOOKS__</sc-if>{{ HP.saveLabel }}</button>'
+  '<button type="button" onClick="{{ HP.clip }}" aria-label="{{ HP.clipLabel }}" title="{{ HP.clipLabel }}" style="{{ HP.clipBtn }}">__CLIPS__</button></div>'
   '</div></sc-if>'
   '<sc-for list="{{ BP.paras }}" as="p" hint-placeholder-count="3"><p style="{{ p.style }}">' + RUNS + '</p></sc-for>'
   '<sc-if value="{{ BP.author }}" hint-placeholder-val="{{ false }}">' + AUTHOR + '</sc-if>').replace('{{ b.', '{{ BP.').replace('HP.', hp + '.').replace('BP.', bp + '.')
@@ -80,8 +86,8 @@ CAPTION = ('<sc-if value="{{ b.cap.hasText }}" hint-placeholder-val="{{ true }}"
   '<div style="{{ b.cap.creditStyle }}">{{ b.cap.credit }}</div>')
 RELATED = ('<div style="font-family: Newsreader, Georgia, serif; font-size: 25px; font-weight: 600; font-style: italic; line-height: 1.15; color: #141414">{{ cs.rel.head }}</div>'
   '<div style="margin: 5px 0 10px; font-size: 12px; line-height: 1.4; color: #8A8A8A">{{ cs.rel.sub }}</div>'
-  '<sc-for list="{{ cs.rel.items }}" as="it" hint-placeholder-count="3"><a href="{{ it.href }}" target="_blank" rel="noopener" draggable="false" style="display: block; padding: 12px 0 14px; border-top: 1px solid #E3E3E0; color: #141414; text-decoration: none">'
-  '<div style="font-family: Newsreader, Georgia, serif; font-size: 17px; font-weight: 600; line-height: 1.22">{{ it.title }}</div><div style="margin-top: 5px; font-size: 11px; color: #6B6B6B">{{ it.meta }}</div></a></sc-for>'
+  '<sc-for list="{{ cs.rel.items }}" as="it" hint-placeholder-count="3"><div role="link" tabindex="0" onClick="{{ it.go }}" style="display: block; padding: 12px 0 14px; border-top: 1px solid #E3E3E0; color: #141414; cursor: pointer">'
+  '<div style="font-family: Newsreader, Georgia, serif; font-size: 17px; font-weight: 600; line-height: 1.22">{{ it.title }}</div><div style="margin-top: 5px; font-size: 11px; color: #6B6B6B">{{ it.meta }}</div></div></sc-for>'
   '<div style="height: 6px"></div>')
 
 STORY = '''<sc-if value="{{ sv.on }}" hint-placeholder-val="{{ false }}">
@@ -147,11 +153,12 @@ __SWRIGHT__
 </div>
 </sc-if>'''
 # The edition card as it looks before the stretch: a still copy whose text fades as the story's fades in.
-EDCOPY = ('<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ sv.ed.kicker }}</span><sc-if value="{{ sv.ed.carried }}" hint-placeholder-val="{{ false }}"><span style="font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #8A5A00; border: 1px solid #C9A04A; border-radius: 4px; padding: 2px 5px">{{ sv.ed.badge }}</span></sc-if></div>'
+EDCOPY = ('<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ sv.ed.kicker }}</span><span style="display: flex; gap: 4px; flex-shrink: 0"><sc-if value="{{ sv.ed.isSaved }}" hint-placeholder-val="{{ false }}"><span style="__BADGE__ background: #C9A04A">__BMW__</span></sc-if><sc-if value="{{ sv.ed.isClipped }}" hint-placeholder-val="{{ false }}"><span style="__BADGE__ background: #1D5A96">__CLIPW__</span></sc-if></span></div>'
   '<div style="margin-top: 10px; font-family: Newsreader, Georgia, serif; font-size: 21px; font-weight: 600; line-height: 1.16; color: #141414; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden">{{ sv.ed.title }}</div>'
   '<sc-if value="{{ sv.ed.showDek }}" hint-placeholder-val="{{ true }}"><div style="margin-top: 8px; font-size: 12px; line-height: 1.4; color: #555555; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{ sv.ed.dek }}</div></sc-if>'
   '<div style="flex: 1"></div><div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #E3E3E0; font-size: 11px; color: #6B6B6B">{{ sv.ed.meta }}</div>'
-  '<div aria-hidden="true" style="margin-top: 12px; display: flex; gap: 8px"><div style="flex: 1; height: 44px; box-sizing: border-box; border-radius: 10px; border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">__BOOK__{{ sv.ed.saveLabel }}</div>'
+  '<div aria-hidden="true" style="margin-top: 12px; display: flex; gap: 8px"><div style="box-sizing: border-box; {{ sv.ed.saveBtn }}"><sc-if value="{{ sv.ed.isSaved }}" hint-placeholder-val="{{ false }}">__BOOKF__</sc-if><sc-if value="{{ sv.ed.notSaved }}" hint-placeholder-val="{{ true }}">__BOOK__</sc-if>{{ sv.ed.saveLabel }}</div>'
+  '<div style="box-sizing: border-box; {{ sv.ed.clipBtn }}">__CLIP__</div>'
   '<div style="flex: 1; height: 44px; border-radius: 10px; background: #141414; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">Read__ARROW__</div></div>')
 STORY = (STORY.replace('__EDCOPY__', EDCOPY.replace('{{ sv.ed.', '{{ sv.w.ed.')).replace('__FIRSTCARD__', storycard('sv.w', 'sv.w.first'))
          .replace('__STORYCARD__', storycard('cs', 'b')).replace('__FOLDCARD__', folded('b.F', storycard('cs', 'b')))
@@ -201,12 +208,13 @@ a{color:#1A1A1A}a:hover{color:#000000}
 <sc-if value="{{ mast.short }}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: baseline; gap: 8px; white-space: nowrap; line-height: 1.12"><span style="font-family: Newsreader, Georgia, serif; font-size: 27px; font-weight: 600; letter-spacing: 0.03em">ADN</span><span style="font-family: Inter, sans-serif; font-size: 23px; font-weight: 400; letter-spacing: -0.01em">Editions</span></div></sc-if>
 <div style="font-size: 12px; color: #E9E9E9; margin-top: 3px">{{ edLabel }}</div>
 </div>
-<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding-top: 4px"><div style="font-size: 12px; font-weight: 600">{{ counter }}</div><div style="font-size: 11px; color: #E9E9E9; display: flex; align-items: center; gap: 4px">__BOOKSM__{{ savedLabel }}</div></div>
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding-top: 4px"><div style="font-size: 12px; font-weight: 600">{{ counter }}</div><sc-for list="{{ links }}" as="lk" hint-placeholder-count="2"><button type="button" onClick="{{ lk.go }}" style="padding: 2px 0; border: none; background: none; color: #FFFFFF; font-family: Inter, sans-serif; font-size: 11.5px; font-weight: 600; display: flex; align-items: center; gap: 4px; cursor: pointer; text-shadow: 0 1px 6px rgba(0,0,0,0.5)"><sc-if value="{{ lk.back }}" hint-placeholder-val="{{ false }}">__BACKSM__</sc-if><sc-if value="{{ lk.bm }}" hint-placeholder-val="{{ true }}">__BOOKSM__</sc-if><sc-if value="{{ lk.clip }}" hint-placeholder-val="{{ false }}">__CLIPSM__</sc-if>{{ lk.label }}</button></sc-for></div>
 </sc-if>
 <sc-if value="{{ mast.long }}" hint-placeholder-val="{{ false }}">
 <div style="flex: 1; min-width: 0">
 <div style="display: flex; align-items: baseline; gap: 8px; white-space: nowrap"><span style="font-family: Newsreader, Georgia, serif; font-size: 23px; font-weight: 600; letter-spacing: 0.01em">Anchorage Daily News</span><span style="font-family: Inter, sans-serif; font-size: 19px; font-weight: 400; letter-spacing: -0.01em">Editions</span></div>
-<div style="margin-top: 3px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #E9E9E9"><span>{{ edLabel }}</span><span style="display: flex; align-items: center; gap: 10px"><span style="font-weight: 600; color: #FFFFFF">{{ counter }}</span><span style="display: flex; align-items: center; gap: 4px; font-size: 11px">__BOOKSM__{{ savedLabel }}</span></span></div>
+<div style="margin-top: 3px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #E9E9E9"><span>{{ edLabel }}</span><span style="font-weight: 600; color: #FFFFFF">{{ counter }}</span></div>
+<div style="margin-top: 4px; display: flex; justify-content: flex-end; gap: 12px"><sc-for list="{{ links }}" as="lk" hint-placeholder-count="2"><button type="button" onClick="{{ lk.go }}" style="padding: 2px 0; border: none; background: none; color: #FFFFFF; font-family: Inter, sans-serif; font-size: 11.5px; font-weight: 600; display: flex; align-items: center; gap: 4px; cursor: pointer; text-shadow: 0 1px 6px rgba(0,0,0,0.5)"><sc-if value="{{ lk.back }}" hint-placeholder-val="{{ false }}">__BACKSM__</sc-if><sc-if value="{{ lk.bm }}" hint-placeholder-val="{{ true }}">__BOOKSM__</sc-if><sc-if value="{{ lk.clip }}" hint-placeholder-val="{{ false }}">__CLIPSM__</sc-if>{{ lk.label }}</button></sc-for></div>
 </div>
 </sc-if>
 </div>
@@ -279,7 +287,10 @@ if __name__ == '__main__':
                 .replace("this.opt('refold', true)", "this.opt('refold', %s)" % ('true' if refold else 'false'))
                 .replace("this.opt('masthead', 'current')", "this.opt('masthead', '%s')" % mast))
         h = TEMPLATE.replace('__TITLE__', title).replace('__PROPS__', props(tr, fold, edge, story, refold, mast)).replace('__LOGIC__', js)
-        h = (h.replace('__BOOKSM__', SVG(BOOK, 12, '#FFFFFF')).replace('__BOOKS__', SVG(BOOK, 14)).replace('__BOOK__', SVG(BOOK, 16))
+        h = (h.replace('__BADGE__', BADGE).replace('__BMW__', SVG(BOOK, 12, '#FFFFFF', '#FFFFFF')).replace('__CLIPW__', SVG(CLIPI, 13, '#FFFFFF'))
+              .replace('__BOOKSM__', SVG(BOOK, 12, '#FFFFFF')).replace('__CLIPSM__', SVG(CLIPI, 12, '#FFFFFF')).replace('__BACKSM__', SVG(BACK, 12, '#FFFFFF'))
+              .replace('__BOOKSF__', SVG(BOOK, 14, 'currentColor', 'currentColor')).replace('__BOOKS__', SVG(BOOK, 14)).replace('__CLIPS__', SVG(CLIPI, 16))
+              .replace('__BOOKF__', SVG(BOOK, 16, 'currentColor', 'currentColor')).replace('__BOOK__', SVG(BOOK, 16)).replace('__CLIP__', SVG(CLIPI, 17))
               .replace('__ARROW__', SVG(ARROW, 16)))
         left = set(re.findall(r'__[A-Z]+__', h))
         assert not left, left

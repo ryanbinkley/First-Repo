@@ -54,9 +54,9 @@ if (require.main === module) {
   el.scrollTop = Math.round(open / 2); c.measure(el); run(c.renderVals(), 'scrolled up into the lead (card ' + c.renderVals().sv.w.on + ')');
   el.scrollTop = open + 900; c.measure(el);
   const at = c.state.story;
-  c.state.sw = { to: at + 1, dir: 1, dx: -150, pose: c.pose(at + 1, 0) }; run(c.renderVals(), 'swiping mid-article (' + c.renderVals().sv.ecards.length + ' card)');
-  c.state.sw = { to: at - 1, dir: -1, dx: 150, pose: c.pose(at - 1, 0) }; run(c.renderVals(), 'swiping back mid-article');
-  c.state.sw = { to: at + 1, dir: 1, dx: -390, pose: c.pose(at + 1, 0) };
+  c.state.sw = { to: at + 1, s: c.E()[at + 1], dir: 1, dx: -150, pose: c.pose(at + 1, 0) }; run(c.renderVals(), 'swiping mid-article (' + c.renderVals().sv.ecards.length + ' card)');
+  c.state.sw = { to: at - 1, s: c.E()[at - 1], dir: -1, dx: 150, pose: c.pose(at - 1, 0) }; run(c.renderVals(), 'swiping back mid-article');
+  c.state.sw = { to: at + 1, s: c.E()[at + 1], dir: 1, dx: -390, pose: c.pose(at + 1, 0) };
   Object.assign(c.state, { sph: 'handoff', op: 0, idx: at + 1, poses: [c.state.sw.pose], snap: 0 }); run(c.renderVals(), 'handing over to the edition');
   Object.assign(c.state, { story: null, sph: null, sw: null, lay: null, sy: 0, snap: -1 }); c.scrollRef(null); run(c.renderVals(), 'edition after a swipe');
   c.state.idx = at; c.dragOpen(open); c.state.sph = 'open'; c.state.op = 1; c.needTop = open; c.scrollRef(el);
@@ -65,4 +65,28 @@ if (require.main === module) {
   el.scrollTop = top + E.top + E.h; c.measure(el); run(c.renderVals(), 'edition at the next story (story ' + c.state.story + ', card ' + c.state.idx + ', black ' + c.state.black + ')');
   c.state.idx = c.n(); c.state.black = 0; run(c.renderVals(), 'end card on the edition');
   for (const m of ['current', 'adn-editions', 'full-editions']) { const d = new Comp({ openStory: 'none', masthead: m }); d.later = () => {}; run(d.renderVals(), 'masthead ' + m); }
+  // Round 23: down the rabbit hole (its edition, the story, its own Rabbit Hole, swiping out, the handoff),
+  // Saved Articles and Clippings (with stories, empty, their end cards), and every masthead on a shelf.
+  const now = (d) => { d.later = (ms, fn) => fn(); return d; };
+  for (const m of ['current', 'full-editions']) {
+    let d = now(new Comp({ openStory: 'none', masthead: m })); d.idle = () => {};
+    d.openShelf('saved'); run(d.renderVals(), m + ': Saved Articles');
+    d.state.idx = d.n(); run(d.renderVals(), m + ': end of Saved Articles');
+    d.openShelf('clips'); run(d.renderVals(), m + ': Clippings');
+    d.state.saved = {}; d.goBack(); d.openShelf('saved'); run(d.renderVals(), m + ': Saved Articles, empty');
+    d.goBack(); run(d.renderVals(), m + ': back on the edition (' + d.state.kind + ')');
+  }
+  let h = new Comp({ openStory: 'iditarod-names' }); h.idle = () => {};
+  const fired = []; h.later = (ms, fn) => fired.push(fn); h.enterHole('mark-nordman-named-interim');
+  for (let i = 0; i < 20 && fired.length && !(h.state.kind === 'hole' && h.state.story !== null); i++) fired.shift()();
+  if (h.state.kind !== 'hole' || !h.state.back.length) throw new Error('did not go down the rabbit hole: ' + h.state.kind);
+  h.state.story = null; h.state.sph = null; run(h.renderVals(), 'down the rabbit hole: its edition');
+  h.state.story = 0; h.state.sph = 'opening'; h.state.op = 0.5; run(h.renderVals(), 'down the rabbit hole: opening');
+  const cacheH = {}, FH = (k) => { const s = h.E()[k]; return cacheH[s.id] || (cacheH[s.id] = ctx.fakeStory(h, s)); };
+  const elH = ctx.fakeEl(h, FH); h.state.sph = 'open'; h.state.op = 1; h.needTop = open; h.scrollRef(elH);
+  elH.scrollTop = open + 900; h.measure(elH); run(h.renderVals(), 'down the rabbit hole: reading');
+  const EH = FH(0).endwrap[0]; elH.scrollTop = K.S_TOP + open + EH.top - 100; h.measure(elH); run(h.renderVals(), 'down the rabbit hole: its Rabbit Hole');
+  const b = h.state.back[0], sB = b.list[b.idx];
+  h.state.sw = { to: -1, home: true, s: sB, dir: 1, dx: -200, pose: h.poseOf(sB, 0) }; run(h.renderVals(), 'swiping out (' + h.renderVals().sv.ecards.length + ' card: ' + h.renderVals().sv.ecards[0].title.slice(0, 20) + ')');
+  Object.assign(h.state, { hs: h.storyS(), kind: 'main', list: b.list, idx: b.idx, back: [], sph: 'handoff', op: 0 }); run(h.renderVals(), 'handing back to the edition');
 }

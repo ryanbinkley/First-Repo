@@ -165,8 +165,8 @@ a{color:#1A1A1A}a:hover{color:#000000}
 var EDITION = __DATA__;
 var W = 390, H = 844, SPACING = 264, CARD_W = 244, DUR = 460, ROTATE_MS = 8000, DRIFT_MS = 9000, A_MAX = 174, B_MAX = 177;
 // Folded notes wait at the screen edges at this size; a full swipe or tap plays over SLOW_MS.
-var ARC_DROP = 58, FOLD_SCALE = 0.56, EDGE = 8, SLOW_MS = 1700, FAST_MS = 600;
-var SIDE = W - EDGE - (CARD_W / 4) * FOLD_SCALE - W / 2;
+var ARC_DROP = 58, FOLD_SCALE = 0.56, PLAIN_SCALE = 0.38, EDGE = 8, SLOW_MS = 1700, FAST_MS = 1000;
+var SIDE = W - EDGE - (CARD_W / 4) * FOLD_SCALE - W / 2, PLAIN_SIDE = W - EDGE - (CARD_W / 2) * PLAIN_SCALE - W / 2;
 function easeOut(k) { return 1 - Math.pow(1 - k, 3); }
 function ease(k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -175,16 +175,22 @@ function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 // between the masthead and the story card. If filling the whole screen would crop the region, the photo
 // is shown larger than the window but not full-screen, over a blurred, darkened copy of itself.
 var WIN_TOP = 84;
-function frameFor(im, cardTop) {
+function frameFor(im, G) {
+  var cardTop = G.cardTop;
   var w = im.w || 1600, h = im.h || 1067, r = im.roi || [0.15, 0.15, 0.85, 0.85];
   var wy0 = WIN_TOP, wy1 = cardTop - 14, winH = wy1 - wy0;
+  // Where the sharp photo gives way to the blur: the top of the card, or halfway down it.
+  var edge = G.blurEdge === 'middle' ? cardTop + G.cardH / 2 : cardTop;
+  var topReq = wy0 - 20, botReq = edge + 45;
   var rw = (r[2] - r[0]) * w, rh = (r[3] - r[1]) * h;
-  var sCover = Math.max(W / w, H / h), sFit = Math.min(W * 0.94 / rw, winH * 0.94 / rh), sFloor = Math.max(W / w, (winH + 40) / h);
-  var s = sFit >= sCover ? sCover : Math.max(sFit, sFloor);
+  var sCover = Math.max(W / w, H / h), sFit = Math.min(W * 0.94 / rw, winH * 0.94 / rh), sFloor = Math.max(W / w, (botReq - topReq) / h);
+  // Judgement: textures (a city from the air, a crowd) fill the screen; so does any photo that would
+  // only lose a sliver by filling. Everything else keeps its region of interest in view.
+  var s = (im.fill || sFit >= sCover * 0.85) ? sCover : Math.max(sFit, sFloor);
   var dw = w * s, dh = h * s, full = dh >= H - 0.5 && dw >= W - 0.5;
   var ox = clamp(W / 2 - (r[0] + r[2]) / 2 * dw, W - dw, 0);
   var oy = (wy0 + wy1) / 2 - (r[1] + r[3]) / 2 * dh;
-  oy = full ? clamp(oy, H - dh, 0) : clamp(oy, wy1 + 20 - dh, wy0 - 20);
+  oy = full ? clamp(oy, H - dh, 0) : clamp(oy, botReq - dh, topReq);
   var scene = im.kind === 'scene';
   var cx = scene ? 70 : 22, cy = full ? 16 : 8;
   return { s: s, ox: ox, oy: oy, dw: dw, dh: dh, full: full, scene: scene,
@@ -301,16 +307,16 @@ class Component extends DCLogic {
   geom() {
     var showDek = this.opt('showDek', true), low = this.opt('cardPosition', 'low') === 'low';
     var cardH = showDek ? 300 : 262;
-    return { cardH: cardH, cardTop: low ? (H - 40 - cardH) : Math.round(450 - cardH / 2 + 30) };
+    return { cardH: cardH, cardTop: low ? (H - 40 - cardH) : Math.round(450 - cardH / 2 + 30), blurEdge: this.opt('blurEdge', 'top') };
   }
   pose(i, k, prev) {
     var s = EDITION[i]; if (!s) return { s: 1, x: 0, y: 0, h: 0 };
     var im = s.imgs[k] || s.imgs[0];
-    return drift(s.tone === 'quiet', prev, frameFor(im, this.geom().cardTop));
+    return drift(s.tone === 'quiet', prev, frameFor(im, this.geom()));
   }
   // The sharp photo at its automatic frame, plus a blurred fill when it doesn't cover the screen.
   photo(im, pose, extra) {
-    var F = frameFor(im, this.geom().cardTop);
+    var F = frameFor(im, this.geom());
     var mask = '';
     if (!F.full) {
       var top = F.oy > 0 ? 'transparent 0px, #000 46px' : '#000 0px';
@@ -391,17 +397,15 @@ class Component extends DCLogic {
     for (var i = Math.max(0, st.idx - 2); i <= Math.min(N, st.idx + 2); i++) {
       var rel = (i - st.idx) + st.dx / W, ar = Math.abs(rel), t = Math.min(ar, 1), sg = rel < 0 ? -1 : 1;
       var F = this.fold(t, cardH, fold), sc = 1, cx;
-      if (fold) {
-        // Folded notes sit fully on screen at the edges; past one step away they slide off.
-        cx = W / 2 + sg * (ar <= 1 ? SIDE * ar : SIDE + (ar - 1) * 260);
-        sc = 1 - (1 - FOLD_SCALE) * t;
-      } else {
-        cx = W / 2 + (i - st.idx) * SPACING + off;
-      }
-      var cy = cardTop + cardH / 2 + (fold ? ARC_DROP * Math.min(ar, 1.4) * Math.min(ar, 1.4) : 0);
+      // Side cards wait lower and smaller at the screen edges (folded squares, or small plain cards),
+      // and arc up into place as they come in. Past one step away they slide off.
+      var side = fold ? SIDE : PLAIN_SIDE;
+      cx = W / 2 + sg * (ar <= 1 ? side * ar : side + (ar - 1) * 260);
+      sc = 1 - (1 - (fold ? FOLD_SCALE : PLAIN_SCALE)) * t;
+      var cy = cardTop + cardH / 2 + ARC_DROP * Math.min(ar, 1.4) * Math.min(ar, 1.4);
       var tx = cx - sc * F.extW / 2, ty = cy - sc * F.extH / 2;
-      var op = fold ? 1 : 1 - 0.45 * t;
-      var tappable = idle && (i === st.idx || (fold && ar === 1));
+      var op = fold ? 1 : 1 - 0.2 * t;
+      var tappable = idle && (i === st.idx || ar === 1);
       var style = 'position: absolute; left: 0; top: 0; width: ' + CARD_W + 'px; height: ' + cardH + 'px; color: #141414; perspective: 1100px; transform-style: preserve-3d; transform-origin: 0 0; transform: translate(' + tx.toFixed(1) + 'px, ' + ty.toFixed(1) + 'px) scale(' + sc.toFixed(4) + '); opacity: ' + op.toFixed(3) + '; z-index: ' + (50 - Math.round(ar * 10)) + '; cursor: ' + (i !== st.idx && tappable ? 'pointer' : 'auto') + '; pointer-events: ' + (tappable ? 'auto' : 'none') + ';';
       var tap = (function (i) { return function () { if (i > self.state.idx) self.go(1); else if (i < self.state.idx) self.go(-1); }; })(i);
       var base = { style: style, F: F, showDek: showDek, tap: tap };
@@ -464,7 +468,7 @@ class Component extends DCLogic {
       cards: cards, endText: endText, restart: function () { self.setState({ idx: 0, photo: 0, prevPhoto: -1, poses: [self.pose(0, 0)] }); },
       prev: function () { self.go(-1); }, next: function () { self.go(1); },
       prevOpacity: st.idx > 0 ? 1 : 0.25, nextOpacity: st.idx < N ? 1 : 0.25,
-      arrowTop: cardTop + cardH / 2 - 22, showArrows: !fold,
+      arrowTop: cardTop + cardH / 2 - 22, showArrows: false,
       toast: st.toast,
       readingOn: st.reading !== null, rd: rd, closeStory: function () { self.closeStory(false); },
       blackStyle: 'position: absolute; inset: 0; background: #000000; pointer-events: ' + (st.black ? 'auto' : 'none') + '; opacity: ' + st.black + '; transition: opacity ' + DUR + 'ms ease;'
@@ -476,18 +480,20 @@ class Component extends DCLogic {
 </body>
 </html>
 '''
-def props(tr,fold):
+def props(tr,fold,edge):
     return json.dumps({"transition":{"editor":"enum","options":["fade","opposite"],"default":tr,"section":"Motion"},
       "fold":{"editor":"boolean","default":fold,"section":"Cards"},
+      "blurEdge":{"editor":"enum","options":["top","middle"],"default":edge,"section":"Photos"},
       "cardPosition":{"editor":"enum","options":["low","center"],"default":"low","section":"Layout"},
       "showDek":{"editor":"boolean","default":True,"section":"Layout"},
       "progressBar":{"editor":"boolean","default":True,"section":"Layout"},
       "$preview":{"width":390,"height":844}})
-V=[('Edition.dc.html','Edition: low card, progress bar at the bottom','fade',False),
-   ('Folded.dc.html','Edition: folded notes unfold as you swipe','fade',True)]
-for fn,title,tr,fold in V:
-    h=TEMPLATE.replace('__TITLE__',title).replace('__DATA__',DATA).replace('__PROPS__',props(tr,fold))
-    h=h.replace("this.opt('transition', 'fade')","this.opt('transition', '%s')"%tr).replace("this.opt('fold', false)","this.opt('fold', %s)"%('true' if fold else 'false'))
+V=[('Edition.dc.html','Edition: plain cards','fade',False,'top'),
+   ('Folded.dc.html','Edition: folded notes','fade',True,'top'),
+   ('FoldedMid.dc.html','Edition: folded notes, blur starts halfway down the card','fade',True,'middle')]
+for fn,title,tr,fold,edge in V:
+    h=TEMPLATE.replace('__TITLE__',title).replace('__DATA__',DATA).replace('__PROPS__',props(tr,fold,edge))
+    h=h.replace("this.opt('transition', 'fade')","this.opt('transition', '%s')"%tr).replace("this.opt('fold', false)","this.opt('fold', %s)"%('true' if fold else 'false')).replace("this.opt('blurEdge', 'top')","this.opt('blurEdge', '%s')"%edge)
     h=h.replace('__BOOKSM__',SVG(BOOK,12,'#FFFFFF')).replace('__BOOK__',SVG(BOOK,16)).replace('__ARROW__',SVG(ARROW,16)).replace('__LEFT__',SVG(LEFT,20)).replace('__RIGHT__',SVG(RIGHT,20)).replace('__CLOSE__',SVG(CLOSE,20))
     open('canvas3/project/'+fn,'w').write(h)
 print('ok', len(h))

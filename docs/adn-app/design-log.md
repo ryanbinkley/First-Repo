@@ -33,6 +33,9 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Keep both edition versions as working concepts** (Dec. 3, round 6): the plain low card and the folded notes.
 - **Photos must be cropped and positioned intelligently.** Problems seen: an aerial of Abbott Loop showed only roof; the Iditarod start photo was so zoomed in nothing was readable.
 - **Folded side cards sit lower and arc up into position** as they come in.
+- **Blur, round 7** (Dec. 3): doesn't love the blur below the photo but understands it. Try the blur edge **halfway down the card** vs. at its top.
+- **Use judgement on blur**: some photos don't need it and can fill the phone (e.g. downtown Anchorage from the air).
+- **Plain cards too**: side cards smaller and lower, arcing in like the folded ones.
 - **No editorial/debug overlays for readers**: the "AUTO" note was a mockup aid only and is gone.
 
 ## What the owner liked
@@ -64,7 +67,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **No newsroom effort required.** Every layout decision is automatic. Editors can override, but never have to.
 - Needs a **focal point** for each photo so automatic cropping never cuts off faces. Software sets it automatically (face detection plus "what stands out" analysis); editors can correct it but never have to.
 - Stories with zero or one photo need a good **text-led fallback**.
-- **Framing rule (Dec. 3):** a phone held upright shows only about a third of a horizontal photo when it fills the screen. So the app finds a region of interest (people, or the salient part of a scene) and fits it in the open window between the masthead and the card. Close shots still fill the screen; wide scenes are shown as wide as possible over a blurred copy of themselves and pan slowly. Face detection must reject false faces (doors, roofs) by checking for skin tones and an eye. See `story-engine/analyze2.py`.
+- **Framing rule (Dec. 3):** a phone held upright shows only about a third of a horizontal photo when it fills the screen. So the app finds a region of interest (people, or the salient part of a scene) and fits it in the open window between the masthead and the card. Close shots still fill the screen; wide scenes are shown as wide as possible over a blurred copy of themselves and pan slowly. Face detection must reject false faces (doors, roofs) by checking for skin tones and an eye. See `story-engine/analyze2.py`. Judgement added Dec. 3: photos whose detail is spread evenly (city aerials, crowds) are textures and fill the screen; so does any photo that loses only a sliver (≤15% of scale) by filling.
 
 ## References the owner responded to
 
@@ -83,6 +86,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 4: 2 screens. Low card with the progress line at the bottom; and the two-way fold (blank square → opens left-right → top-bottom).
 - Dec. 3, round 5: folded notes now sit fully on screen at the left and right edges (about 68×84 px); a full-width drag plays both unfolds in order; auto-finish takes up to 1.7 s; tap a folded note to bring it in.
 - Dec. 3, round 6: smart framing on both screens; folded notes rest lower and arc up as they unfold.
+- Dec. 3, round 7: 3 screens. Plain cards with small, low side cards; folded notes with blur at the card's top; folded notes with blur halfway down the card. Texture photos fill the screen.
 - Next: **story mode** (what happens when you tap into a story).
 
 ## Open questions

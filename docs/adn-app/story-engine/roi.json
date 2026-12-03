@@ -12,7 +12,9 @@
   "fx": 46.3,
   "fy": 61.5,
   "faces": 1,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 0.64
  },
  "abbott-loop-1": {
   "w": 1600,
@@ -27,7 +29,9 @@
   "fx": 53.9,
   "fy": 39.7,
   "faces": 0,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 0.75
  },
  "clemency-0": {
   "w": 1600,
@@ -42,7 +46,9 @@
   "fx": 61.0,
   "fy": 19.9,
   "faces": 1,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 1.23
  },
  "education-commissioner-0": {
   "w": 1600,
@@ -57,7 +63,9 @@
   "fx": 66.8,
   "fy": 31.2,
   "faces": 2,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 1.14
  },
  "housing-density-0": {
   "w": 1600,
@@ -72,7 +80,9 @@
   "fx": 58.0,
   "fy": 56.9,
   "faces": 0,
-  "people": 0
+  "people": 0,
+  "fill": true,
+  "edgeCV": 0.23
  },
  "iditarod-names-0": {
   "w": 1600,
@@ -87,7 +97,9 @@
   "fx": 53.4,
   "fy": 24.8,
   "faces": 1,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 0.32
  },
  "iditarod-names-1": {
   "w": 1600,
@@ -102,7 +114,9 @@
   "fx": 51.0,
   "fy": 31.4,
   "faces": 1,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 1.48
  },
  "iditarod-names-2": {
   "w": 1600,
@@ -117,7 +131,9 @@
   "fx": 32.9,
   "fy": 63.8,
   "faces": 0,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 1.21
  },
  "pebble-0": {
   "w": 1024,
@@ -132,7 +148,9 @@
   "fx": 35.0,
   "fy": 27.0,
   "faces": 0,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 0.59
  },
  "pebble-1": {
   "w": 1600,
@@ -147,7 +165,9 @@
   "fx": 47.2,
   "fy": 61.6,
   "faces": 0,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 0.82
  },
  "pebble-2": {
   "w": 1600,
@@ -162,7 +182,9 @@
   "fx": 6.2,
   "fy": 46.3,
   "faces": 49,
-  "people": 0
+  "people": 0,
+  "fill": true,
+  "edgeCV": 0.15
  },
  "this-weekend-around-anchorage-0": {
   "w": 1600,
@@ -177,7 +199,9 @@
   "fx": 46.1,
   "fy": 60.0,
   "faces": 3,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 0.89
  },
  "this-weekend-around-anchorage-1": {
   "w": 1600,
@@ -192,7 +216,9 @@
   "fx": 31.0,
   "fy": 17.6,
   "faces": 4,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 0.65
  },
  "this-weekend-around-anchorage-2": {
   "w": 472,
@@ -207,7 +233,9 @@
   "fx": 36.4,
   "fy": 74.8,
   "faces": 0,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 0.82
  },
  "uaa-mens-cross-country-0": {
   "w": 1600,
@@ -222,7 +250,9 @@
   "fx": 65.6,
   "fy": 21.5,
   "faces": 4,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 0.74
  },
  "uaa-mens-cross-country-1": {
   "w": 1280,
@@ -237,7 +267,9 @@
   "fx": 51.6,
   "fy": 16.1,
   "faces": 1,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 1.18
  },
  "uaa-mens-cross-country-2": {
   "w": 1600,
@@ -252,6 +284,8 @@
   "fx": 59.6,
   "fy": 53.9,
   "faces": 0,
-  "people": 0
+  "people": 0,
+  "fill": false,
+  "edgeCV": 0.73
  }
 }

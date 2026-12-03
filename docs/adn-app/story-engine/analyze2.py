@@ -59,9 +59,15 @@ for f in sorted(os.listdir(IMG)):
             if hi > size: lo -= hi - size; hi = size
             return max(lo, 0), min(hi, size)
         b[0], b[2] = grow(b[0], b[2], 0.7 * w, w); b[1], b[3] = grow(b[1], b[3], 0.5 * h, h)
+    # Texture test: is detail spread evenly over the whole frame (a city from the air, a crowd)?
+    # Then any crop is representative, and the photo can simply fill the screen.
+    e = cv2.Canny(cv2.GaussianBlur(cv2.cvtColor(a, cv2.COLOR_BGR2GRAY), (5, 5), 0), 60, 160).astype(float)
+    cells = np.array([[e[y * h // 4:(y + 1) * h // 4, x * w // 6:(x + 1) * w // 6].mean() for x in range(6)] for y in range(4)])
+    edge_cv = float(cells.std() / cells.mean()) if cells.mean() else 9
+    texture = edge_cv <= 0.27 and e.mean() >= 20
     pad = 0.04
     b = [max(0, b[0] - pad * w), max(0, b[1] - pad * h), min(w, b[2] + pad * w), min(h, b[3] + pad * h)]
     res[n] = {'w': w, 'h': h, 'kind': kind, 'roi': [round(float(b[0]) / w, 3), round(float(b[1]) / h, 3), round(float(b[2]) / w, 3), round(float(b[3]) / h, 3)],
-              'fx': round(float(fx) / w * 100, 1), 'fy': round(float(fy) / h * 100, 1), 'faces': len(faces), 'people': len(people)}
+              'fx': round(float(fx) / w * 100, 1), 'fy': round(float(fy) / h * 100, 1), 'faces': len(faces), 'people': len(people), 'fill': bool(texture), 'edgeCV': round(edge_cv, 2)}
     print(n, res[n])
 json.dump(res, open(OUT, 'w'), indent=1)

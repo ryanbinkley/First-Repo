@@ -40,7 +40,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 
 - Must work from **existing story content** on the ADN site: headline, photos and captions, body text. No per-story custom builds.
 - **No newsroom effort required.** Every layout decision is automatic. Editors can override, but never have to.
-- Needs a **focal point** for each photo so automatic cropping never cuts off faces. The photo desk could set it, or software could suggest it for a person to confirm.
+- Needs a **focal point** for each photo so automatic cropping never cuts off faces. Software sets it automatically (face detection plus "what stands out" analysis); editors can correct it but never have to.
 - Stories with zero or one photo need a good **text-led fallback**.
 
 ## References the owner responded to

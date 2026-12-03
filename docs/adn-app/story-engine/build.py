@@ -1,4 +1,4 @@
-# Builds the edition + story-mode screens from pipe/editions.json and pipe/logic8.js.
+# Builds the edition + story-mode screens from pipe/editions.json and edition-logic.js.
 import json, os, re
 E = json.load(open('pipe/editions.json'))
 DATA = json.dumps(E, ensure_ascii=False).replace('</', '<\\/').replace("'", "\\u0027")
@@ -74,7 +74,7 @@ STORY = '''<sc-if value="{{ sv.on }}" hint-placeholder-val="{{ false }}">
 </div>
 </sc-for>
 </div>
-<sc-if value="{{ sv.showExp }}" hint-placeholder-val="{{ false }}"><div style="{{ sv.exp }}"></div></sc-if>
+<sc-if value="{{ sv.showWin }}" hint-placeholder-val="{{ false }}"><div style="{{ sv.win }}"><div style="{{ sv.winEd }}">__EDCOPY__</div><div style="{{ sv.winStory }}">__FIRSTCARD__</div></div></sc-if>
 <div class="adn-scroll" style="{{ sv.scroll }}" onScroll="{{ sv.onScroll }}">
 <div style="{{ sv.content }}">
 <sc-for list="{{ sv.cards }}" as="b" hint-placeholder-count="2">
@@ -108,7 +108,15 @@ STORY = '''<sc-if value="{{ sv.on }}" hint-placeholder-val="{{ false }}">
 <button type="button" onClick="{{ sv.close }}" aria-label="Close story" style="{{ sv.closeStyle }}">__CLOSE__</button>
 </div>
 </sc-if>'''
-STORY = (STORY.replace('__STORYCARD__', STORYCARD).replace('__FOLDCARD__', folded('b.F', STORYCARD))
+# The edition card as it looks before the stretch: a still copy whose text fades as the story's fades in.
+EDCOPY = ('<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ sv.ed.kicker }}</span><sc-if value="{{ sv.ed.carried }}" hint-placeholder-val="{{ false }}"><span style="font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #8A5A00; border: 1px solid #C9A04A; border-radius: 4px; padding: 2px 5px">{{ sv.ed.badge }}</span></sc-if></div>'
+  '<div style="margin-top: 10px; font-family: Newsreader, Georgia, serif; font-size: 21px; font-weight: 600; line-height: 1.16; color: #141414; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden">{{ sv.ed.title }}</div>'
+  '<sc-if value="{{ sv.ed.showDek }}" hint-placeholder-val="{{ true }}"><div style="margin-top: 8px; font-size: 12px; line-height: 1.4; color: #555555; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{ sv.ed.dek }}</div></sc-if>'
+  '<div style="flex: 1"></div><div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #E3E3E0; font-size: 11px; color: #6B6B6B">{{ sv.ed.meta }}</div>'
+  '<div aria-hidden="true" style="margin-top: 12px; display: flex; gap: 8px"><div style="flex: 1; height: 44px; box-sizing: border-box; border-radius: 10px; border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">__BOOK__{{ sv.ed.saveLabel }}</div>'
+  '<div style="flex: 1; height: 44px; border-radius: 10px; background: #141414; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">Read__ARROW__</div></div>')
+STORY = (STORY.replace('__EDCOPY__', EDCOPY).replace('__FIRSTCARD__', STORYCARD.replace('{{ b.', '{{ sv.first.'))
+         .replace('__STORYCARD__', STORYCARD).replace('__FOLDCARD__', folded('b.F', STORYCARD))
          .replace('__CAPTION__', CAPTION).replace('__FOLDCAP__', folded('b.cap.F', CAPTION))
          .replace('__RELATED__', RELATED).replace('__FOLDREL__', folded('sv.end.F', RELATED)))
 
@@ -129,7 +137,7 @@ a{color:#1A1A1A}a:hover{color:#000000}
 .adn-scroll::-webkit-scrollbar{display:none}
 </style>
 </helmet>
-<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #000000; font-family: Inter, system-ui, sans-serif; color: #FFFFFF; user-select: none; -webkit-user-select: none; touch-action: pan-y" onPointerDown="{{ down }}" onPointerMove="{{ move }}" onPointerUp="{{ up }}" onPointerLeave="{{ up }}" onPointerCancel="{{ up }}">
+<div style="{{ rootStyle }}" onPointerDown="{{ down }}" onPointerMove="{{ move }}" onPointerUp="{{ up }}" onPointerLeave="{{ up }}" onPointerCancel="{{ up }}">
 
 <div style="{{ curLayerStyle }}">
 <sc-for list="{{ curImgs }}" as="im" hint-placeholder-count="1">

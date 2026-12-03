@@ -51,6 +51,11 @@ A running record of the owner's reactions and observations, so the pieces can be
   - Same for plain and folded. Folded difference: as a card reaches the top of the screen **it folds itself**, and the **caption and next card unfold** as they rise from the bottom.
   - Where the first gap goes: **after the opening paragraphs** (about 4, sooner if the second photo is close). Later gaps go exactly where each photo sits on adn.com.
   - Related stories: **both** the reporter's own links in the story and same-topic stories.
+- **Story mode, round 9 feedback** (after trying it: "The story scrolls work just like I described."):
+  - **Captions stop lower.** They were drifting too high; they should stop near the bottom of the screen (marked on a screenshot: bottom edge about 60 px above the screen's bottom).
+  - **Round the card corners** a bit.
+  - **Swipe up to open** a story, as well as the Read button.
+  - **Opening is a stretch, not a lift.** Keep the card's text inside the card the whole time. The card stretches to fill the screen with the headline and subhead at its top, and the article text is pulled up with it, "as if the full size card existed and it's being drawn upward inside the card."
 
 ## What the owner liked
 
@@ -62,6 +67,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - The **low-positioned card** (photo-forward) and the **progress bar** (Dec. 3, round 3).
 - The edition mockup direction overall (Dec. 3): "I like this direction." Specifically the **Anchorage Daily News masthead** and the **white story cards**.
 - The **folded notes with the blur halfway down the card** (Dec. 3, round 8): "the best version of the folded notes."
+- **Story mode's scrolling** (round 9): cards, photo gaps, caption cards and the photo dissolves worked as described.
 
 ## What the owner rejected, and why
 
@@ -76,6 +82,8 @@ A running record of the owner's reactions and observations, so the pieces can be
 | Typewriter / typed-note look | "It's weird" (Dec. 3). | Keep ADN's own type on cards. |
 | Caption bar on the edition screen | Remove (Dec. 3). | Captions belong in the story view. |
 | Folded notes with the blur at the top of the card | Dropped (round 8) for the halfway version. | Let the photo run further down behind the card. |
+| Opening a story by lifting a blank card to the top | Replaced (round 9). | The card stretches in place with its text inside; the story is drawn up within it. |
+| Sharp card corners | Round them (round 9). | Cards use a 10 px radius, captions 8 px. |
 
 ## Constraints and practical notes
 
@@ -106,6 +114,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 6: smart framing on both screens; folded notes rest lower and arc up as they unfold.
 - Dec. 3, round 7: 3 screens. Plain cards with small, low side cards; folded notes with blur at the card's top; folded notes with blur halfway down the card. Texture photos fill the screen.
 - Dec. 3, round 8: 4 screens on two rows. Row 1: plain cards and folded notes (halfway blur), now with a "You're caught up" end card and **Load a new edition** (8 more stories from today, led by any saved-but-unopened stories). Row 2: **story mode**, plain and folded, opening on the Iditarod story. Every one of the 16 stories in both editions opens in story mode.
+- Dec. 3, round 9: same 4 screens. Captions stop 60 px above the bottom; rounded corners on every card, including the folding ones; swipe up on a card to open it (the card's top follows the finger); the opening is now a stretch with the story drawn up inside the card.
 
 ## Open questions
 

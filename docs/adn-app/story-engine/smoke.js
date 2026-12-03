@@ -44,7 +44,10 @@ for (const fold of [false, true]) {
         if (bg !== lastBg) { stats.bgSwitch++; lastBg = bg; }
       }
       // phases of the open/close animation
-      for (const ph of ['in1', 'in2', 'in3', 'in4', 'open', 'out1', 'out2', 'out3']) { c.state.sph = ph; check(c.renderVals(), `${fold} ${s.id} ${ph}`); }
+      for (const [ph, op] of [['drag', 0.05], ['drag', 0.5], ['opening', 0.8], ['open', 1], ['leaving', 1], ['closing', 0.3], ['closing', 0]]) { c.state.sph = ph; c.state.op = op; check(c.renderVals(), `${fold} ${s.id} ${ph}`); }
+      // caption stop positions
+      c.state.sph = 'open'; c.state.op = 1; c.state.sy = 0; const caps = c.renderVals().sv.cards.filter(b => b.gap).map(b => b.cap.wrap.match(/top: (\d+)/)[1]);
+      if (i === 5 && ed === 0) console.log('iditarod caption tops', caps.join(','));
     });
   }
   // Edition: swipe through, end card, load the next edition, end card there.
@@ -61,7 +64,23 @@ for (const fold of [false, true]) {
   c.state.idx = c.n(); const v2 = c.renderVals(); check(v2, 'ed1 end'); console.log('end card ed1:', v2.end.title, '|', v2.end.secondary);
   c.backToMorning(); console.log('back: ed', c.state.ed, c.n());
   // open + close via methods
-  c.openStory(2); console.log('opened', c.state.story, c.state.sph); c.closeStory(false); console.log('closed', c.state.story, c.state.sph);
+  c.openStory(2); console.log('opened', c.state.story, c.state.sph, c.state.op);
+  const w0 = c.renderVals().sv; console.log('window at op 0:', w0.win.slice(0, 90), '|', w0.winStory.match(/scale\([^)]*\)/)[0]);
+  c.state.op = 1; c.state.sph = 'open'; c.closeStory(false); console.log('closing', c.state.story, c.state.sph);
+  c.state.story = null; c.state.sph = null; c.state.op = 0;
+  // swipe up: start, drag 200px, release
+  const v = c.renderVals(); v.down({ clientX: 200, clientY: 700 });
+  c.renderVals().move({ clientX: 202, clientY: 690 }); c.renderVals().move({ clientX: 203, clientY: 500 });
+  console.log('drag up: story', c.state.story, c.state.sph, 'op', c.state.op.toFixed(3));
+  const w1 = c.renderVals(); check(w1, 'drag'); console.log('mast at drag:', w1.mastStyle.match(/filter[^;]*; opacity[^;]*/)[0], '| cards', w1.cardsLayer.match(/opacity: [\d.]+/)[0]);
+  c.renderVals().up(); console.log('released:', c.state.sph);
+  c.state.story = null; c.state.sph = null; c.state.op = 0; c.dragEnd = 0;
+  // sideways swipe still moves between stories
+  c.renderVals().down({ clientX: 300, clientY: 700 }); c.renderVals().move({ clientX: 290, clientY: 702 }); c.renderVals().move({ clientX: 120, clientY: 705 });
+  console.log('sideways: to', c.state.to, 'p', c.state.p.toFixed(2), 'story', c.state.story);
+  c.renderVals().up(); c.state.to = null; c.state.dragging = false; c.state.dx = 0; c.state.p = 0;
+  // swipe down does nothing
+  c.renderVals().down({ clientX: 200, clientY: 300 }); c.renderVals().move({ clientX: 200, clientY: 420 }); console.log('swipe down: story', c.state.story);
   console.log('ok fold', fold);
 }
 console.log(stats, 'bad', bad);

@@ -30,6 +30,9 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Fold, refined** (Dec. 3, round 4): side cards start as a **small blank square folded twice** (once horizontally, once vertically), fully folded when off to the side. Swiping in, it unfolds **left to right, then top to bottom**, revealing the card. Card keeps the headline and a small subhead.
 - **Progress bar at the very bottom** of the screen.
 - **Fold, round 5** (Dec. 3): the folded paper must be **visible at the sides**; it must visibly **unfold twice** (vertical fold, then horizontal fold); and the swipe/unfold must be **slower**, so the paper visibly opens under the finger.
+- **Keep both edition versions as working concepts** (Dec. 3, round 6): the plain low card and the folded notes.
+- **Photos must be cropped and positioned intelligently.** Problems seen: an aerial of Abbott Loop showed only roof; the Iditarod start photo was so zoomed in nothing was readable.
+- **Folded side cards sit lower and arc up into position** as they come in.
 - **No editorial/debug overlays for readers**: the "AUTO" note was a mockup aid only and is gone.
 
 ## What the owner liked
@@ -61,6 +64,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **No newsroom effort required.** Every layout decision is automatic. Editors can override, but never have to.
 - Needs a **focal point** for each photo so automatic cropping never cuts off faces. Software sets it automatically (face detection plus "what stands out" analysis); editors can correct it but never have to.
 - Stories with zero or one photo need a good **text-led fallback**.
+- **Framing rule (Dec. 3):** a phone held upright shows only about a third of a horizontal photo when it fills the screen. So the app finds a region of interest (people, or the salient part of a scene) and fits it in the open window between the masthead and the card. Close shots still fill the screen; wide scenes are shown as wide as possible over a blurred copy of themselves and pan slowly. Face detection must reject false faces (doors, roofs) by checking for skin tones and an eye. See `story-engine/analyze2.py`.
 
 ## References the owner responded to
 
@@ -78,6 +82,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 3: 3 screens. Low card with a thin wordless progress bar; folded typed notes that unfold as you swipe; folded cards in ADN type. Photos drift endlessly between random waypoints.
 - Dec. 3, round 4: 2 screens. Low card with the progress line at the bottom; and the two-way fold (blank square → opens left-right → top-bottom).
 - Dec. 3, round 5: folded notes now sit fully on screen at the left and right edges (about 68×84 px); a full-width drag plays both unfolds in order; auto-finish takes up to 1.7 s; tap a folded note to bring it in.
+- Dec. 3, round 6: smart framing on both screens; folded notes rest lower and arc up as they unfold.
 - Next: **story mode** (what happens when you tap into a story).
 
 ## Open questions

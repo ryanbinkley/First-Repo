@@ -23,12 +23,15 @@ a{color:#1A1A1A}a:hover{color:#000000}
 
 <div style="{{ curLayerStyle }}">
 <sc-for list="{{ curImgs }}" as="im" hint-placeholder-count="1">
+<div style="{{ im.wrap }}">
+<sc-if value="{{ im.fill }}" hint-placeholder-val="{{ true }}"><img src="{{ im.src }}" alt="" draggable="false" style="{{ im.fillStyle }}"></sc-if>
 <img src="{{ im.src }}" alt="{{ im.cap }}" draggable="false" style="{{ im.style }}">
+</div>
 </sc-for>
 </div>
 <sc-if value="{{ hasIncoming }}" hint-placeholder-val="{{ false }}">
 <div style="{{ inLayerStyle }}">
-<sc-if value="{{ inIsStory }}" hint-placeholder-val="{{ true }}"><img src="{{ inImg.src }}" alt="" draggable="false" style="{{ inImg.style }}"></sc-if>
+<sc-if value="{{ inIsStory }}" hint-placeholder-val="{{ true }}"><sc-if value="{{ inImg.fill }}" hint-placeholder-val="{{ true }}"><img src="{{ inImg.src }}" alt="" draggable="false" style="{{ inImg.fillStyle }}"></sc-if><img src="{{ inImg.src }}" alt="" draggable="false" style="{{ inImg.style }}"></sc-if>
 </div>
 </sc-if>
 
@@ -162,22 +165,46 @@ a{color:#1A1A1A}a:hover{color:#000000}
 var EDITION = __DATA__;
 var W = 390, H = 844, SPACING = 264, CARD_W = 244, DUR = 460, ROTATE_MS = 8000, DRIFT_MS = 9000, A_MAX = 174, B_MAX = 177;
 // Folded notes wait at the screen edges at this size; a full swipe or tap plays over SLOW_MS.
-var FOLD_SCALE = 0.56, EDGE = 8, SLOW_MS = 1700, FAST_MS = 600;
+var ARC_DROP = 58, FOLD_SCALE = 0.56, EDGE = 8, SLOW_MS = 1700, FAST_MS = 600;
 var SIDE = W - EDGE - (CARD_W / 4) * FOLD_SCALE - W / 2;
 function easeOut(k) { return 1 - Math.pow(1 - k, 3); }
 function ease(k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-// Endless drift: each photo wanders between random waypoints at a constant, slow speed.
-// Every leg starts exactly where the last one ended, so the motion never resets.
-function drift(quiet, prev) {
-  var sMin = quiet ? 1.02 : 1.07, sMax = quiet ? 1.045 : 1.13;
-  var bx = (sMin - 1) * W / 2 - 1, by = (sMin - 1) * H / 2 - 2;
-  if (!prev) return { s: sMin + Math.random() * (sMax - sMin), x: (Math.random() * 2 - 1) * bx, y: (Math.random() * 2 - 1) * by, h: Math.random() * Math.PI * 2 };
-  var h = prev.h + (Math.random() - 0.5) * 1.6, step = quiet ? 4 : 9 + Math.random() * 7;
-  var x = prev.x + Math.cos(h) * step, y = prev.y + Math.sin(h) * step;
-  if (Math.abs(x) > bx) { x = clamp(x, -bx, bx); h = Math.PI - h; }
-  if (Math.abs(y) > by) { y = clamp(y, -by, by); h = -h; }
-  var s = clamp(prev.s + (Math.random() - 0.5) * (quiet ? 0.01 : 0.035), sMin, sMax);
+// Automatic framing. Each photo carries a region of interest (people, or the salient part of a scene)
+// found by the analysis step. The photo is scaled and placed so that region sits in the open window
+// between the masthead and the story card. If filling the whole screen would crop the region, the photo
+// is shown larger than the window but not full-screen, over a blurred, darkened copy of itself.
+var WIN_TOP = 84;
+function frameFor(im, cardTop) {
+  var w = im.w || 1600, h = im.h || 1067, r = im.roi || [0.15, 0.15, 0.85, 0.85];
+  var wy0 = WIN_TOP, wy1 = cardTop - 14, winH = wy1 - wy0;
+  var rw = (r[2] - r[0]) * w, rh = (r[3] - r[1]) * h;
+  var sCover = Math.max(W / w, H / h), sFit = Math.min(W * 0.94 / rw, winH * 0.94 / rh), sFloor = Math.max(W / w, (winH + 40) / h);
+  var s = sFit >= sCover ? sCover : Math.max(sFit, sFloor);
+  var dw = w * s, dh = h * s, full = dh >= H - 0.5 && dw >= W - 0.5;
+  var ox = clamp(W / 2 - (r[0] + r[2]) / 2 * dw, W - dw, 0);
+  var oy = (wy0 + wy1) / 2 - (r[1] + r[3]) / 2 * dh;
+  oy = full ? clamp(oy, H - dh, 0) : clamp(oy, wy1 + 20 - dh, wy0 - 20);
+  var scene = im.kind === 'scene';
+  var cx = scene ? 70 : 22, cy = full ? 16 : 8;
+  return { s: s, ox: ox, oy: oy, dw: dw, dh: dh, full: full, scene: scene,
+    xmin: Math.max(W - dw - ox, -cx), xmax: Math.min(-ox, cx),
+    ymin: full ? Math.max(H - dh - oy, -cy) : -cy, ymax: full ? Math.min(-oy, cy) : cy };
+}
+// Endless drift: each photo wanders between random waypoints at a constant, slow speed, inside the
+// slack its frame allows. Every leg starts where the last one ended, so the motion never resets.
+// Wide scenes pan further, so over time the reader sees the whole picture.
+function drift(quiet, prev, F) {
+  var sMin = 1.0, sMax = quiet ? 1.025 : (F.scene ? 1.04 : 1.06);
+  var xmin = Math.min(F.xmin, 0), xmax = Math.max(F.xmax, 0), ymin = Math.min(F.ymin, 0), ymax = Math.max(F.ymax, 0);
+  if (quiet) { xmin *= 0.3; xmax *= 0.3; ymin *= 0.3; ymax *= 0.3; }
+  if (!prev) return { s: sMin + Math.random() * (sMax - sMin) * 0.5, x: xmin + Math.random() * (xmax - xmin), y: ymin + Math.random() * (ymax - ymin), h: Math.random() * Math.PI * 2 };
+  var h = prev.h + (Math.random() - 0.5) * 1.4;
+  var step = quiet ? 3 : (F.scene ? 14 + Math.random() * 8 : 6 + Math.random() * 4);
+  var x = prev.x + Math.cos(h) * step, y = prev.y + Math.sin(h) * step * 0.6;
+  if (x < xmin || x > xmax) { x = clamp(x, xmin, xmax); h = Math.PI - h; }
+  if (y < ymin || y > ymax) { y = clamp(y, ymin, ymax); h = -h; }
+  var s = clamp(prev.s + (Math.random() - 0.5) * (quiet ? 0.008 : 0.02), sMin, sMax);
   return { s: s, x: x, y: y, h: h };
 }
 function poseCss(p) { return 'transform: translate(' + p.x.toFixed(1) + 'px, ' + p.y.toFixed(1) + 'px) scale(' + p.s.toFixed(4) + ');'; }
@@ -187,7 +214,7 @@ class Component extends DCLogic {
     super(props);
     var saved = {};
     EDITION.forEach(function (s) { if (s.carried) saved[s.id] = true; });
-    this.state = { idx: 0, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, poses: [drift(isQuiet(0))],
+    this.state = { idx: 0, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, poses: [this.pose(0, 0)],
       inPose: null, saved: saved, passed: {}, toast: '', reading: null, black: 0 };
     this.startX = null;
   }
@@ -203,14 +230,14 @@ class Component extends DCLogic {
   // Advance the visible photo to its next waypoint.
   step() {
     var st = this.state, poses = st.poses.slice();
-    poses[st.photo] = drift(isQuiet(st.idx), poses[st.photo]);
+    poses[st.photo] = this.pose(st.idx, st.photo, poses[st.photo]);
     this.setState({ poses: poses });
   }
   rotate() {
     var self = this, st = this.state, s = EDITION[st.idx];
     if (!s || s.imgs.length < 2 || st.to !== null || st.dragging || st.reading !== null) return;
     var k = (st.photo + 1) % s.imgs.length, poses = st.poses.slice();
-    poses[k] = drift(isQuiet(st.idx));
+    poses[k] = this.pose(st.idx, k);
     this.setState({ photo: k, prevPhoto: st.photo, poses: poses, snap: k });
     setTimeout(function () { self.setState({ snap: -1 }); self.step(); }, 60);
   }
@@ -232,7 +259,7 @@ class Component extends DCLogic {
     var self = this, dir = to > this.state.idx ? 1 : -1;
     var passed = Object.assign({}, this.state.passed);
     if (dir > 0 && EDITION[this.state.idx]) passed[EDITION[this.state.idx].id] = true;
-    var inPose = this.state.inPose || drift(isQuiet(to));
+    var inPose = this.state.inPose || this.pose(to, 0);
     this.setState({ to: to, passed: passed, inPose: inPose });
     this.tween(-dir * W, 1, function () {
       self.setState({ idx: to, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, poses: [inPose], inPose: null, snap: 0 });
@@ -246,7 +273,7 @@ class Component extends DCLogic {
   go(dir) {
     var to = this.state.idx + dir;
     if (to < 0 || to > this.n() || this.state.to !== null) return;
-    this.setState({ to: to, inPose: drift(isQuiet(to)) });
+    this.setState({ to: to, inPose: this.pose(to, 0) });
     this.commit(to, true);
   }
   showToast(t) { var self = this; clearTimeout(this.toastT); this.setState({ toast: t }); this.toastT = setTimeout(function () { self.setState({ toast: '' }); }, 2200); }
@@ -266,12 +293,34 @@ class Component extends DCLogic {
     this.setState({ black: 1 });
     setTimeout(function () {
       var st = { reading: null };
-      if (thenNext) { st.idx = Math.min(self.state.idx + 1, self.n()); st.photo = 0; st.prevPhoto = -1; st.poses = [drift(isQuiet(st.idx))]; }
+      if (thenNext) { st.idx = Math.min(self.state.idx + 1, self.n()); st.photo = 0; st.prevPhoto = -1; st.poses = [self.pose(st.idx, 0)]; }
       self.setState(st);
       setTimeout(function () { self.setState({ black: 0 }); }, 80);
     }, DUR);
   }
-  baseImg(im) { return 'position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: ' + im.fx + '% ' + im.fy + '%; transform-origin: 50% 50%; will-change: transform, opacity;'; }
+  geom() {
+    var showDek = this.opt('showDek', true), low = this.opt('cardPosition', 'low') === 'low';
+    var cardH = showDek ? 300 : 262;
+    return { cardH: cardH, cardTop: low ? (H - 40 - cardH) : Math.round(450 - cardH / 2 + 30) };
+  }
+  pose(i, k, prev) {
+    var s = EDITION[i]; if (!s) return { s: 1, x: 0, y: 0, h: 0 };
+    var im = s.imgs[k] || s.imgs[0];
+    return drift(s.tone === 'quiet', prev, frameFor(im, this.geom().cardTop));
+  }
+  // The sharp photo at its automatic frame, plus a blurred fill when it doesn't cover the screen.
+  photo(im, pose, extra) {
+    var F = frameFor(im, this.geom().cardTop);
+    var mask = '';
+    if (!F.full) {
+      var top = F.oy > 0 ? 'transparent 0px, #000 46px' : '#000 0px';
+      var g = 'linear-gradient(180deg, ' + top + ', #000 calc(100% - 90px), transparent 100%)';
+      mask = ' -webkit-mask-image: ' + g + '; mask-image: ' + g + ';';
+    }
+    return { full: F.full, fill: !F.full,
+      fillStyle: 'position: absolute; left: -40px; top: -40px; width: ' + (W + 80) + 'px; height: ' + (H + 80) + 'px; object-fit: cover; object-position: ' + im.fx + '% ' + im.fy + '%; filter: blur(24px) brightness(0.6) saturate(1.1);',
+      style: 'position: absolute; left: ' + F.ox.toFixed(1) + 'px; top: ' + F.oy.toFixed(1) + 'px; width: ' + F.dw.toFixed(1) + 'px; height: ' + F.dh.toFixed(1) + 'px; max-width: none; transform-origin: 50% 50%; will-change: transform;' + mask + ' ' + poseCss(pose) + (extra || '') };
+  }
   layerStyles(tr, p, dir, dragging) {
     var t = dragging ? 'none' : 'opacity ' + DUR + 'ms ease, clip-path ' + DUR + 'ms ease';
     var base = 'position: absolute; inset: 0; overflow: hidden; transition: ' + t + ';';
@@ -324,18 +373,20 @@ class Component extends DCLogic {
     var cur = EDITION[st.idx], dir = st.to === null ? 1 : (st.to > st.idx ? 1 : -1);
     var curImgs = [];
     if (cur) cur.imgs.forEach(function (im, k) {
-      var pose = st.poses[k] || drift(cur.tone === 'quiet');
+      var pose = st.poses[k] || self.pose(st.idx, k);
       var vis = k === st.photo;
-      var tt = st.snap === k ? 'opacity 1.6s ease' : 'opacity 1.6s ease, transform ' + DRIFT_MS + 'ms linear';
-      curImgs.push({ src: im.src, cap: im.cap, style: self.baseImg(im) + poseCss(pose) + ' opacity: ' + (vis ? 1 : 0) + '; transition: ' + tt + ';' });
+      var tt = st.snap === k ? 'none' : 'transform ' + DRIFT_MS + 'ms linear';
+      var P = self.photo(im, pose, ' transition: ' + tt + ';');
+      P.src = im.src; P.cap = im.cap;
+      P.wrap = 'position: absolute; inset: 0; overflow: hidden; opacity: ' + (vis ? 1 : 0) + '; transition: opacity 1.6s ease;';
+      curImgs.push(P);
     });
     var L = this.layerStyles(tr, st.p, dir, st.dragging);
     var inS = st.to !== null ? EDITION[st.to] : null;
-    var inImg = inS && st.inPose ? { src: inS.imgs[0].src, style: this.baseImg(inS.imgs[0]) + poseCss(st.inPose) } : { src: '', style: '' };
+    var inImg = inS && st.inPose ? Object.assign(this.photo(inS.imgs[0], st.inPose), { src: inS.imgs[0].src }) : { src: '', style: '', fill: false, fillStyle: '' };
     var curLayer = L.cur + (cur ? '' : ' background: #0B0B0B;');
     var inLayer = L.inc + ' background: #0B0B0B;';
-    var cardH = showDek ? 300 : 262;
-    var cardTop = low ? (H - 40 - cardH) : Math.round(450 - cardH / 2 + 30);
+    var G = this.geom(), cardH = G.cardH, cardTop = G.cardTop;
     var off = st.dx * SPACING / W, cards = [], idle = st.to === null && !st.dragging;
     for (var i = Math.max(0, st.idx - 2); i <= Math.min(N, st.idx + 2); i++) {
       var rel = (i - st.idx) + st.dx / W, ar = Math.abs(rel), t = Math.min(ar, 1), sg = rel < 0 ? -1 : 1;
@@ -347,7 +398,7 @@ class Component extends DCLogic {
       } else {
         cx = W / 2 + (i - st.idx) * SPACING + off;
       }
-      var cy = cardTop + cardH / 2;
+      var cy = cardTop + cardH / 2 + (fold ? ARC_DROP * Math.min(ar, 1.4) * Math.min(ar, 1.4) : 0);
       var tx = cx - sc * F.extW / 2, ty = cy - sc * F.extH / 2;
       var op = fold ? 1 : 1 - 0.45 * t;
       var tappable = idle && (i === st.idx || (fold && ar === 1));
@@ -394,7 +445,7 @@ class Component extends DCLogic {
         var to = dx < 0 ? st.idx + 1 : st.idx - 1;
         if (to < 0 || to > N) { self.setState({ dragging: true, dx: dx * 0.25, p: 0 }); return; }
         var ch = { dragging: true, dx: dx, to: to, p: clamp(Math.abs(dx) / W, 0, 1) };
-        if (st.to !== to) ch.inPose = drift(isQuiet(to));
+        if (st.to !== to) ch.inPose = self.pose(to, 0);
         self.setState(ch);
       },
       up: function () {
@@ -410,7 +461,7 @@ class Component extends DCLogic {
       hasIncoming: st.to !== null, inLayerStyle: inLayer, inIsStory: !!inS, inImg: inImg,
       counter: st.idx < N ? (st.idx + 1) + ' of ' + N : 'Done', savedLabel: nSaved + ' saved',
       showProgress: this.opt('progressBar', true), segs: segs,
-      cards: cards, endText: endText, restart: function () { self.setState({ idx: 0, photo: 0, prevPhoto: -1, poses: [drift(isQuiet(0))] }); },
+      cards: cards, endText: endText, restart: function () { self.setState({ idx: 0, photo: 0, prevPhoto: -1, poses: [self.pose(0, 0)] }); },
       prev: function () { self.go(-1); }, next: function () { self.go(1); },
       prevOpacity: st.idx > 0 ? 1 : 0.25, nextOpacity: st.idx < N ? 1 : 0.25,
       arrowTop: cardTop + cardH / 2 - 22, showArrows: !fold,
@@ -432,7 +483,8 @@ def props(tr,fold):
       "showDek":{"editor":"boolean","default":True,"section":"Layout"},
       "progressBar":{"editor":"boolean","default":True,"section":"Layout"},
       "$preview":{"width":390,"height":844}})
-V=[('Folded.dc.html','Edition: folded notes unfold as you swipe','fade',True)]
+V=[('Edition.dc.html','Edition: low card, progress bar at the bottom','fade',False),
+   ('Folded.dc.html','Edition: folded notes unfold as you swipe','fade',True)]
 for fn,title,tr,fold in V:
     h=TEMPLATE.replace('__TITLE__',title).replace('__DATA__',DATA).replace('__PROPS__',props(tr,fold))
     h=h.replace("this.opt('transition', 'fade')","this.opt('transition', '%s')"%tr).replace("this.opt('fold', false)","this.opt('fold', %s)"%('true' if fold else 'false'))

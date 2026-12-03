@@ -1,0 +1,257 @@
+{
+ "abbott-loop-0": {
+  "w": 1600,
+  "h": 1067,
+  "kind": "scene",
+  "roi": [
+   0.086,
+   0.279,
+   0.866,
+   0.932
+  ],
+  "fx": 46.3,
+  "fy": 61.5,
+  "faces": 1,
+  "people": 0
+ },
+ "abbott-loop-1": {
+  "w": 1600,
+  "h": 1031,
+  "kind": "scene",
+  "roi": [
+   0.056,
+   0.162,
+   0.899,
+   0.742
+  ],
+  "fx": 53.9,
+  "fy": 39.7,
+  "faces": 0,
+  "people": 0
+ },
+ "clemency-0": {
+  "w": 1600,
+  "h": 1066,
+  "kind": "subject",
+  "roi": [
+   0.396,
+   0.0,
+   0.825,
+   0.611
+  ],
+  "fx": 61.0,
+  "fy": 19.9,
+  "faces": 1,
+  "people": 0
+ },
+ "education-commissioner-0": {
+  "w": 1600,
+  "h": 1067,
+  "kind": "subject",
+  "roi": [
+   0.282,
+   0.0,
+   1.0,
+   1.0
+  ],
+  "fx": 66.8,
+  "fy": 31.2,
+  "faces": 2,
+  "people": 0
+ },
+ "housing-density-0": {
+  "w": 1600,
+  "h": 1067,
+  "kind": "scene",
+  "roi": [
+   0.049,
+   0.282,
+   0.97,
+   0.912
+  ],
+  "fx": 58.0,
+  "fy": 56.9,
+  "faces": 0,
+  "people": 0
+ },
+ "iditarod-names-0": {
+  "w": 1600,
+  "h": 1067,
+  "kind": "scene",
+  "roi": [
+   0.067,
+   0.039,
+   0.847,
+   0.741
+  ],
+  "fx": 53.4,
+  "fy": 24.8,
+  "faces": 1,
+  "people": 0
+ },
+ "iditarod-names-1": {
+  "w": 1600,
+  "h": 1178,
+  "kind": "subject",
+  "roi": [
+   0.254,
+   0.03,
+   0.766,
+   0.77
+  ],
+  "fx": 51.0,
+  "fy": 31.4,
+  "faces": 1,
+  "people": 0
+ },
+ "iditarod-names-2": {
+  "w": 1600,
+  "h": 1066,
+  "kind": "scene",
+  "roi": [
+   0.042,
+   0.168,
+   0.822,
+   0.923
+  ],
+  "fx": 32.9,
+  "fy": 63.8,
+  "faces": 0,
+  "people": 0
+ },
+ "pebble-0": {
+  "w": 1024,
+  "h": 627,
+  "kind": "scene",
+  "roi": [
+   0.016,
+   0.019,
+   0.867,
+   0.965
+  ],
+  "fx": 35.0,
+  "fy": 27.0,
+  "faces": 0,
+  "people": 0
+ },
+ "pebble-1": {
+  "w": 1600,
+  "h": 1041,
+  "kind": "scene",
+  "roi": [
+   0.087,
+   0.241,
+   0.867,
+   0.821
+  ],
+  "fx": 47.2,
+  "fy": 61.6,
+  "faces": 0,
+  "people": 0
+ },
+ "pebble-2": {
+  "w": 1600,
+  "h": 1067,
+  "kind": "subject",
+  "roi": [
+   0.0,
+   0.0,
+   1.0,
+   0.942
+  ],
+  "fx": 6.2,
+  "fy": 46.3,
+  "faces": 49,
+  "people": 0
+ },
+ "this-weekend-around-anchorage-0": {
+  "w": 1600,
+  "h": 1069,
+  "kind": "scene",
+  "roi": [
+   0.02,
+   0.266,
+   0.858,
+   0.846
+  ],
+  "fx": 46.1,
+  "fy": 60.0,
+  "faces": 3,
+  "people": 0
+ },
+ "this-weekend-around-anchorage-1": {
+  "w": 1600,
+  "h": 1066,
+  "kind": "subject",
+  "roi": [
+   0.12,
+   0.0,
+   1.0,
+   0.581
+  ],
+  "fx": 31.0,
+  "fy": 17.6,
+  "faces": 4,
+  "people": 0
+ },
+ "this-weekend-around-anchorage-2": {
+  "w": 472,
+  "h": 640,
+  "kind": "scene",
+  "roi": [
+   0.071,
+   0.395,
+   0.851,
+   0.975
+  ],
+  "fx": 36.4,
+  "fy": 74.8,
+  "faces": 0,
+  "people": 0
+ },
+ "uaa-mens-cross-country-0": {
+  "w": 1600,
+  "h": 1067,
+  "kind": "subject",
+  "roi": [
+   0.53,
+   0.079,
+   0.908,
+   0.446
+  ],
+  "fx": 65.6,
+  "fy": 21.5,
+  "faces": 4,
+  "people": 0
+ },
+ "uaa-mens-cross-country-1": {
+  "w": 1280,
+  "h": 1600,
+  "kind": "subject",
+  "roi": [
+   0.303,
+   0.006,
+   0.728,
+   0.397
+  ],
+  "fx": 51.6,
+  "fy": 16.1,
+  "faces": 1,
+  "people": 0
+ },
+ "uaa-mens-cross-country-2": {
+  "w": 1600,
+  "h": 1067,
+  "kind": "scene",
+  "roi": [
+   0.195,
+   0.239,
+   0.975,
+   0.819
+  ],
+  "fx": 59.6,
+  "fy": 53.9,
+  "faces": 0,
+  "people": 0
+ }
+}

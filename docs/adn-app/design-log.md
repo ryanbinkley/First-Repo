@@ -57,6 +57,7 @@ A running record of the owner's reactions and observations, so the pieces can be
   - **Swipe up to open** a story, as well as the Read button.
   - **Opening is a stretch, not a lift.** Keep the card's text inside the card the whole time. The card stretches to fill the screen with the headline and subhead at its top, and the article text is pulled up with it, "as if the full size card existed and it's being drawn upward inside the card."
 - **Center the subject of the photo** (round 10). In story mode, the Iditarod story's third photo (Rob Urbach at a media briefing) showed most of his face cut off at the screen's edge, though there was room to move the picture over. "We should use this as training for the app, to center the subject of the photo."
+  - **Photo over caption** (owner's rule): "Most times the caption will align with the photo, but if there is a question, default to the natural main subject of the photo over the caption text."
 
 ## What the owner liked
 
@@ -101,9 +102,9 @@ A running record of the owner's reactions and observations, so the pieces can be
   - **People standing behind the subject** (a smaller face inside the subject's head-and-shoulders) don't count either.
   - **Faces low in the frame** (bottom ~28%) belong to the foreground, such as a passerby or the back of a protest crowd, not the subject.
   - **Two or more sharp faces of similar size** are a group: the middle of the group goes in the middle of the screen. If the group is too wide for the phone, the app centers the main person instead.
-  - **The caption can say who the main person is.** Captions name the subject first and often their position: "Brooke Rollins, left, is joined by Robert F. Kennedy Jr." means the leftmost face. Only a position attached to the first-named person counts.
+  - **The caption only breaks ties.** Owner's rule: when the caption and the photo disagree, the photo's natural main subject wins. The caption decides only when two or more people are in focus and neither is clearly bigger (more than 1.3 times the width) than the person the caption names. Captions name the subject first and often their position: "Brooke Rollins, left, is joined by Robert F. Kennedy Jr." means the leftmost face. Her face is close in size to Kennedy's (he's 1.15 times wider), so the caption decides. Only a position attached to the first-named person counts.
   - **Five or more small faces of similar size** are a crowd, framed as a scene.
-  - **Focus beats the caption.** "President Donald Trump, left, speaks as … Pete Hegseth listens" names Trump first, but he is a blurred shape at the frame's edge and the photographer focused on Hegseth. The app centers Hegseth. The caption only chooses among people who are in focus.
+  - **Focus beats the caption.** "President Donald Trump, left, speaks as … Pete Hegseth listens" names Trump first, but he is a blurred shape at the frame's edge and the photographer focused on Hegseth. The app centers Hegseth, and the owner confirmed this is right.
   - **Results:** 12 of 31 photos now frame differently. Every subject photo puts its anchor at the screen's center line. See `story-engine/analyze3.py`.
 - **Related stories (round 8):** adn.com's section and tag RSS feeds came back empty, so the mockup uses (1) earlier ADN stories the reporter linked to in the text, newest first, with titles read from each linked page; (2) stories in today's feed sharing the section and headline words; (3) more from the same section; (4) failing all of those, what's next in the reader's edition. A production build should use the story tags in Arc's content API.
 

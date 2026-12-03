@@ -26,11 +26,16 @@ ACRO = {'epa', 'uaa', 'faa', 'cfp', 'ceo', 'us', 'u.s.', 'mmhop', 'apd', 'gop', 
 def plain(p): return ''.join(r['t'] for r in p)
 def find(key): return [x for x in F if key in x['link']][0]
 def anchor(r, cap):
-    # Where to center the photo. analyze3 found the people; the caption can say which one the
-    # photo is about. Captions name the subject first and often say where they stand:
+    # Where to center the photo. The photo decides first: analyze3 found the people and its main
+    # subject (the biggest face in focus). Owner's rule: the caption usually agrees with the photo,
+    # but when they differ, the photo's natural main subject wins. So the caption only breaks a tie:
+    # two or more people in focus, none clearly bigger than the person the caption names.
+    # Captions name the subject first and often say where they stand:
     # "Brooke Rollins, left, is joined by Robert F. Kennedy Jr." -> the leftmost face.
     # Only a position given with the first-named person counts (before "and", "with", "joined",
     # "including"...), so "Anthony Porter leads a group including Edgar Vera (left)" gives none.
+    # Blurry people never reach the group, so a caption can't pull the frame onto them
+    # ("Donald Trump, left, speaks as Pete Hegseth listens": Trump is blurred; Hegseth stays).
     a = {'ax': r['ax'], 'ay': r['ay'], 'mx': r['mx'], 'my': r['my'], 'gw': r['gw'], 'solo': r['solo']}
     g = r.get('group') or []
     if len(g) < 2: return a
@@ -40,6 +45,7 @@ def anchor(r, cap):
     pos = m.group(1)
     i = 0 if 'left' in pos else len(g) - 1 if 'right' in pos else len(g) // 2
     x, y, fw, fh = g[i]
+    if g[r['main']][2] > 1.3 * fw: return a   # the photo has a clear main subject: it wins
     a['mx'], a['my'], a['cue'] = round(x + fw / 2, 3), round(y + fh / 2, 3), pos
     return a
 

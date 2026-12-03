@@ -18,6 +18,20 @@ var CAP_Y = 548, CAP_BOTTOM = 110, RH_BOTTOM = 90, CAP_W = S_W, GAP_A = 480, NEX
 var END_GAP = 28;
 // From the bottom of one card to the top of the next: the whole screen less NEXT_AT.
 var GAP_TOTAL = H - NEXT_AT;
+// Photos in story view (the owner, round 26). The edition and the start of a story are unchanged. As a photo's
+// gap comes up, the photo zooms out with the scroll until the whole of it shows, on black, in the open space
+// above its caption; cropping can cut people out, and here the reader sees everything. It stays whole for HOLD
+// pixels of scrolling around the middle of the gap (where the card above has GAP_MID pixels left on screen),
+// then zooms back in, full-screen again by the time the next card's top reaches the middle of the screen: Z_D
+// pixels of scrolling each way. Scrolling back plays it backwards. A reader who stops within CATCH of the
+// middle is eased there, so the whole photo is there to look at; tapping it then (once it's TAP_AT of the way
+// out) opens the viewer.
+var HOLD = 200, Z_D = 280, CATCH = HOLD / 2 + 40, GAP_MID = NEXT_AT / 2, WHOLE_PAD = 16, TAP_AT = 0.9;
+// The viewer: the photo alone on black, as large as fits above its caption, which stays pinned to the bottom of
+// the screen on a dark band. It grows out of the photo's place in the story while everything else melts away
+// over VIEW_MS. Pinching (two fingers, a trackpad pinch, or a double tap) zooms up to ZOOM_MAX, and a zoomed
+// photo pans with a drag. The X, top right, shrinks it back into the story.
+var ZOOM_MAX = 4, VIEW_MS = 320, VIEW_TOP = 64;
 // Leaving a story (rounds 14, 16 and 18): The Rabbit Hole stops once it is all on screen, its bottom
 // RH_BOTTOM above the bottom of the screen (90 px since round 22, was 60), and holds there for PAUSE pixels
 // of scrolling.
@@ -100,6 +114,8 @@ var NOF = { box: '', shadow: '', left: '', right: '', lt: [], rt: [] };
 var NOCAP = { text: '', credit: '', hasText: false, show: false, wrap: '', box: '', textStyle: '', creditStyle: '', foldOn: false, F: NOF };
 var NOAU = { label: '', people: [] };
 function noop() {}
+var NOVIEW = { on: false, layer: '', bg: '', img: '', src: '', alt: '', band: '', cap: '', hasCap: false, credit: '', hasCredit: false, x: '',
+  close: noop, down: noop, move: noop, up: noop, wheel: noop };
 var MARKS = { isSaved: false, notSaved: true, isClipped: false, notClipped: true, saveLabel: '', clipLabel: '', saveBtn: '', clipBtn: '' };
 var NOHEAD = Object.assign({ kicker: '', title: '', dek: '', hasDek: false, byline: '', meta: '', save: noop, clip: noop }, MARKS);
 var NOFIRST = { head: true, paras: [], author: false, au: NOAU };
@@ -232,7 +248,9 @@ class Component extends DCLogic {
       // ('hole'); back: where each way back leads.
       kind: 'main', back: [],
       story: story, sph: story === null ? null : 'open', op: story === null ? 0 : 1, sy: story === null ? 0 : this.tl().open, lay: null,
-      chain0: story === null ? 0 : story, sw: null, bgSnap: false, blackSnap: false, unf: {}, shown: {} };
+      chain0: story === null ? 0 : story, sw: null, bgSnap: false, blackSnap: false, unf: {}, shown: {},
+      // The photo viewer (round 26): null, or the open story's photo k and how it's zoomed (s) and panned (x, y).
+      view: null };
     if (ed === 1) EDITIONS[1].forEach(function (s) { self0.state.shown[s.id] = true; });
     this.state.unf = this.markUnf(idx);
     this.state.poses = [this.pose(idx, 0)];
@@ -253,8 +271,11 @@ class Component extends DCLogic {
     this.kick = setTimeout(function () { self.step(); }, 60);
     this.driftTimer = setInterval(function () { self.step(); }, DRIFT_MS);
     this.rotTimer = setInterval(function () { self.rotate(); }, ROTATE_MS);
+    this.onKey = function (e) { if (e.key === 'Escape' && self.state.view) self.closeView(); };
+    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('keydown', this.onKey);
   }
   componentWillUnmount() {
+    if (typeof window !== 'undefined' && window.removeEventListener) window.removeEventListener('keydown', this.onKey);
     clearTimeout(this.kick); clearInterval(this.driftTimer); clearInterval(this.rotTimer); clearTimeout(this.toastT);
     cancelAnimationFrame(this.raf); cancelAnimationFrame(this.scrollRaf); cancelAnimationFrame(this.opRaf); cancelAnimationFrame(this.swRaf); cancelAnimationFrame(this.soRaf); clearTimeout(this.settleT); clearTimeout(this.wheelT); this.timers.forEach(clearTimeout); this.gone = true;
   }
@@ -634,6 +655,7 @@ class Component extends DCLogic {
     // doesn't close itself).
     if (sy <= 0 && this.backReady) { this.backToEdition(); return; }
     if (sy > 0 && sy < open) this.idle(220, function () { self.settle(); });
+    else if (sy >= open && !this.state.sw && this.nearGap(stories[0], sy)) this.idle(220, function () { self.catchPhoto(); });
     // Two hints, once each: swiping changes stories; scrolling back up past the headline leads to the edition.
     if (!this.hinted && sy > open + 300) { this.hinted = true; this.showToast('Swipe left or right for other stories'); }
     else if (this.hinted && !this.hintedBack && sy > 0 && sy < open - 40) { this.hintedBack = true; this.showToast('Keep scrolling up to go back to the edition'); }
@@ -789,7 +811,7 @@ class Component extends DCLogic {
       var g = 'linear-gradient(180deg, ' + top + ', #000 calc(100% - 90px), transparent 100%)';
       mask = ' -webkit-mask-image: ' + g + '; mask-image: ' + g + ';';
     }
-    return { full: F.full, fill: !F.full,
+    return { F: F, full: F.full, fill: !F.full,
       fillStyle: 'position: absolute; left: -40px; top: -40px; width: ' + (W + 80) + 'px; height: ' + (H + 80) + 'px; object-fit: cover; object-position: ' + im.fx + '% ' + im.fy + '%; filter: blur(24px) brightness(0.6) saturate(1.1);',
       style: 'position: absolute; left: ' + F.ox.toFixed(1) + 'px; top: ' + F.oy.toFixed(1) + 'px; width: ' + F.dw.toFixed(1) + 'px; height: ' + F.dh.toFixed(1) + 'px; max-width: none; transform-origin: 50% 50%; will-change: transform;' + mask + ' ' + poseCss(pose) + (extra || '') };
   }
@@ -867,6 +889,166 @@ class Component extends DCLogic {
     for (var j = 1; j < D.m; j++) { var Lj = L && L.segs[j]; if (Lj && Lj.top - this.state.sy + Lj.h / 2 < H / 2) k = j; }
     return k;
   }
+  // How far photo k of the open story has zoomed out: z 0 is framed full-screen as before, 1 is the whole photo
+  // (round 26). d: how far the card above's bottom is from where it sits when the gap is centered on the screen.
+  zoomOf(s, D, L, k, sy) {
+    var Lk = L && L.segs[k];
+    if (!Lk || k >= D.m || !D.cards[k] || !D.cards[k].gap) return { z: 0, d: 1e5 };
+    var b = Lk.top + Lk.h - sy, d = b - GAP_MID, a = Math.abs(d), far = HOLD / 2 + Z_D;
+    // The lead photo: if the first card is short, the zoom starts no sooner than the story does.
+    if (k === 0 && d > 0) far = Math.min(far, Math.max(HOLD / 2 + 60, Lk.top + Lk.h - this.tl().open - GAP_MID));
+    return { z: a <= HOLD / 2 ? 1 : 1 - clamp((a - HOLD / 2) / (far - HOLD / 2), 0, 1), d: d };
+  }
+  // Where the whole photo sits at the middle of its gap: as large as fits on the screen's width, centered on
+  // black between the card above and the photo's caption.
+  wholeRect(im, D, L, k) {
+    var c = D.cards[k], C = L && L.caps[k], capH = C ? C.h : 110, top = GAP_MID + WHOLE_PAD;
+    var bot = (c && c.img && (c.img.cap || c.img.credit) ? H - CAP_BOTTOM - capH : H - GAP_MID) - WHOLE_PAD;
+    var w = im.w || 1600, h = im.h || 1067, sc = Math.min(W / w, Math.max(80, bot - top) / h);
+    return { x: (W - w * sc) / 2, y: top + (bot - top - h * sc) / 2, w: w * sc, h: h * sc };
+  }
+  zoomRect(F, T, e) { return { x: F.ox + (T.x - F.ox) * e, y: F.oy + (T.y - F.oy) * e, w: F.dw + (T.w - F.dw) * e, h: F.dh + (T.h - F.dh) * e }; }
+  // The photo drawn at rect R: its frame, moved and scaled from its top left corner. A photo framed over a
+  // blurred copy of itself loses its soft edges as it zooms out, so the whole picture ends sharp on black.
+  zoomStyle(F, R, e) {
+    var mask = '';
+    if (!F.full && e < 0.999) {
+      var top = F.oy > 0 ? 'transparent 0px, #000 ' + (46 * (1 - e)).toFixed(1) + 'px' : '#000 0px';
+      var g = 'linear-gradient(180deg, ' + top + ', #000 calc(100% - ' + (90 * (1 - e)).toFixed(1) + 'px), transparent 100%)';
+      mask = ' -webkit-mask-image: ' + g + '; mask-image: ' + g + ';';
+    }
+    return 'position: absolute; left: ' + F.ox.toFixed(1) + 'px; top: ' + F.oy.toFixed(1) + 'px; width: ' + F.dw.toFixed(1) + 'px; height: ' + F.dh.toFixed(1) + 'px; max-width: none; transform-origin: 0 0; will-change: transform;' + mask +
+      ' transform: translate(' + (R.x - F.ox).toFixed(1) + 'px, ' + (R.y - F.oy).toFixed(1) + 'px) scale(' + (R.w / F.dw).toFixed(4) + ');';
+  }
+  // A gap whose middle is within CATCH of the screen's middle (and not already there).
+  nearGap(L, sy) {
+    var s = this.storyS();
+    if (!s || !L) return null;
+    var D = this.storyData(s);
+    for (var k = 0; k < D.m; k++) { var Z = this.zoomOf(s, D, L, k, sy); if (Math.abs(Z.d) <= CATCH && Math.abs(Z.d) > 1.5) return { k: k, d: Z.d }; }
+    return null;
+  }
+  // The reader stopped near the middle of a photo's gap: ease there, so the whole photo is there to look at.
+  catchPhoto() {
+    var el = this.scrollEl, st = this.state;
+    if (!el || st.story === null || st.sph !== 'open' || st.sw || st.view || st.black) return;
+    var L = st.lay && st.lay.stories[0], g = this.nearGap(L, el.scrollTop);
+    if (g) this.scrollTo(el, el.scrollTop + g.d);
+  }
+  tapPhoto(k) {
+    var st = this.state, s = this.storyS();
+    if (!s || st.sph !== 'open' || st.sw || st.black || st.view || this.recentDrag()) return;
+    var L = st.lay && st.lay.stories[0];
+    if (!L || this.zoomOf(s, this.storyData(s), L, k, st.sy).z < TAP_AT) return;
+    this.openView(k);
+  }
+  // The viewer. The caption band's height, from the caption's length (about 44 characters a line).
+  bandH(im) { return 52 + Math.ceil((im.cap || '').length / 44) * 22 + (im.credit ? 20 : 0); }
+  viewFit(im) {
+    var w = im.w || 1600, h = im.h || 1067, avail = H - this.bandH(im) - VIEW_TOP - 12, sc = Math.min(W / w, Math.max(120, avail) / h);
+    return { x: (W - w * sc) / 2, y: VIEW_TOP + (avail - h * sc) / 2, w: w * sc, h: h * sc };
+  }
+  viewIm() { var s = this.storyS(), v = this.state.view; return s && v ? s.imgs[v.k] : null; }
+  openView(k) {
+    var self = this, st = this.state, s = this.storyS(), D = this.storyData(s), L = st.lay.stories[0], im = s.imgs[k];
+    var R = this.zoomRect(D.photos[k].F, this.wholeRect(im, D, L, k), ease(this.zoomOf(s, D, L, k, st.sy).z)), V = this.viewFit(im);
+    // It starts exactly where the photo is in the story, and grows to fit as the rest melts away.
+    var from = { s: R.w / V.w, x: R.x - V.x, y: R.y - V.y };
+    clearTimeout(this.settleT); cancelAnimationFrame(this.soRaf); this.vPts = {}; this.vTap = null;
+    this.setState({ view: { k: k, ph: 'in', from: from, s: from.s, x: from.x, y: from.y, anim: false } });
+    this.later(20, function () { var v = self.state.view; if (v && v.ph === 'in') self.setState({ view: Object.assign({}, v, { ph: 'open', s: 1, x: 0, y: 0, anim: true }) }); });
+  }
+  closeView() {
+    var self = this, v = this.state.view;
+    if (!v || v.ph === 'out') return;
+    this.vPts = {};
+    this.setState({ view: Object.assign({}, v, { ph: 'out', s: v.from.s, x: v.from.x, y: v.from.y, anim: true }) });
+    this.later(VIEW_MS, function () { if (self.state.view && self.state.view.ph === 'out') self.setState({ view: null }); });
+  }
+  // Keep a zoomed photo covering the screen (no black showing at an edge it could fill); one that's smaller
+  // than the screen stays centered where it fits.
+  vClamp(o, V) {
+    var w = V.w * o.s, h = V.h * o.s;
+    o.x = w <= W ? (W - w) / 2 - V.x : clamp(o.x, W - w - V.x, -V.x);
+    o.y = h <= H ? clamp(V.y + V.h / 2 - h / 2, 0, H - h) - V.y : clamp(o.y, H - h - V.y, -V.y);
+    return o;
+  }
+  // Zoom by f about the point (cx, cy), keeping that point of the photo under it.
+  vZoom(v, f, cx, cy) {
+    var V = this.viewFit(this.viewIm()), s2 = clamp(v.s * f, 1, ZOOM_MAX), g = s2 / v.s;
+    return this.vClamp({ s: s2, x: cx - V.x - g * (cx - V.x - v.x), y: cy - V.y - g * (cy - V.y - v.y) }, V);
+  }
+  // A pointer's position on the screen, in the board's own pixels (the canvas may show it scaled).
+  vLocal(e) {
+    var t = e.currentTarget, r = t && t.getBoundingClientRect ? t.getBoundingClientRect() : null, k = r && r.width ? W / r.width : 1;
+    return r ? { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k } : { x: e.clientX, y: e.clientY };
+  }
+  vDown(e) {
+    var v = this.state.view;
+    if (!v || v.ph !== 'open') return;
+    var p = this.vLocal(e), id = String(e.pointerId == null ? 1 : e.pointerId), now = Date.now();
+    this.vPts = this.vPts || {}; this.vPts[id] = p;
+    if (Object.keys(this.vPts).length > 1) { this.vTap = null; return; }
+    // A double tap (or double click) zooms in on that spot, or back out.
+    if (this.vTap && now - this.vTap.t < 320 && Math.abs(p.x - this.vTap.x) < 30 && Math.abs(p.y - this.vTap.y) < 30) {
+      this.vTap = null;
+      var o = v.s > 1.05 ? this.vClamp({ s: 1, x: 0, y: 0 }, this.viewFit(this.viewIm())) : this.vZoom(v, 2.5, p.x, p.y);
+      this.setState({ view: Object.assign({}, v, o, { anim: true }) });
+      return;
+    }
+    this.vTap = { t: now, x: p.x, y: p.y };
+  }
+  vMove(e) {
+    var v = this.state.view, id = String(e.pointerId == null ? 1 : e.pointerId);
+    if (!v || v.ph !== 'open' || !this.vPts || !this.vPts[id]) return;
+    var prev = this.vPts[id], p = this.vLocal(e), ids = Object.keys(this.vPts), o;
+    this.vPts[id] = p;
+    if (Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y) > 3) this.vTap = null;
+    if (ids.length >= 2) {
+      // Pinching: zoom by the change in distance between the fingers, about where their midpoint was, then move
+      // with it, so the spot between the fingers stays between them.
+      var a = this.vPts[ids[0]], b = this.vPts[ids[1]], a0 = ids[0] === id ? prev : a, b0 = ids[1] === id ? prev : b;
+      var d0 = Math.hypot(a0.x - b0.x, a0.y - b0.y), d1 = Math.hypot(a.x - b.x, a.y - b.y);
+      var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, mx0 = (a0.x + b0.x) / 2, my0 = (a0.y + b0.y) / 2;
+      o = this.vZoom(v, d0 > 1 ? d1 / d0 : 1, mx0, my0);
+      o = this.vClamp({ s: o.s, x: o.x + mx - mx0, y: o.y + my - my0 }, this.viewFit(this.viewIm()));
+    } else {
+      if (v.s <= 1.001) return;
+      o = this.vClamp({ s: v.s, x: v.x + p.x - prev.x, y: v.y + p.y - prev.y }, this.viewFit(this.viewIm()));
+    }
+    this.setState({ view: Object.assign({}, v, o, { anim: false }) });
+  }
+  vUp(e) {
+    if (!this.vPts) return;
+    delete this.vPts[String(e && e.pointerId != null ? e.pointerId : 1)];
+  }
+  // A trackpad pinch arrives as a wheel event with ctrlKey; a plain wheel or two-finger drag pans a zoomed photo.
+  vWheel(e) {
+    var v = this.state.view;
+    if (!v || v.ph !== 'open') return;
+    if (e.preventDefault) e.preventDefault();
+    var p = this.vLocal(e), dy = e.deltaY * (e.deltaMode === 1 ? 16 : 1), dx = (e.deltaX || 0) * (e.deltaMode === 1 ? 16 : 1), o;
+    if (e.ctrlKey) o = this.vZoom(v, Math.exp(-dy * 0.01), p.x, p.y);
+    else if (v.s > 1.001) o = this.vClamp({ s: v.s, x: v.x - dx, y: v.y - dy }, this.viewFit(this.viewIm()));
+    else return;
+    this.setState({ view: Object.assign({}, v, o, { anim: false }) });
+  }
+  viewVals() {
+    var self = this, v = this.state.view, im = this.viewIm();
+    if (!v || !im) return NOVIEW;
+    var V = this.viewFit(im), shown = v.ph === 'open', fade = 'opacity ' + VIEW_MS + 'ms ease';
+    var tr = v.anim ? 'transform ' + VIEW_MS + 'ms cubic-bezier(0.2, 0.7, 0.2, 1)' : 'none';
+    return { on: true,
+      layer: 'position: absolute; inset: 0; z-index: 9; overflow: hidden; touch-action: none; cursor: ' + (v.s > 1.001 ? 'grab' : 'zoom-in') + ';',
+      bg: 'position: absolute; inset: 0; background: #000000; opacity: ' + (shown ? 1 : 0) + '; transition: ' + fade + ';',
+      img: 'position: absolute; left: ' + V.x.toFixed(1) + 'px; top: ' + V.y.toFixed(1) + 'px; width: ' + V.w.toFixed(1) + 'px; height: ' + V.h.toFixed(1) + 'px; max-width: none; transform-origin: 0 0; will-change: transform; transform: translate(' + v.x.toFixed(1) + 'px, ' + v.y.toFixed(1) + 'px) scale(' + v.s.toFixed(4) + '); transition: ' + tr + ';',
+      src: im.src, alt: im.cap || '',
+      band: 'position: absolute; left: 0; right: 0; bottom: 0; padding: 34px 20px 24px; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.78) 34px, rgba(0,0,0,0.88)); pointer-events: none; opacity: ' + (shown ? 1 : 0) + '; transition: ' + fade + ';',
+      cap: im.cap || '', hasCap: !!im.cap, credit: im.credit || '', hasCredit: !!im.credit,
+      x: 'position: absolute; top: 16px; right: 16px; width: 38px; height: 38px; padding: 0; border-radius: 19px; border: 1px solid rgba(255,255,255,0.28); background: rgba(0,0,0,0.55); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: ' + (shown ? 1 : 0) + '; transition: ' + fade + ';',
+      close: function () { self.closeView(); },
+      down: function (e) { self.vDown(e); }, move: function (e) { self.vMove(e); }, up: function (e) { self.vUp(e); }, wheel: function (e) { self.vWheel(e); } };
+  }
   // The story in its scrolling column: its cards, photo gaps and captions, then The Rabbit Hole, which
   // pauses, and room to scroll on to the edition. The lead is above it.
   chainStory(s, i, L, skin, fold) {
@@ -918,7 +1100,10 @@ class Component extends DCLogic {
       // whatever the caption's height (measured, or remembered from the last time the story was drawn).
       var capHm = (L && L.caps[j]) ? L.caps[j].h : (hc && hc.caps[j]) || 100;
       var gapB = 'height: ' + Math.max(0, GAP_TOTAL - GAP_A - capHm + OVER) + 'px;';
-      return { head: c.head, paras: c.paras, gap: c.gap, author: c.author, au: c.au, wrap: wrap, flat: flat, foldOn: foldOn, F: F, cap: cap, gapB: gapB };
+      // While the photo is whole, its gap (and caption) open it in the viewer.
+      var whole = c.gap && L && self.zoomOf(s, D, L, j, sy).z >= TAP_AT;
+      return { head: c.head, paras: c.paras, gap: c.gap, author: c.author, au: c.au, wrap: wrap, flat: flat, foldOn: foldOn, F: F, cap: cap, gapB: gapB,
+        gapStyle: 'position: relative;' + (whole ? ' cursor: zoom-in;' : ''), tapPhoto: c.gap ? function () { self.tapPhoto(j); } : noop };
     });
     // Related stories: the reporter's links, then same-topic stories, never this story or (down the rabbit hole)
     // the one the reader went down from. With none, what's next in the edition (or shelf) the reader came from.
@@ -939,12 +1124,18 @@ class Component extends DCLogic {
     var T = Math.max(S_TOP, H - RH_BOTTOM - rhH), rhTop = null;
     if (EW) { var natT = EW.top - sy; rhTop = natT > T ? natT : Math.min(T, natT + PAUSE); }
     var endFlat = CARD_BASE + ' ' + END_PAD, EF = NOF, eOn = false;
-    if (fold && rhTop !== null) {
-      // Both folded versions: it comes up flat right behind the author card (as the author card follows the
-      // story), and leaving, it folds away at the top like the story cards, putting the story away. In the
-      // version that stays open this is the one thing that folds again (the owner, round 22).
+    if (rhTop !== null) {
+      // The one thing in the app that folds (the owner, round 26; plain cards everywhere else). Coming up from
+      // the bottom it arrives as a folded square and opens, left to right and then top to bottom; leaving, it
+      // folds away at the top as the screen goes dark, putting the story away (round 22).
       var eb = rhTop + rhH;
-      if (eb < FOLD_START && eb > -60) {
+      // A short one is all open by the time it stops (at T).
+      var UR = Math.min(UNF_R, H - T);
+      if (rhTop > H - UR && rhTop < H + 40) {
+        var UH2 = Math.min(rhH, UNF_R + 30);
+        EF = paperFold(1 - clamp((H - rhTop) / UR, 0, 1), 'bottom', S_W, UH2, rhH, 0, END_PAD, RADIUS, true, UH2 >= rhH); eOn = true;
+        endFlat += ' clip-path: inset(' + UH2 + 'px 0 0 0);';
+      } else if (eb < FOLD_START && eb > -60) {
         var FH2 = Math.min(rhH, FOLD_START);
         EF = paperFold(clamp((FOLD_START - eb) / Math.max(60, FOLD_START - FOLD_END), 0, 1), 'top', S_W, FH2, rhH, rhH - FH2, END_PAD, RADIUS, FH2 >= rhH, true); eOn = true;
         endFlat += ' clip-path: inset(0 0 ' + FH2 + 'px 0);';
@@ -968,8 +1159,15 @@ class Component extends DCLogic {
     // Behind it, the story's photos. Leaving the story they fade to black, BLACK_D before the edition.
     var tr = st.bgSnap ? 'none' : 'opacity 1.2s ease', bk = this.bgOf(D, L);
     var oOut = E ? 1 - clamp((sy - (E.top + E.h - BLACK_D - OUT_D)) / OUT_D, 0, 1) : 1;
+    // Each photo zooms out in its gap to show the whole picture, and back in (round 26).
+    var zooming = !!L && (ph === 'open' || ph === 'handoff');
     var bgs = [{ wrap: 'position: absolute; inset: 0; opacity: ' + oOut.toFixed(3) + ';',
-      photos: D.photos.map(function (P, k) { return Object.assign({}, P, { wrap: 'position: absolute; inset: 0; overflow: hidden; opacity: ' + (k === bk ? 1 : 0) + '; transition: ' + tr + ';' }); }) }];
+      photos: D.photos.map(function (P, k) {
+        var o = Object.assign({}, P, { wrap: 'position: absolute; inset: 0; overflow: hidden; opacity: ' + (k === bk ? 1 : 0) + '; transition: ' + tr + ';' });
+        var e = zooming ? ease(self.zoomOf(s, D, L, k, sy).z) : 0;
+        if (e > 0.0005) { o.style = self.zoomStyle(P.F, self.zoomRect(P.F, self.wholeRect(s.imgs[k], D, L, k), e), e); o.fillStyle = P.fillStyle + ' opacity: ' + (1 - e).toFixed(3) + ';'; }
+        return o;
+      }) }];
     // The window: the edition card stretching into the story. It plays as a story opens from the edition
     // (st.op), and, following the scroll, as the reader scrolls up into the lead, where the story folds
     // back into its card.
@@ -995,7 +1193,8 @@ class Component extends DCLogic {
     }
     var isOpen = ph === 'open';
     return { on: true,
-      layer: 'position: absolute; inset: 0; z-index: 5; overflow: hidden;' + (ph === 'handoff' ? ' opacity: 0; transition: opacity ' + HANDOFF_MS + 'ms ease; pointer-events: none;' : ''),
+      layer: 'position: absolute; inset: 0; z-index: 5; overflow: hidden;' + (ph === 'handoff' ? ' opacity: 0; transition: opacity ' + HANDOFF_MS + 'ms ease; pointer-events: none;' :
+        st.view ? ' opacity: ' + (st.view.ph === 'open' ? 0 : 1) + '; transition: opacity ' + VIEW_MS + 'ms ease; pointer-events: none;' : ''),
       bg: 'position: absolute; inset: 0; overflow: hidden; background: #000000; opacity: ' + clamp((st.op - 0.1) / 0.6, 0, 1).toFixed(3) + ';',
       bgs: bgs, inc: inc, ecards: ecards, w: w,
       scroll: 'position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-y; user-select: none; -webkit-user-select: none; opacity: ' + (isOpen ? 1 : 0) + '; pointer-events: ' + (isOpen ? 'auto' : 'none') + ';' + (sw ? ' transform: translateX(' + sw.dx.toFixed(1) + 'px);' : ''),
@@ -1095,6 +1294,7 @@ class Component extends DCLogic {
     return {
       // One gesture handler for the edition: sideways moves between stories, upward opens the one in front.
       down: function (e) {
+        if (self.state.view) return;
         if (self.state.story !== null) {
           // If the page didn't hand over the column (see scrollRef), find it from here.
           if (!self.scrollEl && e.currentTarget && e.currentTarget.querySelector) { self.scrollEl = e.currentTarget.querySelector('.adn-scroll'); self.placeTop(); }
@@ -1104,6 +1304,7 @@ class Component extends DCLogic {
         self.startX = e.clientX; self.startY = e.clientY; self.axis = null; self.moved = false; self.vy = 0; self.lastY = e.clientY; self.lastT = Date.now();
       },
       move: function (e) {
+        if (self.state.view) return;
         if (self.swX !== null) { self.storyMove(e); return; }
         if (self.startX === null) return;
         var dx = e.clientX - self.startX, dy = e.clientY - self.startY, now = Date.now();
@@ -1125,6 +1326,7 @@ class Component extends DCLogic {
         self.setState(ch);
       },
       up: function () {
+        if (self.state.view) return;
         if (self.swX !== null) { self.storyUp(); return; }
         if (self.startX === null) return;
         self.startX = null;
@@ -1149,7 +1351,7 @@ class Component extends DCLogic {
       progStyle: 'position: absolute; left: 24px; right: 24px; bottom: 14px; display: flex; gap: 3px; opacity: ' + fade.toFixed(3) + ';',
       cardsLayer: 'position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: ' + fade.toFixed(3) + ';',
       cards: cards, end: end,
-      toast: st.toast, sv: sv,
+      toast: st.toast, sv: sv, vw: this.viewVals(),
       blackStyle: 'position: absolute; inset: 0; z-index: 10; background: #000000; pointer-events: ' + (st.black ? 'auto' : 'none') + '; opacity: ' + st.black + '; transition: ' + (st.blackSnap ? 'none' : 'opacity ' + DUR + 'ms ease') + ';'
     };
   }

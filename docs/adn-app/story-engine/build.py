@@ -1,4 +1,5 @@
-# Builds the edition + story-mode screens from pipe/editions.json and edition-logic.js.
+# Builds the edition + story-mode screens from pipe/editions.json and edition-logic.js. Round 26: the final design
+# is the plain cards (FINAL); the other boards are earlier options, built only with --all.
 import json, os, re
 E = json.load(open('pipe/editions.json'))
 DATA = json.dumps(E, ensure_ascii=False).replace('</', '<\\/').replace("'", "\\u0027")
@@ -119,7 +120,7 @@ STORY = '''<sc-if value="{{ sv.on }}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{ b.foldOn }}" hint-placeholder-val="{{ false }}">__FOLDCARD__</sc-if>
 </div>
 <sc-if value="{{ b.gap }}" hint-placeholder-val="{{ true }}">
-<div data-role="gap" style="position: relative">
+<div data-role="gap" style="{{ b.gapStyle }}" onClick="{{ b.tapPhoto }}">
 <div style="{{ sv.gapA }}"></div>
 <div style="{{ b.cap.wrap }}">
 <div data-role="capbox" style="{{ b.cap.box }}">__CAPTION__</div>
@@ -237,6 +238,18 @@ __EDRIGHT__
 
 __STORY__
 
+<sc-if value="{{ vw.on }}" hint-placeholder-val="{{ false }}">
+<div data-role="viewer" style="{{ vw.layer }}" onPointerDown="{{ vw.down }}" onPointerMove="{{ vw.move }}" onPointerUp="{{ vw.up }}" onPointerCancel="{{ vw.up }}" onPointerLeave="{{ vw.up }}" onWheel="{{ vw.wheel }}">
+<div style="{{ vw.bg }}"></div>
+<img src="{{ vw.src }}" alt="{{ vw.alt }}" draggable="false" style="{{ vw.img }}">
+<div style="{{ vw.band }}">
+<sc-if value="{{ vw.hasCap }}" hint-placeholder-val="{{ true }}"><div style="font-family: Newsreader, Georgia, serif; font-style: italic; font-size: 15.5px; line-height: 22px; color: #FFFFFF">{{ vw.cap }}</div></sc-if>
+<sc-if value="{{ vw.hasCredit }}" hint-placeholder-val="{{ true }}"><div style="margin-top: 6px; font-family: Inter, sans-serif; font-size: 11px; line-height: 14px; letter-spacing: 0.02em; color: rgba(255,255,255,0.6)">{{ vw.credit }}</div></sc-if>
+</div>
+<button type="button" onClick="{{ vw.close }}" aria-label="Close the photo" style="{{ vw.x }}">__CLOSEW__</button>
+</div>
+</sc-if>
+
 <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
 <div style="position: absolute; left: 50%; top: 104px; z-index: 8; transform: translateX(-50%); padding: 10px 14px; border-radius: 10px; background: rgba(20,20,20,0.92); color: #FFFFFF; font-size: 12.5px; font-weight: 500; white-space: nowrap">{{ toast }}</div>
 </sc-if>
@@ -267,6 +280,8 @@ def props(tr, fold, edge, story, refold, mast):
       "masthead": {"editor": "enum", "options": ["current", "adn-editions", "full-editions"], "default": mast, "section": "Masthead"},
       "$preview": {"width": 390, "height": 844}})
 
+# The final design (the owner, round 26): plain cards, on the edition and in a story.
+FINAL = {'Edition.dc.html', 'StoryPlain.dc.html'}
 VARIANTS = [('Edition.dc.html', 'Edition: plain cards', 'fade', False, 'top', 'none', True, 'current'),
             ('FoldedMid.dc.html', 'Edition: folded notes', 'fade', True, 'middle', 'none', True, 'current'),
             ('UnfoldEdition.dc.html', 'Edition: folded notes that stay open', 'fade', True, 'middle', 'none', False, 'current'),
@@ -277,8 +292,10 @@ VARIANTS = [('Edition.dc.html', 'Edition: plain cards', 'fade', False, 'top', 'n
             ('MastLong.dc.html', 'Masthead: Anchorage Daily News + Editions', 'fade', False, 'top', 'none', True, 'full-editions')]
 if __name__ == '__main__':
     import sys
-    out = sys.argv[1] if len(sys.argv) > 1 else 'canvas3/project/'
+    args = [a for a in sys.argv[1:] if a != '--all']
+    out = args[0] if args else 'canvas7/project/'
     for fn, title, tr, fold, edge, story, refold, mast in VARIANTS:
+        if fn not in FINAL and '--all' not in sys.argv: continue
         js = LOGIC.replace('__DATA__', DATA)
         js = (js.replace("this.opt('transition', 'fade')", "this.opt('transition', '%s')" % tr)
                 .replace("this.opt('fold', false)", "this.opt('fold', %s)" % ('true' if fold else 'false'))
@@ -291,7 +308,7 @@ if __name__ == '__main__':
               .replace('__BOOKSM__', SVG(BOOK, 12, '#FFFFFF')).replace('__CLIPSM__', SVG(CLIPI, 12, '#FFFFFF')).replace('__BACKSM__', SVG(BACK, 12, '#FFFFFF'))
               .replace('__BOOKSF__', SVG(BOOK, 14, 'currentColor', 'currentColor')).replace('__BOOKS__', SVG(BOOK, 14)).replace('__CLIPS__', SVG(CLIPI, 16))
               .replace('__BOOKF__', SVG(BOOK, 16, 'currentColor', 'currentColor')).replace('__BOOK__', SVG(BOOK, 16)).replace('__CLIP__', SVG(CLIPI, 17))
-              .replace('__ARROW__', SVG(ARROW, 16)))
+              .replace('__ARROW__', SVG(ARROW, 16)).replace('__CLOSEW__', SVG(CLOSE, 18, '#FFFFFF')))
         left = set(re.findall(r'__[A-Z]+__', h))
         assert not left, left
         open(out + fn, 'w').write(h)

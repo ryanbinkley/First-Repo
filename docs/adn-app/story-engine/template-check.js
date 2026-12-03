@@ -89,4 +89,18 @@ if (require.main === module) {
   const b = h.state.back[0], sB = b.list[b.idx];
   h.state.sw = { to: -1, home: true, s: sB, dir: 1, dx: -200, pose: h.poseOf(sB, 0) }; run(h.renderVals(), 'swiping out (' + h.renderVals().sv.ecards.length + ' card: ' + h.renderVals().sv.ecards[0].title.slice(0, 20) + ')');
   Object.assign(h.state, { hs: h.storyS(), kind: 'main', list: b.list, idx: b.idx, back: [], sph: 'handoff', op: 0 }); run(h.renderVals(), 'handing back to the edition');
+  // Round 26: a photo zooming out in its gap, whole, tapped open in the viewer, zoomed and panned, closing; and
+  // The Rabbit Hole unfolding as it comes up.
+  let z = new Comp({ openStory: 'iditarod-names' }); z.later = () => {}; z.idle = () => {};
+  const cacheZ = {}, FZ = (k) => { const s = z.E()[k]; return cacheZ[s.id] || (cacheZ[s.id] = ctx.fakeStory(z, s)); };
+  const elZ = ctx.fakeEl(z, FZ); z.state.sph = 'open'; z.state.op = 1; z.needTop = open; z.scrollRef(elZ); z.measure(elZ);
+  const Lz = z.state.lay.stories[0].segs[1], mid = Lz.top + Lz.h - 40;
+  elZ.scrollTop = mid - 230; z.measure(elZ); run(z.renderVals(), 'photo zooming out in its gap');
+  elZ.scrollTop = mid; z.measure(elZ); run(z.renderVals(), 'photo whole in its gap');
+  z.renderVals().sv.chain[0].cards[1].tapPhoto(); run(z.renderVals(), 'viewer opening (' + (z.state.view && z.state.view.ph) + ')');
+  z.state.view = Object.assign({}, z.state.view, { ph: 'open', s: 1, x: 0, y: 0, anim: true }); run(z.renderVals(), 'viewer open');
+  z.state.view = Object.assign({}, z.state.view, z.vZoom(z.state.view, 2.4, 200, 300)); run(z.renderVals(), 'viewer zoomed in (' + z.state.view.s.toFixed(1) + 'x)');
+  z.closeView(); run(z.renderVals(), 'viewer closing (' + z.state.view.ph + ')');
+  z.state.view = null; const EZ = FZ(z.state.story).endwrap[0];
+  elZ.scrollTop = K.S_TOP + open + EZ.top - K.H + 200; z.measure(elZ); run(z.renderVals(), 'The Rabbit Hole unfolding (' + z.renderVals().sv.chain[0].end.foldOn + ')');
 }

@@ -5,7 +5,9 @@
 // the edition (and settling); swipes anywhere in a story handing over to the edition at the other story;
 // the stay-open behavior; and editions. Round 23: down the rabbit hole and back (swiping either way, reading on,
 // scrolling back up, deeper, from a shelf); Saved Edition and Clippings Edition (masthead links, badges, leading the
-// next edition once, reading two-thirds of a saved story).
+// next edition once, reading two-thirds of a saved story). Round 26: photos zooming out to show the whole picture in
+// their gaps (pegged to the scroll, held, caught), tapping one open in the viewer (pinch, pan, wheel, double tap,
+// closing), and The Rabbit Hole as the one thing that folds in the plain version.
 const fs = require('fs');
 const js = fs.readFileSync(process.argv[2], 'utf8');
 // A fake clock and timers, so waits can be stepped through.
@@ -19,7 +21,7 @@ global.DCLogic = class { constructor(p) { this.props = p; this.state = {}; } set
 let rafT = 0, rafSync = false;
 global.requestAnimationFrame = (f) => { if (rafSync) { rafT += 16; f(rafT); } return 0; }; global.cancelAnimationFrame = () => 0;
 const sync = (f) => { rafSync = true; try { return f(); } finally { rafSync = false; } };
-const [Comp, EDS, K] = new Function(js + '\nreturn [Component, EDITIONS, {H, W, S_TOP, S_SIDE, S_W, PAUSE, CAP_BOTTOM, END_GAP, UNF_R, EDITION_SIZE, HANDOFF_MS, CARD_W, DUR, HOLE_OPEN_MS, READ_AT}];')();
+const [Comp, EDS, K] = new Function(js + '\nreturn [Component, EDITIONS, {H, W, S_TOP, S_SIDE, S_W, PAUSE, CAP_BOTTOM, END_GAP, UNF_R, EDITION_SIZE, HANDOFF_MS, CARD_W, DUR, HOLE_OPEN_MS, READ_AT, HOLD, Z_D, CATCH, GAP_MID, TAP_AT, ZOOM_MAX, VIEW_MS, NEXT_AT, GAP_TOTAL, UNF_R}];')();
 let bad = 0;
 function check(v, tag) {
   const str = JSON.stringify(v, (k, x) => typeof x === 'function' ? undefined : x);
@@ -237,19 +239,21 @@ for (const [vn, vp] of Object.entries(VERS)) {
 
 // 5. Folded notes that stay open: in a story, nothing folds again, scrolling down or back up.
 {
-  for (const refold of [true, false]) {
-    const { c, F, el, scroll } = setup({ openStory: 'iditarod-names', fold: true, refold, blurEdge: 'middle' }), open = c.tl().open;
+  for (const refold of [true, false, null]) {
+    const { c, F, el, scroll } = setup(refold === null ? { openStory: 'iditarod-names' } : { openStory: 'iditarod-names', fold: true, refold, blurEdge: 'middle' }), open = c.tl().open;
     c.idle = () => {};
-    const n = { unfold: 0, foldTop: 0, capFold: 0, rhFold: 0 }, back = { unfold: 0, foldTop: 0, capFold: 0 }, path = [];
+    const n = { unfold: 0, foldTop: 0, capFold: 0, rhUnfold: 0, rhFold: 0 }, back = { unfold: 0, foldTop: 0, capFold: 0 }, path = [];
     const endTop = open + F(c.state.story).endwrap[0].top;
-    for (let sy = open; sy < endTop; sy += 23) path.push(sy);
+    for (let sy = open; sy < endTop + K.PAUSE + 300; sy += 23) path.push(sy);
     for (let sy = endTop; sy > open; sy -= 23) path.push(sy);
     let down = true;
     path.forEach((sy, q) => { if (q > 0 && sy < path[q - 1]) down = false;
-      scroll(sy); const sv = c.renderVals().sv, cs = sv.chain[0];
+      if (c.state.story === null) return;
+      scroll(sy); if (c.state.story === null) return; const sv = c.renderVals().sv, cs = sv.chain[0];
       cs.cards.forEach(b => { if (b.foldOn) { const atTop = /100%/.test(b.F.lt[0].style); (down ? n : back)[atTop ? 'foldTop' : 'unfold']++; } if (b.cap.foldOn) (down ? n : back).capFold++; });
-      if (cs.end.foldOn) n.rhFold++; });
-    console.log(refold ? 'folded notes:' : 'stay open:   ', 'scrolling down', JSON.stringify(n), '| scrolling back up', JSON.stringify(back));
+      if (cs.end.foldOn && down) n[/100%/.test(cs.end.F.lt[0].style) ? 'rhFold' : 'rhUnfold']++; });
+    if (refold === null) expect(n.unfold + n.foldTop + n.capFold + back.unfold + back.foldTop + back.capFold === 0 && n.rhUnfold > 0 && n.rhFold > 0, 'plain: only The Rabbit Hole folds');
+    console.log(refold === null ? 'plain cards: ' : refold ? 'folded notes:' : 'stay open:   ', 'scrolling down', JSON.stringify(n), '| scrolling back up', JSON.stringify(back));
   }
   for (const refold of [true, false]) {
     const c = new Comp({ openStory: 'none', fold: true, refold, blurEdge: 'middle' }); c.later = (ms, fn) => fn();
@@ -465,6 +469,131 @@ for (const clipFirst of [false, true]) {
   scroll(c.tl().open + 300); clock += 1000; c.renderVals().sv.chain[0].save();
   const t = c.state.toast; scroll(c.tl().open + 500); c.backToEdition();
   console.log('saved while reading (not read yet):', t, '| leads next:', c.nextEdition().saved.map(s => s.id).join(', '));
+}
+// 10. Photos in story view (round 26). Every gap in every story: the photo zooms out with the scroll, is whole
+// for HOLD pixels around the middle of the gap, and is back to full-screen by the time the next card's top
+// reaches the middle of the screen; nothing zooms at the start of a story or in its lead.
+const rectOf = (st) => { const n = (re) => +(st.match(re) || [0, NaN])[1];
+  const l = n(/left: ([-\d.]+)px/), t = n(/top: ([-\d.]+)px/), w = n(/width: ([-\d.]+)px/), h = n(/height: ([-\d.]+)px/);
+  const m = st.match(/translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/);
+  return m ? { x: l + +m[1], y: t + +m[2], w: w * +m[3], h: h * +m[3] } : { x: l, y: t, w, h }; };
+{
+  let gaps = 0, leadZoom = 0, startZ = 0, curve = 0, fit = 0, shownK = 0;
+  for (const ed of [0, 1]) EDS[ed].forEach((s) => {
+    { const { c, scroll } = setup({ openStory: s.id }); c.idle = () => {};
+      for (let sy = c.tl().open - 1; sy > 0 && c.state.story !== null; sy -= 41) { scroll(sy); const B = c.renderVals().sv.bgs; (B[0] ? B[0].photos : []).forEach(P => { if (/transform-origin: 0 0/.test(P.style)) leadZoom++; }); } }
+    const { c, scroll } = setup({ openStory: s.id }); c.idle = () => {};
+    const open = c.tl().open, S = c.E()[c.state.story], D = c.storyData(S);
+    scroll(open); const L = c.state.lay.stories[0];
+    for (let k = 0; k < D.m; k++) startZ = Math.max(startZ, c.zoomOf(S, D, L, k, open).z);
+    for (let k = 0; k < D.m; k++) {
+      if (!D.cards[k].gap) continue; gaps++;
+      const Lk = L.segs[k], at = (d) => Lk.top + Lk.h - K.GAP_MID - d, z = (d) => c.zoomOf(S, D, L, k, at(d)).z;
+      const out = K.HOLD / 2 + K.Z_D;
+      let ok = z(0) === 1 && z(K.HOLD / 2) === 1 && z(-K.HOLD / 2) === 1 && z(-out) === 0 && z(-out - 60) === 0 && z(out) === 0 && z(-K.HOLD / 2 - K.Z_D / 2) === 0.5;
+      if (k > 0) ok = ok && z(K.HOLD / 2 + K.Z_D / 2) === 0.5;
+      for (let d = -600; d < 600; d += 7) { const a = z(d), b = z(d + 7); if (!(a >= 0 && a <= 1) || (d >= 0 && b > a) || (d + 7 <= 0 && b < a)) ok = false; }
+      if (!ok) { curve++; console.log('BAD curve', s.id, k, [600, 380, 240, 100, 0, -100, -240, -380].map(d => z(d).toFixed(2)).join(' ')); }
+      // At the middle of the gap: the photo is the one showing, whole, between the card above and its caption.
+      scroll(at(0)); const sv = c.renderVals().sv, P = sv.bgs[0].photos[k], R = rectOf(P.style), C = c.state.lay.stories[0].caps[k];
+      if (!/opacity: 1;/.test(P.wrap)) shownK++;
+      const bot = (D.cards[k].img.cap || D.cards[k].img.credit ? K.H - K.CAP_BOTTOM - C.h : K.H - K.GAP_MID) - 16;
+      const inside = R.x > -0.6 && R.x + R.w < K.W + 0.6 && R.y > K.GAP_MID + 16 - 0.6 && R.y + R.h < bot + 0.6;
+      const fills = Math.abs(R.w - K.W) < 1 || Math.abs(R.h - (bot - K.GAP_MID - 16)) < 1;
+      const faded = !P.fill || /opacity: 0\.000;/.test(P.fillStyle);
+      if (!(inside && fills && faded)) { fit++; console.log('BAD whole photo', s.id, k, JSON.stringify(R), 'room', K.GAP_MID + 16, bot, faded); }
+      check(c.renderVals(), 'whole ' + s.id + ' ' + k);
+    }
+  });
+  console.log('photo zoom:', gaps, 'gaps in', EDS[0].length + EDS[1].length, 'stories | curve wrong', curve, '| whole photo out of place', fit, '| wrong photo showing', shownK, '| zoomed in the lead', leadZoom, '| zoom at story start', startZ);
+  expect(gaps > 20 && !curve && !fit && !shownK && !leadZoom && startZ === 0, 'photo zoom');
+  // One gap's zoom and frame as the reader scrolls through it.
+  const { c, scroll } = setup({ openStory: 'iditarod-names' }); c.idle = () => {}; scroll(c.tl().open);
+  const S = c.E()[c.state.story], D = c.storyData(S), L = c.state.lay.stories[0], k = 1, Lk = L.segs[k];
+  console.log('iditarod gap 1 (d = card above bottom - 40):', [420, 300, 200, 100, 0, -100, -200, -300, -420].map(d => {
+    scroll(Lk.top + Lk.h - K.GAP_MID - d); const R = rectOf(c.renderVals().sv.bgs[0].photos[k].style);
+    return d + ': z ' + c.zoomOf(S, D, L, k, c.state.sy).z.toFixed(2) + ' ' + Math.round(R.w) + 'x' + Math.round(R.h) + '@' + Math.round(R.y); }).join(' | '));
+}
+// The catch: a reader who stops within CATCH of a gap's middle is eased there; further away, or already there,
+// nothing moves.
+{
+  const { c, el, scroll } = setup({ openStory: 'iditarod-names' }); scroll(c.tl().open);
+  const L = c.state.lay.stories[0], Lk = L.segs[1], mid = Lk.top + Lk.h - K.GAP_MID, res = [];
+  for (const d of [60, -60, 139, -139, 145, 300, 0]) {
+    scroll(mid - d); sync(() => flush(1200));
+    const want = Math.abs(d) <= K.CATCH ? mid : mid - d; res.push(d + ' -> ' + (mid - el.scrollTop));
+    expect(el.scrollTop === want, 'catch ' + d + ' landed ' + el.scrollTop + ' want ' + want);
+  }
+  console.log('catch (stopped at d -> ended at d):', res.join(', '));
+}
+// Tapping the whole photo opens the viewer, growing out of the photo's place; the rest melts away. Then
+// pinching, panning, a trackpad pinch, a double tap, and the X and Escape back to the story.
+{
+  const { c, el, scroll } = setup({ openStory: 'iditarod-names' }); c.idle = () => {}; scroll(c.tl().open);
+  const L = c.state.lay.stories[0], k = 1, Lk = L.segs[k], mid = Lk.top + Lk.h - K.GAP_MID;
+  const card = () => c.renderVals().sv.chain[0].cards[k];
+  scroll(mid - 300); card().tapPhoto(); expect(!c.state.view && !/zoom-in/.test(card().gapStyle), 'no viewer while it is zoomed in');
+  c.renderVals().sv.chain[0].cards[c.storyData(c.E()[c.state.story]).cards.findIndex(x => !x.gap)].tapPhoto(); expect(!c.state.view, 'a card without a photo');
+  scroll(mid - 25); expect(/zoom-in/.test(card().gapStyle), 'zoom-in cursor when whole');
+  const before = rectOf(c.renderVals().sv.bgs[0].photos[k].style);
+  card().tapPhoto(); let v = c.renderVals().vw; const start = rectOf(v.img);
+  expect(c.state.view && c.state.view.ph === 'in' && Math.abs(start.x - before.x) + Math.abs(start.y - before.y) + Math.abs(start.w - before.w) < 1, 'the viewer starts where the photo is');
+  flush(30); v = c.renderVals().vw; const V = c.viewFit(c.viewIm()), sv = c.renderVals().sv;
+  expect(c.state.view.ph === 'open' && c.state.view.s === 1 && /opacity: 0;/.test(sv.layer) && /pointer-events: none/.test(sv.layer) && /opacity: 1;/.test(v.bg), 'viewer open, story melted away');
+  console.log('viewer:', 'from', JSON.stringify(c.state.view.from, (key, x) => typeof x === 'number' ? +x.toFixed(2) : x), '| fit', JSON.stringify(V, (key, x) => typeof x === 'number' ? +x.toFixed(1) : x), '| band', c.bandH(c.viewIm()), '| caption', (v.cap || '').slice(0, 40) + '...', '|', v.credit);
+  check(c.renderVals(), 'viewer open');
+  const T = { getBoundingClientRect: () => ({ left: 0, top: 0, width: K.W, height: K.H }) };
+  const ev = (x, y, id) => ({ clientX: x, clientY: y, pointerId: id, currentTarget: T });
+  const vs = () => c.state.view, sx = (px) => V.x + vs().x + vs().s * (px - V.x);   // where a point of the fitted photo is now
+  // the story's own gestures wait while the viewer is open
+  c.renderVals().down(ev(100, 400, 9)); expect(c.swX === null || c.swX === undefined, 'story ignores the viewer\'s pointers');
+  // pinch: fingers 100 apart, then 200 apart and moved 50 right
+  const p0 = 200; c.renderVals().vw.down(ev(150, 400, 1)); c.renderVals().vw.down(ev(250, 400, 2)); c.renderVals().vw.move(ev(350, 400, 2));
+  const spot = V.x + (p0 - V.x);   // the photo point that was between the fingers (at scale 1)
+  expect(Math.abs(vs().s - 2) < 1e-9 && Math.abs(sx(spot) - 250) < 0.01, 'pinch to 2x keeps the spot between the fingers: ' + vs().s + ' ' + sx(spot));
+  const pinched = Object.assign({}, vs()); c.renderVals().vw.up(ev(350, 400, 2));
+  c.renderVals().vw.move(ev(90, 400, 1)); expect(Math.abs(vs().x - (pinched.x - 60)) < 1e-6, 'drag pans');
+  c.renderVals().vw.move(ev(-2000, -2000, 1)); const w2 = V.w * vs().s;
+  expect(Math.abs(V.x + vs().x + w2 - K.W) < 1e-6, 'clamped at the right edge');
+  c.renderVals().vw.up(ev(0, 0, 1));
+  // pinching back in past 1x stops at the fitted photo
+  c.renderVals().vw.down(ev(100, 400, 1)); c.renderVals().vw.down(ev(300, 400, 2)); c.renderVals().vw.move(ev(110, 400, 2));
+  expect(vs().s === 1 && Math.abs(vs().x) < 1e-9 && Math.abs(vs().y) < 1e-9, 'pinch in stops at 1x, fitted: ' + JSON.stringify(vs()));
+  c.renderVals().vw.up(ev(0, 0, 1)); c.renderVals().vw.up(ev(0, 0, 2));
+  // a trackpad pinch (ctrl + wheel), then a two-finger trackpad pan
+  let prevented = 0; const wev = (o) => Object.assign({ deltaMode: 0, clientX: 195, clientY: 400, currentTarget: T, preventDefault: () => prevented++ }, o);
+  c.renderVals().vw.wheel(wev({ ctrlKey: true, deltaY: -100 })); expect(Math.abs(vs().s - Math.E) < 1e-9 && prevented === 1, 'trackpad pinch ' + vs().s);
+  const xw = vs().x; c.renderVals().vw.wheel(wev({ deltaX: 40, deltaY: 0 })); expect(Math.abs(vs().x - (xw - 40)) < 1e-6, 'trackpad pan');
+  c.renderVals().vw.wheel(wev({ ctrlKey: true, deltaY: 5000 })); expect(vs().s === 1, 'trackpad pinch out stops at 1x');
+  // double tap in, double tap out
+  const tap = (x, y) => { c.renderVals().vw.down(ev(x, y, 1)); c.renderVals().vw.up(ev(x, y, 1)); clock += 120; };
+  tap(120, 380); tap(122, 381); const sTap = vs().s; clock += 1000; tap(200, 400); tap(200, 400);
+  expect(Math.abs(sTap - 2.5) < 1e-9 && vs().s === 1, 'double tap ' + sTap + ' then ' + vs().s);
+  check(c.renderVals(), 'viewer after gestures');
+  // the X: shrinks back into the story where the reader was
+  const syWas = el.scrollTop; c.renderVals().vw.close(); expect(c.state.view.ph === 'out' && c.state.view.s === c.state.view.from.s, 'closing');
+  check(c.renderVals(), 'viewer closing'); flush(400);
+  expect(c.state.view === null && el.scrollTop === syWas && !/opacity: 0;/.test(c.renderVals().sv.layer) && !c.renderVals().vw.on, 'closed, back in the story');
+  // Escape, on a computer
+  c.componentDidMount(); clearTimeout(c.kick); card().tapPhoto(); flush(30); c.onKey({ key: 'Escape' }); flush(400);
+  expect(c.state.view === null, 'Escape closes the viewer');
+  // the catch and the story's settle wait while the viewer is open
+  scroll(mid - 60); card().tapPhoto(); const yv = el.scrollTop; sync(() => flush(1200)); expect(el.scrollTop === yv || !c.state.view, 'no catch under the viewer');
+  console.log('viewer gestures: pinch', pinched.s, '| pan clamp ok | trackpad', Math.E.toFixed(3), '| double tap', sTap, '| closed', c.state.view === null || c.state.view.ph);
+}
+// A short Rabbit Hole is all open by the time it stops; a tall one too.
+for (const rh of [180, 380, 700]) {
+  const { c, F, scroll } = setup({ openStory: 'iditarod-names' }); c.idle = () => {};
+  const f = F(c.state.story); f.end[0].h = rh; f.endwrap[0].h = rh + K.PAUSE; scroll(c.tl().open);
+  const EW = c.state.lay.stories[0].endwrap[0], T = Math.max(K.S_TOP, K.H - 90 - rh);
+  let seen = 0, parked = 0, foldedParked = 0;
+  for (let sy = EW.top - K.H - 50; sy < EW.top - T + K.PAUSE - 5; sy += 5) {
+    scroll(sy); const e = c.renderVals().sv.chain[0].end, natT = c.state.lay.stories[0].endwrap[0].top - sy;
+    if (e.foldOn) seen++;
+    if (natT <= T) { parked++; if (e.foldOn) foldedParked++; }
+  }
+  console.log('Rabbit Hole ' + rh + 'px: unfolding frames', seen, '| frames stopped', parked, 'of them folded', foldedParked);
+  expect(seen > 0 && parked > 0 && foldedParked === 0, 'Rabbit Hole ' + rh + ' open when parked');
 }
 // 6. The masthead options.
 for (const m of ['current', 'adn-editions', 'full-editions']) { const c = new Comp({ openStory: 'none', masthead: m }); console.log('masthead', m.padEnd(14), JSON.stringify(c.renderVals().mast)); }

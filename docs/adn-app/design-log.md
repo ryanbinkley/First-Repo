@@ -110,6 +110,13 @@ A running record of the owner's reactions and observations, so the pieces can be
   - Done everywhere: the masthead links, the lists' own masthead line ("Saved Edition · 2 stories"), their end cards, the badges' labels and the messages ("Removed from your Saved Edition", "Back in your Clippings Edition"). On the masthead that keeps the name on one line, "Clippings Edition" is the widest link: measured with the app's fonts, it leaves 6 px beside "Anchorage Daily News".
 - **A read clipped story** (round 25), answering whether a clipped story should leave Saved once read: "It should leave Saved and stay in Clipped."
   - Done: reading past two-thirds takes any story out of the Saved Edition. A clipped one stays in the Clippings Edition, and the message says so: "Read. Out of your Saved Edition. Still clipped."
+- **Plain cards are the final design** (round 26): "Let's only do the unfold/fold animation on the rabbit hole everything else in the app is unfolded cards. For now let's consider that the final design, you can stop updating the other mockups."
+  - Read as: screens 1 and 4 (plain cards, the edition and a story) are the final design. The other six screens stay as they were in round 25 and are no longer updated.
+  - Asked how The Rabbit Hole should fold, the owner chose both ways: it unfolds as it comes up from the bottom and folds away at the top as the reader leaves the story.
+- **Seeing the whole photo** (round 26): "In the story view I'd like the ability to see the whole photo when we scroll to it's gap between cards. There are times we're cropping people out, and the reader should have a chance to view the whole image. I want to leave the edition view an the start of the story as they are, but when we start getting to the gap for the photo, I'd like to have teh photo zoom out so that it's shown in it's entirety, with black space above and below it. The zoom out should be pegged to the scroll. Once w'er past halfway, then the photo should zoom back in so that it's back to the full-screen view when the next article card is back above it. The zoom in/out goes in both directions along with the scroll, whatever the user is doing."
+  - "When the scroll between cards is at the halfway point, the image should be full-size for a second or so. In that second, if the user stops scrolling, they can tap the image and it comes up full screen (everything else on the screen melts away) so it's all you see. Here the user can pinch to zoom/pan if they want (the caption stays at the bottom of the photo). Or they can x out to go back to story view."
+  - The owner's answers to four questions: the photo stays whole for a stretch of scrolling, and a reader who stops near the middle is eased there (a fast scroll goes straight through); The Rabbit Hole unfolds in and folds away (above); in the viewer, the caption is pinned to the bottom of the screen on a dark band, with the photo zooming and panning above and behind it; and every gap zooms out, the lead photo's too (its gap comes after the opening paragraphs).
+  - Since the zoom follows the scroll, "full-size for a second or so" is read as a stretch of scrolling plus the ease to the middle, not a timer.
 
 ## What the owner liked
 
@@ -234,6 +241,17 @@ A running record of the owner's reactions and observations, so the pieces can be
   - Read means scrolling past two-thirds of the story's text. Reading a saved story unsaves it ("Read. Removed from your Saved Edition"). A clipped one leaves the Saved Edition too and stays in the Clippings Edition (round 25). A read story doesn't lead an edition.
   - The Clippings Edition keeps a story for good, read or not, until the reader takes the badge off. In the mockup, it starts with two older stories so there's something to see.
   - The two stories saved in the morning edition count as having led it.
+- **The final design (round 26):** plain cards, screens 1 and 4. `build.py` builds only those two now (`--all` builds all eight with the current logic; the canvas keeps the other six as built in round 25).
+  - The Rabbit Hole is the one thing that folds. Coming up, it opens like a folded note over the first 388 px it rises into the screen; a short one is fully open by the time it stops. Leaving, it folds away at the top as before.
+- **The whole photo in its gap (round 26):** the edition and a story's start are unchanged. The zoom follows the scroll, both ways.
+  - The middle of a gap is where the card above has 40 px left on screen (the next card then shows 40 px at the bottom). The photo starts zooming out when the card above's bottom reaches the middle of the screen, is whole for 200 px of scrolling around the middle of the gap, and is full-screen again when the next card's top reaches the middle of the screen: 280 px of scrolling each way. The lead photo's zoom starts no sooner than the story does.
+  - Whole, the photo is as large as fits on the screen's width between 56 px from the top and 16 px above its caption, centered on black. A photo that was shown over a blurred copy of itself loses the blur and its soft edges as it zooms out.
+  - The catch: if scrolling stops (220 ms with no scroll) within 140 px of a gap's middle, the page eases to the middle in about a quarter of a second.
+  - Once the photo is 90% of the way out, the gap shows a zoom-in cursor and a tap opens the viewer.
+- **The photo viewer (round 26):** the photo grows out of its place in the story to fit above its caption while everything else fades over 320 ms, leaving it alone on black.
+  - The caption is pinned to the bottom of the screen on a dark band, italic Newsreader at 15.5 px, with the credit under it in Inter at 11 px. The photo sits above it, starting 64 px from the top.
+  - Pinch to zoom, up to 4×, about the spot between the fingers. Once zoomed, a drag pans, and the photo always covers the screen where it can. Double tap zooms to 2.5× on that spot, or back out. On a computer: double-click, drag, a trackpad pinch (ctrl + wheel) or a two-finger trackpad pan.
+  - The X at the top right (or Escape) shrinks it back into its place, and the story comes back where the reader left it.
 
 ## References the owner responded to
 
@@ -271,6 +289,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 23: stories in The Rabbit Hole open in the app as a detour (17 linked stories added); swiping, reading past the end or scrolling back up returns the reader to the edition where they were. Saved Articles and Clippings replace "2 saved": each is its own edition, with Save and Clip buttons and badges on the cards. A saved story leads the next edition once and is unsaved once two-thirds read, unless clipped.
 - Dec. 3, round 24: Saved Articles and Clippings renamed Saved Edition and Clippings Edition.
 - Dec. 3, round 25: a clipped story leaves the Saved Edition once read, and stays in the Clippings Edition.
+- Dec. 3, round 26: plain cards are the final design (screens 1 and 4); the other screens stay as they were in round 25. In a story, each photo zooms out in its gap to show the whole picture, holds and zooms back in with the scroll, and a reader who stops near the middle is eased there. Tapping the whole photo opens it on its own, to pinch, pan and close with an X. In plain cards, The Rabbit Hole unfolds as it comes up and folds away at the top.
 
 ## Open questions
 
@@ -278,7 +297,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - How many editions a day? (Stories per edition: 8 to start, then adjusted with engagement, round 16.)
 - Which engagement signals move the edition size up or down: stories opened, stories finished, editions loaded?
 - What does onboarding ask, so new stories can be ranked for each reader?
-- Which folding version goes forward: plain cards, folded notes that fold again, or folded notes that stay open?
+- In the photo viewer, should swiping sideways move to the story's other photos?
 - Which masthead: as it is, ADN Editions, or Anchorage Daily News Editions?
 - Who decides the order: editors, the reader's history, or both?
 - What happens to a carried-over story that has been updated since the reader saved it?

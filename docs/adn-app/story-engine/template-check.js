@@ -6,7 +6,7 @@ const html = fs.readFileSync(process.argv[2], 'utf8');
 const tpl = html.slice(html.indexOf('<x-dc>'), html.indexOf('</x-dc>'));
 const js = html.slice(html.indexOf('data-dc-script'), html.lastIndexOf('</script>')); const code = js.slice(js.indexOf('>') + 1);
 global.DCLogic = class { constructor(p) { this.props = p; this.state = {}; } setState(o) { Object.assign(this.state, o); } };
-global.requestAnimationFrame = () => 0; global.cancelAnimationFrame = () => 0;
+global.requestAnimationFrame = () => 0; global.cancelAnimationFrame = () => 0; global.setTimeout = () => 0; global.clearTimeout = () => 0;
 const Comp = new Function(code + '\nreturn Component;')();
 const smoke = fs.readFileSync(__dirname + '/smoke.js', 'utf8');
 const get = (scope, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), scope);
@@ -36,25 +36,33 @@ function run(vals, tag) {
 }
 module.exports = { run, Comp };
 if (require.main === module) {
-  // the edition, then a story read on past its end into the next, the end card, swipes (mid-article, at the
-  // end, from the end card and from the start of a story), a story starting after a swipe, and the stretch
-  const c = new Comp({}); c.later = (ms, fn) => fn();
-  run(c.renderVals(), 'start');
-  if (c.state.story === null) { c.openStory(5); c.state.sph = 'open'; c.state.op = 1; }
-  const ctx = {}; new Function('Comp', 'c', 'ctx', 'K', smoke.slice(smoke.indexOf('const RH = 380;'), smoke.indexOf('function setup(')) + '\nctx.fakeStory = fakeStory; ctx.fakeEl = fakeEl;')(Comp, c, ctx, { H: 844, S_TOP: 56, PAUSE: 240, END_GAP: 28 });
-  const cache = {}; const F = (k) => cache[k] || (cache[k] = ctx.fakeStory(c, c.E()[k], k === c.n() - 1));
-  const el = ctx.fakeEl(c, F), first = c.state.story;
-  el.scrollTop = 900; c.measure(el); run(c.renderVals(), 'story, reading');
-  c.state.sw = { to: first + 1, dir: 1, dx: -150 }; run(c.renderVals(), 'swiping mid-article (' + c.renderVals().sv.ecards.length + ' card)'); c.state.sw = null;
-  const E5 = F(first).endwrap[0]; el.scrollTop = E5.top - 400; c.measure(el);
-  c.state.sw = { to: first + 1, dir: 1, dx: -120 }; run(c.renderVals(), 'story end, swiping'); c.state.sw = null;
-  el.scrollTop = 56 + E5.top + E5.h + c.tl().gap - 56 - c.tl().open + 100 - 56; c.measure(el); run(c.renderVals(), 'next story opening (window ' + c.renderVals().sv.w.on + ')');
-  let y = 0; for (let i = c.state.chain0; i < c.n(); i++) y += F(i).h;
-  for (let sy = 0; sy <= y; sy += 400) { el.scrollTop = sy; c.measure(el); }
-  el.scrollTop = el.maxScroll; c.measure(el); run(c.renderVals(), 'end card (' + c.renderVals().sv.endc.on + ')');
-  c.state.sw = { to: c.state.story - 1, dir: -1, dx: 150 }; run(c.renderVals(), 'end card, swiping'); c.state.sw = null;
-  Object.assign(c.state, { lead: c.tl().open, chain0: c.state.story, chainEnd: c.state.story, lay: null }); el.scrollTop = 0; c.measure(el);
-  run(c.renderVals(), 'story start after a swipe (card ' + c.renderVals().sv.w.on + ')');
-  c.state.sw = { to: c.state.story - 1, dir: -1, dx: 150 }; run(c.renderVals(), 'swiping from a story start (' + c.renderVals().sv.ecards.length + ' cards)'); c.state.sw = null;
-  c.state.sph = 'closing'; c.state.op = 0.4; run(c.renderVals(), 'closing (stretch card)');
+  // the edition; a story opening (the stretch), reading, scrolled back up into the lead (folding back),
+  // swiping mid-article, the handoff to the edition, the edition after it; reading on to the story's end,
+  // the edition at the next story from black, the end card; and the three mastheads
+  const K = { H: 844, W: 390, S_TOP: 56, PAUSE: 240, END_GAP: 28 };
+  let c = new Comp({}); c.later = () => {}; c.idle = () => {};
+  run(c.renderVals(), 'start (' + (c.state.story === null ? 'edition' : 'story') + ')');
+  c = new Comp({ openStory: 'none' }); c.later = () => {}; c.idle = () => {};
+  c.dragOpen(180); run(c.renderVals(), 'opening, op ' + c.state.op.toFixed(2));
+  c.state.sph = 'opening'; c.state.op = 0.8; run(c.renderVals(), 'opening, op 0.80');
+  const ctx = {}; new Function('Comp', 'c', 'ctx', 'K', smoke.slice(smoke.indexOf('const RH = 380;'), smoke.indexOf('// The page:')) + '\nctx.fakeStory = fakeStory; ctx.fakeEl = fakeEl;')(Comp, c, ctx, K);
+  const cache = {}, F = (k) => { const s = c.E()[k]; return cache[s.id] || (cache[s.id] = ctx.fakeStory(c, s)); };
+  const el = ctx.fakeEl(c, F), open = c.tl().open;
+  c.state.sph = 'open'; c.state.op = 1; c.needTop = open; c.scrollRef(el);
+  run(c.renderVals(), 'opened (scrollTop ' + el.scrollTop + ')');
+  el.scrollTop = open + 900; c.measure(el); run(c.renderVals(), 'story, reading');
+  el.scrollTop = Math.round(open / 2); c.measure(el); run(c.renderVals(), 'scrolled up into the lead (card ' + c.renderVals().sv.w.on + ')');
+  el.scrollTop = open + 900; c.measure(el);
+  const at = c.state.story;
+  c.state.sw = { to: at + 1, dir: 1, dx: -150, pose: c.pose(at + 1, 0) }; run(c.renderVals(), 'swiping mid-article (' + c.renderVals().sv.ecards.length + ' card)');
+  c.state.sw = { to: at - 1, dir: -1, dx: 150, pose: c.pose(at - 1, 0) }; run(c.renderVals(), 'swiping back mid-article');
+  c.state.sw = { to: at + 1, dir: 1, dx: -390, pose: c.pose(at + 1, 0) };
+  Object.assign(c.state, { sph: 'handoff', op: 0, idx: at + 1, poses: [c.state.sw.pose], snap: 0 }); run(c.renderVals(), 'handing over to the edition');
+  Object.assign(c.state, { story: null, sph: null, sw: null, lay: null, sy: 0, snap: -1 }); c.scrollRef(null); run(c.renderVals(), 'edition after a swipe');
+  c.state.idx = at; c.dragOpen(open); c.state.sph = 'open'; c.state.op = 1; c.needTop = open; c.scrollRef(el);
+  const E = F(at).endwrap[0], top = K.S_TOP + open;
+  el.scrollTop = top + E.top + E.h - 200; c.measure(el); run(c.renderVals(), 'story end, fading to black');
+  el.scrollTop = top + E.top + E.h; c.measure(el); run(c.renderVals(), 'edition at the next story (story ' + c.state.story + ', card ' + c.state.idx + ', black ' + c.state.black + ')');
+  c.state.idx = c.n(); c.state.black = 0; run(c.renderVals(), 'end card on the edition');
+  for (const m of ['current', 'adn-editions', 'full-editions']) { const d = new Comp({ openStory: 'none', masthead: m }); d.later = () => {}; run(d.renderVals(), 'masthead ' + m); }
 }

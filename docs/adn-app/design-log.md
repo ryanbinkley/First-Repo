@@ -84,6 +84,11 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Each next story opens like a story** (round 16, all versions): "When you vertical scroll from one story to another, the new story should start the way a story starts if you scroll up from the selection screen. Meaning it starts with the headline and subhead in a smaller card at the bottom, then scrolls up opening the story."
 - **Swipe between stories anywhere in a story** (round 17): "Let's allow side swiping (both directions) from inside a story at any time. When side swipes happen, start the new story with the small condensed card at the bottom (like what happens with a vertical scroll story change). For the folding mock ups, those smaller cards should unfold as you sideswipe."
   - The rule behind it: "Basically I want each story to start (no matter how we got there) with the full view of the picture and the headline card at the bottom."
+- **No disclaimer under The Rabbit Hole** (round 18, with a screenshot): "Can you remove this disclaimer at the bottom of rabbit hole." It read "Laid out automatically from the story as published on adn.com. Read it there."
+- **A quieter way back to the edition** (round 18, same screenshot, the close button circled): "We need a way to go from story mode back to edition mode, but I don't like this X slapped over the story. Is there a more subtle way to move back to edition, that fits the look and feel more?"
+- **Creases on story cards** (round 18): "I think leaving out the creases from the story cards is fine for now."
+- **Two masthead mockups** (round 18): "They don't need to be working, just the graphic. One that says ADN Editions. And one that keeps it as-is but adds Editions. I think the word Editions should be in a different font or somehow set apart from the more traditional Anchorage Daily News."
+- **After a story, the edition** (round 18): "When I vertical scrolled between stories, I like how the next story starts with the small card, just like the edition screen. But when I got there I wanted to be able to swipe left or right. New rule: when you vertical scroll past a story, after the fade to black, it comes up in edition mode, at the next story position. From here you can swipe left/right or keep vertical scrolling into the next one."
 
 ## What the owner liked
 
@@ -117,6 +122,9 @@ A running record of the owner's reactions and observations, so the pieces can be
 | Captions narrower than the story cards | Match the card width (round 11). | Captions are 362 px, the same as story cards. |
 | Cards that fold again as they scroll away | "The animation is a bit much" (round 16). | A third option unfolds once and stays open; both folding versions stay up to compare. |
 | Finish the edition button at the end of story mode | Replaced (round 16) by the edition's own end card. | The end of an edition looks the same wherever the reader gets there. |
+| Close button (X) over the story | "I don't like this X slapped over the story" (round 18). | Scroll back up past the headline: the story folds back into its card on the edition. |
+| Disclaimer under The Rabbit Hole | Remove (round 18). | The story ends with the author card and The Rabbit Hole. |
+| The next story opening inside story mode | Replaced (round 18): the reader wanted to swipe from there. | Between stories the reader is on the edition, at the next story, free to swipe or scroll on. |
 
 ## Constraints and practical notes
 
@@ -164,16 +172,32 @@ A running record of the owner's reactions and observations, so the pieces can be
   - Creases are drawn at about 40% of the folded version's strength (0.035 against 0.09), with the highlight beside each crease faded to match.
   - In story mode, captions and cards unfold as they come up the first time. Nothing folds at the top of the screen, and scrolling back up or down again shows everything open.
   - Open story cards and captions show no crease marks. On a long text card a crease would only cross its first screen. This can change if the owner wants the creases there too.
-- **Opening the next story (round 16, all versions):** after The Rabbit Hole and the fade to black, the next story begins as it does from the edition.
+- **Opening the next story (round 16, all versions; replaced in round 18, below):** after The Rabbit Hole and the fade to black, the next story begins as it does from the edition.
   - Its photo fades in with its edition card (headline and subhead, small, at the bottom, where it sits on the edition) over 200 px of scrolling.
   - The card holds for 160 px, then stretches open over the next 448 px exactly as when swiping up from the edition, with the story drawn up inside it.
   - In all: The Rabbit Hole holds for 240 px; the photo fades to black over 300 px, starting when the card's top is about 120 px from the top of the screen; black for 160; then the fade-in, hold and opening above.
   - The fades and the opening follow the scroll, so scrolling back reverses them.
-- **End card in story mode (round 16, all versions):** after the edition's last story, the photo fades to black and the edition's end card fades in where it sits on the edition. Load a new edition fades to black, closes the story and lands on the new edition's first story card.
+- **End card in story mode (round 16, all versions; replaced in round 18, below):** after the edition's last story, the photo fades to black and the edition's end card fades in where it sits on the edition. Load a new edition fades to black, closes the story and lands on the new edition's first story card.
 - **Swiping, round 17:** sideways swipes change stories anywhere in a story, not only past the end of its text.
   - The other story's edition card comes in from the side, arcing up and growing like a card on the edition. In the folded versions it unfolds as it comes (left to right, then top to bottom), so the swipe finishes at the edition's slower pace. In the stay-open version, a card already opened comes in open.
   - It lands exactly where that story starts: photo, with the card low on the screen. Scrolling opens it, as swiping up does on the edition; tapping the card opens it too, and its Later button saves the story.
   - Links in story text can't be dragged by the browser, so a swipe can start on one.
+- **Back to the edition (round 18):** there's no close button.
+  - A story's column starts with a 448 px lead above its first card: the distance the card travels as it opens. A story opens scrolled to the end of the lead, so it looks as before.
+  - Scrolling up into the lead plays the opening backwards, following the scroll: the headline card shrinks and drops back to where it sits on the edition, and the masthead and the other cards come back. At the top, the reader is on the edition at that story.
+  - Let go part way and it settles: above 60% of the lead it springs back open, otherwise it folds away.
+  - The first time, after the swipe hint, a hint says "Keep scrolling up to go back to the edition."
+- **After a story (round 18, all versions):** The Rabbit Hole holds for 240 px, then scrolls up; the photo fades to black over 300 px and stays black for the last 160 px as The Rabbit Hole leaves the top. Then, under the black, the reader is on the edition at the next story, and the screen fades up from black.
+  - The first time, a hint says "Scroll on to open it, or swipe for others."
+  - After the edition's last story, it's the edition's own end card.
+  - The trackpad or mouse-wheel momentum that carried the reader out of a story doesn't open the next one; that takes a fresh scroll after a pause of at least 160 ms.
+- **Swipes land on the edition (round 18):** the other story's edition card comes in as in round 17. Once it's in the middle, the edition takes the same photo framing and card, and the story fades away over 320 ms, uncovering the masthead and the cards on either side. The owner's rule from round 17 still holds, since every story now starts on the edition.
+- **Mouse wheel and trackpad (round 18):** on the edition, scrolling down opens the story in front, following the scroll, as swiping up does. When the scrolling stops, it finishes opening if it got past 22% of the way, or falls back.
+- **Masthead mockups (round 18):** two screens, otherwise the plain-cards edition.
+  - "ADN Editions": ADN in the masthead's serif (Newsreader, 27 px, semibold), Editions in Inter, the app's sans, at 23 px regular.
+  - "Anchorage Daily News Editions": the masthead as it is (23 px rather than 24, so both fit on one line), then Editions in Inter, 19 px regular. The date and edition sit below, with the story and saved counts at the right of that line.
+  - Every screen has a `masthead` Tweak (current, adn-editions, full-editions).
+- **Creases on story cards:** none for now (owner, round 18).
 
 ## References the owner responded to
 
@@ -203,6 +227,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 15: The Rabbit Hole sits 28 px below the author card (was 300).
 - Dec. 3, round 16: renamed **ADN Editions**. 6 screens on two rows: plain cards, folded notes, and the new **folded notes that stay open** (unfold once, never fold again, fainter creases), each as an edition and in story mode. In every version, the next story opens from its small edition card, and reading past the edition's last story reaches the end card with Load a new edition. Editions lead with saved stories, then new ones, 8 in all. The Finish the edition button is gone.
 - Dec. 3, round 17: swipe sideways anywhere in a story; the other story arrives as its edition card (unfolding in the folded versions) and starts there.
+- Dec. 3, round 18: 8 screens. No close button: scroll back up past the headline and the story folds back onto the edition. Reading past a story, or swiping to another, lands on the edition at that story. A mouse wheel or trackpad opens stories on the edition. Two masthead mockups: ADN Editions, and Anchorage Daily News Editions. The disclaimer under The Rabbit Hole is gone.
 
 ## Open questions
 
@@ -211,6 +236,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Which engagement signals move the edition size up or down: stories opened, stories finished, editions loaded?
 - What does onboarding ask, so new stories can be ranked for each reader?
 - Which folding version goes forward: plain cards, folded notes that fold again, or folded notes that stay open?
+- Which masthead: as it is, ADN Editions, or Anchorage Daily News Editions?
 - Who decides the order: editors, the reader's history, or both?
 - What happens to a carried-over story that has been updated since the reader saved it?
 - Does "browse past" mean the story is gone for good, or available somewhere?

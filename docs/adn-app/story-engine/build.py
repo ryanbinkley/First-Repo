@@ -82,10 +82,10 @@ RELATED = ('<div style="font-family: Newsreader, Georgia, serif; font-size: 25px
   '<div style="margin: 5px 0 10px; font-size: 12px; line-height: 1.4; color: #8A8A8A">{{ cs.rel.sub }}</div>'
   '<sc-for list="{{ cs.rel.items }}" as="it" hint-placeholder-count="3"><a href="{{ it.href }}" target="_blank" rel="noopener" draggable="false" style="display: block; padding: 12px 0 14px; border-top: 1px solid #E3E3E0; color: #141414; text-decoration: none">'
   '<div style="font-family: Newsreader, Georgia, serif; font-size: 17px; font-weight: 600; line-height: 1.22">{{ it.title }}</div><div style="margin-top: 5px; font-size: 11px; color: #6B6B6B">{{ it.meta }}</div></a></sc-for>'
-  '<div style="padding: 11px 0 12px; border-top: 1px solid #E3E3E0; font-size: 11px; line-height: 1.45; color: #8A8A8A">Laid out automatically from the story as published on adn.com. <a href="{{ cs.link }}" target="_blank" rel="noopener" draggable="false" style="color: #4A4A4A">Read it there</a></div>')
+  '<div style="height: 6px"></div>')
 
 STORY = '''<sc-if value="{{ sv.on }}" hint-placeholder-val="{{ false }}">
-<div style="position: absolute; inset: 0; z-index: 5; overflow: hidden">
+<div style="{{ sv.layer }}">
 <div style="{{ sv.bg }}">
 <sc-for list="{{ sv.bgs }}" as="bl" hint-placeholder-count="1">
 <div style="{{ bl.wrap }}">
@@ -102,7 +102,7 @@ STORY = '''<sc-if value="{{ sv.on }}" hint-placeholder-val="{{ false }}">
 <div style="{{ sv.inc.photoWrap }}"><sc-if value="{{ sv.inc.fill }}" hint-placeholder-val="{{ true }}"><img src="{{ sv.inc.src }}" alt="" draggable="false" style="{{ sv.inc.fillStyle }}"></sc-if><img src="{{ sv.inc.src }}" alt="" draggable="false" style="{{ sv.inc.style }}"></div>
 </sc-if>
 <sc-if value="{{ sv.w.on }}" hint-placeholder-val="{{ false }}"><div style="{{ sv.w.win }}"><div style="{{ sv.w.winEd }}">__EDCOPY__</div><div style="{{ sv.w.winStory }}">__FIRSTCARD__</div></div></sc-if>
-<div class="adn-scroll" style="{{ sv.scroll }}" onScroll="{{ sv.onScroll }}" onClick="{{ sv.tap }}">
+<div class="adn-scroll" ref="{{ sv.scrollRef }}" style="{{ sv.scroll }}" onScroll="{{ sv.onScroll }}">
 <div style="{{ sv.content }}">
 <sc-for list="{{ sv.chain }}" as="cs" hint-placeholder-count="1">
 <div data-role="story" style="{{ cs.box }}">
@@ -144,8 +144,6 @@ __SWLEFT__
 __SWRIGHT__
 </div>
 </sc-for>
-<sc-if value="{{ sv.endc.on }}" hint-placeholder-val="{{ false }}"><div style="{{ sv.endc.style }}">__ENDC__</div></sc-if>
-<button type="button" onClick="{{ sv.close }}" aria-label="Close story" style="{{ sv.closeStyle }}">__CLOSE__</button>
 </div>
 </sc-if>'''
 # The edition card as it looks before the stretch: a still copy whose text fades as the story's fades in.
@@ -155,7 +153,7 @@ EDCOPY = ('<div style="display: flex; align-items: center; justify-content: spac
   '<div style="flex: 1"></div><div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #E3E3E0; font-size: 11px; color: #6B6B6B">{{ sv.ed.meta }}</div>'
   '<div aria-hidden="true" style="margin-top: 12px; display: flex; gap: 8px"><div style="flex: 1; height: 44px; box-sizing: border-box; border-radius: 10px; border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">__BOOK__{{ sv.ed.saveLabel }}</div>'
   '<div style="flex: 1; height: 44px; border-radius: 10px; background: #141414; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">Read__ARROW__</div></div>')
-STORY = (STORY.replace('__EDCOPY__', EDCOPY.replace('{{ sv.ed.', '{{ sv.w.ed.')).replace('__FIRSTCARD__', storycard('sv.w', 'sv.w.first')).replace('__ENDC__', endcard('sv.endc.e'))
+STORY = (STORY.replace('__EDCOPY__', EDCOPY.replace('{{ sv.ed.', '{{ sv.w.ed.')).replace('__FIRSTCARD__', storycard('sv.w', 'sv.w.first'))
          .replace('__STORYCARD__', storycard('cs', 'b')).replace('__FOLDCARD__', folded('b.F', storycard('cs', 'b')))
          .replace('__CAPTION__', CAPTION).replace('__FOLDCAP__', folded('b.cap.F', CAPTION))
          .replace('__RELATED__', RELATED).replace('__FOLDREL__', folded('cs.end.F', RELATED)))
@@ -177,7 +175,7 @@ a{color:#1A1A1A}a:hover{color:#000000}
 .adn-scroll::-webkit-scrollbar{display:none}
 </style>
 </helmet>
-<div style="{{ rootStyle }}" onPointerDown="{{ down }}" onPointerMove="{{ move }}" onPointerUp="{{ up }}" onPointerLeave="{{ up }}" onPointerCancel="{{ up }}">
+<div style="{{ rootStyle }}" onPointerDown="{{ down }}" onWheel="{{ wheel }}" onPointerMove="{{ move }}" onPointerUp="{{ up }}" onPointerLeave="{{ up }}" onPointerCancel="{{ up }}">
 
 <div style="{{ curLayerStyle }}">
 <sc-for list="{{ curImgs }}" as="im" hint-placeholder-count="1">
@@ -197,8 +195,20 @@ a{color:#1A1A1A}a:hover{color:#000000}
 <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 220px; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.5)); pointer-events: none"></div>
 
 <div style="{{ mastStyle }}">
-<div><div style="font-family: Newsreader, Georgia, serif; font-size: 24px; font-weight: 600; letter-spacing: 0.01em">Anchorage Daily News</div><div style="font-size: 12px; color: #E9E9E9; margin-top: 3px">{{ edLabel }}</div></div>
+<sc-if value="{{ mast.twoCol }}" hint-placeholder-val="{{ true }}">
+<div>
+<sc-if value="{{ mast.adn }}" hint-placeholder-val="{{ true }}"><div style="font-family: Newsreader, Georgia, serif; font-size: 24px; font-weight: 600; letter-spacing: 0.01em">Anchorage Daily News</div></sc-if>
+<sc-if value="{{ mast.short }}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: baseline; gap: 8px; white-space: nowrap; line-height: 1.12"><span style="font-family: Newsreader, Georgia, serif; font-size: 27px; font-weight: 600; letter-spacing: 0.03em">ADN</span><span style="font-family: Inter, sans-serif; font-size: 23px; font-weight: 400; letter-spacing: -0.01em">Editions</span></div></sc-if>
+<div style="font-size: 12px; color: #E9E9E9; margin-top: 3px">{{ edLabel }}</div>
+</div>
 <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding-top: 4px"><div style="font-size: 12px; font-weight: 600">{{ counter }}</div><div style="font-size: 11px; color: #E9E9E9; display: flex; align-items: center; gap: 4px">__BOOKSM__{{ savedLabel }}</div></div>
+</sc-if>
+<sc-if value="{{ mast.long }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-width: 0">
+<div style="display: flex; align-items: baseline; gap: 8px; white-space: nowrap"><span style="font-family: Newsreader, Georgia, serif; font-size: 23px; font-weight: 600; letter-spacing: 0.01em">Anchorage Daily News</span><span style="font-family: Inter, sans-serif; font-size: 19px; font-weight: 400; letter-spacing: -0.01em">Editions</span></div>
+<div style="margin-top: 3px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #E9E9E9"><span>{{ edLabel }}</span><span style="display: flex; align-items: center; gap: 10px"><span style="font-weight: 600; color: #FFFFFF">{{ counter }}</span><span style="display: flex; align-items: center; gap: 4px; font-size: 11px">__BOOKSM__{{ savedLabel }}</span></span></div>
+</div>
+</sc-if>
 </div>
 
 <sc-if value="{{ showProgress }}" hint-placeholder-val="{{ true }}">
@@ -235,7 +245,7 @@ __LOGIC__
 STORY = STORY.replace('__SWLEFT__', edcol('left', 'lt')).replace('__SWRIGHT__', edcol('right', 'rt'))
 TEMPLATE = TEMPLATE.replace('__EDLEFT__', edcol('left', 'lt')).replace('__EDRIGHT__', edcol('right', 'rt')).replace('__STORY__', STORY)
 
-def props(tr, fold, edge, story, refold):
+def props(tr, fold, edge, story, refold, mast):
     return json.dumps({"transition": {"editor": "enum", "options": ["fade", "opposite"], "default": tr, "section": "Motion"},
       "fold": {"editor": "boolean", "default": fold, "section": "Cards"},
       "refold": {"editor": "boolean", "default": refold, "section": "Cards"},
@@ -246,27 +256,31 @@ def props(tr, fold, edge, story, refold):
       "openStory": {"editor": "enum", "options": ["none"] + IDS, "default": story, "section": "Start"},
       "startAt": {"editor": "enum", "options": ["first", "end"], "default": "first", "section": "Start"},
       "captionStyle": {"editor": "enum", "options": ["glass", "shaded", "mat", "italic"], "default": "glass", "section": "Story"},
+      "masthead": {"editor": "enum", "options": ["current", "adn-editions", "full-editions"], "default": mast, "section": "Masthead"},
       "$preview": {"width": 390, "height": 844}})
 
-VARIANTS = [('Edition.dc.html', 'Edition: plain cards', 'fade', False, 'top', 'none', True),
-            ('FoldedMid.dc.html', 'Edition: folded notes', 'fade', True, 'middle', 'none', True),
-            ('UnfoldEdition.dc.html', 'Edition: folded notes that stay open', 'fade', True, 'middle', 'none', False),
-            ('StoryPlain.dc.html', 'Story mode: plain cards', 'fade', False, 'top', 'iditarod-names', True),
-            ('StoryFolded.dc.html', 'Story mode: folded notes', 'fade', True, 'middle', 'iditarod-names', True),
-            ('UnfoldStory.dc.html', 'Story mode: folded notes that stay open', 'fade', True, 'middle', 'iditarod-names', False)]
+VARIANTS = [('Edition.dc.html', 'Edition: plain cards', 'fade', False, 'top', 'none', True, 'current'),
+            ('FoldedMid.dc.html', 'Edition: folded notes', 'fade', True, 'middle', 'none', True, 'current'),
+            ('UnfoldEdition.dc.html', 'Edition: folded notes that stay open', 'fade', True, 'middle', 'none', False, 'current'),
+            ('StoryPlain.dc.html', 'Story mode: plain cards', 'fade', False, 'top', 'iditarod-names', True, 'current'),
+            ('StoryFolded.dc.html', 'Story mode: folded notes', 'fade', True, 'middle', 'iditarod-names', True, 'current'),
+            ('UnfoldStory.dc.html', 'Story mode: folded notes that stay open', 'fade', True, 'middle', 'iditarod-names', False, 'current'),
+            ('MastShort.dc.html', 'Masthead: ADN Editions', 'fade', False, 'top', 'none', True, 'adn-editions'),
+            ('MastLong.dc.html', 'Masthead: Anchorage Daily News + Editions', 'fade', False, 'top', 'none', True, 'full-editions')]
 if __name__ == '__main__':
     import sys
     out = sys.argv[1] if len(sys.argv) > 1 else 'canvas3/project/'
-    for fn, title, tr, fold, edge, story, refold in VARIANTS:
+    for fn, title, tr, fold, edge, story, refold, mast in VARIANTS:
         js = LOGIC.replace('__DATA__', DATA)
         js = (js.replace("this.opt('transition', 'fade')", "this.opt('transition', '%s')" % tr)
                 .replace("this.opt('fold', false)", "this.opt('fold', %s)" % ('true' if fold else 'false'))
                 .replace("this.opt('blurEdge', 'top')", "this.opt('blurEdge', '%s')" % edge)
                 .replace("this.opt('openStory', 'none')", "this.opt('openStory', '%s')" % story)
-                .replace("this.opt('refold', true)", "this.opt('refold', %s)" % ('true' if refold else 'false')))
-        h = TEMPLATE.replace('__TITLE__', title).replace('__PROPS__', props(tr, fold, edge, story, refold)).replace('__LOGIC__', js)
+                .replace("this.opt('refold', true)", "this.opt('refold', %s)" % ('true' if refold else 'false'))
+                .replace("this.opt('masthead', 'current')", "this.opt('masthead', '%s')" % mast))
+        h = TEMPLATE.replace('__TITLE__', title).replace('__PROPS__', props(tr, fold, edge, story, refold, mast)).replace('__LOGIC__', js)
         h = (h.replace('__BOOKSM__', SVG(BOOK, 12, '#FFFFFF')).replace('__BOOKS__', SVG(BOOK, 14)).replace('__BOOK__', SVG(BOOK, 16))
-              .replace('__ARROW__', SVG(ARROW, 16)).replace('__CLOSE__', SVG(CLOSE, 20)))
+              .replace('__ARROW__', SVG(ARROW, 16)))
         left = set(re.findall(r'__[A-Z]+__', h))
         assert not left, left
         open(out + fn, 'w').write(h)

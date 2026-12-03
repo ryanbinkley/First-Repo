@@ -15,6 +15,8 @@ A running record of the owner's reactions and observations, so the pieces can be
   - **New stories are added at points during the day**, so it's a rolling set rather than a fixed daily one.
 - **Scrolling past and through photos**, as in the NYT app. The constraint: it must work on ordinary stories **without bespoke code for each one**.
 - **Photos first.** "Our photography is a differentiator." Lay the app out around the photos. Look at photo gallery apps for inspiration.
+- **The Pry chapter screen as a model** (Dec. 3): a full-screen photo or video behind, text-only cards in front. **Swipe left and right between stories, and the background changes to match each story.**
+- **Fully automatic** (Dec. 3): "Our newsroom won't have time to make these choices." The app must decide the layout, photos and motion on its own, from the story as published on the website.
 
 ## What the owner liked
 
@@ -22,6 +24,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Nested zoom, orbs, page flipping and evoking the physical paper as *ideas to explore* (Dec. 2).
 - Yahoo News Digest's edition model (Dec. 3).
 - NYT's photo scrolling (Dec. 3).
+- Pry's animations, and stories layered over video and photos (Dec. 3). Shared a screen recording of its chapter menu.
 
 ## What the owner rejected, and why
 
@@ -36,6 +39,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 ## Constraints and practical notes
 
 - Must work from **existing story content** on the ADN site: headline, photos and captions, body text. No per-story custom builds.
+- **No newsroom effort required.** Every layout decision is automatic. Editors can override, but never have to.
 - Needs a **focal point** for each photo so automatic cropping never cuts off faces. The photo desk could set it, or software could suggest it for a person to confirm.
 - Stories with zero or one photo need a good **text-led fallback**.
 
@@ -44,6 +48,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Yahoo News Digest (2014): twice-daily editions of about nine stories, each broken into "atoms"; Apple Design Award.
 - The NYT app's photo scrolling.
 - Apple News Format: proof that reusable, templated motion (parallax, sticky headers) works on ordinary stories.
+- Pry (Tender Claws, 2014): chapter menu of full-screen looping video, with a row of small white text cards; the centered card is solid and the neighbors translucent; swiping changes the footage; opening a chapter fades through black to text.
 
 ## Open questions
 

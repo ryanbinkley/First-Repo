@@ -76,6 +76,9 @@ A running record of the owner's reactions and observations, so the pieces can be
   - "The gap between stories should be a little longer than the gap between story blocks, to signify the shift to a new story."
 - **The Rabbit Hole should stay on the story's subject** (round 14, with a screenshot): the Iditarod story's first related story was "Navy destroyer named for late Sen. Ted Stevens commissioned in Whittier". "This story has nothing to do with the Iditarod. Was it actually linked in the story somewhere?" It was: the reporter linked it from a line on the new CEO's background ("She was on the commissioning committees for the USS Ted Stevens, which was officially put into service in October"). The old rule put every linked story first, newest first, so this side link beat the Iditarod stories.
 - **Less space before The Rabbit Hole** (round 15, with a screenshot of the clemency story): "Too much space between the bio block and The Rabbit Hole. It should have a little more space than there is between the story and the bio block, but not this much."
+- **Bigger side cards on the edition** (round 21): "On the editions page, the cards that are on the left and right of the main card are a little too small. Can you increase their size by 30%?"
+  - Done in every version: plain side cards from 38% to 49% of the middle card's size (93×114 px to 121×148), folded squares from 56% to 73% of a half-card square (68×84 to 89×109). The story-mode swipe brings in the same larger card.
+  - They keep their 8 px from the screen's edge, and there are only 73 px between the middle card and the edge, so the extra width tucks behind the middle card: about 65 px of each shows, as before, and they read mostly as taller. Folded squares now tuck 24 px behind the middle card (was 3). To show more of them, they could run partly off the screen's edge.
 - **The name: ADN Editions** (round 16).
 - **What goes in an edition** (round 16): "Each one starts with saved articles, then new articles we recommend (based on the user onboarding we'll build next). We'll start with 8 articles per edition then adjust up or down based on user engagement."
 - **A third folding option** (round 16): "I love the folding but the animation is a bit much. Can you mock up a third option that has the unfolding animation but no re-folding."
@@ -234,6 +237,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 18: 8 screens. No close button: scroll back up past the headline and the story folds back onto the edition. Reading past a story, or swiping to another, lands on the edition at that story. A mouse wheel or trackpad opens stories on the edition. Two masthead mockups: ADN Editions, and Anchorage Daily News Editions. The disclaimer under The Rabbit Hole is gone.
 - Dec. 3, round 19: no flash of the finished story's photo coming out of the black: the next photo is loaded ahead, and the black waits for it.
 - Dec. 3, round 20: captions stop higher, with their bottom 110 px above the screen's bottom (was 60), halfway back to where they first stopped.
+- Dec. 3, round 21: side cards on the edition 30% larger.
 
 ## Open questions
 

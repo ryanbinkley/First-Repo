@@ -1,7 +1,9 @@
 var EDITIONS = __DATA__;
 var W = 390, H = 844, SPACING = 264, CARD_W = 244, DUR = 460, ROTATE_MS = 8000, DRIFT_MS = 9000, A_MAX = 174, B_MAX = 177;
 // Folded notes wait at the screen edges at this size; a full swipe or tap plays over SLOW_MS.
-var ARC_DROP = 58, FOLD_SCALE = 0.56, PLAIN_SCALE = 0.38, EDGE = 8, SLOW_MS = 1700, FAST_MS = 1000;
+// Side cards on the edition: a third larger than the folded squares and small cards of rounds 5–20 (owner,
+// round 21: 0.56 and 0.38 before), still EDGE from the screen's edge.
+var ARC_DROP = 58, FOLD_SCALE = 0.728, PLAIN_SCALE = 0.494, EDGE = 8, SLOW_MS = 1700, FAST_MS = 1000;
 var SIDE = W - EDGE - (CARD_W / 4) * FOLD_SCALE - W / 2, PLAIN_SIDE = W - EDGE - (CARD_W / 2) * PLAIN_SCALE - W / 2;
 // Story mode: the open story is a column of white cards over its photos, S_SIDE in from each edge.
 var S_TOP = 56, S_SIDE = 14, S_W = W - 2 * S_SIDE;

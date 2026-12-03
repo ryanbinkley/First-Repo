@@ -72,6 +72,7 @@ A running record of the owner's reactions and observations, so the pieces can be
   - "When we get to The Rabbit Hole, it should pause for a moment (like the caption does) and then if you keep scrolling it scrolls to the top. As it gets there the image fades to black for a moment and then the next story fades in. It starts with the photo and then the story card comes up with the scroll and you're right into the next one."
   - "The gap between stories should be a little longer than the gap between story blocks, to signify the shift to a new story."
 - **The Rabbit Hole should stay on the story's subject** (round 14, with a screenshot): the Iditarod story's first related story was "Navy destroyer named for late Sen. Ted Stevens commissioned in Whittier". "This story has nothing to do with the Iditarod. Was it actually linked in the story somewhere?" It was: the reporter linked it from a line on the new CEO's background ("She was on the commissioning committees for the USS Ted Stevens, which was officially put into service in October"). The old rule put every linked story first, newest first, so this side link beat the Iditarod stories.
+- **Less space before The Rabbit Hole** (round 15, with a screenshot of the clemency story): "Too much space between the bio block and The Rabbit Hole. It should have a little more space than there is between the story and the bio block, but not this much."
 
 ## What the owner liked
 
@@ -137,6 +138,7 @@ A running record of the owner's reactions and observations, so the pieces can be
   - The story slides with the finger. The other story's photo fades in and its first card slides in from the side to where it sits when that story opens. Letting go past 30% of the screen's width, or flicking, finishes the swipe; less springs back.
   - At either end of the edition the story gives a little and springs back.
   - The first time a reader reaches the zone, a short note says they can swipe.
+- **End-card spacing (round 15):** the author card sits 16 px below the story's last card, and The Rabbit Hole 28 px below the author card (was 300). In the folded version, The Rabbit Hole now comes up flat behind the author card, as the author card does behind the story, instead of arriving as a folded square; it still folds away at the top.
 - **Related stories, on-topic links first (round 14):** when a story has a subsection (Iditarod, say), linked stories from that subsection come before side links, newest first within each group. Of the 16 stories, only the Iditarod story changed. Its Rabbit Hole is now Mark Nordman named interim CEO, Rob Urbach to step down, and the Expedition Class story. In production, Arc's story tags would make this match more precise than the URL's subsection.
 - **Related stories (round 8):** adn.com's section and tag RSS feeds came back empty, so the mockup uses (1) earlier ADN stories the reporter linked to in the text, newest first, with titles read from each linked page; (2) stories in today's feed sharing the section and headline words; (3) more from the same section; (4) failing all of those, what's next in the reader's edition. A production build should use the story tags in Arc's content API.
 
@@ -164,7 +166,8 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 11: same 4 screens plus a **caption options** board (A: shaded warm gray; B: white with a thin inner frame, like a photo mat; C: italic serif; D: dark frosted glass). The story screens use A until the owner picks one; on a computer, the captionStyle Tweak switches between them. Captions are full card width, links are ADN blue and underlined, embeds are gone, and every story with a named author ends with an author card, then The Rabbit Hole.
 - Dec. 3, round 12: captions are dark frosted glass with the text in italic serif (Newsreader, 16 px), justified with hyphenation so each line runs the full width of the card. Every screen uses it; the caption options board marks D as chosen.
 - Dec. 3, round 13: the next card comes up from the bottom when the card above has about 80 px left on screen; captions follow the card above more closely.
-- Dec. 3, round 14: the story screens run on from one story to the next. The Rabbit Hole pauses, scrolls away as the photo fades to black, and the next story's photo and first card come up. Past the end of a story's text, swipe left or right for the next or previous story.
+- Dec. 3, round 14: the story screens run on from one story to the next. The Rabbit Hole pauses, scrolls away as the photo fades to black, and the next story's photo and first card come up. Past the end of a story's text, swipe left or right for the next or previous story. The Rabbit Hole now leads with linked stories on the story's own subject.
+- Dec. 3, round 15: The Rabbit Hole sits 28 px below the author card (was 300).
 
 ## Open questions
 

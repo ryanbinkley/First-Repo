@@ -11,7 +11,9 @@ var S_TOP = 56, S_SIDE = 14, S_W = W - 2 * S_SIDE;
 // pixels left on screen (the owner's mark, round 13), and slides over the caption as it fades. To let it
 // slide over rather than push the frozen (sticky) caption up, the next card overlaps the end of the
 // photo's gap by OVER pixels.
-var CAP_Y = 548, CAP_BOTTOM = 60, CAP_W = S_W, GAP_A = 480, NEXT_AT = 80, OVER = 260, END_GAP = 300;
+var CAP_Y = 548, CAP_BOTTOM = 60, CAP_W = S_W, GAP_A = 480, NEXT_AT = 80, OVER = 260;
+// The author card sits 16 px below the story; The Rabbit Hole a little further below that, END_GAP (round 15).
+var END_GAP = 28;
 // From the bottom of one card to the top of the next: the whole screen less NEXT_AT.
 var GAP_TOTAL = H - NEXT_AT;
 // Between stories (round 14), the story column keeps going into the next story in the edition. The Rabbit
@@ -568,14 +570,10 @@ class Component extends DCLogic {
     if (EW) { var natT = EW.top - sy; rhTop = natT > T ? natT : Math.min(T, natT + PAUSE); }
     var endFlat = CARD_BASE + ' ' + END_PAD, EF = NOF, eOn = false;
     if (fold && rhTop !== null) {
-      // Folded version: it arrives as a folded square and is open by the time it stops; leaving, it folds
-      // away at the top like the story cards.
-      var UR = Math.min(UNF_R, H - T), eb = rhTop + rhH;
-      if (rhTop > H - UR && rhTop < H + 40) {
-        var EH = Math.min(rhH, UR + 30);
-        EF = paperFold(1 - clamp((H - rhTop) / UR, 0, 1), 'bottom', S_W, EH, rhH, 0, END_PAD, RADIUS, true, EH >= rhH); eOn = true;
-        endFlat += ' clip-path: inset(' + EH + 'px 0 0 0);';
-      } else if (eb < FOLD_START && eb > -60) {
+      // Folded version: it comes up flat right behind the author card (as the author card follows the
+      // story), and leaving, it folds away at the top like the story cards.
+      var eb = rhTop + rhH;
+      if (eb < FOLD_START && eb > -60) {
         var FH2 = Math.min(rhH, FOLD_START);
         EF = paperFold(clamp((FOLD_START - eb) / Math.max(60, FOLD_START - FOLD_END), 0, 1), 'top', S_W, FH2, rhH, rhH - FH2, END_PAD, RADIUS, FH2 >= rhH, true); eOn = true;
         endFlat += ' clip-path: inset(0 0 ' + FH2 + 'px 0);';

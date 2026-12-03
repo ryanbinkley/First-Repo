@@ -58,37 +58,50 @@ AUTHOR = ('<div style="font-size: 10.5px; font-weight: 700; letter-spacing: 0.14
   '<sc-if value="{{ pp.hasBio }}" hint-placeholder-val="{{ true }}"><p style="margin: 10px 0 0; font-size: 14px; line-height: 1.5; color: #3A3A3A">{{ pp.bio }}</p></sc-if>'
   '<sc-if value="{{ pp.hasPage }}" hint-placeholder-val="{{ true }}"><a href="{{ pp.page }}" target="_blank" rel="noopener" style="display: inline-block; margin-top: 10px; font-size: 12.5px; font-weight: 600; color: #1D5A96; text-decoration: none">{{ pp.more }} →</a></sc-if>'
   '</div></sc-for>')
-STORYCARD = ('<sc-if value="{{ b.head }}" hint-placeholder-val="{{ true }}">'
-  '<div style="font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ sv.kicker }}</div>'
-  '<h1 style="margin: 10px 0 0; font-family: Newsreader, Georgia, serif; font-size: 30px; font-weight: 600; line-height: 1.1; color: #141414">{{ sv.title }}</h1>'
-  '<sc-if value="{{ sv.hasDek }}" hint-placeholder-val="{{ true }}"><p style="margin: 12px 0 0; font-family: Newsreader, Georgia, serif; font-size: 17px; font-style: italic; line-height: 1.4; color: #4A4A4A">{{ sv.dek }}</p></sc-if>'
+def storycard(hp, bp):
+    return ('<sc-if value="{{ BP.head }}" hint-placeholder-val="{{ true }}">'
+  '<div style="font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ HP.kicker }}</div>'
+  '<h1 style="margin: 10px 0 0; font-family: Newsreader, Georgia, serif; font-size: 30px; font-weight: 600; line-height: 1.1; color: #141414">{{ HP.title }}</h1>'
+  '<sc-if value="{{ HP.hasDek }}" hint-placeholder-val="{{ true }}"><p style="margin: 12px 0 0; font-family: Newsreader, Georgia, serif; font-size: 17px; font-style: italic; line-height: 1.4; color: #4A4A4A">{{ HP.dek }}</p></sc-if>'
   '<div style="margin: 16px 0 20px; padding: 10px 0; border-top: 1px solid #E3E3E0; border-bottom: 1px solid #E3E3E0; display: flex; align-items: center; justify-content: space-between; gap: 10px">'
-  '<div style="font-size: 12px; line-height: 1.4; color: #3A3A3A">{{ sv.byline }}<br><span style="color: #8A8A8A">{{ sv.meta }}</span></div>'
-  '<button type="button" onClick="{{ sv.save }}" style="flex-shrink: 0; height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A; font-family: Inter, sans-serif; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 5px">__BOOKS__{{ sv.saveLabel }}</button>'
+  '<div style="font-size: 12px; line-height: 1.4; color: #3A3A3A">{{ HP.byline }}<br><span style="color: #8A8A8A">{{ HP.meta }}</span></div>'
+  '<button type="button" onClick="{{ HP.save }}" style="flex-shrink: 0; height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A; font-family: Inter, sans-serif; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 5px">__BOOKS__{{ HP.saveLabel }}</button>'
   '</div></sc-if>'
-  '<sc-for list="{{ b.paras }}" as="p" hint-placeholder-count="3"><p style="{{ p.style }}">' + RUNS + '</p></sc-for>'
-  '<sc-if value="{{ b.author }}" hint-placeholder-val="{{ false }}">' + AUTHOR + '</sc-if>')
+  '<sc-for list="{{ BP.paras }}" as="p" hint-placeholder-count="3"><p style="{{ p.style }}">' + RUNS + '</p></sc-for>'
+  '<sc-if value="{{ BP.author }}" hint-placeholder-val="{{ false }}">' + AUTHOR + '</sc-if>').replace('{{ b.', '{{ BP.').replace('HP.', hp + '.').replace('BP.', bp + '.')
 CAPTION = ('<sc-if value="{{ b.cap.hasText }}" hint-placeholder-val="{{ true }}"><div style="{{ b.cap.textStyle }}">{{ b.cap.text }}</div></sc-if>'
   '<div style="{{ b.cap.creditStyle }}">{{ b.cap.credit }}</div>')
-RELATED = ('<div style="font-family: Newsreader, Georgia, serif; font-size: 25px; font-weight: 600; font-style: italic; line-height: 1.15; color: #141414">{{ sv.rel.head }}</div>'
-  '<div style="margin: 5px 0 10px; font-size: 12px; line-height: 1.4; color: #8A8A8A">{{ sv.rel.sub }}</div>'
-  '<sc-for list="{{ sv.rel.items }}" as="it" hint-placeholder-count="3"><a href="{{ it.href }}" target="_blank" rel="noopener" style="display: block; padding: 12px 0 14px; border-top: 1px solid #E3E3E0; color: #141414; text-decoration: none">'
-  '<div style="font-family: Newsreader, Georgia, serif; font-size: 17px; font-weight: 600; line-height: 1.22">{{ it.title }}</div><div style="margin-top: 5px; font-size: 11px; color: #6B6B6B">{{ it.meta }}</div></a></sc-for>')
+RELATED = ('<div style="font-family: Newsreader, Georgia, serif; font-size: 25px; font-weight: 600; font-style: italic; line-height: 1.15; color: #141414">{{ cs.rel.head }}</div>'
+  '<div style="margin: 5px 0 10px; font-size: 12px; line-height: 1.4; color: #8A8A8A">{{ cs.rel.sub }}</div>'
+  '<sc-for list="{{ cs.rel.items }}" as="it" hint-placeholder-count="3"><a href="{{ it.href }}" target="_blank" rel="noopener" style="display: block; padding: 12px 0 14px; border-top: 1px solid #E3E3E0; color: #141414; text-decoration: none">'
+  '<div style="font-family: Newsreader, Georgia, serif; font-size: 17px; font-weight: 600; line-height: 1.22">{{ it.title }}</div><div style="margin-top: 5px; font-size: 11px; color: #6B6B6B">{{ it.meta }}</div></a></sc-for>'
+  '<div style="padding: 11px 0 12px; border-top: 1px solid #E3E3E0; font-size: 11px; line-height: 1.45; color: #8A8A8A">Laid out automatically from the story as published on adn.com. <a href="{{ cs.link }}" target="_blank" rel="noopener" style="color: #4A4A4A">Read it there</a></div>')
 
 STORY = '''<sc-if value="{{ sv.on }}" hint-placeholder-val="{{ false }}">
 <div style="position: absolute; inset: 0; z-index: 5; overflow: hidden">
 <div style="{{ sv.bg }}">
-<sc-for list="{{ sv.photos }}" as="ph" hint-placeholder-count="1">
+<sc-for list="{{ sv.bgs }}" as="bl" hint-placeholder-count="1">
+<div style="{{ bl.wrap }}">
+<sc-for list="{{ bl.photos }}" as="ph" hint-placeholder-count="1">
 <div style="{{ ph.wrap }}">
 <sc-if value="{{ ph.fill }}" hint-placeholder-val="{{ true }}"><img src="{{ ph.src }}" alt="" draggable="false" style="{{ ph.fillStyle }}"></sc-if>
 <img src="{{ ph.src }}" alt="{{ ph.cap }}" draggable="false" style="{{ ph.style }}">
 </div>
 </sc-for>
 </div>
+</sc-for>
+</div>
+<sc-if value="{{ sv.inc.on }}" hint-placeholder-val="{{ false }}">
+<div style="{{ sv.inc.photoWrap }}"><sc-if value="{{ sv.inc.fill }}" hint-placeholder-val="{{ true }}"><img src="{{ sv.inc.src }}" alt="" draggable="false" style="{{ sv.inc.fillStyle }}"></sc-if><img src="{{ sv.inc.src }}" alt="" draggable="false" style="{{ sv.inc.style }}"></div>
+<div style="{{ sv.inc.card }}">__INCCARD__</div>
+</sc-if>
 <sc-if value="{{ sv.showWin }}" hint-placeholder-val="{{ false }}"><div style="{{ sv.win }}"><div style="{{ sv.winEd }}">__EDCOPY__</div><div style="{{ sv.winStory }}">__FIRSTCARD__</div></div></sc-if>
 <div class="adn-scroll" style="{{ sv.scroll }}" onScroll="{{ sv.onScroll }}">
 <div style="{{ sv.content }}">
-<sc-for list="{{ sv.cards }}" as="b" hint-placeholder-count="2">
+<sc-for list="{{ sv.chain }}" as="cs" hint-placeholder-count="1">
+<div data-role="story" style="{{ cs.box }}">
+<sc-if value="{{ cs.full }}" hint-placeholder-val="{{ true }}">
+<sc-for list="{{ cs.cards }}" as="b" hint-placeholder-count="2">
 <div data-role="seg" style="{{ b.wrap }}">
 <div style="{{ b.flat }}">__STORYCARD__</div>
 <sc-if value="{{ b.foldOn }}" hint-placeholder-val="{{ false }}">__FOLDCARD__</sc-if>
@@ -104,16 +117,19 @@ STORY = '''<sc-if value="{{ sv.on }}" hint-placeholder-val="{{ false }}">
 </div>
 </sc-if>
 </sc-for>
-<div style="{{ sv.endGap }}"></div>
-<div data-role="end" style="{{ sv.end.wrap }}">
-<div style="{{ sv.end.flat }}">__RELATED__</div>
-<sc-if value="{{ sv.end.foldOn }}" hint-placeholder-val="{{ false }}">__FOLDREL__</sc-if>
+<div style="{{ cs.endGap }}"></div>
+<div data-role="endwrap" style="{{ cs.endwrap }}">
+<div data-role="end" style="{{ cs.end.wrap }}">
+<div style="{{ cs.end.flat }}">__RELATED__</div>
+<sc-if value="{{ cs.end.foldOn }}" hint-placeholder-val="{{ false }}">__FOLDREL__</sc-if>
 </div>
-<div style="margin-top: 14px; display: flex; gap: 8px">
-<button type="button" onClick="{{ sv.back }}" style="flex: 1; height: 48px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.5); background: rgba(18,18,18,0.5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #FFFFFF; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600">Back to the edition</button>
-<button type="button" onClick="{{ sv.next }}" style="flex: 1; height: 48px; border-radius: 10px; border: none; background: #FAFAF8; color: #141414; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">{{ sv.nextLabel }}__ARROW__</button>
+<div style="{{ cs.pause }}"></div>
 </div>
-<div style="margin-top: 14px; font-size: 11px; line-height: 1.45; color: rgba(255,255,255,0.82); text-shadow: 0 1px 4px rgba(0,0,0,0.7)">Laid out automatically from the story as published on adn.com. <a href="{{ sv.link }}" target="_blank" rel="noopener" style="color: #FFFFFF">Read it there</a></div>
+<sc-if value="{{ cs.last }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ cs.finish }}" style="margin-top: 14px; width: 100%; height: 48px; border-radius: 10px; border: none; background: #FAFAF8; color: #141414; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">Finish the edition__ARROW__</button></sc-if>
+<div style="{{ cs.after }}"></div>
+</sc-if>
+</div>
+</sc-for>
 </div>
 </div>
 <button type="button" onClick="{{ sv.close }}" aria-label="Close story" style="{{ sv.closeStyle }}">__CLOSE__</button>
@@ -126,10 +142,10 @@ EDCOPY = ('<div style="display: flex; align-items: center; justify-content: spac
   '<div style="flex: 1"></div><div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #E3E3E0; font-size: 11px; color: #6B6B6B">{{ sv.ed.meta }}</div>'
   '<div aria-hidden="true" style="margin-top: 12px; display: flex; gap: 8px"><div style="flex: 1; height: 44px; box-sizing: border-box; border-radius: 10px; border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">__BOOK__{{ sv.ed.saveLabel }}</div>'
   '<div style="flex: 1; height: 44px; border-radius: 10px; background: #141414; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">Read__ARROW__</div></div>')
-STORY = (STORY.replace('__EDCOPY__', EDCOPY).replace('__FIRSTCARD__', STORYCARD.replace('{{ b.', '{{ sv.first.'))
-         .replace('__STORYCARD__', STORYCARD).replace('__FOLDCARD__', folded('b.F', STORYCARD))
+STORY = (STORY.replace('__EDCOPY__', EDCOPY).replace('__FIRSTCARD__', storycard('sv', 'sv.first')).replace('__INCCARD__', storycard('sv.inc', 'sv.inc.first'))
+         .replace('__STORYCARD__', storycard('cs', 'b')).replace('__FOLDCARD__', folded('b.F', storycard('cs', 'b')))
          .replace('__CAPTION__', CAPTION).replace('__FOLDCAP__', folded('b.cap.F', CAPTION))
-         .replace('__RELATED__', RELATED).replace('__FOLDREL__', folded('sv.end.F', RELATED)))
+         .replace('__RELATED__', RELATED).replace('__FOLDREL__', folded('cs.end.F', RELATED)))
 
 TEMPLATE = '''<!doctype html>
 <html lang="en">

@@ -67,6 +67,10 @@ A running record of the owner's reactions and observations, so the pieces can be
   - **Set the caption apart as a different entity**: a subtle border, shading, italics or some other design element. If unsure, show a few options.
 - **Caption style chosen** (round 12): **D, dark glass**, "but let's also put it in italics." And: "The text needs to be justified better so that it runs the full width of the caption card."
 - **Tighter gap between cards** (round 13, with a screenshot): "Let's tighten up the timing between when the first story card hits the top and the second one starts to appear. When the top card is at this point, the next one should start coming up from the bottom." The marked point: the card above has about 80 px left on screen.
+- **Swiping between stories, and scrolling on into the next one** (round 14, with a screenshot of the end of the Iditarod story's text, the author card just below it):
+  - "Once we reach this point in a story, I want to be able to swipe left or right to go to the next or last story. I don't want that for the full article, just once we get to this point, and for the rest of the scroll."
+  - "When we get to The Rabbit Hole, it should pause for a moment (like the caption does) and then if you keep scrolling it scrolls to the top. As it gets there the image fades to black for a moment and then the next story fades in. It starts with the photo and then the story card comes up with the scroll and you're right into the next one."
+  - "The gap between stories should be a little longer than the gap between story blocks, to signify the shift to a new story."
 
 ## What the owner liked
 
@@ -121,6 +125,17 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Author card (round 11):** ADN staff get their headshot, bio and a "More by" link to their author page, all from the credits Arc embeds in each adn.com story page. Opinion writers and contributors get the italic tagline at the end of their piece ("Trevor Storrs is president and CEO of …"), which moves out of the story into the card. Wire stories list the reporters and their news organization. No card when the byline is only an organization ("Associated Press"). The Iditarod story's RSS byline said "Anchorage Daily News", but its page now credits Zachariah Hughes, so the app uses the page's credit.
 - **Caption handoff (round 11):** the caption freezes, holds for about 260 px of scrolling (was about 460), and the next card then rises over it. The caption fades from the moment the card appears until the card has covered about a third of it. To let the card slide over a frozen caption rather than push it up, each card after a photo overlaps the end of that photo's gap.
 - **Card spacing rule (round 13):** from one card's bottom to the next card's top is the screen height less 80 px, whatever the caption's height. So the next card starts up from the bottom when the card above has 80 px left. The caption follows the card above 480 px behind it (was 600), so it still settles at the bottom about 140 px of scrolling before the next card appears. It stays fully visible until that card is about 36 px below it, then fades as the card covers it.
+- **Between stories (round 14):** story mode is now one column that runs on through the edition.
+  - The Rabbit Hole stops once it is all on screen (its bottom 60 px above the bottom, like a caption) and holds for 240 px of scrolling.
+  - Then it scrolls on up. The photo fades to black over 300 px of scrolling, starting as the card's top nears the top of the screen. It stays black for 160 px while the card leaves. The next story's photo then fades in over 200 px, and its first card comes up from the bottom 20 px later.
+  - From the Rabbit Hole's bottom to the next story's first card is 1,020 px, against 764 px between cards within a story.
+  - The fades follow the scroll, so scrolling back reverses them. Moving into the next story moves the edition behind it too, so closing lands on that story's card.
+  - The Next story and Back to the edition buttons are gone (the close button stays). The note on where the layout comes from moved into The Rabbit Hole. The last story in the edition ends with Finish the edition.
+- **Swipe zone (round 14):** sideways swipes change stories only once the bottom of the story's last text card is on screen. They keep working through the author card, The Rabbit Hole and the fade, until the next story's first card comes up.
+  - Left is the next story in the edition, right the previous one.
+  - The story slides with the finger. The other story's photo fades in and its first card slides in from the side to where it sits when that story opens. Letting go past 30% of the screen's width, or flicking, finishes the swipe; less springs back.
+  - At either end of the edition the story gives a little and springs back.
+  - The first time a reader reaches the zone, a short note says they can swipe.
 - **Related stories (round 8):** adn.com's section and tag RSS feeds came back empty, so the mockup uses (1) earlier ADN stories the reporter linked to in the text, newest first, with titles read from each linked page; (2) stories in today's feed sharing the section and headline words; (3) more from the same section; (4) failing all of those, what's next in the reader's edition. A production build should use the story tags in Arc's content API.
 
 ## References the owner responded to
@@ -147,6 +162,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 11: same 4 screens plus a **caption options** board (A: shaded warm gray; B: white with a thin inner frame, like a photo mat; C: italic serif; D: dark frosted glass). The story screens use A until the owner picks one; on a computer, the captionStyle Tweak switches between them. Captions are full card width, links are ADN blue and underlined, embeds are gone, and every story with a named author ends with an author card, then The Rabbit Hole.
 - Dec. 3, round 12: captions are dark frosted glass with the text in italic serif (Newsreader, 16 px), justified with hyphenation so each line runs the full width of the card. Every screen uses it; the caption options board marks D as chosen.
 - Dec. 3, round 13: the next card comes up from the bottom when the card above has about 80 px left on screen; captions follow the card above more closely.
+- Dec. 3, round 14: the story screens run on from one story to the next. The Rabbit Hole pauses, scrolls away as the photo fades to black, and the next story's photo and first card come up. Past the end of a story's text, swipe left or right for the next or previous story.
 
 ## Open questions
 

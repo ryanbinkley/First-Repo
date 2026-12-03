@@ -2,7 +2,7 @@
 
 Turns stories from the adn.com RSS feed into a swipeable, photo-first edition and a scrolling story mode, making every layout decision automatically. Built for the Dec. 3 mockups.
 
-## Current pipeline (round 11)
+## Current pipeline (round 14)
 
 Run from a working folder that has a `pipe/` subfolder for inputs and outputs.
 
@@ -13,7 +13,8 @@ Run from a working folder that has a `pipe/` subfolder for inputs and outputs.
 | 2 | `analyze3.py` | Finds how to frame each photo on a tall phone screen. It finds faces with YuNet, picks the subject (the biggest face in focus, ignoring people behind the subject and faces low in the frame), and records an anchor to put in the middle of the screen: that face, or the middle of a group. It also records a box to keep in view. Five or more small faces of similar size count as a crowd, and photos without faces fall back to the salient part of the scene. It flags textures (city aerials, crowds) that can fill the screen. `python3 analyze3.py <photo folder> pipe/roi2.json <path to yunet.onnx>` |
 | 3 | `editions.py` | Builds two editions of 8 stories (the morning edition, then "more of today"). Sets each story's tone, splits captions from credits, uses the caption to pick a group's main person ("Brooke Rollins, left, is joined by…"), builds the author card (staff bio and headshot; an opinion writer's italic tagline, moved out of the story; or a wire story's names and news organization), places a gap for each photo (the lead photo's after the opening paragraphs, the rest where they sit on adn.com) and picks related stories. Writes `pipe/editions.json`. |
 | 4 | `build.py` | Writes the four interactive screens for the design canvas: plain and folded editions, and plain and folded story mode. Uses `edition-logic.js`. |
-| 5 | `smoke.js` | Headless check: opens every story in both editions, scrolls it top to bottom folded and plain, and fails on any NaN or undefined value. `node smoke.js <built script>` |
+| 5 | `smoke.js` | Headless check: opens every story in both editions, scrolls it top to bottom folded and plain, and fails on any NaN or undefined value. Then reads on from the Iditarod story through the last story in the edition on a fake page, printing where the Rabbit Hole stops, where the photo fades to black and the next one fades in, and where sideways swipes start working; then tries the swipes. `node smoke.js <built script>` |
+| 5b | `template-check.js` | Fills every hole in a built screen's template from the logic's values (while reading, swiping, moving into the next story and closing) and lists any that come out undefined. `node template-check.js <built .dc.html>` |
 | 6 | `anchor-check.js` | Checks that every subject photo's anchor lands on the screen's center line in story framing. `node anchor-check.js <built script>` |
 | 7 | `caption-options.py` | Writes the static board comparing the four caption treatments. |
 

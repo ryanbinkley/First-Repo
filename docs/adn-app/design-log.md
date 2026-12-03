@@ -19,7 +19,12 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Fully automatic** (Dec. 3): "Our newsroom won't have time to make these choices." The app must decide the layout, photos and motion on its own, from the story as published on the website.
 
 - **Motion to try** (Dec. 3): the background could fade, wipe along with the swipe, wipe from the top, or wipe from the other direction. Mostly a still image, maybe a slow zoom, maybe rotating through the story's photos.
-- **Photo captions at the bottom** (Dec. 3), styled like the center card but smaller.
+- ~~Photo captions at the bottom~~ (Dec. 3, later dropped): "Get rid of the caption, we'll put that in the story."
+- **Two transitions only** (Dec. 3 review): **crossfade** and **wipe from the opposite direction**. The others are out.
+- **Photos always in subtle, random motion** (Dec. 3 review): slow pan or slow zoom, toward a different point each time (upper right for one, lower left for another). "Random and changing, but subtle."
+- **Rotate through each story's photos**: if you stay on a story, the photo changes.
+- **Standardized cards**: every card the same size and aligned with its neighbors.
+- **No editorial/debug overlays for readers**: the "AUTO" note was a mockup aid only and is gone.
 
 ## What the owner liked
 
@@ -28,6 +33,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Yahoo News Digest's edition model (Dec. 3).
 - NYT's photo scrolling (Dec. 3).
 - Pry's animations, and stories layered over video and photos (Dec. 3). Shared a screen recording of its chapter menu.
+- The edition mockup direction overall (Dec. 3): "I like this direction." Specifically the **Anchorage Daily News masthead** and the **white story cards**.
 
 ## What the owner rejected, and why
 
@@ -38,6 +44,8 @@ A running record of the owner's reactions and observations, so the pieces can be
 | Statewide framing | ADN is Anchorage-first. | Default to Anchorage/Southcentral. |
 | The Broadsheet (whole paper on one zoomable page) | "I don't like either of these." | Skeuomorphic newspaper layout didn't land. |
 | Orbs (floating story bubbles) | Same. | Abstract shapes as a menu didn't land. |
+| Wipe with the finger, wipe from the top, slide | Ditched (Dec. 3). | Keep transitions simple: crossfade or opposite-side wipe. |
+| Caption bar on the edition screen | Remove (Dec. 3). | Captions belong in the story view. |
 
 ## Constraints and practical notes
 
@@ -58,6 +66,8 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 2: Map concept (6 screens). Rejected as the main interface.
 - Dec. 2: Broadsheet and Orbs (8 screens). Both rejected.
 - Dec. 3: **The edition, built automatically from 8 real adn.com stories** (5 screens, one per motion style). See `story-engine/`.
+- Dec. 3, revised: 4 screens. Crossfade, opposite-side wipe, a photo-forward version with low compact cards, and a version with an edition progress bar. Photos drift randomly and rotate every ~7 seconds; crime stories get a gentler push-in only.
+- Next: **story mode** (what happens when you tap into a story).
 
 ## Open questions
 

@@ -39,16 +39,21 @@ a{color:#1A1A1A}a:hover{color:#000000}
 <div><div style="font-family: Newsreader, Georgia, serif; font-size: 24px; font-weight: 600; letter-spacing: 0.01em">Anchorage Daily News</div><div style="font-size: 12px; color: #E9E9E9; margin-top: 3px">Thursday, Dec. 3 · Morning edition</div></div>
 <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding-top: 4px"><div style="font-size: 12px; font-weight: 600">{{ counter }}</div><div style="font-size: 11px; color: #E9E9E9; display: flex; align-items: center; gap: 4px">__BOOKSM__{{ savedLabel }}</div></div>
 </div>
-<sc-if value="{{ showDecision }}" hint-placeholder-val="{{ true }}">
-<div style="position: absolute; left: 20px; right: 20px; top: 92px; display: flex"><div style="padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.22); font-size: 10.5px; line-height: 1.35; color: #F2F2F2"><span style="font-weight: 700; letter-spacing: 0.06em; color: #FFD27A">AUTO</span> {{ decision }}</div></div>
+
+<sc-if value="{{ showProgress }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 20px; right: 20px; top: 84px; display: flex; gap: 4px" aria-label="Edition progress">
+<sc-for list="{{ segs }}" as="g" hint-placeholder-count="8"><span style="{{ g.style }}"></span></sc-for>
+</div>
+<div style="position: absolute; left: 20px; right: 20px; top: 94px; display: flex; justify-content: space-between; font-size: 10.5px; color: #E9E9E9; text-shadow: 0 1px 4px rgba(0,0,0,0.6)"><span>{{ progressLeft }}</span><span>{{ progressRight }}</span></div>
 </sc-if>
 
 <sc-for list="{{ cards }}" as="c" hint-placeholder-count="3">
 <div style="{{ c.style }}">
 <sc-if value="{{ c.isStory }}" hint-placeholder-val="{{ true }}">
 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ c.kicker }}</span><sc-if value="{{ c.carried }}" hint-placeholder-val="{{ false }}"><span style="font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #8A5A00; border: 1px solid #C9A04A; border-radius: 4px; padding: 2px 5px">Saved this morning</span></sc-if></div>
-<div style="margin-top: 10px; font-family: Newsreader, Georgia, serif; font-size: 21px; font-weight: 600; line-height: 1.16; color: #141414">{{ c.title }}</div>
-<div style="margin-top: 8px; font-size: 12.5px; line-height: 1.42; color: #4A4A4A; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden">{{ c.dek }}</div>
+<div style="margin-top: 10px; font-family: Newsreader, Georgia, serif; font-size: 21px; font-weight: 600; line-height: 1.16; color: #141414; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden">{{ c.title }}</div>
+<sc-if value="{{ c.showDek }}" hint-placeholder-val="{{ true }}"><div style="margin-top: 8px; font-size: 12.5px; line-height: 1.42; color: #4A4A4A; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden">{{ c.dek }}</div></sc-if>
+<div style="flex: 1"></div>
 <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #E3E3E0; font-size: 11px; color: #6B6B6B">{{ c.meta }}</div>
 <div style="margin-top: 12px; display: flex; gap: 8px">
 <button type="button" onClick="{{ c.save }}" aria-label="Save for later" style="flex: 1; height: 44px; border-radius: 10px; border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">__BOOK__{{ c.saveLabel }}</button>
@@ -59,24 +64,17 @@ a{color:#1A1A1A}a:hover{color:#000000}
 <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">End of this edition</div>
 <div style="margin-top: 10px; font-family: Newsreader, Georgia, serif; font-size: 23px; font-weight: 600; line-height: 1.15; color: #141414">You’re caught up.</div>
 <div style="margin-top: 10px; font-size: 13px; line-height: 1.45; color: #4A4A4A">{{ endText }}</div>
-<div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #E3E3E0; font-size: 11px; color: #6B6B6B">Next edition at noon</div>
+<div style="flex: 1"></div><div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #E3E3E0; font-size: 11px; color: #6B6B6B">Next edition at noon</div>
 <button type="button" onClick="{{ restart }}" style="margin-top: 12px; width: 100%; height: 44px; border-radius: 10px; border: none; background: #141414; color: #FFFFFF; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600">Back to the first story</button>
 </sc-if>
 </div>
 </sc-for>
 
-<button type="button" onClick="{{ prev }}" aria-label="Previous story" style="position: absolute; left: 6px; top: 404px; width: 44px; height: 44px; border-radius: 22px; border: none; background: rgba(0,0,0,0.28); color: #FFFFFF; display: flex; align-items: center; justify-content: center; padding: 0; opacity: {{ prevOpacity }}">__LEFT__</button>
-<button type="button" onClick="{{ next }}" aria-label="Next story" style="position: absolute; right: 6px; top: 404px; width: 44px; height: 44px; border-radius: 22px; border: none; background: rgba(0,0,0,0.28); color: #FFFFFF; display: flex; align-items: center; justify-content: center; padding: 0; opacity: {{ nextOpacity }}">__RIGHT__</button>
-
-<sc-if value="{{ showCaption }}" hint-placeholder-val="{{ true }}">
-<div style="{{ capStyle }}">
-<div style="font-size: 11px; line-height: 1.4; color: #2A2A2A; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden">{{ cap.cap }}</div>
-<div style="margin-top: 5px; display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #7A7A7A">{{ cap.credit }}</span><span style="display: flex; gap: 4px"><sc-for list="{{ dots }}" as="d" hint-placeholder-count="3"><span style="{{ d.style }}"></span></sc-for></span></div>
-</div>
-</sc-if>
+<button type="button" onClick="{{ prev }}" aria-label="Previous story" style="position: absolute; left: 6px; top: {{ arrowTop }}px; width: 44px; height: 44px; border-radius: 22px; border: none; background: rgba(0,0,0,0.28); color: #FFFFFF; display: flex; align-items: center; justify-content: center; padding: 0; opacity: {{ prevOpacity }}">__LEFT__</button>
+<button type="button" onClick="{{ next }}" aria-label="Next story" style="position: absolute; right: 6px; top: {{ arrowTop }}px; width: 44px; height: 44px; border-radius: 22px; border: none; background: rgba(0,0,0,0.28); color: #FFFFFF; display: flex; align-items: center; justify-content: center; padding: 0; opacity: {{ nextOpacity }}">__RIGHT__</button>
 
 <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
-<div style="position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); padding: 10px 14px; border-radius: 10px; background: rgba(20,20,20,0.92); color: #FFFFFF; font-size: 12.5px; font-weight: 500; white-space: nowrap">{{ toast }}</div>
+<div style="position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); padding: 10px 14px; border-radius: 10px; background: rgba(20,20,20,0.92); color: #FFFFFF; font-size: 12.5px; font-weight: 500; white-space: nowrap">{{ toast }}</div>
 </sc-if>
 
 <sc-if value="{{ readingOn }}" hint-placeholder-val="{{ false }}">
@@ -121,43 +119,76 @@ a{color:#1A1A1A}a:hover{color:#000000}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='__PROPS__'>
 var EDITION = __DATA__;
-var W = 390, SPACING = 262, CARD_W = 252, DUR = 460;
+var W = 390, SPACING = 264, CARD_W = 252, DUR = 460, ROTATE_MS = 7000, MOVE_S = 11;
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+// A subtle, random camera move: zoom in or out toward a random point, or a slow drift.
+function randomMove(quiet, fx, fy) {
+  var pts = [[22, 22], [78, 22], [22, 78], [78, 78], [50, 30], [50, 70], [fx, fy]];
+  var o = pts[Math.floor(Math.random() * pts.length)];
+  var r = Math.random();
+  if (quiet) return { ox: fx, oy: fy, s0: 1.0, s1: 1.035, x0: 0, y0: 0, x1: 0, y1: 0 };
+  if (r < 0.4) return { ox: o[0], oy: o[1], s0: 1.0, s1: 1.08, x0: 0, y0: 0, x1: 0, y1: 0 };
+  if (r < 0.7) return { ox: o[0], oy: o[1], s0: 1.08, s1: 1.0, x0: 0, y0: 0, x1: 0, y1: 0 };
+  var a = Math.random() * Math.PI * 2, d = 14;
+  return { ox: 50, oy: 50, s0: 1.09, s1: 1.09, x0: Math.cos(a) * d, y0: Math.sin(a) * d, x1: -Math.cos(a) * d, y1: -Math.sin(a) * d };
+}
+function tf(m, end) {
+  var s = end ? m.s1 : m.s0, x = end ? m.x1 : m.x0, y = end ? m.y1 : m.y0;
+  return 'transform-origin: ' + m.ox + '% ' + m.oy + '%; transform: translate(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px) scale(' + s + ');';
+}
+function slots(s) { return s.imgs.length > 1 ? s.imgs : [s.imgs[0], s.imgs[0]]; }
 class Component extends DCLogic {
   constructor(props) {
     super(props);
     var saved = {};
     EDITION.forEach(function (s) { if (s.carried) saved[s.id] = true; });
-    this.state = { idx: 0, to: null, p: 0, dx: 0, dragging: false, photo: 0, phase: 0, saved: saved, passed: {}, toast: '', reading: null, black: 0 };
+    var first = EDITION[0];
+    this.state = { idx: 0, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, moves: [randomMove(first.tone === 'quiet', first.imgs[0].fx, first.imgs[0].fy)], playing: false,
+      inMove: null, saved: saved, passed: {}, toast: '', reading: null, black: 0 };
     this.startX = null;
   }
   componentDidMount() {
     var self = this;
-    this.kick = setTimeout(function () { self.setState({ phase: 1 }); }, 60);
-    this.motionTimer = setInterval(function () { self.setState({ phase: self.state.phase ? 0 : 1 }); }, this.speed() * 1000);
-    this.rotTimer = setInterval(function () { self.rotate(); }, 6000);
+    this.kick = setTimeout(function () { self.setState({ playing: true }); }, 80);
+    this.rotTimer = setInterval(function () { self.rotate(); }, ROTATE_MS);
   }
-  componentWillUnmount() { clearTimeout(this.kick); clearInterval(this.motionTimer); clearInterval(this.rotTimer); clearTimeout(this.toastT); }
+  componentWillUnmount() { clearTimeout(this.kick); clearInterval(this.rotTimer); clearTimeout(this.toastT); clearTimeout(this.commitT); }
   opt(name, def) { var v = this.props[name]; return v === undefined || v === null ? def : v; }
-  speed() { return 18; }
+  n() { return EDITION.length; }
+  startPhoto(storyIdx, k, move) {
+    var self = this, s = EDITION[storyIdx];
+    var im = slots(s)[k];
+    var moves = this.state.moves.slice();
+    moves[k] = move || randomMove(s.tone === 'quiet', im.fx, im.fy);
+    this.setState({ photo: k, prevPhoto: this.state.photo, moves: moves, playing: false });
+    setTimeout(function () { self.setState({ playing: true }); }, 60);
+  }
   rotate() {
     var st = this.state, s = EDITION[st.idx];
-    if (!s || !this.opt('cyclePhotos', false) || s.tone === 'quiet' || s.imgs.length < 2 || st.to !== null || st.dragging || st.reading !== null) return;
-    this.setState({ photo: (st.photo + 1) % s.imgs.length });
+    if (!s || st.to !== null || st.dragging || st.reading !== null) return;
+    var n = slots(s).length;
+    this.startPhoto(st.idx, (st.photo + 1) % n);
   }
-  n() { return EDITION.length; }
+  prepareIncoming(to) {
+    var s = EDITION[to];
+    return s ? randomMove(s.tone === 'quiet', s.imgs[0].fx, s.imgs[0].fy) : null;
+  }
   commit(to) {
     var self = this, dir = to > this.state.idx ? 1 : -1;
     var passed = Object.assign({}, this.state.passed);
     if (dir > 0 && EDITION[this.state.idx]) passed[EDITION[this.state.idx].id] = true;
-    this.setState({ dragging: false, to: to, p: 1, dx: -dir * W, passed: passed });
+    var inMove = this.state.inMove || this.prepareIncoming(to);
+    this.setState({ dragging: false, to: to, p: 1, dx: -dir * W, passed: passed, inMove: inMove });
     clearTimeout(this.commitT);
-    this.commitT = setTimeout(function () { self.setState({ idx: to, to: null, p: 0, dx: 0, photo: 0 }); }, DUR);
+    this.commitT = setTimeout(function () {
+      self.setState({ idx: to, to: null, p: 0, dx: 0, photo: 0, prevPhoto: -1, moves: [inMove], inMove: null, playing: false });
+      setTimeout(function () { self.setState({ playing: true }); }, 60);
+    }, DUR);
   }
   go(dir) {
     var to = this.state.idx + dir, self = this;
     if (to < 0 || to > this.n() || this.state.to !== null) return;
-    this.setState({ to: to, p: 0, dx: 0, dragging: true });
+    this.setState({ to: to, p: 0, dx: 0, dragging: true, inMove: this.prepareIncoming(to) });
     setTimeout(function () { self.commit(to); }, 30);
   }
   showToast(t) { var self = this; clearTimeout(this.toastT); this.setState({ toast: t }); this.toastT = setTimeout(function () { self.setState({ toast: '' }); }, 2200); }
@@ -177,63 +208,54 @@ class Component extends DCLogic {
     this.setState({ black: 1 });
     setTimeout(function () {
       var st = { reading: null };
-      if (thenNext) { st.idx = Math.min(self.state.idx + 1, self.n()); st.photo = 0; }
+      if (thenNext) { st.idx = Math.min(self.state.idx + 1, self.n()); st.photo = 0; st.prevPhoto = -1; var s = EDITION[st.idx]; st.moves = [s ? randomMove(s.tone === 'quiet', s.imgs[0].fx, s.imgs[0].fy) : null]; }
       self.setState(st);
       setTimeout(function () { self.setState({ black: 0 }); }, 80);
     }, DUR);
   }
-  imgStyle(im, mode, quiet, phase, layer) {
-    var base = 'position: absolute; top: 0; height: 100%; ';
-    var dispW = 844 * im.ar;
-    if (quiet || mode === 'still') return base + 'left: 0; width: 100%; object-fit: cover; object-position: ' + im.fx + '% ' + im.fy + '%;';
-    var dur = this.speed();
-    if (mode === 'pan' && dispW > W + 20) {
-      var start = clamp(W / 2 - (im.fx / 100) * dispW, W - dispW, 0);
-      var end = (start > (W - dispW) / 2) ? (W - dispW) : 0;
-      var x = phase ? end : start;
-      return base + 'left: 0; width: ' + dispW.toFixed(0) + 'px; max-width: none; transform: translateX(' + x.toFixed(0) + 'px); transition: transform ' + (dur * 1.6) + 's linear;';
-    }
-    var sc = phase ? 1.14 : 1.0;
-    return base + 'left: 0; width: 100%; object-fit: cover; object-position: ' + im.fx + '% ' + im.fy + '%; transform-origin: ' + im.fx + '% ' + im.fy + '%; transform: scale(' + sc + '); transition: transform ' + dur + 's ease-in-out;';
-  }
+  baseImg(im) { return 'position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: ' + im.fx + '% ' + im.fy + '%; will-change: transform, opacity;'; }
   layerStyles(tr, p, dir, dragging) {
-    var t = dragging ? 'none' : 'opacity ' + DUR + 'ms ease, clip-path ' + DUR + 'ms ease, transform ' + DUR + 'ms ease';
+    var t = dragging ? 'none' : 'opacity ' + DUR + 'ms ease, clip-path ' + DUR + 'ms ease';
     var base = 'position: absolute; inset: 0; overflow: hidden; transition: ' + t + ';';
-    var cur = base, inc = base, r = ((1 - p) * 100).toFixed(2) + '%';
-    if (tr === 'fade') { inc += 'opacity: ' + p.toFixed(3) + ';'; }
-    else if (tr === 'wipe') { inc += 'clip-path: ' + (dir > 0 ? 'inset(0 0 0 ' + r + ')' : 'inset(0 ' + r + ' 0 0)') + ';'; }
-    else if (tr === 'opposite') { inc += 'clip-path: ' + (dir > 0 ? 'inset(0 ' + r + ' 0 0)' : 'inset(0 0 0 ' + r + ')') + ';'; }
-    else if (tr === 'top') { inc += 'clip-path: inset(0 0 ' + r + ' 0);'; }
-    else if (tr === 'slide') { cur += 'transform: translateX(' + (-dir * p * W).toFixed(1) + 'px);'; inc += 'transform: translateX(' + (dir * (1 - p) * W).toFixed(1) + 'px);'; }
-    return { cur: cur, inc: inc };
+    var r = ((1 - p) * 100).toFixed(2) + '%';
+    var inc = base;
+    if (tr === 'opposite') inc += 'clip-path: ' + (dir > 0 ? 'inset(0 ' + r + ' 0 0)' : 'inset(0 0 0 ' + r + ')') + ';';
+    else inc += 'opacity: ' + p.toFixed(3) + ';';
+    return { cur: base, inc: inc };
   }
   renderVals() {
     var self = this, st = this.state, N = this.n();
-    var tr = this.opt('transition', 'fade'), mode = this.opt('motion', 'zoom');
+    var tr = this.opt('transition', 'fade');
+    var low = this.opt('cardPosition', 'center') === 'low';
+    var showDek = this.opt('showDek', true);
     var cur = EDITION[st.idx], dir = st.to === null ? 1 : (st.to > st.idx ? 1 : -1);
-    var quiet = cur ? cur.tone === 'quiet' : true;
-    var phase = st.phase;
     var curImgs = [];
-    if (cur) cur.imgs.forEach(function (im, i) {
-      var vis = (quiet ? i === 0 : i === st.photo % cur.imgs.length);
-      curImgs.push({ src: im.src, cap: im.cap, style: self.imgStyle(im, mode, quiet, phase) + ' opacity: ' + (vis ? 1 : 0) + '; transition-property: opacity, transform; transition-duration: 1.4s, ' + (mode === 'pan' ? (self.speed() * 1.6) : self.speed()) + 's;' });
+    if (cur) slots(cur).forEach(function (im, k) {
+      var m = st.moves[k];
+      var isCur = k === st.photo, isPrev = k === st.prevPhoto;
+      var style = self.baseImg(im);
+      if (isCur && m) style += tf(m, st.playing) + ' opacity: 1; transition: opacity 1.6s ease, transform ' + (st.playing ? MOVE_S + 's' : '0s') + ' ease-out;';
+      else if (isPrev && m) style += tf(m, true) + ' opacity: 0; transition: opacity 1.6s ease;';
+      else style += ' opacity: 0; transition: opacity 1.6s ease;';
+      curImgs.push({ src: im.src, cap: im.cap, style: style });
     });
     var L = this.layerStyles(tr, st.p, dir, st.dragging);
     var inS = st.to !== null ? EDITION[st.to] : null;
-    var inImg = inS ? { src: inS.imgs[0].src, style: this.imgStyle(inS.imgs[0], mode, inS.tone === 'quiet', 0) } : { src: '', style: '' };
+    var inImg = inS && st.inMove ? { src: inS.imgs[0].src, style: this.baseImg(inS.imgs[0]) + tf(st.inMove, false) } : { src: '', style: '' };
     var curLayer = L.cur + (cur ? '' : ' background: #0B0B0B;');
     var inLayer = L.inc + ' background: #0B0B0B;';
-    // cards
+    var cardH = showDek ? 338 : 262;
+    var cardTop = low ? (844 - 44 - cardH) : Math.round(450 - cardH / 2 + 30);
     var off = st.dx * SPACING / W, cards = [];
     for (var i = Math.max(0, st.idx - 2); i <= Math.min(N, st.idx + 2); i++) {
-      var rel = (i - st.idx) + off / SPACING, t = Math.min(Math.abs(rel), 1.2);
+      var rel = (i - st.idx) + off / SPACING, t = Math.min(Math.abs(rel), 1);
       var x = W / 2 - CARD_W / 2 + (i - st.idx) * SPACING + off;
-      var scale = 1 - 0.1 * Math.min(t, 1), op = 1 - 0.5 * Math.min(t, 1);
+      var op = 1 - 0.45 * t;
       var anim = st.dragging ? 'none' : 'transform ' + DUR + 'ms ease, opacity ' + DUR + 'ms ease';
-      var style = 'position: absolute; left: 0; top: 262px; width: ' + CARD_W + 'px; box-sizing: border-box; padding: 18px 18px 16px; border-radius: 4px; background: #FAFAF8; color: #141414; box-shadow: 0 18px 50px rgba(0,0,0,0.35); transform: translateX(' + x.toFixed(1) + 'px) scale(' + scale.toFixed(3) + '); opacity: ' + op.toFixed(3) + '; transition: ' + anim + '; pointer-events: ' + (i === st.idx && st.to === null ? 'auto' : 'none') + ';';
+      var style = 'position: absolute; left: 0; top: ' + cardTop + 'px; width: ' + CARD_W + 'px; height: ' + cardH + 'px; box-sizing: border-box; padding: 18px 18px 16px; border-radius: 4px; background: #FAFAF8; color: #141414; box-shadow: 0 18px 50px rgba(0,0,0,0.35); display: flex; flex-direction: column; transform: translateX(' + x.toFixed(1) + 'px); opacity: ' + op.toFixed(3) + '; transition: ' + anim + '; pointer-events: ' + (i === st.idx && st.to === null ? 'auto' : 'none') + ';';
       if (i < N) {
         var s = EDITION[i];
-        cards.push((function (s, i) { return { style: style, isStory: true, isEnd: false, kicker: s.kicker, title: s.title, dek: s.dek, carried: !!s.carried,
+        cards.push((function (s, i) { return { style: style, isStory: true, isEnd: false, kicker: s.kicker, title: s.title, dek: s.dek, carried: !!s.carried, showDek: showDek,
           meta: s.mins + ' min read · ' + s.nphotos + (s.nphotos === 1 ? ' photo' : ' photos'),
           saveLabel: st.saved[s.id] ? 'Saved' : 'Later', save: function () { self.toggleSave(s.id); }, read: function () { self.openStory(i); } }; })(s, i));
       } else {
@@ -242,17 +264,10 @@ class Component extends DCLogic {
     }
     var nSaved = Object.keys(st.saved).length;
     var endText = nSaved ? ('Your ' + nSaved + ' saved ' + (nSaved === 1 ? 'story' : 'stories') + ' will lead the noon edition, along with anything new.') : 'New stories arrive in the noon edition.';
-    var capIm = cur ? cur.imgs[quiet ? 0 : st.photo % cur.imgs.length] : null;
-    var dots = [];
-    if (cur && !quiet && cur.imgs.length > 1) cur.imgs.forEach(function (im, i) { dots.push({ style: 'width: 6px; height: 6px; border-radius: 3px; background: ' + (i === st.photo % cur.imgs.length ? '#1A1A1A' : '#C9C9C5') + ';' }); });
-    var capStyle = 'position: absolute; left: 50%; bottom: 26px; width: 300px; margin-left: -150px; box-sizing: border-box; padding: 9px 12px; border-radius: 4px; background: rgba(250,250,248,0.94); box-shadow: 0 8px 24px rgba(0,0,0,0.25); transition: opacity 300ms ease; opacity: ' + (st.to === null ? 1 : 0) + ';';
-    var decision = '';
-    if (cur) {
-      var motionWord = quiet ? '' : (mode === 'zoom' ? ' Slow zoom.' : mode === 'pan' ? ' Slow pan across the photo.' : ' Still photo.');
-      var rot = (!quiet && this.opt('cyclePhotos', false) && cur.imgs.length > 1) ? ' Rotating through its ' + cur.imgs.length + ' photos.' : '';
-      decision = 'Photo ' + cur.imgs[0].frame + '. ' + cur.toneNote + motionWord + rot;
-    }
-    // reading view
+    var segs = EDITION.map(function (s, i) {
+      var c = i === st.idx ? '#FFFFFF' : st.saved[s.id] ? '#E2B65B' : (st.passed[s.id] || i < st.idx) ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.22)';
+      return { style: 'flex: 1; height: 3px; border-radius: 2px; background: ' + c + ';' };
+    });
     var rd = null;
     if (st.reading !== null) {
       var r = EDITION[st.reading], rq = r.tone === 'quiet';
@@ -277,7 +292,9 @@ class Component extends DCLogic {
         self.moved = true;
         var to = dx < 0 ? st.idx + 1 : st.idx - 1;
         if (to < 0 || to > N) { self.setState({ dragging: true, dx: dx * 0.25, to: null, p: 0 }); return; }
-        self.setState({ dragging: true, dx: dx, to: to, p: clamp(Math.abs(dx) / W, 0, 1) });
+        var ch = { dragging: true, dx: dx, to: to, p: clamp(Math.abs(dx) / W, 0, 1) };
+        if (st.to !== to) ch.inMove = self.prepareIncoming(to);
+        self.setState(ch);
       },
       up: function () {
         if (self.startX === null) return;
@@ -285,42 +302,42 @@ class Component extends DCLogic {
         if (!self.moved) return;
         var s2 = self.state;
         if (s2.to !== null && s2.p > 0.2) { self.commit(s2.to); }
-        else { self.setState({ dragging: false, dx: 0, p: 0 }); setTimeout(function () { if (!self.state.dragging && self.state.p === 0) self.setState({ to: null }); }, DUR); }
+        else { self.setState({ dragging: false, dx: 0, p: 0 }); setTimeout(function () { if (!self.state.dragging && self.state.p === 0) self.setState({ to: null, inMove: null }); }, DUR); }
       },
       stop: function (e) { e.stopPropagation(); },
       curLayerStyle: curLayer, curImgs: curImgs,
       hasIncoming: st.to !== null, inLayerStyle: inLayer, inIsStory: !!inS, inImg: inImg,
       counter: st.idx < N ? (st.idx + 1) + ' of ' + N : 'Done', savedLabel: nSaved + ' saved',
-      showDecision: this.opt('showDecisions', true) && !!cur && st.reading === null, decision: decision,
-      cards: cards, endText: endText, restart: function () { self.setState({ idx: 0, photo: 0 }); },
+      showProgress: this.opt('progressBar', false),
+      segs: segs, progressLeft: (EDITION.filter(function (s) { return s.carried; }).length) + ' carried over from this morning', progressRight: Math.max(0, N - st.idx - 1) + ' to go',
+      cards: cards, endText: endText, restart: function () { self.setState({ idx: 0, photo: 0, prevPhoto: -1, moves: [randomMove(EDITION[0].tone === 'quiet', EDITION[0].imgs[0].fx, EDITION[0].imgs[0].fy)] }); },
       prev: function () { self.go(-1); }, next: function () { self.go(1); },
       prevOpacity: st.idx > 0 ? 1 : 0.25, nextOpacity: st.idx < N ? 1 : 0.25,
-      showCaption: !!capIm && st.reading === null, cap: capIm || { cap: '', credit: '' }, dots: dots, capStyle: capStyle,
+      arrowTop: cardTop + cardH / 2 - 22,
       toast: st.toast,
       readingOn: st.reading !== null, rd: rd, closeStory: function () { self.closeStory(false); },
       blackStyle: 'position: absolute; inset: 0; background: #000000; pointer-events: ' + (st.black ? 'auto' : 'none') + '; opacity: ' + st.black + '; transition: opacity ' + DUR + 'ms ease;'
     };
   }
 }
+
 </script>
 </body>
 </html>
 '''
-def props(tr,motion,cyc):
-    return json.dumps({"transition":{"editor":"enum","options":["fade","wipe","opposite","top","slide"],"default":tr,"section":"Motion"},
-      "motion":{"editor":"enum","options":["still","zoom","pan"],"default":motion,"section":"Motion"},
-      "cyclePhotos":{"editor":"boolean","default":cyc,"section":"Motion"},
-      "showDecisions":{"editor":"boolean","default":True,"section":"Mockup"},
+def props(tr,pos,dek,prog):
+    return json.dumps({"transition":{"editor":"enum","options":["fade","opposite"],"default":tr,"section":"Motion"},
+      "cardPosition":{"editor":"enum","options":["center","low"],"default":pos,"section":"Layout"},
+      "showDek":{"editor":"boolean","default":dek,"section":"Layout"},
+      "progressBar":{"editor":"boolean","default":prog,"section":"Layout"},
       "$preview":{"width":390,"height":844}})
-V=[('Edition.dc.html','Edition: crossfade, slow zoom','fade','zoom',False),
-   ('WipeFinger.dc.html','Edition: wipe with your finger','wipe','zoom',True),
-   ('WipeTop.dc.html','Edition: wipe from the top','top','still',False),
-   ('WipeOpposite.dc.html','Edition: wipe from the opposite side','opposite','pan',False),
-   ('Slide.dc.html','Edition: slide, rotating photos','slide','pan',True)]
-for fn,title,tr,mo,cy in V:
-    h=TEMPLATE.replace('__TITLE__',title).replace('__DATA__',DATA).replace('__PROPS__',props(tr,mo,cy))
-    # bake defaults into opt() fallbacks so the file behaves right even without props
-    h=h.replace("this.opt('transition', 'fade')","this.opt('transition', '%s')"%tr).replace("this.opt('motion', 'zoom')","this.opt('motion', '%s')"%mo).replace("this.opt('cyclePhotos', false)","this.opt('cyclePhotos', %s)"%('true' if cy else 'false'))
+V=[('Edition.dc.html','Edition: crossfade','fade','center',True,False),
+   ('WipeOpposite.dc.html','Edition: wipe from the opposite side','opposite','center',True,False),
+   ('PhotoForward.dc.html','Edition: photo-forward, low cards','fade','low',False,False),
+   ('Progress.dc.html','Edition: with an edition progress bar','opposite','center',True,True)]
+for fn,title,tr,pos,dek,prog in V:
+    h=TEMPLATE.replace('__TITLE__',title).replace('__DATA__',DATA).replace('__PROPS__',props(tr,pos,dek,prog))
+    h=h.replace("this.opt('transition', 'fade')","this.opt('transition', '%s')"%tr).replace("this.opt('cardPosition', 'center')","this.opt('cardPosition', '%s')"%pos).replace("this.opt('showDek', true)","this.opt('showDek', %s)"%('true' if dek else 'false')).replace("this.opt('progressBar', false)","this.opt('progressBar', %s)"%('true' if prog else 'false'))
     h=h.replace('__BOOKSM__',SVG(BOOK,12,'#FFFFFF')).replace('__BOOK__',SVG(BOOK,16)).replace('__ARROW__',SVG(ARROW,16)).replace('__LEFT__',SVG(LEFT,20)).replace('__RIGHT__',SVG(RIGHT,20)).replace('__CLOSE__',SVG(CLOSE,20))
     open('canvas3/project/'+fn,'w').write(h)
 print('ok', len(h))

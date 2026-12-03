@@ -4,7 +4,7 @@
 // opening it, and on through the edition to its end card; scrolling back up a story folding it back onto
 // the edition (and settling); swipes anywhere in a story handing over to the edition at the other story;
 // the stay-open behavior; and editions. Round 23: down the rabbit hole and back (swiping either way, reading on,
-// scrolling back up, deeper, from a shelf); Saved Articles and Clippings (masthead links, badges, leading the
+// scrolling back up, deeper, from a shelf); Saved Edition and Clippings Edition (masthead links, badges, leading the
 // next edition once, reading two-thirds of a saved story).
 const fs = require('fs');
 const js = fs.readFileSync(process.argv[2], 'utf8');
@@ -401,7 +401,7 @@ for (const [vn, vp] of Object.entries(VERS)) {
   }
   console.log('rendered', n, 'trips down the rabbit hole (' + EDS[2].length + ' stories x 3 versions), each back on the edition at the Iditarod story');
 }
-// 9. Saved Articles and Clippings (round 23).
+// 9. Saved Edition and Clippings Edition (round 23).
 {
   const lk = (v) => v.links.map(l => l.label).join(' + ');
   const P = setup({ openStory: 'none' }), { c } = P; c.idle = () => {};
@@ -409,26 +409,26 @@ for (const [vn, vp] of Object.entries(VERS)) {
   let v = c.renderVals();
   console.log('edition masthead:', v.edLabel, '|', v.counter, '|', lk(v), '| first card badges: saved', v.cards[0].isSaved, 'clipped', v.cards[0].isClipped);
   sync(() => { c.go(1); c.go(1); }); flush(3000); const at = c.state.idx;
-  go('Saved Articles'); v = c.renderVals();
-  console.log('Saved Articles:', v.edLabel, '|', v.counter, '|', lk(v), '|', c.E().map(s => s.id).join(', '), '| badges', v.cards.filter(x => x.isStory).map(x => (x.isSaved ? 'S' : '-') + (x.isClipped ? 'C' : '-')).join(' '));
+  go('Saved Edition'); v = c.renderVals();
+  console.log('Saved Edition:', v.edLabel, '|', v.counter, '|', lk(v), '|', c.E().map(s => s.id).join(', '), '| badges', v.cards.filter(x => x.isStory).map(x => (x.isSaved ? 'S' : '-') + (x.isClipped ? 'C' : '-')).join(' '));
   check(v, 'saved shelf');
   clock += 1000; v.cards[0].unsave(); v = c.renderVals();
   console.log('  tap the badge: saved', JSON.stringify(Object.keys(c.state.saved)), '| still in the list', c.n(), '| badge now', v.cards[0].isSaved, '| toast:', c.state.toast);
-  go('Clippings'); v = c.renderVals();
-  console.log('Clippings:', v.edLabel, '|', lk(v), '|', c.E().map(s => s.id).join(', '), '| badges', v.cards.filter(x => x.isStory).map(x => (x.isSaved ? 'S' : '-') + (x.isClipped ? 'C' : '-')).join(' '));
+  go('Clippings Edition'); v = c.renderVals();
+  console.log('Clippings Edition:', v.edLabel, '|', lk(v), '|', c.E().map(s => s.id).join(', '), '| badges', v.cards.filter(x => x.isStory).map(x => (x.isSaved ? 'S' : '-') + (x.isClipped ? 'C' : '-')).join(' '));
   c.state.idx = c.n(); v = c.renderVals(); console.log('  end card:', v.end.title, '|', v.end.text, '|', v.end.primary, '/', v.end.secondary);
   go('Today’s edition'); v = c.renderVals();
   console.log('back:', c.state.kind, 'at', c.state.idx, '(was ' + at + ') |', v.edLabel, '|', lk(v));
   expect(c.state.kind === 'main' && c.state.idx === at, 'back from the shelves to the same spot');
-  // empty Saved Articles
-  c.state.saved = {}; go('Saved Articles'); v = c.renderVals();
-  console.log('empty Saved Articles:', v.edLabel, '| counter', JSON.stringify(v.counter), '|', v.end.title, '|', v.end.text); check(v, 'empty shelf');
+  // empty Saved Edition
+  c.state.saved = {}; go('Saved Edition'); v = c.renderVals();
+  console.log('empty Saved Edition:', v.edLabel, '| counter', JSON.stringify(v.counter), '|', v.end.title, '|', v.end.text); check(v, 'empty shelf');
   go('Today’s edition');
   // the badge on a side card does nothing (the card's tap moves to it instead)
   c.state.saved = { 'pebble': 50 }; c.state.idx = 1; v = c.renderVals(); clock += 1000;
   const side = v.cards.find(x => x.title && x.title.startsWith('Federal judge')); side.unsave();
   console.log('badge on a side card: still saved', !!c.state.saved['pebble']);
-  // Save on the edition card; it leads the next edition once, then waits in Saved Articles only
+  // Save on the edition card; it leads the next edition once, then waits in Saved Edition only
   const Q = setup({ openStory: 'none' }), d = Q.c; d.idle = () => {};
   sync(() => { d.go(1); d.go(1); }); flush(3000); clock += 1000; let w = d.renderVals(), mid = w.cards[d.state.idx - Math.max(0, d.state.idx - 2)];
   mid.save(); w = d.renderVals(); mid = w.cards[d.state.idx - Math.max(0, d.state.idx - 2)];
@@ -442,10 +442,10 @@ for (const [vn, vp] of Object.entries(VERS)) {
   console.log('edition 2:', d.E().map(s => s.id.slice(0, 12) + (s.carried ? '*' : '')).join(', '), '| led', JSON.stringify(Object.keys(d.state.led)));
   expect(d.E()[0].id === sid, 'a saved story leads the next edition');
   d.state.idx = d.n(); en = d.renderVals().end; en.doPrimary(); flush(2000);
-  console.log('edition 3 (not read in edition 2):', d.E().map(s => s.id.slice(0, 12) + (s.carried ? '*' : '')).join(', ') || '(none)', '| still in Saved Articles:', d.shelf('saved').map(s => s.id).join(', '));
-  expect(!d.E().some(s => s.id === sid) && d.shelf('saved').some(s => s.id === sid), 'leads once, then stays in Saved Articles');
+  console.log('edition 3 (not read in edition 2):', d.E().map(s => s.id.slice(0, 12) + (s.carried ? '*' : '')).join(', ') || '(none)', '| still in Saved Edition:', d.shelf('saved').map(s => s.id).join(', '));
+  expect(!d.E().some(s => s.id === sid) && d.shelf('saved').some(s => s.id === sid), 'leads once, then stays in Saved Edition');
 }
-// Reading two-thirds of a saved story takes it off Saved Articles, unless it's clipped.
+// Reading two-thirds of a saved story takes it off Saved Edition, unless it's clipped.
 for (const clipFirst of [false, true]) {
   const P = setup({ openStory: 'housing-density' }), { c, scroll } = P; c.idle = () => {};
   if (clipFirst) c.state.clipped['housing-density'] = 99;

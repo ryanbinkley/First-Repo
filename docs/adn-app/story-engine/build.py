@@ -6,7 +6,7 @@ LOGIC = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'edition-l
 IDS = [s['id'] for e in E[:2] for s in e]
 SVG = lambda d, s=18, c='currentColor', f='none': f'<svg width="{s}" height="{s}" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="{d}" fill="{f}" stroke="{c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>'
 BOOK = 'M6 3h12v18l-6-4-6 4z'; ARROW = 'M5 12h14M13 6l6 6-6 6'; CLOSE = 'M6 6l12 12M18 6L6 18'; BACK = 'M19 12H5M11 6l-6 6 6 6'
-# A paperclip: Clippings (round 23).
+# A paperclip: the Clippings Edition (round 23).
 CLIPI = 'M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5'
 # The badges on a saved or clipped story's card (tap one to take the story off that list).
 BADGE = 'width: 22px; height: 22px; margin: -4px 0; padding: 0; border: none; border-radius: 11px; display: flex; align-items: center; justify-content: center; color: #FFFFFF; cursor: pointer;'
@@ -24,7 +24,7 @@ def folded(prefix, content):
 
 # ---- Edition card (front of each tile) ----
 CARD = '''<sc-if value="{{ c.isStory }}" hint-placeholder-val="{{ true }}">
-<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ c.kicker }}</span><span style="display: flex; gap: 4px; flex-shrink: 0"><sc-if value="{{ c.isSaved }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ c.unsave }}" aria-label="Saved. Tap to take it out of Saved Articles" title="Saved. Tap to take it out of Saved Articles" style="__BADGE__ background: #C9A04A">__BMW__</button></sc-if><sc-if value="{{ c.isClipped }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ c.unclip }}" aria-label="Clipped. Tap to take it out of Clippings" title="Clipped. Tap to take it out of Clippings" style="__BADGE__ background: #1D5A96">__CLIPW__</button></sc-if></span></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ c.kicker }}</span><span style="display: flex; gap: 4px; flex-shrink: 0"><sc-if value="{{ c.isSaved }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ c.unsave }}" aria-label="Saved. Tap to take it out of your Saved Edition" title="Saved. Tap to take it out of your Saved Edition" style="__BADGE__ background: #C9A04A">__BMW__</button></sc-if><sc-if value="{{ c.isClipped }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ c.unclip }}" aria-label="Clipped. Tap to take it out of your Clippings Edition" title="Clipped. Tap to take it out of your Clippings Edition" style="__BADGE__ background: #1D5A96">__CLIPW__</button></sc-if></span></div>
 <div style="margin-top: 10px; font-family: Newsreader, Georgia, serif; font-size: 21px; font-weight: 600; line-height: 1.16; color: #141414; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden">{{ c.title }}</div>
 <sc-if value="{{ c.showDek }}" hint-placeholder-val="{{ true }}"><div style="margin-top: 8px; font-size: 12px; line-height: 1.4; color: #555555; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{ c.dek }}</div></sc-if>
 <div style="flex: 1"></div>

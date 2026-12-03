@@ -66,14 +66,14 @@ if (require.main === module) {
   c.state.idx = c.n(); c.state.black = 0; run(c.renderVals(), 'end card on the edition');
   for (const m of ['current', 'adn-editions', 'full-editions']) { const d = new Comp({ openStory: 'none', masthead: m }); d.later = () => {}; run(d.renderVals(), 'masthead ' + m); }
   // Round 23: down the rabbit hole (its edition, the story, its own Rabbit Hole, swiping out, the handoff),
-  // Saved Articles and Clippings (with stories, empty, their end cards), and every masthead on a shelf.
+  // Saved Edition and Clippings Edition (with stories, empty, their end cards), and every masthead on a shelf.
   const now = (d) => { d.later = (ms, fn) => fn(); return d; };
   for (const m of ['current', 'full-editions']) {
     let d = now(new Comp({ openStory: 'none', masthead: m })); d.idle = () => {};
-    d.openShelf('saved'); run(d.renderVals(), m + ': Saved Articles');
-    d.state.idx = d.n(); run(d.renderVals(), m + ': end of Saved Articles');
-    d.openShelf('clips'); run(d.renderVals(), m + ': Clippings');
-    d.state.saved = {}; d.goBack(); d.openShelf('saved'); run(d.renderVals(), m + ': Saved Articles, empty');
+    d.openShelf('saved'); run(d.renderVals(), m + ': Saved Edition');
+    d.state.idx = d.n(); run(d.renderVals(), m + ': end of Saved Edition');
+    d.openShelf('clips'); run(d.renderVals(), m + ': Clippings Edition');
+    d.state.saved = {}; d.goBack(); d.openShelf('saved'); run(d.renderVals(), m + ': Saved Edition, empty');
     d.goBack(); run(d.renderVals(), m + ': back on the edition (' + d.state.kind + ')');
   }
   let h = new Comp({ openStory: 'iditarod-names' }); h.idle = () => {};

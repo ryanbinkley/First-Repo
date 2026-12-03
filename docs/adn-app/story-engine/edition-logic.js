@@ -58,11 +58,11 @@ var HOLE = EDITIONS[2] || [], HOLE_OPEN_MS = 500;
 function allStories() { return EDITIONS[0].concat(EDITIONS[1], HOLE); }
 function byId(id) { var A = allStories(); for (var k = 0; k < A.length; k++) if (A[k].id === id) return A[k]; return null; }
 function isHoleStory(s) { return findIdx(HOLE, s.id) >= 0; }
-// Saved Articles and Clippings (the owner, round 23). Saving a story puts it in Saved Articles and at the start
-// of the next edition, once: if the reader doesn't read it there, it stays in Saved Articles only. Reading past
-// READ_AT of a story counts as reading it, and takes a saved story off the list unless it's clipped. Clippings
+// The Saved Edition and the Clippings Edition (the owner, round 23; renamed in round 24). Saving a story puts it in the Saved Edition and at the start
+// of the next edition, once: if the reader doesn't read it there, it stays in the Saved Edition only. Reading past
+// READ_AT of a story counts as reading it, and takes a saved story off the list unless it's clipped. The Clippings Edition
 // keep stories for good, read or not. Both are editions of their own, opened from the edition's masthead. In
-// the mockup, Clippings starts with two older stories the reader kept.
+// the mockup, the Clippings Edition starts with two older stories the reader kept.
 var READ_AT = 2 / 3, CLIPPED_AT_START = ['suffering-in-style-expedition', 'epa-to-issue-long'];
 var OFF_BTN = 'border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A;', SAVE_ON = 'border: 1px solid #C9A04A; background: #FBF3E0; color: #8A5A00;',
   CLIP_ON = 'border: 1px solid #1D5A96; background: #E8EFF6; color: #1D5A96;';
@@ -70,7 +70,7 @@ var CARD_SAVE = 'flex: 1; height: 44px; border-radius: 10px; font-family: Inter,
   CARD_CLIP = 'flex: 0 0 44px; width: 44px; height: 44px; padding: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center; ',
   PILL_SAVE = 'flex-shrink: 0; height: 40px; padding: 0 14px; border-radius: 20px; font-family: Inter, sans-serif; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 5px; ',
   PILL_CLIP = 'flex-shrink: 0; width: 40px; height: 40px; padding: 0; border-radius: 20px; display: flex; align-items: center; justify-content: center; ';
-function placeName(kind) { return kind === 'saved' ? 'Saved Articles' : kind === 'clips' ? 'Clippings' : 'your edition'; }
+function placeName(kind) { return kind === 'saved' ? 'your Saved Edition' : kind === 'clips' ? 'your Clippings Edition' : 'your edition'; }
 // Links in story text, and the four caption treatments (Tweak: captionStyle). The owner chose glass, in
 // italic serif, with justified text so each line runs the full width of the caption card.
 var LINK = '#1D5A96';
@@ -228,7 +228,7 @@ class Component extends DCLogic {
     if (story === null && this.opt('startAt', 'first') === 'end') idx = list.length;
     this.state = { ed: ed, list: list, idx: idx, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, poses: [],
       inPose: null, saved: saved, clipped: clipped, led: led, read: {}, passed: {}, opened: opened, toast: '', black: 0, imgWait: null,
-      // kind: the edition ('main'), Saved Articles ('saved'), Clippings ('clips') or a story down the rabbit hole
+      // kind: the edition ('main'), the Saved Edition ('saved'), the Clippings Edition ('clips') or a story down the rabbit hole
       // ('hole'); back: where each way back leads.
       kind: 'main', back: [],
       story: story, sph: story === null ? null : 'open', op: story === null ? 0 : 1, sy: story === null ? 0 : this.tl().open, lay: null,
@@ -324,14 +324,14 @@ class Component extends DCLogic {
   // Save and clip are toggles; the badge on a saved or clipped story's card takes it off again.
   toggleSave(id) {
     var st = this.state, saved = Object.assign({}, st.saved), led = Object.assign({}, st.led);
-    if (saved[id]) { delete saved[id]; this.showToast('Removed from Saved Articles'); }
-    else { saved[id] = ++this.seq; delete led[id]; this.showToast(st.read[id] ? 'Saved to Saved Articles' : 'Saved. It will lead your next edition.'); }
+    if (saved[id]) { delete saved[id]; this.showToast('Removed from your Saved Edition'); }
+    else { saved[id] = ++this.seq; delete led[id]; this.showToast(st.read[id] ? 'Added to your Saved Edition' : 'Saved. It will lead your next edition.'); }
     this.setState({ saved: saved, led: led });
   }
   toggleClip(id) {
     var clipped = Object.assign({}, this.state.clipped);
-    if (clipped[id]) { delete clipped[id]; this.showToast('Removed from Clippings'); }
-    else { clipped[id] = ++this.seq; this.showToast('Clipped. It’s in Clippings for good.'); }
+    if (clipped[id]) { delete clipped[id]; this.showToast('Removed from your Clippings Edition'); }
+    else { clipped[id] = ++this.seq; this.showToast('Clipped. It’s in your Clippings Edition for good.'); }
     this.setState({ clipped: clipped });
   }
   // Saved stories not yet read that haven't led an edition yet, in the order they were saved. They lead the
@@ -342,7 +342,7 @@ class Component extends DCLogic {
       .sort(function (a, b) { return st.saved[a.id] - st.saved[b.id]; })
       .map(function (s) { return Object.assign({}, s, { carried: true }); });
   }
-  // Saved Articles or Clippings: their stories, newest first.
+  // The Saved Edition or the Clippings Edition: their stories, newest first.
   shelf(kind) {
     var m = kind === 'saved' ? this.state.saved : this.state.clipped;
     return allStories().filter(function (s) { return m[s.id]; }).sort(function (a, b) { return m[b.id] - m[a.id]; });
@@ -350,7 +350,7 @@ class Component extends DCLogic {
   // Where the reader is, for a way back.
   spot(idx) { var st = this.state; return { kind: st.kind, ed: st.ed, list: st.list, idx: idx, passed: st.passed }; }
   backTarget() { var st = this.state, b = st.back[st.back.length - 1]; return Object.assign({}, b, { back: st.back.slice(0, -1) }); }
-  // Saved Articles and Clippings open from the edition's masthead (and each from the other). The way back
+  // The Saved Edition and the Clippings Edition open from the edition's masthead (and each from the other). The way back
   // returns to the same spot in the edition.
   openShelf(kind) {
     var st = this.state;
@@ -433,7 +433,7 @@ class Component extends DCLogic {
   loadNext() {
     var N = this.nextEdition(), shown = Object.assign({}, this.state.shown), led = Object.assign({}, this.state.led), nc = N.saved.length;
     N.fresh.forEach(function (s) { shown[s.id] = true; });
-    // Saved stories lead this one edition; after it they wait in Saved Articles only.
+    // Saved stories lead this one edition; after it they wait in the Saved Edition only.
     N.saved.forEach(function (s) { led[s.id] = true; });
     this.switchEdition(this.state.ed + 1, N.list, nc ? 'Your ' + nc + ' saved ' + (nc === 1 ? 'story leads' : 'stories lead') + ' this edition' : N.fresh.length + ' new stories', { shown: shown, led: led });
   }
@@ -446,11 +446,11 @@ class Component extends DCLogic {
     var back = function () { self.goBack(); };
     if (st.kind === 'saved' || st.kind === 'clips') {
       var sv = st.kind === 'saved', other = function () { self.openShelf(sv ? 'clips' : 'saved'); };
-      if (!N) return { kicker: sv ? 'Saved Articles' : 'Clippings', title: sv ? 'Nothing saved right now.' : 'No clippings yet.',
+      if (!N) return { kicker: sv ? 'Saved Edition' : 'Clippings Edition', title: sv ? 'Nothing saved right now.' : 'No clippings yet.',
         text: sv ? 'Save a story to read it later. It leads your next edition, then waits here until you’ve read it.' : 'Clip a story to keep it for good, read or not.',
-        primary: 'Back to today’s edition', primarySub: '', hasSub: false, doPrimary: back, secondary: sv ? 'Clippings' : 'Saved Articles', doSecondary: other };
-      return { kicker: sv ? 'End of Saved Articles' : 'End of Clippings', title: sv ? 'That’s everything you saved.' : 'That’s all your clippings.',
-        text: sv ? 'A saved story leaves this list once you’ve read two-thirds of it, unless you’ve clipped it.' : 'Clippings stay until you take them out with the clip badge.',
+        primary: 'Back to today’s edition', primarySub: '', hasSub: false, doPrimary: back, secondary: sv ? 'Clippings Edition' : 'Saved Edition', doSecondary: other };
+      return { kicker: sv ? 'End of your Saved Edition' : 'End of your Clippings Edition', title: sv ? 'That’s everything you saved.' : 'That’s all your clippings.',
+        text: sv ? 'A saved story leaves this edition once you’ve read two-thirds of it, unless you’ve clipped it.' : 'Clipped stories stay until you take them out with the clip badge.',
         primary: 'Back to today’s edition', primarySub: '', hasSub: false, doPrimary: back, secondary: 'Back to the first story', doSecondary: restart };
     }
     if (st.kind === 'hole') return { kicker: 'The Rabbit Hole', title: 'Back to where you were.', text: '', primary: 'Back', primarySub: '', hasSub: false,
@@ -639,7 +639,7 @@ class Component extends DCLogic {
     else if (this.hinted && !this.hintedBack && sy > 0 && sy < open - 40) { this.hintedBack = true; this.showToast('Keep scrolling up to go back to the edition'); }
   }
   // Reading on until the middle of the screen is READ_AT of the way down the story's text (from its first card's
-  // top to its last text card's bottom) counts as reading it. A saved story then leaves Saved Articles, unless
+  // top to its last text card's bottom) counts as reading it. A saved story then leaves the Saved Edition, unless
   // it's clipped.
   readCheck(L, sy) {
     var st = this.state, s = this.storyS();
@@ -647,7 +647,7 @@ class Component extends DCLogic {
     var D = this.storyData(s), nT = D.cards.filter(function (c) { return !c.author; }).length, a = L.segs[0], z = L.segs[nT - 1];
     if (!a || !z || (sy + H / 2 - a.top) / Math.max(1, z.top + z.h - a.top) < READ_AT) return;
     var read = Object.assign({}, st.read), ch = { read: read }; read[s.id] = true;
-    if (st.saved[s.id] && !st.clipped[s.id]) { var saved = Object.assign({}, st.saved); delete saved[s.id]; ch.saved = saved; this.showToast('Read. Removed from Saved Articles'); }
+    if (st.saved[s.id] && !st.clipped[s.id]) { var saved = Object.assign({}, st.saved); delete saved[s.id]; ch.saved = saved; this.showToast('Read. Removed from your Saved Edition'); }
     this.setState(ch);
   }
   // Folded notes that stay open: a card counts as open once it has risen UNF_R up the screen (fully
@@ -1076,11 +1076,11 @@ class Component extends DCLogic {
       }
     }
     var end = this.endCard(), kind = st.kind;
-    // The masthead's links (round 23: in place of the count of saved stories): Saved Articles and Clippings
+    // The masthead's links (round 23: in place of the count of saved stories): the Saved Edition and the Clippings Edition
     // from the edition; from either of those, the way back and the other one.
     var link = function (label, icon, fn) { return { label: label, bm: icon === 'bm', clip: icon === 'clip', back: icon === 'back',
       go: function () { var q = self.state; if (q.story === null && !q.black && q.to === null && !self.recentDrag()) fn(); } }; };
-    var toSaved = link('Saved Articles', 'bm', function () { self.openShelf('saved'); }), toClips = link('Clippings', 'clip', function () { self.openShelf('clips'); });
+    var toSaved = link('Saved Edition', 'bm', function () { self.openShelf('saved'); }), toClips = link('Clippings Edition', 'clip', function () { self.openShelf('clips'); });
     var home = link('Today’s edition', 'back', function () { self.goBack(); });
     var links = kind === 'main' ? [toSaved, toClips] : kind === 'saved' ? [home, toClips] : kind === 'clips' ? [home, toSaved] : [];
     var nStories = function (n) { return n + (n === 1 ? ' story' : ' stories'); };
@@ -1140,7 +1140,7 @@ class Component extends DCLogic {
       mast: { adn: mastOpt === 'current', short: mastOpt === 'adn-editions', long: mastOpt === 'full-editions', twoCol: mastOpt !== 'full-editions' },
       curLayerStyle: curLayer, curImgs: curImgs,
       hasIncoming: st.to !== null, inLayerStyle: inLayer, inIsStory: !!inS, inImg: inImg,
-      edLabel: kind === 'saved' ? 'Saved Articles · ' + nStories(N) : kind === 'clips' ? 'Clippings · ' + nStories(N) : kind === 'hole' ? 'Down the rabbit hole' :
+      edLabel: kind === 'saved' ? 'Saved Edition · ' + nStories(N) : kind === 'clips' ? 'Clippings Edition · ' + nStories(N) : kind === 'hole' ? 'Down the rabbit hole' :
         'Thursday, Dec. 3 · ' + (st.ed === 0 ? 'Morning edition' : 'Edition ' + (st.ed + 1)),
       rootStyle: 'width: 390px; height: 844px; position: relative; overflow: hidden; background: #000000; font-family: Inter, system-ui, sans-serif; color: #FFFFFF; user-select: none; -webkit-user-select: none; touch-action: ' + (reading ? 'pan-y' : 'none') + ';',
       mastStyle: 'position: absolute; left: 20px; right: 16px; top: 22px; display: flex; align-items: flex-start; justify-content: space-between; text-shadow: 0 1px 6px rgba(0,0,0,0.5); filter: blur(' + (10 * k).toFixed(2) + 'px); opacity: ' + (1 - k).toFixed(3) + ';',

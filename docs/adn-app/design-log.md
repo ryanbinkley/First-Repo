@@ -1,4 +1,6 @@
-# ADN reader app: design log
+# ADN Editions: design log
+
+ADN Editions is the owner's name for the reader app (round 16). Earlier entries call it the reader app.
 
 A running record of the owner's reactions and observations, so the pieces can be woven into one concept later. Newest entries at the bottom of each section.
 
@@ -73,6 +75,13 @@ A running record of the owner's reactions and observations, so the pieces can be
   - "The gap between stories should be a little longer than the gap between story blocks, to signify the shift to a new story."
 - **The Rabbit Hole should stay on the story's subject** (round 14, with a screenshot): the Iditarod story's first related story was "Navy destroyer named for late Sen. Ted Stevens commissioned in Whittier". "This story has nothing to do with the Iditarod. Was it actually linked in the story somewhere?" It was: the reporter linked it from a line on the new CEO's background ("She was on the commissioning committees for the USS Ted Stevens, which was officially put into service in October"). The old rule put every linked story first, newest first, so this side link beat the Iditarod stories.
 - **Less space before The Rabbit Hole** (round 15, with a screenshot of the clemency story): "Too much space between the bio block and The Rabbit Hole. It should have a little more space than there is between the story and the bio block, but not this much."
+- **The name: ADN Editions** (round 16).
+- **What goes in an edition** (round 16): "Each one starts with saved articles, then new articles we recommend (based on the user onboarding we'll build next). We'll start with 8 articles per edition then adjust up or down based on user engagement."
+- **A third folding option** (round 16): "I love the folding but the animation is a bit much. Can you mock up a third option that has the unfolding animation but no re-folding."
+  - "On the main page, the cards stay open once unfolded. We can still see the very faint creases. Make them even fainter."
+  - "In-story, same thing. Once unfolded, everything stays that way, even if you scroll back up or down."
+- **The end of the edition in story mode** (round 16, all versions): "If you vertical scroll from story to story and get to the end of the edition, you get the same card as you do when you hit the end of the main page, with the option to extend if you want."
+- **Each next story opens like a story** (round 16, all versions): "When you vertical scroll from one story to another, the new story should start the way a story starts if you scroll up from the selection screen. Meaning it starts with the headline and subhead in a smaller card at the bottom, then scrolls up opening the story."
 
 ## What the owner liked
 
@@ -85,6 +94,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - The edition mockup direction overall (Dec. 3): "I like this direction." Specifically the **Anchorage Daily News masthead** and the **white story cards**.
 - The **folded notes with the blur halfway down the card** (Dec. 3, round 8): "the best version of the folded notes."
 - **Story mode's scrolling** (round 9): cards, photo gaps, caption cards and the photo dissolves worked as described.
+- **The folding** (round 16): "I love the folding," though the animation is a bit much.
 
 ## What the owner rejected, and why
 
@@ -103,6 +113,8 @@ A running record of the owner's reactions and observations, so the pieces can be
 | Sharp card corners | Round them (round 9). | Cards use a 10 px radius, captions 8 px. |
 | White caption cards (shaded, mat, plain italic) | Chose dark glass in italics (round 12). | Captions read as part of the photo, not the story. |
 | Captions narrower than the story cards | Match the card width (round 11). | Captions are 362 px, the same as story cards. |
+| Cards that fold again as they scroll away | "The animation is a bit much" (round 16). | A third option unfolds once and stays open; both folding versions stay up to compare. |
+| Finish the edition button at the end of story mode | Replaced (round 16) by the edition's own end card. | The end of an edition looks the same wherever the reader gets there. |
 
 ## Constraints and practical notes
 
@@ -132,7 +144,7 @@ A running record of the owner's reactions and observations, so the pieces can be
   - Then it scrolls on up. The photo fades to black over 300 px of scrolling, starting as the card's top nears the top of the screen. It stays black for 160 px while the card leaves. The next story's photo then fades in over 200 px, and its first card comes up from the bottom 20 px later.
   - From the Rabbit Hole's bottom to the next story's first card is 1,020 px, against 764 px between cards within a story.
   - The fades follow the scroll, so scrolling back reverses them. Moving into the next story moves the edition behind it too, so closing lands on that story's card.
-  - The Next story and Back to the edition buttons are gone (the close button stays). The note on where the layout comes from moved into The Rabbit Hole. The last story in the edition ends with Finish the edition.
+  - The Next story and Back to the edition buttons are gone (the close button stays). The note on where the layout comes from moved into The Rabbit Hole. The last story in the edition ended with Finish the edition (replaced in round 16 by the end card).
 - **Swipe zone (round 14):** sideways swipes change stories only once the bottom of the story's last text card is on screen. They keep working through the author card, The Rabbit Hole and the fade, until the next story's first card comes up.
   - Left is the next story in the edition, right the previous one.
   - The story slides with the finger. The other story's photo fades in and its first card slides in from the side to where it sits when that story opens. Letting go past 30% of the screen's width, or flicking, finishes the swipe; less springs back.
@@ -141,6 +153,21 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **End-card spacing (round 15):** the author card sits 16 px below the story's last card, and The Rabbit Hole 28 px below the author card (was 300). In the folded version, The Rabbit Hole now comes up flat behind the author card, as the author card does behind the story, instead of arriving as a folded square; it still folds away at the top.
 - **Related stories, on-topic links first (round 14):** when a story has a subsection (Iditarod, say), linked stories from that subsection come before side links, newest first within each group. Of the 16 stories, only the Iditarod story changed. Its Rabbit Hole is now Mark Nordman named interim CEO, Rob Urbach to step down, and the Expedition Class story. In production, Arc's story tags would make this match more precise than the URL's subsection.
 - **Related stories (round 8):** adn.com's section and tag RSS feeds came back empty, so the mockup uses (1) earlier ADN stories the reporter linked to in the text, newest first, with titles read from each linked page; (2) stories in today's feed sharing the section and headline words; (3) more from the same section; (4) failing all of those, what's next in the reader's edition. A production build should use the story tags in Arc's content API.
+- **Editions (round 16):** each edition is 8 stories: the reader's saved, unopened stories first (from any earlier edition), then stories they haven't been shown.
+  - In the mockup, "new" means the next of today's adn.com stories, Alaska first. A real build would rank them from the reader's onboarding answers, and the 8 would move up or down with engagement.
+  - The end card says what the next edition holds ("Your 4 saved, then 4 new"). Once nothing new is left, it says "That's everything so far" and offers the first story or the morning edition.
+  - Editions after the first are labeled Edition 2, Edition 3 and so on.
+- **Folded notes that stay open (round 16):** a third version alongside plain cards and folded notes.
+  - On the edition, a card unfolds as it is swiped in, as before, but never folds again. Cards already seen wait at the sides as small open cards, not folded squares.
+  - Creases are drawn at about 40% of the folded version's strength (0.035 against 0.09), with the highlight beside each crease faded to match.
+  - In story mode, captions and cards unfold as they come up the first time. Nothing folds at the top of the screen, and scrolling back up or down again shows everything open.
+  - Open story cards and captions show no crease marks. On a long text card a crease would only cross its first screen. This can change if the owner wants the creases there too.
+- **Opening the next story (round 16, all versions):** after The Rabbit Hole and the fade to black, the next story begins as it does from the edition.
+  - Its photo fades in with its edition card (headline and subhead, small, at the bottom, where it sits on the edition) over 200 px of scrolling.
+  - The card holds for 160 px, then stretches open over the next 448 px exactly as when swiping up from the edition, with the story drawn up inside it.
+  - In all: The Rabbit Hole holds for 240 px; the photo fades to black over 300 px, starting when the card's top is about 120 px from the top of the screen; black for 160; then the fade-in, hold and opening above.
+  - The fades and the opening follow the scroll, so scrolling back reverses them.
+- **End card in story mode (round 16, all versions):** after the edition's last story, the photo fades to black and the edition's end card fades in where it sits on the edition. Load a new edition fades to black, closes the story and lands on the new edition's first story card.
 
 ## References the owner responded to
 
@@ -168,11 +195,15 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 13: the next card comes up from the bottom when the card above has about 80 px left on screen; captions follow the card above more closely.
 - Dec. 3, round 14: the story screens run on from one story to the next. The Rabbit Hole pauses, scrolls away as the photo fades to black, and the next story's photo and first card come up. Past the end of a story's text, swipe left or right for the next or previous story. The Rabbit Hole now leads with linked stories on the story's own subject.
 - Dec. 3, round 15: The Rabbit Hole sits 28 px below the author card (was 300).
+- Dec. 3, round 16: renamed **ADN Editions**. 6 screens on two rows: plain cards, folded notes, and the new **folded notes that stay open** (unfold once, never fold again, fainter creases), each as an edition and in story mode. In every version, the next story opens from its small edition card, and reading past the edition's last story reaches the end card with Load a new edition. Editions lead with saved stories, then new ones, 8 in all. The Finish the edition button is gone.
 
 ## Open questions
 
 - When does a saved story stop carrying over? (Mockup: once the reader opens it.)
-- How many stories per edition, and how many editions a day?
+- How many editions a day? (Stories per edition: 8 to start, then adjusted with engagement, round 16.)
+- Which engagement signals move the edition size up or down: stories opened, stories finished, editions loaded?
+- What does onboarding ask, so new stories can be ranked for each reader?
+- Which folding version goes forward: plain cards, folded notes that fold again, or folded notes that stay open?
 - Who decides the order: editors, the reader's history, or both?
 - What happens to a carried-over story that has been updated since the reader saved it?
 - Does "browse past" mean the story is gone for good, or available somewhere?

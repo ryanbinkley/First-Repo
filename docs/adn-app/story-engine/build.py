@@ -31,13 +31,20 @@ CARD = '''<sc-if value="{{ c.isStory }}" hint-placeholder-val="{{ true }}">
 </div>
 </sc-if>
 <sc-if value="{{ c.isEnd }}" hint-placeholder-val="{{ false }}">
-<div style="font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ end.kicker }}</div>
+__ENDCARD__
+</sc-if>'''
+
+# The end-of-edition card's content: on the edition (end.*) and at the end of the story column (round 16).
+ENDCARD = '''<div style="font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ end.kicker }}</div>
 <div style="margin-top: 10px; font-family: Newsreader, Georgia, serif; font-size: 23px; font-weight: 600; line-height: 1.15; color: #141414">{{ end.title }}</div>
 <div style="margin-top: 10px; font-size: 13px; line-height: 1.45; color: #4A4A4A">{{ end.text }}</div>
 <div style="flex: 1"></div>
 <button type="button" onClick="{{ end.doPrimary }}" style="margin-top: 12px; width: 100%; min-height: 52px; padding: 7px 10px; border-radius: 10px; border: none; background: #141414; color: #FFFFFF; font-family: Inter, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px"><span style="font-size: 13px; font-weight: 600">{{ end.primary }}</span><sc-if value="{{ end.hasSub }}" hint-placeholder-val="{{ true }}"><span style="font-size: 11px; font-weight: 500; color: rgba(255,255,255,0.7)">{{ end.primarySub }}</span></sc-if></button>
 <button type="button" onClick="{{ end.doSecondary }}" style="margin-top: 6px; width: 100%; height: 40px; border-radius: 10px; border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A; font-family: Inter, sans-serif; font-size: 12.5px; font-weight: 600">{{ end.secondary }}</button>
-</sc-if>'''
+'''
+def endcard(p):
+    return ENDCARD.replace('{{ end.', '{{ ' + p + '.')
+CARD = CARD.replace('__ENDCARD__', endcard('end'))
 
 def edcol(side, lst):
     return ('<div style="{{ c.F.' + side + ' }}">\n<sc-for list="{{ c.F.' + lst + ' }}" as="tl" hint-placeholder-count="2">\n<div style="{{ tl.style }}">\n'
@@ -95,7 +102,7 @@ STORY = '''<sc-if value="{{ sv.on }}" hint-placeholder-val="{{ false }}">
 <div style="{{ sv.inc.photoWrap }}"><sc-if value="{{ sv.inc.fill }}" hint-placeholder-val="{{ true }}"><img src="{{ sv.inc.src }}" alt="" draggable="false" style="{{ sv.inc.fillStyle }}"></sc-if><img src="{{ sv.inc.src }}" alt="" draggable="false" style="{{ sv.inc.style }}"></div>
 <div style="{{ sv.inc.card }}">__INCCARD__</div>
 </sc-if>
-<sc-if value="{{ sv.showWin }}" hint-placeholder-val="{{ false }}"><div style="{{ sv.win }}"><div style="{{ sv.winEd }}">__EDCOPY__</div><div style="{{ sv.winStory }}">__FIRSTCARD__</div></div></sc-if>
+<sc-if value="{{ sv.w.on }}" hint-placeholder-val="{{ false }}"><div style="{{ sv.w.win }}"><div style="{{ sv.w.winEd }}">__EDCOPY__</div><div style="{{ sv.w.winStory }}">__FIRSTCARD__</div></div></sc-if>
 <div class="adn-scroll" style="{{ sv.scroll }}" onScroll="{{ sv.onScroll }}">
 <div style="{{ sv.content }}">
 <sc-for list="{{ sv.chain }}" as="cs" hint-placeholder-count="1">
@@ -125,13 +132,13 @@ STORY = '''<sc-if value="{{ sv.on }}" hint-placeholder-val="{{ false }}">
 </div>
 <div style="{{ cs.pause }}"></div>
 </div>
-<sc-if value="{{ cs.last }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ cs.finish }}" style="margin-top: 14px; width: 100%; height: 48px; border-radius: 10px; border: none; background: #FAFAF8; color: #141414; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">Finish the edition__ARROW__</button></sc-if>
 <div style="{{ cs.after }}"></div>
 </sc-if>
 </div>
 </sc-for>
 </div>
 </div>
+<sc-if value="{{ sv.endc.on }}" hint-placeholder-val="{{ false }}"><div style="{{ sv.endc.style }}">__ENDC__</div></sc-if>
 <button type="button" onClick="{{ sv.close }}" aria-label="Close story" style="{{ sv.closeStyle }}">__CLOSE__</button>
 </div>
 </sc-if>'''
@@ -142,7 +149,7 @@ EDCOPY = ('<div style="display: flex; align-items: center; justify-content: spac
   '<div style="flex: 1"></div><div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #E3E3E0; font-size: 11px; color: #6B6B6B">{{ sv.ed.meta }}</div>'
   '<div aria-hidden="true" style="margin-top: 12px; display: flex; gap: 8px"><div style="flex: 1; height: 44px; box-sizing: border-box; border-radius: 10px; border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">__BOOK__{{ sv.ed.saveLabel }}</div>'
   '<div style="flex: 1; height: 44px; border-radius: 10px; background: #141414; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">Read__ARROW__</div></div>')
-STORY = (STORY.replace('__EDCOPY__', EDCOPY).replace('__FIRSTCARD__', storycard('sv', 'sv.first')).replace('__INCCARD__', storycard('sv.inc', 'sv.inc.first'))
+STORY = (STORY.replace('__EDCOPY__', EDCOPY.replace('{{ sv.ed.', '{{ sv.w.ed.')).replace('__FIRSTCARD__', storycard('sv.w', 'sv.w.first')).replace('__ENDC__', endcard('sv.endc.e')).replace('__INCCARD__', storycard('sv.inc', 'sv.inc.first'))
          .replace('__STORYCARD__', storycard('cs', 'b')).replace('__FOLDCARD__', folded('b.F', storycard('cs', 'b')))
          .replace('__CAPTION__', CAPTION).replace('__FOLDCAP__', folded('b.cap.F', CAPTION))
          .replace('__RELATED__', RELATED).replace('__FOLDREL__', folded('cs.end.F', RELATED)))
@@ -221,9 +228,10 @@ __LOGIC__
 '''
 TEMPLATE = TEMPLATE.replace('__EDLEFT__', edcol('left', 'lt')).replace('__EDRIGHT__', edcol('right', 'rt')).replace('__STORY__', STORY)
 
-def props(tr, fold, edge, story):
+def props(tr, fold, edge, story, refold):
     return json.dumps({"transition": {"editor": "enum", "options": ["fade", "opposite"], "default": tr, "section": "Motion"},
       "fold": {"editor": "boolean", "default": fold, "section": "Cards"},
+      "refold": {"editor": "boolean", "default": refold, "section": "Cards"},
       "blurEdge": {"editor": "enum", "options": ["top", "middle"], "default": edge, "section": "Photos"},
       "cardPosition": {"editor": "enum", "options": ["low", "center"], "default": "low", "section": "Layout"},
       "showDek": {"editor": "boolean", "default": True, "section": "Layout"},
@@ -233,20 +241,23 @@ def props(tr, fold, edge, story):
       "captionStyle": {"editor": "enum", "options": ["glass", "shaded", "mat", "italic"], "default": "glass", "section": "Story"},
       "$preview": {"width": 390, "height": 844}})
 
-VARIANTS = [('Edition.dc.html', 'Edition: plain cards', 'fade', False, 'top', 'none'),
-            ('FoldedMid.dc.html', 'Edition: folded notes', 'fade', True, 'middle', 'none'),
-            ('StoryPlain.dc.html', 'Story mode: plain cards', 'fade', False, 'top', 'iditarod-names'),
-            ('StoryFolded.dc.html', 'Story mode: folded notes', 'fade', True, 'middle', 'iditarod-names')]
+VARIANTS = [('Edition.dc.html', 'Edition: plain cards', 'fade', False, 'top', 'none', True),
+            ('FoldedMid.dc.html', 'Edition: folded notes', 'fade', True, 'middle', 'none', True),
+            ('UnfoldEdition.dc.html', 'Edition: folded notes that stay open', 'fade', True, 'middle', 'none', False),
+            ('StoryPlain.dc.html', 'Story mode: plain cards', 'fade', False, 'top', 'iditarod-names', True),
+            ('StoryFolded.dc.html', 'Story mode: folded notes', 'fade', True, 'middle', 'iditarod-names', True),
+            ('UnfoldStory.dc.html', 'Story mode: folded notes that stay open', 'fade', True, 'middle', 'iditarod-names', False)]
 if __name__ == '__main__':
     import sys
     out = sys.argv[1] if len(sys.argv) > 1 else 'canvas3/project/'
-    for fn, title, tr, fold, edge, story in VARIANTS:
+    for fn, title, tr, fold, edge, story, refold in VARIANTS:
         js = LOGIC.replace('__DATA__', DATA)
         js = (js.replace("this.opt('transition', 'fade')", "this.opt('transition', '%s')" % tr)
                 .replace("this.opt('fold', false)", "this.opt('fold', %s)" % ('true' if fold else 'false'))
                 .replace("this.opt('blurEdge', 'top')", "this.opt('blurEdge', '%s')" % edge)
-                .replace("this.opt('openStory', 'none')", "this.opt('openStory', '%s')" % story))
-        h = TEMPLATE.replace('__TITLE__', title).replace('__PROPS__', props(tr, fold, edge, story)).replace('__LOGIC__', js)
+                .replace("this.opt('openStory', 'none')", "this.opt('openStory', '%s')" % story)
+                .replace("this.opt('refold', true)", "this.opt('refold', %s)" % ('true' if refold else 'false')))
+        h = TEMPLATE.replace('__TITLE__', title).replace('__PROPS__', props(tr, fold, edge, story, refold)).replace('__LOGIC__', js)
         h = (h.replace('__BOOKSM__', SVG(BOOK, 12, '#FFFFFF')).replace('__BOOKS__', SVG(BOOK, 14)).replace('__BOOK__', SVG(BOOK, 16))
               .replace('__ARROW__', SVG(ARROW, 16)).replace('__CLOSE__', SVG(CLOSE, 20)))
         left = set(re.findall(r'__[A-Z]+__', h))

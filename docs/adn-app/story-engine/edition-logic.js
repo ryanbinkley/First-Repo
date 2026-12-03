@@ -16,15 +16,21 @@ var CAP_Y = 548, CAP_BOTTOM = 60, CAP_W = S_W, GAP_A = 480, NEXT_AT = 80, OVER =
 var END_GAP = 28;
 // From the bottom of one card to the top of the next: the whole screen less NEXT_AT.
 var GAP_TOTAL = H - NEXT_AT;
-// Between stories (round 14), the story column keeps going into the next story in the edition. The Rabbit
-// Hole stops once it is all on screen, its bottom CAP_BOTTOM above the bottom of the screen like a caption,
-// and holds there for PAUSE pixels of scrolling. Then it scrolls on up. As it reaches the top the photo fades
-// to black, the screen stays black for a moment while the card leaves, the next story's photo fades in, and
-// that story's first card comes up from the bottom. From the Rabbit Hole's bottom to the next story's first
-// card is STORY_GAP, a little more than GAP_TOTAL between cards. The fades are placed by how far the reader
-// is from that card coming on screen: the photo fades out from OUT_A to OUT_B pixels before it, and the next
-// story's photo fades in from IN_A to IN_B pixels before it.
-var PAUSE = 240, STORY_GAP = 1020, OUT_A = 680, OUT_B = 380, IN_A = 220, IN_B = 20;
+// Between stories (rounds 14 and 16), the story column keeps going into the next story in the edition. The
+// Rabbit Hole stops once it is all on screen, its bottom CAP_BOTTOM above the bottom of the screen like a
+// caption, and holds there for PAUSE pixels of scrolling. Then it scrolls on up. When its bottom is RH_FADE_B
+// from the top, the photo starts fading to black (over OUT_D pixels of scrolling); the screen stays black for
+// BLACK_D while the card leaves; then the next story's photo fades in over IN_D with its edition card low on
+// the screen, as on the edition (the owner's request, round 16). After HOLD more, scrolling opens that card
+// into the story the way swiping up on the edition does: its top follows the scroll up to S_TOP. After the
+// last story, the same fade brings in the end-of-edition card. (Distances in tl().)
+var PAUSE = 240, OUT_D = 300, BLACK_D = 160, IN_D = 200, HOLD = 160, RH_FADE_B = 500;
+// Editions (round 16): each starts with the reader's saved stories (any not opened yet), then new stories
+// recommended for them, EDITION_SIZE in all. The mockup recommends today's stories in order (EDITIONS[1]);
+// onboarding will drive this. The owner will move the size up or down with engagement.
+var EDITION_SIZE = 8;
+// Folded notes: the creases of an open card, and the fainter ones of the version that stays open (round 16).
+var CREASE = 0.09, CREASE_FAINT = 0.035;
 // Sideways swipes in a story move to the next or previous story, but only once its text has ended
 // (the owner's mark, round 14). Letting go past SWIPE_AT of the screen's width, or flicking, finishes it.
 var SWIPE_MS = 420, SWIPE_AT = 0.3;
@@ -60,10 +66,11 @@ function noop() {}
 var NOHEAD = { kicker: '', title: '', dek: '', hasDek: false, byline: '', meta: '', saveLabel: '', save: noop };
 var NOFIRST = { head: true, paras: [], author: false, au: NOAU };
 var NOEND = { wrap: '', flat: '', foldOn: false, F: NOF };
-var NOCS = Object.assign({ full: false, box: '', cards: [], endGap: '', endwrap: '', end: NOEND, pause: '', rel: { head: '', sub: '', items: [] }, link: '', last: false, finish: noop, after: '' }, NOHEAD);
+var NOCS = Object.assign({ full: false, box: '', cards: [], endGap: '', endwrap: '', end: NOEND, pause: '', rel: { head: '', sub: '', items: [] }, link: '', after: '' }, NOHEAD);
 var NOINC = Object.assign({ on: false, first: NOFIRST, photoWrap: '', fill: false, fillStyle: '', style: '', src: '', card: '' }, NOHEAD);
-var NOSV = Object.assign({ on: false, bg: '', bgs: [], inc: NOINC, showWin: false, win: '', winStory: '', winEd: '', first: NOFIRST, ed: {}, scroll: '', content: '',
-  onScroll: noop, chain: [], gapA: '', closeStyle: '', close: noop }, NOHEAD);
+var NOWIN = Object.assign({ on: false, first: NOFIRST, win: '', winStory: '', winEd: '', ed: { kicker: '', title: '', dek: '', showDek: false, carried: false, badge: '', meta: '', saveLabel: '' } }, NOHEAD);
+var NOENDC = { on: false, style: '', e: { kicker: '', title: '', text: '', primary: '', primarySub: '', hasSub: false, doPrimary: noop, secondary: '', doSecondary: noop } };
+var NOSV = { on: false, bg: '', bgs: [], inc: NOINC, w: NOWIN, endc: NOENDC, scroll: '', content: '', onScroll: noop, chain: [], gapA: '', closeStyle: '', close: noop };
 function easeOut(k) { return 1 - Math.pow(1 - k, 3); }
 function ease(k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -130,9 +137,10 @@ function sheet(o) {
   var back = 'background: #F1F0EB; background-image: linear-gradient(90deg, rgba(0,0,0,0) 78%, rgba(0,0,0,0.07)), linear-gradient(180deg, rgba(0,0,0,0) 78%, rgba(0,0,0,0.07)), linear-gradient(135deg, rgba(255,255,255,0.55), rgba(255,255,255,0) 60%); box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.10);';
   function shade(angle, axis, row, col) {
     var sn = Math.abs(Math.sin(angle * Math.PI / 180)), layers = [], c = crease.toFixed(3), c7 = (crease * 0.7).toFixed(3);
-    if (crease && row === 1) layers.push('linear-gradient(180deg, rgba(0,0,0,' + c + ') 0px, rgba(0,0,0,0) 3px, rgba(255,255,255,0.5) 3px, rgba(255,255,255,0) 6px)');
+    var hl = (0.5 * Math.min(1, crease / CREASE)).toFixed(3);
+    if (crease && row === 1) layers.push('linear-gradient(180deg, rgba(0,0,0,' + c + ') 0px, rgba(0,0,0,0) 3px, rgba(255,255,255,' + hl + ') 3px, rgba(255,255,255,0) 6px)');
     if (crease && row === 0) layers.push('linear-gradient(0deg, rgba(0,0,0,' + c7 + ') 0px, rgba(0,0,0,0) 4px)');
-    if (crease && col === 1) layers.push('linear-gradient(90deg, rgba(0,0,0,' + c + ') 0px, rgba(0,0,0,0) 3px, rgba(255,255,255,0.5) 3px, rgba(255,255,255,0) 6px)');
+    if (crease && col === 1) layers.push('linear-gradient(90deg, rgba(0,0,0,' + c + ') 0px, rgba(0,0,0,0) 3px, rgba(255,255,255,' + hl + ') 3px, rgba(255,255,255,0) 6px)');
     if (crease && col === 0) layers.push('linear-gradient(270deg, rgba(0,0,0,' + c7 + ') 0px, rgba(0,0,0,0) 4px)');
     if (sn > 0.002) layers.push('linear-gradient(' + (axis === 'x' ? '180deg' : '90deg') + ', rgba(0,0,0,' + (0.28 * sn).toFixed(3) + '), rgba(0,0,0,' + (0.1 * sn).toFixed(3) + '))');
     return 'position: absolute; inset: 0; pointer-events: none;' + (layers.length ? ' background: ' + layers.join(', ') + ';' : '');
@@ -160,14 +168,14 @@ function sheet(o) {
 // opens left to right first and then top to bottom.
 function paperFold(g, flap, w, hs, ch, offY, pad, r, rt, rb, skin) {
   var ka = clamp((g - 0.5) / 0.5, 0, 1), kb = clamp(g / 0.5, 0, 1);
-  var S = sheet({ w: w, h: hs, a: A_MAX * ease(ka), b: B_MAX * ease(kb), lift: ka, flap: flap, crease: 0.09 * clamp(g * 4, 0, 1), cw: w, ch: ch, offY: offY, inner: pad + ' ' + (skin || 'background: ' + PAPER + '; color: #141414;'), r: r, rt: rt, rb: rb });
+  var S = sheet({ w: w, h: hs, a: A_MAX * ease(ka), b: B_MAX * ease(kb), lift: ka, flap: flap, crease: CREASE * clamp(g * 4, 0, 1), cw: w, ch: ch, offY: offY, inner: pad + ' ' + (skin || 'background: ' + PAPER + '; color: #141414;'), r: r, rt: rt, rb: rb });
   S.box = 'position: absolute; left: 0; top: ' + offY.toFixed(1) + 'px; width: ' + w + 'px; height: ' + hs.toFixed(1) + 'px; perspective: 1400px; pointer-events: none; z-index: 3;';
   return S;
 }
 class Component extends DCLogic {
   constructor(props) {
     super(props);
-    var saved = {};
+    var saved = {}, self0 = this;
     EDITIONS[0].forEach(function (s) { if (s.carried) saved[s.id] = true; });
     // A board can open straight into a story, or start at the end of the edition.
     var id = this.opt('openStory', 'none'), ed = 0, list = EDITIONS[0], idx = 0, story = null, opened = {};
@@ -180,11 +188,16 @@ class Component extends DCLogic {
     this.state = { ed: ed, list: list, idx: idx, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, poses: [],
       inPose: null, saved: saved, passed: {}, opened: opened, toast: '', black: 0,
       story: story, sph: story === null ? null : 'open', op: story === null ? 0 : 1, sy: 0, lay: null,
-      chain0: story === null ? 0 : story, chainEnd: story === null ? 0 : Math.min(list.length - 1, story + 1), sw: null, bgSnap: false };
+      chain0: story === null ? 0 : story, chainEnd: story === null ? 0 : Math.min(list.length - 1, story + 1), sw: null, bgSnap: false,
+      unf: {}, shown: {} };
+    if (ed === 1) EDITIONS[1].forEach(function (s) { self0.state.shown[s.id] = true; });
+    this.state.unf = this.markUnf(idx);
     this.state.poses = [this.pose(idx, 0)];
     this.startX = null; this.swX = null;
     // Measured sizes the story layout depends on (caption heights, a story's whole height), by story.
     this.hc = {};
+    // Folded notes that stay open: the story cards and captions that have opened, by story.
+    this.unfS = {};
     this.timers = [];
   }
   componentDidMount() {
@@ -199,6 +212,13 @@ class Component extends DCLogic {
   }
   later(ms, fn) { this.timers.push(setTimeout(fn, ms)); }
   opt(name, def) { var v = this.props[name]; return v === undefined || v === null ? def : v; }
+  // The cards that have been in the middle of the screen, so opened. In the version that stays open
+  // (refold off) they stay open from then on.
+  markUnf(i, list, ed) {
+    var st = this.state, L = list || st.list, unf = Object.assign({}, st.unf || {});
+    unf[i < L.length ? L[i].id : 'end' + (ed === undefined ? st.ed : ed)] = true;
+    return unf;
+  }
   E() { return this.state.list; }
   n() { return this.E().length; }
   // Advance the visible photo to its next waypoint.
@@ -236,7 +256,7 @@ class Component extends DCLogic {
     var inPose = this.state.inPose || this.pose(to, 0);
     this.setState({ to: to, passed: passed, inPose: inPose });
     this.tween(-dir * W, 1, function () {
-      self.setState({ idx: to, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, poses: [inPose], inPose: null, snap: 0 });
+      self.setState({ idx: to, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, poses: [inPose], inPose: null, snap: 0, unf: self.markUnf(to) });
       setTimeout(function () { self.setState({ snap: -1 }); self.step(); }, 60);
     }, fromRest);
   }
@@ -259,23 +279,64 @@ class Component extends DCLogic {
   }
   // Saved stories the reader hasn't opened yet. They lead the next edition.
   carry() {
-    var st = this.state;
-    return EDITIONS[0].filter(function (s) { return st.saved[s.id] && !st.opened[s.id]; })
+    var st = this.state, seen = {};
+    return EDITIONS[0].concat(EDITIONS[1]).filter(function (s) { var ok = st.saved[s.id] && !st.opened[s.id] && !seen[s.id]; seen[s.id] = true; return ok; })
       .map(function (s) { return Object.assign({}, s, { carried: true, badge: 'You saved this' }); });
   }
-  switchEdition(ed, list, toast) {
+  // New stories not yet in an edition, in the order they are recommended.
+  fresh() {
+    var st = this.state;
+    return EDITIONS[1].filter(function (s) { return !st.shown[s.id]; });
+  }
+  // The next edition: saved stories first, then new ones, EDITION_SIZE in all.
+  nextEdition() {
+    var c = this.carry().slice(0, EDITION_SIZE), f = this.fresh().slice(0, EDITION_SIZE - c.length);
+    return { saved: c, fresh: f, list: c.concat(f) };
+  }
+  switchEdition(ed, list, toast, extra) {
     var self = this;
     this.setState({ black: 1 });
     this.later(DUR, function () {
-      self.setState({ ed: ed, list: list, idx: 0, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, passed: {}, inPose: null, poses: [self.poseOf(list[0], 0)], snap: 0 });
+      self.setState(Object.assign({ ed: ed, list: list, idx: 0, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, passed: {}, inPose: null, poses: [self.poseOf(list[0], 0)], snap: 0,
+        unf: self.markUnf(0, list, ed) }, extra || {}));
       self.later(80, function () { self.setState({ black: 0, snap: -1 }); self.step(); if (toast) self.showToast(toast); });
     });
   }
   loadNext() {
-    var c = this.carry();
-    this.switchEdition(1, c.concat(EDITIONS[1]), c.length ? 'Your ' + c.length + ' saved ' + (c.length === 1 ? 'story leads' : 'stories lead') + ' this edition' : 'More of today: ' + EDITIONS[1].length + ' new stories');
+    var N = this.nextEdition(), shown = Object.assign({}, this.state.shown), nc = N.saved.length;
+    N.fresh.forEach(function (s) { shown[s.id] = true; });
+    this.switchEdition(this.state.ed + 1, N.list, nc ? 'Your ' + nc + ' saved ' + (nc === 1 ? 'story leads' : 'stories lead') + ' this edition' : N.fresh.length + ' new stories', { shown: shown });
   }
-  backToMorning() { this.switchEdition(0, EDITIONS[0], 'Back to the morning edition'); }
+  backToMorning() { this.switchEdition(0, EDITIONS[0], 'Back to the morning edition', { shown: {} }); }
+  // The end of the edition: caught up, with the choice to keep going. The same card ends the edition's
+  // swipe and the story column (round 16).
+  endCard(inStory) {
+    var self = this, st = this.state, N = this.n(), nCarry = this.carry().length, X = this.nextEdition();
+    var act = function (fn) { return inStory ? function () { self.fromStory(fn); } : fn; };
+    var restart = act(function () { self.restart(); }), next = act(function () { self.loadNext(); }), morning = act(function () { self.backToMorning(); });
+    if (X.fresh.length) {
+      var nc = X.saved.length, nf = X.fresh.length;
+      return { kicker: 'End of this edition', title: 'You’re caught up.',
+        text: 'That’s all ' + N + ' stories in ' + (st.ed === 0 ? 'the morning edition' : 'this edition') + '.' + (nCarry ? ' The ' + (nCarry === 1 ? 'one' : nCarry) + ' you saved will lead the next one.' : ''),
+        primary: 'Load a new edition', primarySub: nc ? 'Your ' + nc + ' saved, then ' + nf + ' new' : nf + ' new stories from today', hasSub: true,
+        doPrimary: next, secondary: 'Back to the first story', doSecondary: restart };
+    }
+    return { kicker: 'End of this edition', title: 'That’s everything so far.',
+      text: 'You’ve seen today’s stories from adn.com. New ones arrive in the noon edition.',
+      primary: 'Back to the first story', primarySub: '', hasSub: false,
+      doPrimary: restart, secondary: 'Back to the morning edition', doSecondary: morning };
+  }
+  // From the end card in a story: fade to black, close the story, then do what was asked on the edition.
+  fromStory(fn) {
+    var self = this;
+    if (this.state.black) return;
+    this.setState({ black: 1 });
+    this.later(DUR, function () {
+      self.setState({ story: null, sph: null, op: 0, lay: null, sy: 0, sw: null });
+      fn();
+      self.later(DUR + 120, function () { if (self.state.black && self.state.story === null) self.setState({ black: 0 }); });
+    });
+  }
   // Opening is one number, op: 0 is the card in the edition, 1 is the story filling the screen. The card
   // stretches (its top rises over the masthead, which blurs away; it widens and runs off the bottom) and
   // the story is drawn up inside it, headline first, as if the full card were already there.
@@ -318,7 +379,7 @@ class Component extends DCLogic {
   closeStory(next) {
     var self = this;
     if (this.state.sph !== 'open') return;
-    this.setState({ sph: 'leaving' });
+    this.setState({ sph: 'leaving', op: this.cw && this.cw.on ? this.cw.op : 1 });
     this.later(220, function () {
       self.setState({ sph: 'closing' });
       self.tweenOp(0, CLOSE_MS, ease, function () {
@@ -342,8 +403,10 @@ class Component extends DCLogic {
       var sk = list[st.chain0 + k];
       if (sk && L.segs.length) this.hc[sk.id] = { caps: L.caps.map(function (c) { return c.h; }), h: L.h };
     }
-    var sy = el.scrollTop, ch = { sy: sy, lay: { stories: stories } }, active = st.chain0;
-    for (var k2 = 1; k2 < stories.length; k2++) if (stories[k2].top - sy <= H) active = st.chain0 + k2;
+    var sy = el.scrollTop, ch = { sy: sy, lay: { stories: stories } }, active = st.chain0, T = this.tl();
+    // The next story is the one being read once its photo starts fading in.
+    for (var k2 = 1; k2 < stories.length; k2++) if (sy >= stories[k2].top - S_TOP - T.open - HOLD - IN_D) active = st.chain0 + k2;
+    if (this.opt('fold', false) && !this.opt('refold', true)) this.markOpened(stories, sy);
     if (st.story !== null && st.sph === 'open' && active !== st.story) Object.assign(ch, this.enterStory(active));
     this.setState(ch);
     // The first time a reader reaches the end of a story's text, say that they can swipe.
@@ -354,13 +417,28 @@ class Component extends DCLogic {
       this.showToast(hasNext && hasPrev ? 'Swipe left for the next story, right for the previous one' : hasNext ? 'Swipe left for the next story' : 'Swipe right for the previous story');
     }
   }
+  // Folded notes that stay open: a card counts as open once it has risen UNF_R up the screen (fully
+  // unfolded), a caption once it has reached its stop. From then on they are drawn flat.
+  markOpened(stories, sy) {
+    var self = this, list = this.E(), c0 = this.state.chain0;
+    stories.forEach(function (L, k) {
+      var s = list[c0 + k];
+      if (!s || !L.segs.length) return;
+      self.storyData(s).cards.forEach(function (c, j) {
+        var Lj = L.segs[j];
+        if (Lj && j > 0 && Lj.top - sy <= H - UNF_R) self.unfS[s.id + ':c' + j] = true;
+        var Gp = L.gaps[j], C = L.caps[j];
+        if (c.gap && Gp && C && Gp.top + GAP_A - sy <= H - CAP_BOTTOM - C.h) self.unfS[s.id + ':p' + j] = true;
+      });
+    });
+  }
   // Moving into another story in the column: the edition behind follows, so closing lands on its card.
   enterStory(i) {
     var st = this.state, list = this.E(), s = list[i];
     var opened = Object.assign({}, st.opened), passed = Object.assign({}, st.passed);
     opened[s.id] = true;
     if (st.story !== null && i > st.story) for (var k = st.story; k < i; k++) passed[list[k].id] = true;
-    return { story: i, idx: i, photo: 0, prevPhoto: -1, poses: [this.pose(i, 0)], opened: opened, passed: passed,
+    return { story: i, idx: i, photo: 0, prevPhoto: -1, poses: [this.pose(i, 0)], opened: opened, passed: passed, unf: this.markUnf(i),
       chainEnd: Math.max(st.chainEnd, Math.min(list.length - 1, i + 1)) };
   }
   // Sideways swipes in a story (only past the end of its text): left for the next story, right for the
@@ -449,9 +527,9 @@ class Component extends DCLogic {
   // An edition card folded twice: first the bottom half up over the top, then the right half over the left.
   // t = 1 (off to the side) is fully folded into a small blank square; t = 0 (center) is flat.
   // Coming in, it opens left-to-right first, then top-to-bottom.
-  fold(t, cardH, on) {
+  fold(t, cardH, on, crease) {
     var ka = on ? clamp((t - 0.5) / 0.5, 0, 1) : 0, kb = on ? clamp(t / 0.5, 0, 1) : 0;
-    return sheet({ w: CARD_W, h: cardH, a: A_MAX * ease(ka), b: B_MAX * ease(kb), lift: ka, flap: 'bottom', crease: on ? 0.09 : 0,
+    return sheet({ w: CARD_W, h: cardH, a: A_MAX * ease(ka), b: B_MAX * ease(kb), lift: ka, flap: 'bottom', crease: on ? (crease === undefined ? CREASE : crease) : 0,
       cw: CARD_W, ch: cardH, offY: 0, inner: 'padding: 18px 18px 16px; display: flex; flex-direction: column; background: ' + PAPER + ';', r: RADIUS, rt: true, rb: true });
   }
   // The parts of a story that don't change while reading it: its cards (text between photos), photos,
@@ -493,6 +571,13 @@ class Component extends DCLogic {
     this.cache[s.id] = D;
     return D;
   }
+  // Scroll distances between stories. open: how far the edition card's top travels to open (as when swiping
+  // up on the edition); X: from the photo starting to fade out to the next story being open; gap: from the
+  // Rabbit Hole's bottom (after its pause) to the next story's first card.
+  tl() {
+    var open = this.geom().cardTop - S_TOP, X = open + HOLD + IN_D + BLACK_D + OUT_D;
+    return { open: open, X: X, gap: X + S_TOP - RH_FADE_B };
+  }
   // The story's heading, for the top of its first card.
   headOf(s, D) {
     var self = this, nPh = D.photos.length;
@@ -510,18 +595,24 @@ class Component extends DCLogic {
   // One story in the scrolling column: its cards, photo gaps and captions, then The Rabbit Hole, which
   // pauses, and the gap before the next story. k is its place in the column (0 for the story opened).
   chainStory(s, i, k, L, skin, fold) {
-    var self = this, list = this.E(), sy = this.state.sy, D = this.storyData(s), hc = this.hc[s.id];
+    var self = this, list = this.E(), sy = this.state.sy, D = this.storyData(s), hc = this.hc[s.id], TL = this.tl();
+    var refold = this.opt('refold', true), unfS = this.unfS;
+    // A story reached by scrolling opens from its edition card (see storyVals); its own first card is
+    // hidden until that card has finished opening exactly where this one sits.
+    var hideHead = k > 0 && (!L || sy < L.top - S_TOP);
     var cards = D.cards.map(function (c, j) {
       var Lj = L && L.segs[j], flat = CARD_BASE + ' ' + CARD_PAD, F = NOF, foldOn = false;
-      if (fold && Lj && Lj.h > 0) {
+      if (j === 0 && hideHead) flat += ' visibility: hidden;';
+      // Folded notes that stay open: once a card has opened it is drawn flat from then on.
+      if (fold && Lj && Lj.h > 0 && !(!refold && unfS[s.id + ':c' + j])) {
         var top = Lj.top - sy, h = Lj.h, bot = top + h;
         var start = j === 0 && k === 0 ? Math.min(FOLD_START, S_TOP + h) : FOLD_START;
-        if ((j > 0 || k > 0) && !c.author && top > H - UNF_R && top < H + 40) {
+        if (j > 0 && !c.author && top > H - UNF_R && top < H + 40) {
           // Rising from the bottom: its first stretch arrives as a folded square and opens up.
           var UH = Math.min(h, UNF_R + 30);
           F = paperFold(1 - clamp((H - top) / UNF_R, 0, 1), 'bottom', S_W, UH, h, 0, CARD_PAD, RADIUS, true, UH >= h); foldOn = true;
           flat += ' clip-path: inset(' + UH + 'px 0 0 0);';
-        } else if (bot < start && bot > -60) {
+        } else if (refold && bot < start && bot > -60 && !(j === 0 && hideHead)) {
           // Near the top: what's left on screen folds down on itself, then in half again.
           var FH = Math.min(h, FOLD_START);
           F = paperFold(clamp((start - bot) / Math.max(60, start - FOLD_END), 0, 1), 'top', S_W, FH, h, h - FH, CARD_PAD, RADIUS, FH >= h, true); foldOn = true;
@@ -538,7 +629,7 @@ class Component extends DCLogic {
         var lo = capTop + capH * 0.35, op = clamp((next - lo) / (H - CAP_BOTTOM + 24 - lo), 0, 1);
         var box = 'box-sizing: border-box; width: ' + CAP_W + 'px; ' + CAP_PAD + ' border-radius: ' + CAP_RADIUS + 'px; ' + skin.box;
         var CF = NOF, cOn = false;
-        if (fold && Gp && C) {
+        if (fold && Gp && C && !(!refold && unfS[s.id + ':p' + j])) {
           var nat = Gp.top + GAP_A - sy, cu = clamp((H - nat) / (H - capTop), 0, 1);
           if (cu < 1 && nat < H + 20) { CF = paperFold(1 - cu, 'bottom', CAP_W, capH, capH, 0, CAP_PAD, CAP_RADIUS, true, true, skin.fold); cOn = true; box += ' visibility: hidden;'; }
         }
@@ -569,7 +660,7 @@ class Component extends DCLogic {
     var T = Math.max(S_TOP, H - CAP_BOTTOM - rhH), rhTop = null;
     if (EW) { var natT = EW.top - sy; rhTop = natT > T ? natT : Math.min(T, natT + PAUSE); }
     var endFlat = CARD_BASE + ' ' + END_PAD, EF = NOF, eOn = false;
-    if (fold && rhTop !== null) {
+    if (fold && refold && rhTop !== null) {
       // Folded version: it comes up flat right behind the author card (as the author card follows the
       // story), and leaving, it folds away at the top like the story cards.
       var eb = rhTop + rhH;
@@ -584,8 +675,8 @@ class Component extends DCLogic {
       endGap: 'height: ' + END_GAP + 'px;', endwrap: 'position: relative;',
       end: { wrap: 'position: sticky; top: ' + T.toFixed(0) + 'px; z-index: 2;', flat: endFlat, foldOn: eOn, F: EF },
       pause: 'height: ' + PAUSE + 'px;', rel: rel, link: s.link,
-      last: last, finish: function () { self.closeStory(true); },
-      after: last ? 'height: 0px;' : 'height: ' + STORY_GAP + 'px;' });
+      // After the last story, room to scroll until the end-of-edition card has faded in (see storyVals).
+      after: 'height: ' + (last ? TL.gap + H + 40 - S_TOP - TL.open - HOLD : TL.gap) + 'px;' });
   }
   // Is the reader past the end of the story's text? From there on, swiping sideways changes stories.
   zoneOf(st) {
@@ -611,16 +702,47 @@ class Component extends DCLogic {
       if (i < st.story - 1 && hc) chain.push(Object.assign({}, NOCS, { box: 'height: ' + hc.h.toFixed(2) + 'px;' }));
       else chain.push(this.chainStory(list[i], i, i - c0, LS[i - c0], skin, fold));
     }
+    // Where story k of the column starts (its first card's top), and when the reader passes each step
+    // between stories (see tl): the photo before it fades out from fo, the screen is black, its photo and
+    // edition card fade in from fi, and it opens from os, done at oe.
+    var T = this.tl();
+    function startOf(k) {
+      if (LS[k]) return LS[k].top;
+      var P = LS[k - 1], E = P && P.endwrap[0];
+      return E ? E.top + E.h + T.gap : null;
+    }
+    function steps(top) { var oe = top - S_TOP; return { oe: oe, os: oe - T.open, fi: oe - T.open - HOLD - IN_D, fo: oe - T.X }; }
     // Behind it: this story's photos and its neighbors'. Leaving a story, its photo fades to black, then the
-    // next story's photo fades in before that story's first card comes up (see STORY_GAP).
+    // next story's photo fades in (with its edition card) before that card opens into the story.
     var tr = st.bgSnap ? 'none' : 'opacity 1.2s ease', bgs = [];
     for (var i2 = Math.max(c0, st.story - 1); i2 <= Math.min(cEnd, st.story + 1); i2++) {
       var k2 = i2 - c0, L2 = LS[k2], D2 = this.storyData(list[i2]), oIn = k2 > 0 ? 0 : 1, oOut = 1;
-      if (k2 > 0 && L2) oIn = clamp((sy - (L2.top - H) + IN_A) / (IN_A - IN_B), 0, 1);
-      if (i2 < cEnd && L2) oOut = 1 - clamp((sy - (L2.top + L2.h - H) + OUT_A) / (OUT_A - OUT_B), 0, 1);
+      var top2 = k2 > 0 ? startOf(k2) : null, E2 = L2 && L2.endwrap[0];
+      if (k2 > 0 && top2 !== null) oIn = clamp((sy - steps(top2).fi) / IN_D, 0, 1);
+      if (E2) oOut = 1 - clamp((sy - steps(E2.top + E2.h + T.gap).fo) / OUT_D, 0, 1);
       var bk = this.bgOf(D2, L2);
       bgs.push({ wrap: 'position: absolute; inset: 0; opacity: ' + Math.min(oIn, oOut).toFixed(3) + ';',
         photos: D2.photos.map(function (P, k) { return Object.assign({}, P, { wrap: 'position: absolute; inset: 0; overflow: hidden; opacity: ' + (k === bk ? 1 : 0) + '; transition: ' + tr + ';' }); }) });
+    }
+    // The window: the edition card stretching into the story. It plays when a story opens from the edition
+    // (st.op), and, driven by the scroll, when the column reaches a story it hasn't opened yet (round 16).
+    var w = NOWIN, ka = st.story - c0;
+    this.cw = { on: false, op: 1 };
+    if (ph !== 'open') w = this.winFor(s, D, st.op, 1, H + 40);
+    else if (ka > 0 && LS[ka]) {
+      var S2 = steps(LS[ka].top);
+      if (sy < S2.oe) {
+        var opc = clamp((sy - S2.os) / T.open, 0, 1), hh = LS[ka].segs[0] ? LS[ka].segs[0].h : H;
+        w = this.winFor(s, D, opc, clamp((sy - S2.fi) / IN_D, 0, 1), Math.min(H + 40, S_TOP + hh));
+        this.cw = { on: true, op: opc };
+      }
+    }
+    // After the last story: the same end-of-edition card as on the edition, where the edition card sits.
+    var endc = NOENDC, kl = list.length - 1 - c0, LL = LS[kl], EL2 = LL && LL.endwrap[0];
+    if (cEnd === list.length - 1 && EL2 && ph === 'open') {
+      var ea = clamp((sy - steps(EL2.top + EL2.h + T.gap).fi) / IN_D, 0, 1);
+      if (ea > 0) endc = { on: true, e: this.endCard(true),
+        style: 'position: absolute; left: ' + ((W - CARD_W) / 2) + 'px; top: ' + G.cardTop + 'px; width: ' + CARD_W + 'px; height: ' + G.cardH + 'px; box-sizing: border-box; padding: 18px 18px 16px; display: flex; flex-direction: column; border-radius: ' + RADIUS + 'px; background: ' + PAPER + '; color: #141414; box-shadow: 0 18px 40px rgba(0,0,0,0.3); z-index: 3; opacity: ' + ea.toFixed(3) + '; pointer-events: ' + (ea > 0.5 ? 'auto' : 'none') + ';' };
     }
     // A sideways swipe at the end of a story: the column slides with the finger, the other story's photo
     // fades in, and its first card slides in from the side to where it sits when that story opens.
@@ -632,26 +754,12 @@ class Component extends DCLogic {
         fill: P0.fill, fillStyle: P0.fillStyle, style: P0.style, src: P0.src,
         card: CARD_BASE + ' ' + CARD_PAD + ' position: absolute; left: ' + (S_SIDE + sw.dir * W + sw.dx).toFixed(1) + 'px; top: ' + S_TOP + 'px; width: ' + S_W + 'px; pointer-events: none;' });
     }
-    // The stretching card. At op 0 it is exactly the edition card; at op 1 exactly the story's first card.
-    // Its top rises to S_TOP, it widens to S_W and its bottom runs off the screen. Inside, the story's
-    // first card is drawn at full width, scaled to the card's width and pinned to its top, so the headline
-    // stays at the top and the article text is pulled up with it. The edition card's own text fades out
-    // over the first part of the stretch, as the story's fades in.
-    var op = st.op, x0 = (W - CARD_W) / 2, y0 = G.cardTop, b0 = G.cardTop + G.cardH;
-    var wl = x0 + (S_SIDE - x0) * op, ww = CARD_W + (S_W - CARD_W) * op, wt = y0 + (S_TOP - y0) * op, wb = b0 + (H + 40 - b0) * op;
-    var kIn = clamp(op / 0.16, 0, 1), open = ph === 'open';
-    return Object.assign(this.headOf(s, D), { on: true,
-      bg: 'position: absolute; inset: 0; overflow: hidden; background: #000000; opacity: ' + clamp((op - 0.1) / 0.6, 0, 1).toFixed(3) + ';',
-      bgs: bgs, inc: inc,
-      showWin: !open,
-      win: 'position: absolute; left: ' + wl.toFixed(1) + 'px; top: ' + wt.toFixed(1) + 'px; width: ' + ww.toFixed(1) + 'px; height: ' + (wb - wt).toFixed(1) + 'px; overflow: hidden; border-radius: ' + RADIUS + 'px; background: ' + PAPER + '; color: #141414; box-shadow: 0 18px 40px rgba(0,0,0,0.3); pointer-events: none;',
-      winStory: 'position: absolute; left: 0; top: 0; width: ' + S_W + 'px; box-sizing: border-box; ' + CARD_PAD + ' transform-origin: 0 0; transform: scale(' + (ww / S_W).toFixed(4) + '); opacity: ' + kIn.toFixed(3) + ';',
-      winEd: 'position: absolute; left: 0; top: 0; width: ' + CARD_W + 'px; height: ' + G.cardH + 'px; box-sizing: border-box; padding: 18px 18px 16px; display: flex; flex-direction: column; opacity: ' + (1 - kIn).toFixed(3) + ';',
-      first: D.cards[0],
-      ed: { kicker: s.kicker, title: s.title, dek: s.dek, showDek: this.opt('showDek', true), carried: !!s.carried, badge: s.badge || 'Saved this morning',
-        meta: s.mins + ' min read · ' + s.nphotos + (s.nphotos === 1 ? ' photo' : ' photos'), saveLabel: st.saved[s.id] ? 'Saved' : 'Later' },
+    var open = ph === 'open';
+    return { on: true,
+      bg: 'position: absolute; inset: 0; overflow: hidden; background: #000000; opacity: ' + clamp((st.op - 0.1) / 0.6, 0, 1).toFixed(3) + ';',
+      bgs: bgs, inc: inc, w: w, endc: endc,
       scroll: 'position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-y; user-select: ' + (zone ? 'none' : 'text') + '; -webkit-user-select: ' + (zone ? 'none' : 'text') + '; opacity: ' + (open ? 1 : 0) + '; transition: ' + (ph === 'leaving' ? 'opacity 220ms ease' : 'none') + '; pointer-events: ' + (open ? 'auto' : 'none') + ';' + (sw ? ' transform: translateX(' + sw.dx.toFixed(1) + 'px);' : ''),
-      content: 'position: relative; padding: ' + S_TOP + 'px ' + S_SIDE + 'px 150px;',
+      content: 'position: relative; padding: ' + S_TOP + 'px ' + S_SIDE + 'px 0;',
       onScroll: function (e) {
         var el = e.currentTarget;
         if (self.scrollRaf) return;
@@ -659,13 +767,29 @@ class Component extends DCLogic {
       },
       chain: chain, gapA: 'height: ' + GAP_A + 'px;',
       closeStyle: 'position: absolute; left: 12px; top: 6px; width: 44px; height: 44px; border-radius: 22px; border: none; padding: 0; background: rgba(18,18,18,0.55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #FFFFFF; display: flex; align-items: center; justify-content: center; z-index: 4; opacity: ' + (open ? 1 : 0) + '; transition: opacity 220ms ease; pointer-events: ' + (open ? 'auto' : 'none') + ';',
-      close: function () { self.closeStory(false); } });
+      close: function () { self.closeStory(false); } };
+  }
+  // The stretching card. At op 0 it is exactly the edition card; at op 1 exactly the story's first card.
+  // Its top rises to S_TOP, it widens to S_W and its bottom runs down to bottom. Inside, the story's first
+  // card is drawn at full width, scaled to the card's width and pinned to its top, so the headline stays at
+  // the top and the article text is pulled up with it. The edition card's own text fades out over the first
+  // part of the stretch, as the story's fades in.
+  winFor(s, D, op, alpha, bottom) {
+    var st = this.state, G = this.geom(), x0 = (W - CARD_W) / 2, y0 = G.cardTop, b0 = G.cardTop + G.cardH;
+    var wl = x0 + (S_SIDE - x0) * op, ww = CARD_W + (S_W - CARD_W) * op, wt = y0 + (S_TOP - y0) * op, wb = b0 + (bottom - b0) * op;
+    var kIn = clamp(op / 0.16, 0, 1);
+    return Object.assign(this.headOf(s, D), { on: true, first: D.cards[0],
+      win: 'position: absolute; left: ' + wl.toFixed(1) + 'px; top: ' + wt.toFixed(1) + 'px; width: ' + ww.toFixed(1) + 'px; height: ' + (wb - wt).toFixed(1) + 'px; overflow: hidden; border-radius: ' + RADIUS + 'px; background: ' + PAPER + '; color: #141414; box-shadow: 0 18px 40px rgba(0,0,0,0.3); pointer-events: none; opacity: ' + alpha.toFixed(3) + ';',
+      winStory: 'position: absolute; left: 0; top: 0; width: ' + S_W + 'px; box-sizing: border-box; ' + CARD_PAD + ' transform-origin: 0 0; transform: scale(' + (ww / S_W).toFixed(4) + '); opacity: ' + kIn.toFixed(3) + ';',
+      winEd: 'position: absolute; left: 0; top: 0; width: ' + CARD_W + 'px; height: ' + G.cardH + 'px; box-sizing: border-box; padding: 18px 18px 16px; display: flex; flex-direction: column; opacity: ' + (1 - kIn).toFixed(3) + ';',
+      ed: { kicker: s.kicker, title: s.title, dek: s.dek, showDek: this.opt('showDek', true), carried: !!s.carried, badge: s.badge || 'Saved this morning',
+        meta: s.mins + ' min read · ' + s.nphotos + (s.nphotos === 1 ? ' photo' : ' photos'), saveLabel: st.saved[s.id] ? 'Saved' : 'Later' } });
   }
   renderVals() {
     var self = this, st = this.state, list = this.E(), N = list.length;
     var tr = this.opt('transition', 'fade');
     var showDek = this.opt('showDek', true);
-    var fold = this.opt('fold', false);
+    var fold = this.opt('fold', false), refold = this.opt('refold', true);
     var reading = st.story !== null;
     var cur = list[st.idx], dir = st.to === null ? 1 : (st.to > st.idx ? 1 : -1);
     var curImgs = [];
@@ -687,15 +811,18 @@ class Component extends DCLogic {
     var cards = [], idle = st.to === null && !st.dragging && !reading;
     for (var i = Math.max(0, st.idx - 2); i <= Math.min(N, st.idx + 2); i++) {
       var rel = (i - st.idx) + st.dx / W, ar = Math.abs(rel), t = Math.min(ar, 1), sg = rel < 0 ? -1 : 1;
-      var F = this.fold(t, cardH, fold), sc = 1, cx;
+      // Folded notes that stay open (refold off): a card that has been opened stays open, with faint
+      // creases, and waits at the edge as a small open card, like the plain version.
+      var keep = fold && !refold && st.unf[i < N ? list[i].id : 'end' + st.ed], folds = fold && !keep;
+      var F = keep ? this.fold(0, cardH, true, CREASE_FAINT) : this.fold(t, cardH, fold, refold ? CREASE : CREASE_FAINT), sc = 1, cx;
       // Side cards wait lower and smaller at the screen edges (folded squares, or small plain cards),
       // and arc up into place as they come in. Past one step away they slide off.
-      var side = fold ? SIDE : PLAIN_SIDE;
+      var side = folds ? SIDE : PLAIN_SIDE;
       cx = W / 2 + sg * (ar <= 1 ? side * ar : side + (ar - 1) * 260);
-      sc = 1 - (1 - (fold ? FOLD_SCALE : PLAIN_SCALE)) * t;
+      sc = 1 - (1 - (folds ? FOLD_SCALE : PLAIN_SCALE)) * t;
       var cy = cardTop + cardH / 2 + ARC_DROP * Math.min(ar, 1.4) * Math.min(ar, 1.4);
       var tx = cx - sc * F.extW / 2, ty = cy - sc * F.extH / 2;
-      var op = fold ? 1 : 1 - 0.2 * t;
+      var op = folds ? 1 : 1 - 0.2 * t;
       var tappable = idle && (i === st.idx || ar === 1);
       var style = 'position: absolute; left: 0; top: 0; width: ' + CARD_W + 'px; height: ' + cardH + 'px; color: #141414; perspective: 1100px; transform-style: preserve-3d; transform-origin: 0 0; transform: translate(' + tx.toFixed(1) + 'px, ' + ty.toFixed(1) + 'px) scale(' + sc.toFixed(4) + '); opacity: ' + op.toFixed(3) + '; z-index: ' + (50 - Math.round(ar * 10)) + '; cursor: ' + (i !== st.idx && tappable ? 'pointer' : 'auto') + '; pointer-events: ' + (tappable ? 'auto' : 'none') + ';';
       var tap = (function (i) { return function () { if (self.recentDrag()) return; if (i > self.state.idx) self.go(1); else if (i < self.state.idx) self.go(-1); }; })(i);
@@ -709,19 +836,7 @@ class Component extends DCLogic {
         cards.push(Object.assign(base, { isStory: false, isEnd: true }));
       }
     }
-    // The end of the edition: caught up, with the choice to keep going.
-    var nCarry = this.carry().length, more = EDITIONS[1].length, end;
-    if (st.ed === 0) {
-      end = { kicker: 'End of this edition', title: 'You’re caught up.',
-        text: 'That’s all ' + N + ' stories in the morning edition.' + (nCarry ? ' The ' + nCarry + ' you saved will lead the next one.' : ''),
-        primary: 'Load a new edition', primarySub: more + ' more stories from today' + (nCarry ? ', plus your saved' : ''), hasSub: true,
-        doPrimary: function () { self.loadNext(); }, secondary: 'Back to the first story', doSecondary: function () { self.restart(); } };
-    } else {
-      end = { kicker: 'End of this edition', title: 'That’s everything so far.',
-        text: 'You’ve seen today’s stories from adn.com. New ones arrive in the noon edition.',
-        primary: 'Back to the first story', primarySub: '', hasSub: false,
-        doPrimary: function () { self.restart(); }, secondary: 'Back to the morning edition', doSecondary: function () { self.backToMorning(); } };
-    }
+    var end = this.endCard(false);
     var nSaved = Object.keys(st.saved).length;
     var segs = list.map(function (s, i) {
       var c = i === st.idx ? 'rgba(255,255,255,0.85)' : st.saved[s.id] ? 'rgba(226,182,91,0.75)' : (st.passed[s.id] || i < st.idx) ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.16)';
@@ -770,7 +885,7 @@ class Component extends DCLogic {
       },
       curLayerStyle: curLayer, curImgs: curImgs,
       hasIncoming: st.to !== null, inLayerStyle: inLayer, inIsStory: !!inS, inImg: inImg,
-      edLabel: 'Thursday, Dec. 3 · ' + (st.ed === 0 ? 'Morning edition' : 'More of today'),
+      edLabel: 'Thursday, Dec. 3 · ' + (st.ed === 0 ? 'Morning edition' : 'Edition ' + (st.ed + 1)),
       rootStyle: 'width: 390px; height: 844px; position: relative; overflow: hidden; background: #000000; font-family: Inter, system-ui, sans-serif; color: #FFFFFF; user-select: none; -webkit-user-select: none; touch-action: ' + (reading ? 'pan-y' : 'none') + ';',
       mastStyle: 'position: absolute; left: 20px; right: 16px; top: 22px; display: flex; align-items: flex-start; justify-content: space-between; text-shadow: 0 1px 6px rgba(0,0,0,0.5); filter: blur(' + (10 * k).toFixed(2) + 'px); opacity: ' + (1 - k).toFixed(3) + ';',
       counter: st.idx < N ? (st.idx + 1) + ' of ' + N : 'Done', savedLabel: nSaved + ' saved',
@@ -782,5 +897,5 @@ class Component extends DCLogic {
       blackStyle: 'position: absolute; inset: 0; z-index: 10; background: #000000; pointer-events: ' + (st.black ? 'auto' : 'none') + '; opacity: ' + st.black + '; transition: opacity ' + DUR + 'ms ease;'
     };
   }
-  restart() { this.setState({ idx: 0, photo: 0, prevPhoto: -1, poses: [this.pose(0, 0)] }); }
+  restart() { this.setState({ idx: 0, photo: 0, prevPhoto: -1, poses: [this.pose(0, 0)], unf: this.markUnf(0) }); }
 }

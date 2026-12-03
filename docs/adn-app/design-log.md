@@ -18,6 +18,9 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **The Pry chapter screen as a model** (Dec. 3): a full-screen photo or video behind, text-only cards in front. **Swipe left and right between stories, and the background changes to match each story.**
 - **Fully automatic** (Dec. 3): "Our newsroom won't have time to make these choices." The app must decide the layout, photos and motion on its own, from the story as published on the website.
 
+- **Motion to try** (Dec. 3): the background could fade, wipe along with the swipe, wipe from the top, or wipe from the other direction. Mostly a still image, maybe a slow zoom, maybe rotating through the story's photos.
+- **Photo captions at the bottom** (Dec. 3), styled like the center card but smaller.
+
 ## What the owner liked
 
 - The map idea at first (Dec. 2), then narrowed: it's fine **as a background or animation, not the main interface**.
@@ -49,6 +52,12 @@ A running record of the owner's reactions and observations, so the pieces can be
 - The NYT app's photo scrolling.
 - Apple News Format: proof that reusable, templated motion (parallax, sticky headers) works on ordinary stories.
 - Pry (Tender Claws, 2014): chapter menu of full-screen looping video, with a row of small white text cards; the centered card is solid and the neighbors translucent; swiping changes the footage; opening a chapter fades through black to text.
+
+## Mockups built
+
+- Dec. 2: Map concept (6 screens). Rejected as the main interface.
+- Dec. 2: Broadsheet and Orbs (8 screens). Both rejected.
+- Dec. 3: **The edition, built automatically from 8 real adn.com stories** (5 screens, one per motion style). See `story-engine/`.
 
 ## Open questions
 

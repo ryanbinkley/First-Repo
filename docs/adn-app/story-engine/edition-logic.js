@@ -8,8 +8,8 @@ var SIDE = W - EDGE - (CARD_W / 4) * FOLD_SCALE - W / 2, PLAIN_SIDE = W - EDGE -
 // Story mode: the open story is a column of white cards over its photos, S_SIDE in from each edge.
 var S_TOP = 56, S_SIDE = 14, S_W = W - 2 * S_SIDE;
 // Each photo gets a gap where it shows on its own. Its caption, in a card as wide as the story cards,
-// follows the card above up the screen GAP_A behind it and freezes with its bottom CAP_BOTTOM above the
-// bottom of the screen. The next card starts coming up from the bottom when the card above has NEXT_AT
+// follows the card above up the screen and freezes right under the photo, which has zoomed out to show all
+// of it (round 27; GAP_A and CAP_BOTTOM are where it went before). The next card starts coming up from the bottom when the card above has NEXT_AT
 // pixels left on screen (the owner's mark, round 13), and slides over the caption as it fades. To let it
 // slide over rather than push the frozen (sticky) caption up, the next card overlaps the end of the
 // photo's gap by OVER pixels.
@@ -18,15 +18,16 @@ var CAP_Y = 548, CAP_BOTTOM = 110, RH_BOTTOM = 90, CAP_W = S_W, GAP_A = 480, NEX
 var END_GAP = 28;
 // From the bottom of one card to the top of the next: the whole screen less NEXT_AT.
 var GAP_TOTAL = H - NEXT_AT;
-// Photos in story view (the owner, round 26). The edition and the start of a story are unchanged. As a photo's
-// gap comes up, the photo zooms out with the scroll until the whole of it shows, on black, in the open space
-// above its caption; cropping can cut people out, and here the reader sees everything. It stays whole for HOLD
-// pixels of scrolling around the middle of the gap (where the card above has GAP_MID pixels left on screen),
-// then zooms back in, full-screen again by the time the next card's top reaches the middle of the screen: Z_D
-// pixels of scrolling each way. Scrolling back plays it backwards. A reader who stops within CATCH of the
-// middle is eased there, so the whole photo is there to look at; tapping it then (once it's TAP_AT of the way
-// out) opens the viewer.
-var HOLD = 200, Z_D = 280, CATCH = HOLD / 2 + 40, GAP_MID = NEXT_AT / 2, WHOLE_PAD = 16, TAP_AT = 0.9;
+// Photos in story view (the owner, rounds 26 and 27). The edition and the start of a story are unchanged. As a
+// photo's gap comes up, the photo zooms out with the scroll until the whole of it shows on black; cropping can
+// cut people out, and here the reader sees everything. The zoom starts as the card above's bottom reaches the
+// middle of the screen and takes Z_D pixels of scrolling, finishing HOLD / 2 before the middle of the gap (where
+// the card above has GAP_MID pixels left on screen). From then on the photo stays whole ("too much zooming",
+// round 27): the next card slides up over it, and only scrolling back up past the gap zooms it back in. The
+// whole photo is centered with its caption CAP_GAP under it; the caption, rising with the card above, gets
+// there just as the photo is whole. A reader who stops within CATCH of the middle of the gap is eased there;
+// tapping the photo once it's TAP_AT of the way out opens the viewer.
+var HOLD = 200, Z_D = 280, CATCH = HOLD / 2 + 40, GAP_MID = NEXT_AT / 2, WHOLE_PAD = 16, TAP_AT = 0.9, CAP_GAP = 10;
 // The viewer: the photo alone on black, as large as fits above its caption, which stays pinned to the bottom of
 // the screen on a dark band. It grows out of the photo's place in the story while everything else melts away
 // over VIEW_MS. Pinching (two fingers, a trackpad pinch, or a double tap) zooms up to ZOOM_MAX, and a zoomed
@@ -123,7 +124,7 @@ var NOEND = { wrap: '', flat: '', foldOn: false, F: NOF };
 var NOCS = Object.assign({ full: false, box: '', cards: [], endGap: '', endwrap: '', end: NOEND, pause: '', rel: { head: '', sub: '', items: [] }, after: '' }, NOHEAD);
 var NOINC = { on: false, photoWrap: '', fill: false, fillStyle: '', style: '', src: '' };
 var NOWIN = Object.assign({ on: false, first: NOFIRST, win: '', winStory: '', winEd: '', ed: Object.assign({ kicker: '', title: '', dek: '', showDek: false, meta: '' }, MARKS) }, NOHEAD);
-var NOSV = { on: false, layer: '', bg: '', bgs: [], inc: NOINC, ecards: [], w: NOWIN, scroll: '', scrollRef: null, content: '', onScroll: noop, chain: [], gapA: '' };
+var NOSV = { on: false, layer: '', bg: '', bgs: [], inc: NOINC, ecards: [], w: NOWIN, scroll: '', scrollRef: null, content: '', onScroll: noop, chain: [] };
 function easeOut(k) { return 1 - Math.pow(1 - k, 3); }
 function ease(k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -679,11 +680,12 @@ class Component extends DCLogic {
     stories.forEach(function (L, k) {
       var s = k === 0 ? self.storyS() : list[c0 + k];
       if (!s || !L.segs.length) return;
-      self.storyData(s).cards.forEach(function (c, j) {
+      var D = self.storyData(s);
+      D.cards.forEach(function (c, j) {
         var Lj = L.segs[j];
         if (Lj && j > 0 && Lj.top - sy <= H - UNF_R) self.unfS[s.id + ':c' + j] = true;
-        var Gp = L.gaps[j], C = L.caps[j];
-        if (c.gap && Gp && C && Gp.top + GAP_A - sy <= H - CAP_BOTTOM - C.h) self.unfS[s.id + ':p' + j] = true;
+        var Gp = L.gaps[j], C = L.caps[j], Wr = c.gap && Gp && C ? self.wholeRect(s, D, L, j) : null;
+        if (Wr && Gp.top + Wr.sp - sy <= Wr.capT) self.unfS[s.id + ':p' + j] = true;
       });
     });
   }
@@ -894,18 +896,23 @@ class Component extends DCLogic {
   zoomOf(s, D, L, k, sy) {
     var Lk = L && L.segs[k];
     if (!Lk || k >= D.m || !D.cards[k] || !D.cards[k].gap) return { z: 0, d: 1e5 };
-    var b = Lk.top + Lk.h - sy, d = b - GAP_MID, a = Math.abs(d), far = HOLD / 2 + Z_D;
+    var b = Lk.top + Lk.h - sy, d = b - GAP_MID, far = HOLD / 2 + Z_D;
     // The lead photo: if the first card is short, the zoom starts no sooner than the story does.
     if (k === 0 && d > 0) far = Math.min(far, Math.max(HOLD / 2 + 60, Lk.top + Lk.h - this.tl().open - GAP_MID));
-    return { z: a <= HOLD / 2 ? 1 : 1 - clamp((a - HOLD / 2) / (far - HOLD / 2), 0, 1), d: d };
+    // Whole from HOLD / 2 before the middle of the gap on: it stays that way as the reader reads on.
+    return { z: d <= HOLD / 2 ? 1 : 1 - clamp((d - HOLD / 2) / (far - HOLD / 2), 0, 1), d: d };
   }
-  // Where the whole photo sits at the middle of its gap: as large as fits on the screen's width, centered on
-  // black between the card above and the photo's caption.
-  wholeRect(im, D, L, k) {
-    var c = D.cards[k], C = L && L.caps[k], capH = C ? C.h : 110, top = GAP_MID + WHOLE_PAD;
-    var bot = (c && c.img && (c.img.cap || c.img.credit) ? H - CAP_BOTTOM - capH : H - GAP_MID) - WHOLE_PAD;
-    var w = im.w || 1600, h = im.h || 1067, sc = Math.min(W / w, Math.max(80, bot - top) / h);
-    return { x: (W - w * sc) / 2, y: top + (bot - top - h * sc) / 2, w: w * sc, h: h * sc };
+  // A caption's height: measured, or remembered from the last time the story was drawn.
+  capHOf(s, L, k) { var C = L && L.caps[k], hc = this.hc[s.id]; return C ? C.h : (hc && hc.caps[k]) || 100; }
+  // Where the whole photo sits once it has zoomed out: as large as fits, centered on black with its caption
+  // CAP_GAP under it, between the card above and the next card (each GAP_MID on screen at the middle of the
+  // gap). capT: the caption's top there. sp: the space between the card above and the caption, so that the
+  // caption, rising with that card, gets there just as the photo is whole (round 27).
+  wholeRect(s, D, L, k) {
+    var c = D.cards[k], im = s.imgs[k] || {}, capS = c && c.img && (c.img.cap || c.img.credit) ? this.capHOf(s, L, k) + CAP_GAP : 0;
+    var top = GAP_MID + WHOLE_PAD, room = H - 2 * top, w = im.w || 1600, h = im.h || 1067;
+    var sc = Math.min(W / w, Math.max(80, room - capS) / h), y = top + (room - h * sc - capS) / 2, capT = Math.round(y + h * sc + CAP_GAP);
+    return { x: (W - w * sc) / 2, y: y, w: w * sc, h: h * sc, capT: capT, sp: Math.max(200, capT - GAP_MID - HOLD / 2) };
   }
   zoomRect(F, T, e) { return { x: F.ox + (T.x - F.ox) * e, y: F.oy + (T.y - F.oy) * e, w: F.dw + (T.w - F.dw) * e, h: F.dh + (T.h - F.dh) * e }; }
   // The photo drawn at rect R: its frame, moved and scaled from its top left corner. A photo framed over a
@@ -951,7 +958,7 @@ class Component extends DCLogic {
   viewIm() { var s = this.storyS(), v = this.state.view; return s && v ? s.imgs[v.k] : null; }
   openView(k) {
     var self = this, st = this.state, s = this.storyS(), D = this.storyData(s), L = st.lay.stories[0], im = s.imgs[k];
-    var R = this.zoomRect(D.photos[k].F, this.wholeRect(im, D, L, k), ease(this.zoomOf(s, D, L, k, st.sy).z)), V = this.viewFit(im);
+    var R = this.zoomRect(D.photos[k].F, this.wholeRect(s, D, L, k), ease(this.zoomOf(s, D, L, k, st.sy).z)), V = this.viewFit(im);
     // It starts exactly where the photo is in the story, and grows to fit as the rest melts away.
     var from = { s: R.w / V.w, x: R.x - V.x, y: R.y - V.y };
     clearTimeout(this.settleT); cancelAnimationFrame(this.soRaf); this.vPts = {}; this.vTap = null;
@@ -1052,7 +1059,7 @@ class Component extends DCLogic {
   // The story in its scrolling column: its cards, photo gaps and captions, then The Rabbit Hole, which
   // pauses, and room to scroll on to the edition. The lead is above it.
   chainStory(s, i, L, skin, fold) {
-    var self = this, list = this.E(), sy = this.state.sy, D = this.storyData(s), hc = this.hc[s.id], open = this.tl().open;
+    var self = this, list = this.E(), sy = this.state.sy, D = this.storyData(s), open = this.tl().open;
     var refold = this.opt('refold', true), unfS = this.unfS;
     // In the lead, the story is drawn as its card stretching (see storyVals); its own first card is hidden
     // until that card has opened exactly where this one sits.
@@ -1076,18 +1083,20 @@ class Component extends DCLogic {
           flat += ' clip-path: inset(0 0 ' + FH + 'px 0);';
         }
       }
-      var cap = NOCAP;
+      var cap = NOCAP, sp = GAP_A;
       if (c.gap) {
-        var Gp = L && L.gaps[j], C = L && L.caps[j], nx = L && L.segs[j + 1];
-        // The caption stops with its bottom CAP_BOTTOM above the screen's bottom edge, holds, and is
-        // fully there until the next card's top comes on screen; gone once that card has covered about a
-        // third of it. So the card rises over the caption as the caption dissolves.
-        var capH = C ? C.h : 110, capTop = H - CAP_BOTTOM - capH, next = nx ? nx.top - sy : 1e5;
-        var lo = capTop + capH * 0.35, op = clamp((next - lo) / (H - CAP_BOTTOM + 24 - lo), 0, 1);
+        var Gp = L && L.gaps[j], C = L && L.caps[j], nx = L && L.segs[j + 1], Wr = self.wholeRect(s, D, L, j);
+        // The caption rises with the card above, sp behind it, and stops right under the whole photo (round
+        // 27), getting there just as the photo has finished zooming out. It's fully there until the next card's
+        // top comes up to it, and gone once that card has covered about a third of it: the card rises over the
+        // caption as the caption dissolves.
+        var capH = self.capHOf(s, L, j), capTop = Wr.capT, next = nx ? nx.top - sy : 1e5;
+        sp = Wr.sp;
+        var lo = capTop + capH * 0.35, op = clamp((next - lo) / (capTop + capH + WHOLE_PAD - lo), 0, 1);
         var box = 'box-sizing: border-box; width: ' + CAP_W + 'px; ' + CAP_PAD + ' border-radius: ' + CAP_RADIUS + 'px; ' + skin.box;
         var CF = NOF, cOn = false;
         if (fold && Gp && C && !(!refold && unfS[s.id + ':p' + j])) {
-          var nat = Gp.top + GAP_A - sy, cu = clamp((H - nat) / (H - capTop), 0, 1);
+          var nat = Gp.top + sp - sy, cu = clamp((H - nat) / (H - capTop), 0, 1);
           if (cu < 1 && nat < H + 20) { CF = paperFold(1 - cu, 'bottom', CAP_W, capH, capH, 0, CAP_PAD, CAP_RADIUS, true, true, skin.fold); cOn = true; box += ' visibility: hidden;'; }
         }
         cap = { text: c.img.cap, credit: c.img.credit, hasText: !!c.img.cap, show: !!(c.img.cap || c.img.credit),
@@ -1098,11 +1107,10 @@ class Component extends DCLogic {
       var wrap = 'position: relative; z-index: 2;' + (c.author ? ' margin-top: 16px;' : j > 0 ? ' margin-top: -' + OVER + 'px;' : '');
       // The space after the caption, so the next card's top is GAP_TOTAL below this card's bottom
       // whatever the caption's height (measured, or remembered from the last time the story was drawn).
-      var capHm = (L && L.caps[j]) ? L.caps[j].h : (hc && hc.caps[j]) || 100;
-      var gapB = 'height: ' + Math.max(0, GAP_TOTAL - GAP_A - capHm + OVER) + 'px;';
+      var gapB = 'height: ' + Math.max(0, GAP_TOTAL - sp - self.capHOf(s, L, j) + OVER) + 'px;';
       // While the photo is whole, its gap (and caption) open it in the viewer.
       var whole = c.gap && L && self.zoomOf(s, D, L, j, sy).z >= TAP_AT;
-      return { head: c.head, paras: c.paras, gap: c.gap, author: c.author, au: c.au, wrap: wrap, flat: flat, foldOn: foldOn, F: F, cap: cap, gapB: gapB,
+      return { head: c.head, paras: c.paras, gap: c.gap, author: c.author, au: c.au, wrap: wrap, flat: flat, foldOn: foldOn, F: F, cap: cap, gapA: 'height: ' + sp + 'px;', gapB: gapB,
         gapStyle: 'position: relative;' + (whole ? ' cursor: zoom-in;' : ''), tapPhoto: c.gap ? function () { self.tapPhoto(j); } : noop };
     });
     // Related stories: the reporter's links, then same-topic stories, never this story or (down the rabbit hole)
@@ -1165,7 +1173,7 @@ class Component extends DCLogic {
       photos: D.photos.map(function (P, k) {
         var o = Object.assign({}, P, { wrap: 'position: absolute; inset: 0; overflow: hidden; opacity: ' + (k === bk ? 1 : 0) + '; transition: ' + tr + ';' });
         var e = zooming ? ease(self.zoomOf(s, D, L, k, sy).z) : 0;
-        if (e > 0.0005) { o.style = self.zoomStyle(P.F, self.zoomRect(P.F, self.wholeRect(s.imgs[k], D, L, k), e), e); o.fillStyle = P.fillStyle + ' opacity: ' + (1 - e).toFixed(3) + ';'; }
+        if (e > 0.0005) { o.style = self.zoomStyle(P.F, self.zoomRect(P.F, self.wholeRect(s, D, L, k), e), e); o.fillStyle = P.fillStyle + ' opacity: ' + (1 - e).toFixed(3) + ';'; }
         return o;
       }) }];
     // The window: the edition card stretching into the story. It plays as a story opens from the edition
@@ -1205,7 +1213,7 @@ class Component extends DCLogic {
         if (self.scrollRaf) return;
         self.scrollRaf = requestAnimationFrame(function () { self.scrollRaf = 0; self.measure(el); });
       },
-      chain: chain, gapA: 'height: ' + GAP_A + 'px;' };
+      chain: chain };
   }
   scrollTo(el, to) {
     var self = this, y0 = el.scrollTop, t0 = null, dur = OPEN_MS * clamp(Math.abs(to - y0) / this.tl().open, 0.3, 1);

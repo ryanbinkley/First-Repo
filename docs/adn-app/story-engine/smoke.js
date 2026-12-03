@@ -7,7 +7,8 @@
 // scrolling back up, deeper, from a shelf); Saved Edition and Clippings Edition (masthead links, badges, leading the
 // next edition once, reading two-thirds of a saved story). Round 26: photos zooming out to show the whole picture in
 // their gaps (pegged to the scroll, held, caught), tapping one open in the viewer (pinch, pan, wheel, double tap,
-// closing), and The Rabbit Hole as the one thing that folds in the plain version.
+// closing), and The Rabbit Hole as the one thing that folds in the plain version. Round 27: once whole, a photo stays
+// whole as the reader reads on, and its caption stops right under it, arriving as the photo finishes zooming out.
 const fs = require('fs');
 const js = fs.readFileSync(process.argv[2], 'utf8');
 // A fake clock and timers, so waits can be stepped through.
@@ -21,7 +22,7 @@ global.DCLogic = class { constructor(p) { this.props = p; this.state = {}; } set
 let rafT = 0, rafSync = false;
 global.requestAnimationFrame = (f) => { if (rafSync) { rafT += 16; f(rafT); } return 0; }; global.cancelAnimationFrame = () => 0;
 const sync = (f) => { rafSync = true; try { return f(); } finally { rafSync = false; } };
-const [Comp, EDS, K] = new Function(js + '\nreturn [Component, EDITIONS, {H, W, S_TOP, S_SIDE, S_W, PAUSE, CAP_BOTTOM, END_GAP, UNF_R, EDITION_SIZE, HANDOFF_MS, CARD_W, DUR, HOLE_OPEN_MS, READ_AT, HOLD, Z_D, CATCH, GAP_MID, TAP_AT, ZOOM_MAX, VIEW_MS, NEXT_AT, GAP_TOTAL, UNF_R}];')();
+const [Comp, EDS, K] = new Function(js + '\nreturn [Component, EDITIONS, {H, W, S_TOP, S_SIDE, S_W, PAUSE, CAP_BOTTOM, END_GAP, UNF_R, EDITION_SIZE, HANDOFF_MS, CARD_W, DUR, HOLE_OPEN_MS, READ_AT, HOLD, Z_D, CATCH, GAP_MID, TAP_AT, ZOOM_MAX, VIEW_MS, NEXT_AT, GAP_TOTAL, UNF_R, CAP_GAP, OVER}];')();
 let bad = 0;
 function check(v, tag) {
   const str = JSON.stringify(v, (k, x) => typeof x === 'function' ? undefined : x);
@@ -470,49 +471,60 @@ for (const clipFirst of [false, true]) {
   const t = c.state.toast; scroll(c.tl().open + 500); c.backToEdition();
   console.log('saved while reading (not read yet):', t, '| leads next:', c.nextEdition().saved.map(s => s.id).join(', '));
 }
-// 10. Photos in story view (round 26). Every gap in every story: the photo zooms out with the scroll, is whole
-// for HOLD pixels around the middle of the gap, and is back to full-screen by the time the next card's top
-// reaches the middle of the screen; nothing zooms at the start of a story or in its lead.
+// 10. Photos in story view (rounds 26 and 27). Every gap in every story: the photo zooms out with the scroll, is
+// whole from HOLD / 2 before the middle of the gap, and stays whole from there on (round 27); its caption stops
+// right under it; nothing zooms at the start of a story or in its lead.
 const rectOf = (st) => { const n = (re) => +(st.match(re) || [0, NaN])[1];
   const l = n(/left: ([-\d.]+)px/), t = n(/top: ([-\d.]+)px/), w = n(/width: ([-\d.]+)px/), h = n(/height: ([-\d.]+)px/);
   const m = st.match(/translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/);
   return m ? { x: l + +m[1], y: t + +m[2], w: w * +m[3], h: h * +m[3] } : { x: l, y: t, w, h }; };
 {
-  let gaps = 0, leadZoom = 0, startZ = 0, curve = 0, fit = 0, shownK = 0;
+  let gaps = 0, leadZoom = 0, startZ = 0, curve = 0, fit = 0, shownK = 0, leadCap = 0; const capRows = [];
   for (const ed of [0, 1]) EDS[ed].forEach((s) => {
     { const { c, scroll } = setup({ openStory: s.id }); c.idle = () => {};
       for (let sy = c.tl().open - 1; sy > 0 && c.state.story !== null; sy -= 41) { scroll(sy); const B = c.renderVals().sv.bgs; (B[0] ? B[0].photos : []).forEach(P => { if (/transform-origin: 0 0/.test(P.style)) leadZoom++; }); } }
     const { c, scroll } = setup({ openStory: s.id }); c.idle = () => {};
     const open = c.tl().open, S = c.E()[c.state.story], D = c.storyData(S);
     scroll(open); const L = c.state.lay.stories[0];
+    { const B0 = c.renderVals().sv.chain[0].cards[0]; if (B0.gap && L.segs[0].top + L.segs[0].h - open + num(B0.gapA, /height: ([\d.]+)px/) < K.H) leadCap++; }
     for (let k = 0; k < D.m; k++) startZ = Math.max(startZ, c.zoomOf(S, D, L, k, open).z);
     for (let k = 0; k < D.m; k++) {
       if (!D.cards[k].gap) continue; gaps++;
       const Lk = L.segs[k], at = (d) => Lk.top + Lk.h - K.GAP_MID - d, z = (d) => c.zoomOf(S, D, L, k, at(d)).z;
       const out = K.HOLD / 2 + K.Z_D;
-      let ok = z(0) === 1 && z(K.HOLD / 2) === 1 && z(-K.HOLD / 2) === 1 && z(-out) === 0 && z(-out - 60) === 0 && z(out) === 0 && z(-K.HOLD / 2 - K.Z_D / 2) === 0.5;
+      let ok = z(0) === 1 && z(K.HOLD / 2) === 1 && z(-K.HOLD / 2) === 1 && z(-out) === 1 && z(-out - 600) === 1 && z(out) === 0 && z(out + 60) === 0;
       if (k > 0) ok = ok && z(K.HOLD / 2 + K.Z_D / 2) === 0.5;
-      for (let d = -600; d < 600; d += 7) { const a = z(d), b = z(d + 7); if (!(a >= 0 && a <= 1) || (d >= 0 && b > a) || (d + 7 <= 0 && b < a)) ok = false; }
-      if (!ok) { curve++; console.log('BAD curve', s.id, k, [600, 380, 240, 100, 0, -100, -240, -380].map(d => z(d).toFixed(2)).join(' ')); }
-      // At the middle of the gap: the photo is the one showing, whole, between the card above and its caption.
-      scroll(at(0)); const sv = c.renderVals().sv, P = sv.bgs[0].photos[k], R = rectOf(P.style), C = c.state.lay.stories[0].caps[k];
+      for (let d = -900; d < 600; d += 7) { const a = z(d), b = z(d + 7); if (!(a >= 0 && a <= 1) || b > a || (d <= K.HOLD / 2 && a !== 1)) ok = false; }
+      if (!ok) { curve++; console.log('BAD curve', s.id, k, [600, 380, 240, 100, 0, -100, -240, -380, -800].map(d => z(d).toFixed(2)).join(' ')); }
+      // At the middle of the gap: the photo is the one showing, whole, centered with its caption right under it,
+      // between the card above and the next card. The caption's flow position reaches that spot just as the
+      // photo becomes whole, and it's fully there.
+      scroll(at(0)); const sv = c.renderVals().sv, P = sv.bgs[0].photos[k], R = rectOf(P.style), C = c.state.lay.stories[0].caps[k], Bc = sv.chain[0].cards[k];
       if (!/opacity: 1;/.test(P.wrap)) shownK++;
-      const bot = (D.cards[k].img.cap || D.cards[k].img.credit ? K.H - K.CAP_BOTTOM - C.h : K.H - K.GAP_MID) - 16;
-      const inside = R.x > -0.6 && R.x + R.w < K.W + 0.6 && R.y > K.GAP_MID + 16 - 0.6 && R.y + R.h < bot + 0.6;
-      const fills = Math.abs(R.w - K.W) < 1 || Math.abs(R.h - (bot - K.GAP_MID - 16)) < 1;
+      const hasCap = !!(D.cards[k].img.cap || D.cards[k].img.credit), capS = hasCap ? C.h + K.CAP_GAP : 0, lo = K.GAP_MID + 16, hi = K.H - K.GAP_MID - 16;
+      const inside = R.x > -0.6 && R.x + R.w < K.W + 0.6 && R.y > lo - 0.6 && R.y + R.h + capS < hi + 0.6;
+      const fills = Math.abs(R.w - K.W) < 1 || Math.abs(R.h - (hi - lo - capS)) < 1;
+      const centered = Math.abs((R.y - lo) - (hi - R.y - R.h - capS)) < 1;
       const faded = !P.fill || /opacity: 0\.000;/.test(P.fillStyle);
-      if (!(inside && fills && faded)) { fit++; console.log('BAD whole photo', s.id, k, JSON.stringify(R), 'room', K.GAP_MID + 16, bot, faded); }
+      const capT = num(Bc.cap.wrap, /top: ([\d.]+)px/), sp = num(Bc.gapA, /height: ([\d.]+)px/), gB = num(Bc.gapB, /height: ([\d.]+)px/);
+      const capOk = !hasCap || (Math.abs(capT - (R.y + R.h + K.CAP_GAP)) <= 0.51 && K.GAP_MID + K.HOLD / 2 + sp === capT && sp + C.h + gB === K.GAP_TOTAL + K.OVER && /opacity: 1\.000;/.test(Bc.cap.wrap));
+      if (hasCap) capRows.push(capT + C.h);
+      if (!(inside && fills && centered && faded && capOk)) { fit++; console.log('BAD whole photo', s.id, k, JSON.stringify(R), 'caption', capT, 'space', sp, gB, inside, fills, centered, faded, capOk); }
+      // reading on: the photo is still whole when the next card has covered the screen, and the caption has faded
+      scroll(at(-500)); const P2 = c.renderVals().sv.bgs[0].photos[k], R2 = rectOf(P2.style), B2 = c.renderVals().sv.chain[0].cards[k];
+      if (Math.abs(R2.w - R.w) > 0.5 || Math.abs(R2.y - R.y) > 0.5 || !/opacity: 0\.000;/.test(B2.cap.wrap)) { fit++; console.log('BAD read on', s.id, k, JSON.stringify(R2), B2.cap.wrap.slice(-20)); }
       check(c.renderVals(), 'whole ' + s.id + ' ' + k);
     }
   });
-  console.log('photo zoom:', gaps, 'gaps in', EDS[0].length + EDS[1].length, 'stories | curve wrong', curve, '| whole photo out of place', fit, '| wrong photo showing', shownK, '| zoomed in the lead', leadZoom, '| zoom at story start', startZ);
-  expect(gaps > 20 && !curve && !fit && !shownK && !leadZoom && startZ === 0, 'photo zoom');
+  console.log('photo zoom:', gaps, 'gaps in', EDS[0].length + EDS[1].length, 'stories | curve wrong', curve, '| whole photo out of place', fit, '| wrong photo showing', shownK, '| zoomed in the lead', leadZoom, '| zoom at story start', startZ, '| lead caption on screen at the start', leadCap, '| caption bottoms', Math.min(...capRows) + '-' + Math.max(...capRows));
+  expect(gaps > 20 && !curve && !fit && !shownK && !leadZoom && startZ === 0 && !leadCap, 'photo zoom');
   // One gap's zoom and frame as the reader scrolls through it.
   const { c, scroll } = setup({ openStory: 'iditarod-names' }); c.idle = () => {}; scroll(c.tl().open);
   const S = c.E()[c.state.story], D = c.storyData(S), L = c.state.lay.stories[0], k = 1, Lk = L.segs[k];
-  console.log('iditarod gap 1 (d = card above bottom - 40):', [420, 300, 200, 100, 0, -100, -200, -300, -420].map(d => {
-    scroll(Lk.top + Lk.h - K.GAP_MID - d); const R = rectOf(c.renderVals().sv.bgs[0].photos[k].style);
-    return d + ': z ' + c.zoomOf(S, D, L, k, c.state.sy).z.toFixed(2) + ' ' + Math.round(R.w) + 'x' + Math.round(R.h) + '@' + Math.round(R.y); }).join(' | '));
+  console.log('iditarod gap 1 (d = card above bottom - 40; photo w x h @ top; caption top, opacity):\n  ' + [420, 300, 200, 100, 0, -100, -200, -300, -420].map(d => {
+    scroll(Lk.top + Lk.h - K.GAP_MID - d); const v = c.renderVals().sv, R = rectOf(v.bgs[0].photos[k].style), Bc = v.chain[0].cards[k];
+    const capY = Math.max(Lk.top + Lk.h - c.state.sy + num(Bc.gapA, /height: ([\d.]+)px/), num(Bc.cap.wrap, /top: ([\d.]+)px/));
+    return d + ': z ' + c.zoomOf(S, D, L, k, c.state.sy).z.toFixed(2) + ' ' + Math.round(R.w) + 'x' + Math.round(R.h) + '@' + Math.round(R.y) + ' cap ' + Math.round(capY) + ' ' + num(Bc.cap.wrap, /opacity: ([\d.]+)/); }).join('\n  '));
 }
 // The catch: a reader who stops within CATCH of a gap's middle is eased there; further away, or already there,
 // nothing moves.

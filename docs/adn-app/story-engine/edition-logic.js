@@ -41,6 +41,11 @@ var CREASE = 0.09, CREASE_FAINT = 0.035;
 // on the edition (rounds 17 and 18). So the swipe ends on the edition: the story layer fades away over
 // HANDOFF_MS, uncovering the masthead and the other cards around the same card and photo.
 var SWIPE_MS = 420, SWIPE_AT = 0.3, SW_REACH = 1.5, HANDOFF_MS = 320;
+// The edition's photo is an <img> whose src changes with the story, and a browser keeps showing an <img>'s
+// old picture until its new src has loaded. So the stories either side of the one being read are fetched
+// and decoded ahead, and after a story the black holds until the next photo is ready (at least BLACK_MIN,
+// at most LOAD_CAP; past that the edition comes up without its photo, which fades in once it arrives).
+var BLACK_MIN = 60, LOAD_CAP = 1200;
 // Links in story text, and the four caption treatments (Tweak: captionStyle). The owner chose glass, in
 // italic serif, with justified text so each line runs the full width of the caption card.
 var LINK = '#1D5A96';
@@ -192,7 +197,7 @@ class Component extends DCLogic {
     }
     if (story === null && this.opt('startAt', 'first') === 'end') idx = list.length;
     this.state = { ed: ed, list: list, idx: idx, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, poses: [],
-      inPose: null, saved: saved, passed: {}, opened: opened, toast: '', black: 0,
+      inPose: null, saved: saved, passed: {}, opened: opened, toast: '', black: 0, imgWait: null,
       story: story, sph: story === null ? null : 'open', op: story === null ? 0 : 1, sy: story === null ? 0 : this.tl().open, lay: null,
       chain0: story === null ? 0 : story, sw: null, bgSnap: false, blackSnap: false, unf: {}, shown: {} };
     if (ed === 1) EDITIONS[1].forEach(function (s) { self0.state.shown[s.id] = true; });
@@ -203,7 +208,7 @@ class Component extends DCLogic {
     this.hc = {};
     // Folded notes that stay open: the story cards and captions that have opened, by story.
     this.unfS = {};
-    this.timers = [];
+    this.timers = []; this.pre = {};
     // The story's scrolling column. When a story opens it starts scrolled to the end of the lead (needTop),
     // so its first card is where the opening left it.
     var self = this;
@@ -218,7 +223,7 @@ class Component extends DCLogic {
   }
   componentWillUnmount() {
     clearTimeout(this.kick); clearInterval(this.driftTimer); clearInterval(this.rotTimer); clearTimeout(this.toastT);
-    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.scrollRaf); cancelAnimationFrame(this.opRaf); cancelAnimationFrame(this.swRaf); cancelAnimationFrame(this.soRaf); clearTimeout(this.settleT); clearTimeout(this.wheelT); this.timers.forEach(clearTimeout);
+    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.scrollRaf); cancelAnimationFrame(this.opRaf); cancelAnimationFrame(this.swRaf); cancelAnimationFrame(this.soRaf); clearTimeout(this.settleT); clearTimeout(this.wheelT); this.timers.forEach(clearTimeout); this.gone = true;
   }
   later(ms, fn) { this.timers.push(setTimeout(fn, ms)); }
   // Waits for the scrolling to stop (each call restarts the wait).
@@ -404,13 +409,43 @@ class Component extends DCLogic {
     var self = this, st = this.state, list = this.E(), to = Math.min(this.n(), st.story + 1);
     var passed = Object.assign({}, st.passed); passed[list[st.story].id] = true;
     clearTimeout(this.settleT); this.wheelHold = true;
-    this.setState({ black: 1, blackSnap: true, story: null, sph: null, op: 0, lay: null, sy: 0, sw: null,
-      idx: to, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, inPose: null, passed: passed,
-      poses: [this.pose(to, 0)], snap: 0, unf: this.markUnf(to) });
-    this.later(60, function () {
+    var t0 = Date.now(), lifted = false;
+    function lift() {
+      if (lifted || self.gone) return;
+      lifted = true;
       self.setState({ black: 0, blackSnap: false, snap: -1 }); self.step();
       if (!self.hintedEd && to < self.n()) { self.hintedEd = true; self.showToast('Scroll on to open it, or swipe for others'); }
+    }
+    var ready = to >= this.n() || this.photoFor(to, function () { self.later(Math.max(0, BLACK_MIN - (Date.now() - t0)), lift); });
+    this.setState({ black: 1, blackSnap: true, story: null, sph: null, op: 0, lay: null, sy: 0, sw: null,
+      idx: to, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, inPose: null, passed: passed,
+      poses: [this.pose(to, 0)], snap: 0, unf: this.markUnf(to), imgWait: ready ? null : list[to].id });
+    this.later(ready ? BLACK_MIN : LOAD_CAP, lift);
+  }
+  // Fetch and decode story i's first photo ahead of time (once). Returns its record: ok once it's ready.
+  preload(i) {
+    var s = this.E()[i], src = s && s.imgs[0] && s.imgs[0].src;
+    if (!src || typeof Image === 'undefined') return null;
+    var p = this.pre[src];
+    if (p) return p;
+    p = this.pre[src] = { ok: false, fns: [] };
+    var done = function () { if (p.ok) return; p.ok = true; var f = p.fns; p.fns = []; f.forEach(function (fn) { fn(); }); };
+    var im = new Image();
+    im.src = src;
+    if (im.decode) im.decode().then(done, done); else { im.onload = done; im.onerror = done; }
+    return p;
+  }
+  // Story i is now on the edition. If its photo isn't ready, keep it hidden (imgWait) rather than let the
+  // <img> show the last story's picture, and show it once it is. Returns whether it was ready.
+  photoFor(i, fn) {
+    var self = this, s = this.E()[i], p = this.preload(i);
+    if (!p || p.ok) return true;
+    p.fns.push(function () {
+      if (self.gone) return;
+      if (self.state.imgWait === s.id) self.setState({ imgWait: null });
+      if (fn) fn();
     });
+    return false;
   }
   // Put the column at the end of the lead once it's there (see needTop).
   placeTop() {
@@ -445,7 +480,7 @@ class Component extends DCLogic {
     var sy = el.scrollTop, open = this.tl().open, ch = { sy: sy, lay: { stories: stories } };
     var reading = st.story !== null && st.sph === 'open';
     if (this.opt('fold', false) && !this.opt('refold', true)) this.markOpened(stories, sy);
-    if (reading) { ch.op = clamp(sy / open, 0, 1); if (sy >= open - 1) this.backReady = true; }
+    if (reading) { ch.op = clamp(sy / open, 0, 1); if (sy >= open - 1) this.backReady = true; this.preload(st.story + 1); this.preload(st.story - 1); }
     this.setState(ch);
     if (!reading) return;
     var E = stories[0] && stories[0].endwrap[0];
@@ -523,8 +558,9 @@ class Component extends DCLogic {
       var st = self.state, passed = Object.assign({}, st.passed);
       if (sw.dir > 0) passed[self.E()[st.story].id] = true;
       clearTimeout(self.settleT);
+      var ready = self.photoFor(to);
       self.setState({ sph: 'handoff', op: 0, idx: to, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, inPose: null,
-        poses: [sw.pose || self.pose(to, 0)], snap: 0, passed: passed, unf: self.markUnf(to) });
+        poses: [sw.pose || self.pose(to, 0)], snap: 0, passed: passed, unf: self.markUnf(to), imgWait: ready ? null : self.E()[to].id });
       self.later(HANDOFF_MS, function () { self.setState({ story: null, sph: null, op: 0, lay: null, sy: 0, sw: null, snap: -1 }); self.step(); });
     });
   }
@@ -826,7 +862,7 @@ class Component extends DCLogic {
       var tt = st.snap === k ? 'none' : 'transform ' + DRIFT_MS + 'ms linear';
       var P = self.photo(im, pose, ' transition: ' + tt + ';');
       P.src = im.src; P.cap = im.cap;
-      P.wrap = 'position: absolute; inset: 0; overflow: hidden; opacity: ' + (vis ? 1 : 0) + '; transition: opacity 1.6s ease;';
+      P.wrap = 'position: absolute; inset: 0; overflow: hidden; opacity: ' + (vis && st.imgWait !== cur.id ? 1 : 0) + '; transition: ' + (st.blackSnap ? 'none' : 'opacity 1.6s ease') + ';';
       curImgs.push(P);
     });
     var L = this.layerStyles(tr, st.p, dir, st.dragging);

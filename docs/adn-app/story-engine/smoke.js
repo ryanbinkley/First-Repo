@@ -1,4 +1,4 @@
-// Headless check of the edition + story logic (round 18): no NaN/undefined/Infinity in anything rendered,
+// Headless check of the edition + story logic (round 19): no NaN/undefined/Infinity in anything rendered,
 // across every story, both editions, plain, folded and folded-that-stays-open, in the lead, reading and
 // mid-swipe; then reading on past a story's end to the edition at the next story (from black), a wheel
 // opening it, and on through the edition to its end card; scrolling back up a story folding it back onto
@@ -255,6 +255,47 @@ for (const [vn, vp] of Object.entries(VERS)) {
     const cards = c.renderVals().cards, crease = (cd) => { const m = JSON.stringify(cd.F.lt[1].shade).match(/rgba\(0,0,0,([\d.]+)\) 0px/); return m ? +m[1] : 0; };
     console.log(refold ? 'edition, folded notes:' : 'edition, stay open:   ', cards.map(cd => (cd.isEnd ? 'end' : cd.title.slice(0, 10)) + ' scale ' + num(cd.style, /scale\(([\d.]+)\)/).toFixed(2) + ' crease ' + crease(cd)).join(' | '));
   }
+}
+// 7. Photos (round 19): the edition never shows the finished story's photo while the next one loads. A
+// fake image loader: each photo arrives when the test says so.
+{
+  const loads = {}, fetched = [];
+  global.Image = class { set src(v) { this._src = v; fetched.push(v); loads[v] = () => { const f = this._ok; this._ok = null; if (f) f(); }; } get src() { return this._src; }
+    decode() { const self = this; return { then(a) { self._ok = a; } }; } };
+  const photo = (v) => { const w = v.curImgs[0].wrap; return 'photo ' + num(w, /opacity: ([\d.]+)/) + (w.includes('transition: none') ? ' (at once)' : ' (fading)'); };
+  const blackOf = (c) => num(c.renderVals().blackStyle, /opacity: ([\d.]+)/);
+  const readOut = (c, scroll) => { for (let sy = c.tl().open; c.state.story !== null; sy += 40) scroll(sy); };
+  for (const mode of ['preloaded', 'slow (300 ms)', 'never arrives']) {
+    const { c, scroll } = setup({ openStory: 'iditarod-names' }); c.idle = () => {};
+    const next = c.E()[c.state.story + 1], src = next.imgs[0].src;
+    c.state.photo = 2;   // the edition had moved on to the story's third photo before it was opened
+    scroll(c.tl().open + 100);
+    const early = fetched.includes(src);
+    if (mode === 'preloaded') loads[src]();
+    readOut(c, scroll);
+    let v = c.renderVals();
+    const at0 = 'black ' + blackOf(c) + ', ' + photo(v) + ', the old photo\'s slot ' + num(v.curImgs[2] && v.curImgs[2].wrap, /opacity: ([\d.]+)/);
+    flush(60); const at60 = 'black ' + blackOf(c) + ', ' + photo(c.renderVals());
+    let at300 = '', atCap = '', after = '';
+    if (mode !== 'preloaded') {
+      flush(240); if (mode === 'slow (300 ms)') loads[src](); flush(0);
+      at300 = 'black ' + blackOf(c) + ', ' + photo(c.renderVals());
+      flush(1000); atCap = 'black ' + blackOf(c) + ', ' + photo(c.renderVals());
+      if (mode === 'never arrives') { loads[src](); after = ' | arrives later: ' + photo(c.renderVals()); }
+    }
+    console.log(mode.padEnd(14), '| fetched while reading:', early, '| switch:', at0, '| 60 ms:', at60, at300 ? '| 300 ms: ' + at300 : '', atCap ? '| 1.3 s: ' + atCap : '', after);
+    expect(blackOf(c) === 0, 'black lifts: ' + mode);
+  }
+  { // swipe to a story whose photo hasn't arrived
+    const { c, scroll } = setup({ openStory: 'iditarod-names' }); c.idle = () => {};
+    scroll(c.tl().open + 600); const to = c.state.story + 1, src = c.E()[to].imgs[0].src;
+    c.later = (ms, fn) => fn();
+    c.renderVals().down({ clientX: 330, clientY: 500 }); clock += 200; c.renderVals().move({ clientX: 318, clientY: 502 }); clock += 200; c.renderVals().move({ clientX: 60, clientY: 502 });
+    sync(() => c.renderVals().up());
+    const v = c.renderVals(); loads[src](); const v2 = c.renderVals();
+    console.log('swipe, photo not there yet: edition at', c.state.idx, '|', photo(v), '| once it arrives:', photo(v2));
+  }
+  delete global.Image;
 }
 // 6. The masthead options.
 for (const m of ['current', 'adn-editions', 'full-editions']) { const c = new Comp({ openStory: 'none', masthead: m }); console.log('masthead', m.padEnd(14), JSON.stringify(c.renderVals().mast)); }

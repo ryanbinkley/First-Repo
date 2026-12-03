@@ -13,7 +13,7 @@ TEMPLATE=r'''<!doctype html>
 <body>
 <x-dc>
 <helmet>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&amp;family=Special+Elite&amp;family=Inter:wght@400;500;600;700&amp;family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&amp;display=swap">
 <style>
 body{margin:0}
 a{color:#1A1A1A}a:hover{color:#000000}
@@ -40,15 +40,18 @@ a{color:#1A1A1A}a:hover{color:#000000}
 <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding-top: 4px"><div style="font-size: 12px; font-weight: 600">{{ counter }}</div><div style="font-size: 11px; color: #E9E9E9; display: flex; align-items: center; gap: 4px">__BOOKSM__{{ savedLabel }}</div></div>
 </div>
 
-<sc-if value="{{ showProgress }}" hint-placeholder-val="{{ false }}">
-<div style="position: absolute; left: 20px; right: 20px; top: 84px; display: flex; gap: 4px" aria-label="Edition progress">
+<sc-if value="{{ showProgress }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: 20px; right: 20px; top: 82px; display: flex; gap: 3px" aria-hidden="true">
 <sc-for list="{{ segs }}" as="g" hint-placeholder-count="8"><span style="{{ g.style }}"></span></sc-for>
 </div>
-<div style="position: absolute; left: 20px; right: 20px; top: 94px; display: flex; justify-content: space-between; font-size: 10.5px; color: #E9E9E9; text-shadow: 0 1px 4px rgba(0,0,0,0.6)"><span>{{ progressLeft }}</span><span>{{ progressRight }}</span></div>
 </sc-if>
 
 <sc-for list="{{ cards }}" as="c" hint-placeholder-count="3">
 <div style="{{ c.style }}">
+<sc-for list="{{ c.panels }}" as="pn" hint-placeholder-count="3">
+<div style="{{ pn.style }}">
+<div style="{{ pn.inner }}">
+<sc-if value="{{ c.clean }}" hint-placeholder-val="{{ true }}">
 <sc-if value="{{ c.isStory }}" hint-placeholder-val="{{ true }}">
 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6B6B6B">{{ c.kicker }}</span><sc-if value="{{ c.carried }}" hint-placeholder-val="{{ false }}"><span style="font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #8A5A00; border: 1px solid #C9A04A; border-radius: 4px; padding: 2px 5px">Saved this morning</span></sc-if></div>
 <div style="margin-top: 10px; font-family: Newsreader, Georgia, serif; font-size: 21px; font-weight: 600; line-height: 1.16; color: #141414; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden">{{ c.title }}</div>
@@ -67,6 +70,31 @@ a{color:#1A1A1A}a:hover{color:#000000}
 <div style="flex: 1"></div><div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #E3E3E0; font-size: 11px; color: #6B6B6B">Next edition at noon</div>
 <button type="button" onClick="{{ restart }}" style="margin-top: 12px; width: 100%; height: 44px; border-radius: 10px; border: none; background: #141414; color: #FFFFFF; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600">Back to the first story</button>
 </sc-if>
+</sc-if>
+<sc-if value="{{ c.typed }}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{ c.isStory }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-family: 'Courier Prime', 'Courier New', monospace; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #5A5245">{{ c.kicker }}</span><sc-if value="{{ c.carried }}" hint-placeholder-val="{{ false }}"><span style="font-family: 'Special Elite', 'Courier New', monospace; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: #A2352B; border: 1.5px solid #A2352B; border-radius: 3px; padding: 2px 6px; transform: rotate(-4deg); opacity: 0.85">Saved this morning</span></sc-if></div>
+<div style="margin-top: 12px; font-family: 'Special Elite', 'Courier New', monospace; font-size: 19px; line-height: 1.28; color: #23201B; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden">{{ c.title }}</div>
+<sc-if value="{{ c.showDek }}" hint-placeholder-val="{{ false }}"><div style="margin-top: 8px; font-family: 'Courier Prime', 'Courier New', monospace; font-size: 12.5px; line-height: 1.45; color: #4A443A; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden">{{ c.dek }}</div></sc-if>
+<div style="flex: 1"></div>
+<div style="margin-top: 12px; padding-top: 9px; border-top: 1px dashed #B9AF9C; font-family: 'Courier Prime', 'Courier New', monospace; font-size: 11.5px; color: #5A5245">{{ c.meta }}</div>
+<div style="margin-top: 12px; display: flex; gap: 8px">
+<button type="button" onClick="{{ c.save }}" aria-label="Save for later" style="flex: 1; height: 44px; border-radius: 3px; border: 1.5px solid #2B2721; background: transparent; color: #2B2721; font-family: 'Courier Prime', 'Courier New', monospace; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px">__BOOK__{{ c.saveLabel }}</button>
+<button type="button" onClick="{{ c.read }}" style="flex: 1; height: 44px; border-radius: 3px; border: none; background: #2B2721; color: #F4EFE3; font-family: 'Courier Prime', 'Courier New', monospace; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px">Read__ARROW__</button>
+</div>
+</sc-if>
+<sc-if value="{{ c.isEnd }}" hint-placeholder-val="{{ false }}">
+<div style="font-family: 'Courier Prime', 'Courier New', monospace; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #5A5245">End of this edition</div>
+<div style="margin-top: 12px; font-family: 'Special Elite', 'Courier New', monospace; font-size: 22px; line-height: 1.2; color: #23201B">You’re caught up.</div>
+<div style="margin-top: 10px; font-family: 'Courier Prime', 'Courier New', monospace; font-size: 13px; line-height: 1.45; color: #4A443A">{{ endText }}</div>
+<div style="flex: 1"></div>
+<button type="button" onClick="{{ restart }}" style="margin-top: 12px; width: 100%; height: 44px; border-radius: 3px; border: none; background: #2B2721; color: #F4EFE3; font-family: 'Courier Prime', 'Courier New', monospace; font-size: 14px; font-weight: 700">Back to the first story</button>
+</sc-if>
+</sc-if>
+</div>
+<div style="{{ pn.shade }}"></div>
+</div>
+</sc-for>
 </div>
 </sc-for>
 
@@ -74,7 +102,7 @@ a{color:#1A1A1A}a:hover{color:#000000}
 <button type="button" onClick="{{ next }}" aria-label="Next story" style="position: absolute; right: 6px; top: {{ arrowTop }}px; width: 44px; height: 44px; border-radius: 22px; border: none; background: rgba(0,0,0,0.28); color: #FFFFFF; display: flex; align-items: center; justify-content: center; padding: 0; opacity: {{ nextOpacity }}">__RIGHT__</button>
 
 <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
-<div style="position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); padding: 10px 14px; border-radius: 10px; background: rgba(20,20,20,0.92); color: #FFFFFF; font-size: 12.5px; font-weight: 500; white-space: nowrap">{{ toast }}</div>
+<div style="position: absolute; left: 50%; top: 104px; transform: translateX(-50%); padding: 10px 14px; border-radius: 10px; background: rgba(20,20,20,0.92); color: #FFFFFF; font-size: 12.5px; font-weight: 500; white-space: nowrap">{{ toast }}</div>
 </sc-if>
 
 <sc-if value="{{ readingOn }}" hint-placeholder-val="{{ false }}">
@@ -119,76 +147,71 @@ a{color:#1A1A1A}a:hover{color:#000000}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='__PROPS__'>
 var EDITION = __DATA__;
-var W = 390, SPACING = 264, CARD_W = 252, DUR = 460, ROTATE_MS = 7000, MOVE_S = 11;
+var W = 390, H = 844, SPACING = 264, CARD_W = 252, DUR = 460, ROTATE_MS = 8000, DRIFT_MS = 9000, PANELS = 3, MAX_FOLD = 74;
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-// A subtle, random camera move: zoom in or out toward a random point, or a slow drift.
-function randomMove(quiet, fx, fy) {
-  var pts = [[22, 22], [78, 22], [22, 78], [78, 78], [50, 30], [50, 70], [fx, fy]];
-  var o = pts[Math.floor(Math.random() * pts.length)];
-  var r = Math.random();
-  if (quiet) return { ox: fx, oy: fy, s0: 1.0, s1: 1.035, x0: 0, y0: 0, x1: 0, y1: 0 };
-  if (r < 0.4) return { ox: o[0], oy: o[1], s0: 1.0, s1: 1.08, x0: 0, y0: 0, x1: 0, y1: 0 };
-  if (r < 0.7) return { ox: o[0], oy: o[1], s0: 1.08, s1: 1.0, x0: 0, y0: 0, x1: 0, y1: 0 };
-  var a = Math.random() * Math.PI * 2, d = 14;
-  return { ox: 50, oy: 50, s0: 1.09, s1: 1.09, x0: Math.cos(a) * d, y0: Math.sin(a) * d, x1: -Math.cos(a) * d, y1: -Math.sin(a) * d };
+// Endless drift: each photo wanders between random waypoints at a constant, slow speed.
+// Every leg starts exactly where the last one ended, so the motion never resets.
+function drift(quiet, prev) {
+  var sMin = quiet ? 1.02 : 1.07, sMax = quiet ? 1.045 : 1.13;
+  var bx = (sMin - 1) * W / 2 - 1, by = (sMin - 1) * H / 2 - 2;
+  if (!prev) return { s: sMin + Math.random() * (sMax - sMin), x: (Math.random() * 2 - 1) * bx, y: (Math.random() * 2 - 1) * by, h: Math.random() * Math.PI * 2 };
+  var h = prev.h + (Math.random() - 0.5) * 1.6, step = quiet ? 4 : 9 + Math.random() * 7;
+  var x = prev.x + Math.cos(h) * step, y = prev.y + Math.sin(h) * step;
+  if (Math.abs(x) > bx) { x = clamp(x, -bx, bx); h = Math.PI - h; }
+  if (Math.abs(y) > by) { y = clamp(y, -by, by); h = -h; }
+  var s = clamp(prev.s + (Math.random() - 0.5) * (quiet ? 0.01 : 0.035), sMin, sMax);
+  return { s: s, x: x, y: y, h: h };
 }
-function tf(m, end) {
-  var s = end ? m.s1 : m.s0, x = end ? m.x1 : m.x0, y = end ? m.y1 : m.y0;
-  return 'transform-origin: ' + m.ox + '% ' + m.oy + '%; transform: translate(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px) scale(' + s + ');';
-}
-function slots(s) { return s.imgs.length > 1 ? s.imgs : [s.imgs[0], s.imgs[0]]; }
+function poseCss(p) { return 'transform: translate(' + p.x.toFixed(1) + 'px, ' + p.y.toFixed(1) + 'px) scale(' + p.s.toFixed(4) + ');'; }
+function isQuiet(i) { return EDITION[i] && EDITION[i].tone === 'quiet'; }
 class Component extends DCLogic {
   constructor(props) {
     super(props);
     var saved = {};
     EDITION.forEach(function (s) { if (s.carried) saved[s.id] = true; });
-    var first = EDITION[0];
-    this.state = { idx: 0, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, moves: [randomMove(first.tone === 'quiet', first.imgs[0].fx, first.imgs[0].fy)], playing: false,
-      inMove: null, saved: saved, passed: {}, toast: '', reading: null, black: 0 };
+    this.state = { idx: 0, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, poses: [drift(isQuiet(0))],
+      inPose: null, saved: saved, passed: {}, toast: '', reading: null, black: 0 };
     this.startX = null;
   }
   componentDidMount() {
     var self = this;
-    this.kick = setTimeout(function () { self.setState({ playing: true }); }, 80);
+    this.kick = setTimeout(function () { self.step(); }, 60);
+    this.driftTimer = setInterval(function () { self.step(); }, DRIFT_MS);
     this.rotTimer = setInterval(function () { self.rotate(); }, ROTATE_MS);
   }
-  componentWillUnmount() { clearTimeout(this.kick); clearInterval(this.rotTimer); clearTimeout(this.toastT); clearTimeout(this.commitT); }
+  componentWillUnmount() { clearTimeout(this.kick); clearInterval(this.driftTimer); clearInterval(this.rotTimer); clearTimeout(this.toastT); clearTimeout(this.commitT); }
   opt(name, def) { var v = this.props[name]; return v === undefined || v === null ? def : v; }
   n() { return EDITION.length; }
-  startPhoto(storyIdx, k, move) {
-    var self = this, s = EDITION[storyIdx];
-    var im = slots(s)[k];
-    var moves = this.state.moves.slice();
-    moves[k] = move || randomMove(s.tone === 'quiet', im.fx, im.fy);
-    this.setState({ photo: k, prevPhoto: this.state.photo, moves: moves, playing: false });
-    setTimeout(function () { self.setState({ playing: true }); }, 60);
+  // Advance the visible photo to its next waypoint.
+  step() {
+    var st = this.state, poses = st.poses.slice();
+    poses[st.photo] = drift(isQuiet(st.idx), poses[st.photo]);
+    this.setState({ poses: poses });
   }
   rotate() {
-    var st = this.state, s = EDITION[st.idx];
-    if (!s || st.to !== null || st.dragging || st.reading !== null) return;
-    var n = slots(s).length;
-    this.startPhoto(st.idx, (st.photo + 1) % n);
-  }
-  prepareIncoming(to) {
-    var s = EDITION[to];
-    return s ? randomMove(s.tone === 'quiet', s.imgs[0].fx, s.imgs[0].fy) : null;
+    var self = this, st = this.state, s = EDITION[st.idx];
+    if (!s || s.imgs.length < 2 || st.to !== null || st.dragging || st.reading !== null) return;
+    var k = (st.photo + 1) % s.imgs.length, poses = st.poses.slice();
+    poses[k] = drift(isQuiet(st.idx));
+    this.setState({ photo: k, prevPhoto: st.photo, poses: poses, snap: k });
+    setTimeout(function () { self.setState({ snap: -1 }); self.step(); }, 60);
   }
   commit(to) {
     var self = this, dir = to > this.state.idx ? 1 : -1;
     var passed = Object.assign({}, this.state.passed);
     if (dir > 0 && EDITION[this.state.idx]) passed[EDITION[this.state.idx].id] = true;
-    var inMove = this.state.inMove || this.prepareIncoming(to);
-    this.setState({ dragging: false, to: to, p: 1, dx: -dir * W, passed: passed, inMove: inMove });
+    var inPose = this.state.inPose || drift(isQuiet(to));
+    this.setState({ dragging: false, to: to, p: 1, dx: -dir * W, passed: passed, inPose: inPose });
     clearTimeout(this.commitT);
     this.commitT = setTimeout(function () {
-      self.setState({ idx: to, to: null, p: 0, dx: 0, photo: 0, prevPhoto: -1, moves: [inMove], inMove: null, playing: false });
-      setTimeout(function () { self.setState({ playing: true }); }, 60);
+      self.setState({ idx: to, to: null, p: 0, dx: 0, photo: 0, prevPhoto: -1, poses: [inPose], inPose: null, snap: 0 });
+      setTimeout(function () { self.setState({ snap: -1 }); self.step(); }, 60);
     }, DUR);
   }
   go(dir) {
     var to = this.state.idx + dir, self = this;
     if (to < 0 || to > this.n() || this.state.to !== null) return;
-    this.setState({ to: to, p: 0, dx: 0, dragging: true, inMove: this.prepareIncoming(to) });
+    this.setState({ to: to, p: 0, dx: 0, dragging: true, inPose: drift(isQuiet(to)) });
     setTimeout(function () { self.commit(to); }, 30);
   }
   showToast(t) { var self = this; clearTimeout(this.toastT); this.setState({ toast: t }); this.toastT = setTimeout(function () { self.setState({ toast: '' }); }, 2200); }
@@ -208,12 +231,12 @@ class Component extends DCLogic {
     this.setState({ black: 1 });
     setTimeout(function () {
       var st = { reading: null };
-      if (thenNext) { st.idx = Math.min(self.state.idx + 1, self.n()); st.photo = 0; st.prevPhoto = -1; var s = EDITION[st.idx]; st.moves = [s ? randomMove(s.tone === 'quiet', s.imgs[0].fx, s.imgs[0].fy) : null]; }
+      if (thenNext) { st.idx = Math.min(self.state.idx + 1, self.n()); st.photo = 0; st.prevPhoto = -1; st.poses = [drift(isQuiet(st.idx))]; }
       self.setState(st);
       setTimeout(function () { self.setState({ black: 0 }); }, 80);
     }, DUR);
   }
-  baseImg(im) { return 'position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: ' + im.fx + '% ' + im.fy + '%; will-change: transform, opacity;'; }
+  baseImg(im) { return 'position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: ' + im.fx + '% ' + im.fy + '%; transform-origin: 50% 50%; will-change: transform, opacity;'; }
   layerStyles(tr, p, dir, dragging) {
     var t = dragging ? 'none' : 'opacity ' + DUR + 'ms ease, clip-path ' + DUR + 'ms ease';
     var base = 'position: absolute; inset: 0; overflow: hidden; transition: ' + t + ';';
@@ -223,50 +246,80 @@ class Component extends DCLogic {
     else inc += 'opacity: ' + p.toFixed(3) + ';';
     return { cur: base, inc: inc };
   }
+  // One card as PANELS strips of paper. t = 0 is flat and open; t = 1 is folded like an accordion.
+  panels(t, cardH, paper, fold) {
+    var ph = cardH / PANELS, th = (fold ? MAX_FOLD * t : 0) * Math.PI / 180;
+    var c = Math.cos(th), sn = Math.sin(th), lift = PANELS * ph * (1 - c), out = [];
+    var typed = paper === 'typed';
+    var bg = typed ? 'background: #F4EFE3; background-image: radial-gradient(rgba(120,100,60,0.05) 1px, transparent 1px), linear-gradient(180deg, #F7F3E9, #EFE8D8); background-size: 5px 5px, 100% 100%;' : 'background: #FAFAF8;';
+    var creaseA = fold ? (typed ? 0.16 : 0.07) : 0;
+    for (var i = 0; i < PANELS; i++) {
+      var up = i % 2 === 0, ang = (up ? 1 : -1) * th * 180 / Math.PI;
+      var ty = i * ph * c + lift - i * ph, tz = up ? 0 : ph * sn;
+      var shadow = i === PANELS - 1 ? 'box-shadow: 0 22px 34px -14px rgba(0,0,0,0.55);' : '';
+      var style = 'position: absolute; left: 0; top: ' + (i * ph).toFixed(2) + 'px; width: ' + CARD_W + 'px; height: ' + (ph + 0.6).toFixed(2) + 'px; overflow: hidden; transform-origin: 50% 0; backface-visibility: hidden; ' + shadow +
+        'transform: translateY(' + ty.toFixed(2) + 'px) translateZ(' + tz.toFixed(2) + 'px) rotateX(' + ang.toFixed(2) + 'deg);' +
+        (i === 0 ? ' border-radius: 3px 3px 0 0;' : '') + (i === PANELS - 1 ? ' border-radius: 0 0 3px 3px;' : '');
+      var inner = 'position: absolute; left: 0; top: ' + (-i * ph).toFixed(2) + 'px; width: ' + CARD_W + 'px; height: ' + cardH + 'px; box-sizing: border-box; padding: ' + (typed ? '20px 20px 16px' : '18px 18px 16px') + '; display: flex; flex-direction: column; ' + bg;
+      // Light from above: strips that tip down go darker, strips that tip up catch light. Creases stay faintly visible when open.
+      var dark = up ? 0.34 * sn : 0.06 * sn, glow = up ? 0 : 0.18 * sn;
+      var layers = [];
+      if (i > 0 && creaseA) layers.push('linear-gradient(180deg, rgba(60,45,20,' + creaseA + ') 0px, rgba(60,45,20,0) 3px, rgba(255,255,255,' + (creaseA * 1.6).toFixed(3) + ') 3px, rgba(255,255,255,0) 7px)');
+      if (i < PANELS - 1 && creaseA) layers.push('linear-gradient(0deg, rgba(60,45,20,' + (creaseA * 0.7).toFixed(3) + ') 0px, rgba(60,45,20,0) 4px)');
+      if (sn > 0.001) layers.push('linear-gradient(180deg, rgba(0,0,0,' + (dark * 0.6).toFixed(3) + '), rgba(0,0,0,' + dark.toFixed(3) + '))');
+      if (glow > 0.001) layers.push('linear-gradient(180deg, rgba(255,255,255,' + glow.toFixed(3) + '), rgba(255,255,255,0))');
+      var shade = 'position: absolute; inset: 0; pointer-events: none;' + (layers.length ? ' background: ' + layers.join(', ') + ';' : '');
+      out.push({ style: style, inner: inner, shade: shade });
+    }
+    return out;
+  }
   renderVals() {
     var self = this, st = this.state, N = this.n();
     var tr = this.opt('transition', 'fade');
-    var low = this.opt('cardPosition', 'center') === 'low';
-    var showDek = this.opt('showDek', true);
+    var low = this.opt('cardPosition', 'low') === 'low';
+    var showDek = this.opt('showDek', false);
+    var fold = this.opt('fold', false), paper = this.opt('paper', 'clean');
+    var typed = paper === 'typed';
     var cur = EDITION[st.idx], dir = st.to === null ? 1 : (st.to > st.idx ? 1 : -1);
     var curImgs = [];
-    if (cur) slots(cur).forEach(function (im, k) {
-      var m = st.moves[k];
-      var isCur = k === st.photo, isPrev = k === st.prevPhoto;
-      var style = self.baseImg(im);
-      if (isCur && m) style += tf(m, st.playing) + ' opacity: 1; transition: opacity 1.6s ease, transform ' + (st.playing ? MOVE_S + 's' : '0s') + ' ease-out;';
-      else if (isPrev && m) style += tf(m, true) + ' opacity: 0; transition: opacity 1.6s ease;';
-      else style += ' opacity: 0; transition: opacity 1.6s ease;';
-      curImgs.push({ src: im.src, cap: im.cap, style: style });
+    if (cur) cur.imgs.forEach(function (im, k) {
+      var pose = st.poses[k] || drift(cur.tone === 'quiet');
+      var vis = k === st.photo;
+      var tt = st.snap === k ? 'opacity 1.6s ease' : 'opacity 1.6s ease, transform ' + DRIFT_MS + 'ms linear';
+      curImgs.push({ src: im.src, cap: im.cap, style: self.baseImg(im) + poseCss(pose) + ' opacity: ' + (vis ? 1 : 0) + '; transition: ' + tt + ';' });
     });
     var L = this.layerStyles(tr, st.p, dir, st.dragging);
     var inS = st.to !== null ? EDITION[st.to] : null;
-    var inImg = inS && st.inMove ? { src: inS.imgs[0].src, style: this.baseImg(inS.imgs[0]) + tf(st.inMove, false) } : { src: '', style: '' };
+    var inImg = inS && st.inPose ? { src: inS.imgs[0].src, style: this.baseImg(inS.imgs[0]) + poseCss(st.inPose) } : { src: '', style: '' };
     var curLayer = L.cur + (cur ? '' : ' background: #0B0B0B;');
     var inLayer = L.inc + ' background: #0B0B0B;';
-    var cardH = showDek ? 338 : 262;
-    var cardTop = low ? (844 - 44 - cardH) : Math.round(450 - cardH / 2 + 30);
+    var cardH = (showDek ? 338 : 262) + (typed ? 14 : 0);
+    var cardTop = low ? (H - 40 - cardH) : Math.round(450 - cardH / 2 + 30);
     var off = st.dx * SPACING / W, cards = [];
     for (var i = Math.max(0, st.idx - 2); i <= Math.min(N, st.idx + 2); i++) {
       var rel = (i - st.idx) + off / SPACING, t = Math.min(Math.abs(rel), 1);
       var x = W / 2 - CARD_W / 2 + (i - st.idx) * SPACING + off;
-      var op = 1 - 0.45 * t;
+      var op = fold ? 1 - 0.12 * t : 1 - 0.45 * t;
       var anim = st.dragging ? 'none' : 'transform ' + DUR + 'ms ease, opacity ' + DUR + 'ms ease';
-      var style = 'position: absolute; left: 0; top: ' + cardTop + 'px; width: ' + CARD_W + 'px; height: ' + cardH + 'px; box-sizing: border-box; padding: 18px 18px 16px; border-radius: 4px; background: #FAFAF8; color: #141414; box-shadow: 0 18px 50px rgba(0,0,0,0.35); display: flex; flex-direction: column; transform: translateX(' + x.toFixed(1) + 'px); opacity: ' + op.toFixed(3) + '; transition: ' + anim + '; pointer-events: ' + (i === st.idx && st.to === null ? 'auto' : 'none') + ';';
+      var style = 'position: absolute; left: 0; top: ' + cardTop + 'px; width: ' + CARD_W + 'px; height: ' + cardH + 'px; color: #141414; perspective: 900px; transform-style: preserve-3d; transform: translateX(' + x.toFixed(1) + 'px); opacity: ' + op.toFixed(3) + '; transition: ' + anim + '; pointer-events: ' + (i === st.idx && st.to === null ? 'auto' : 'none') + ';';
+      var pn = this.panels(t, cardH, paper, fold);
+      if (st.dragging) pn.forEach(function (q) { q.style += ' transition: none;'; });
+      else pn.forEach(function (q) { q.style += ' transition: transform ' + DUR + 'ms ease;'; q.shade += ' transition: background ' + DUR + 'ms ease;'; });
+      var base = { style: style, panels: pn, typed: typed, clean: !typed, showDek: showDek };
       if (i < N) {
         var s = EDITION[i];
-        cards.push((function (s, i) { return { style: style, isStory: true, isEnd: false, kicker: s.kicker, title: s.title, dek: s.dek, carried: !!s.carried, showDek: showDek,
+        cards.push((function (s, i) { return Object.assign(base, { isStory: true, isEnd: false, kicker: s.kicker, title: s.title, dek: s.dek, carried: !!s.carried,
           meta: s.mins + ' min read · ' + s.nphotos + (s.nphotos === 1 ? ' photo' : ' photos'),
-          saveLabel: st.saved[s.id] ? 'Saved' : 'Later', save: function () { self.toggleSave(s.id); }, read: function () { self.openStory(i); } }; })(s, i));
+          saveLabel: st.saved[s.id] ? 'Saved' : 'Later', save: function () { self.toggleSave(s.id); }, read: function () { self.openStory(i); } }); })(s, i));
       } else {
-        cards.push({ style: style, isStory: false, isEnd: true });
+        cards.push(Object.assign(base, { isStory: false, isEnd: true }));
       }
     }
     var nSaved = Object.keys(st.saved).length;
     var endText = nSaved ? ('Your ' + nSaved + ' saved ' + (nSaved === 1 ? 'story' : 'stories') + ' will lead the noon edition, along with anything new.') : 'New stories arrive in the noon edition.';
     var segs = EDITION.map(function (s, i) {
-      var c = i === st.idx ? '#FFFFFF' : st.saved[s.id] ? '#E2B65B' : (st.passed[s.id] || i < st.idx) ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.22)';
-      return { style: 'flex: 1; height: 3px; border-radius: 2px; background: ' + c + ';' };
+      var c = i === st.idx ? 'rgba(255,255,255,0.85)' : st.saved[s.id] ? 'rgba(226,182,91,0.75)' : (st.passed[s.id] || i < st.idx) ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.16)';
+      return { style: 'flex: 1; height: 2px; border-radius: 1px; background: ' + c + '; transition: background 600ms ease;' };
     });
     var rd = null;
     if (st.reading !== null) {
@@ -293,7 +346,7 @@ class Component extends DCLogic {
         var to = dx < 0 ? st.idx + 1 : st.idx - 1;
         if (to < 0 || to > N) { self.setState({ dragging: true, dx: dx * 0.25, to: null, p: 0 }); return; }
         var ch = { dragging: true, dx: dx, to: to, p: clamp(Math.abs(dx) / W, 0, 1) };
-        if (st.to !== to) ch.inMove = self.prepareIncoming(to);
+        if (st.to !== to) ch.inPose = drift(isQuiet(to));
         self.setState(ch);
       },
       up: function () {
@@ -302,15 +355,14 @@ class Component extends DCLogic {
         if (!self.moved) return;
         var s2 = self.state;
         if (s2.to !== null && s2.p > 0.2) { self.commit(s2.to); }
-        else { self.setState({ dragging: false, dx: 0, p: 0 }); setTimeout(function () { if (!self.state.dragging && self.state.p === 0) self.setState({ to: null, inMove: null }); }, DUR); }
+        else { self.setState({ dragging: false, dx: 0, p: 0 }); setTimeout(function () { if (!self.state.dragging && self.state.p === 0) self.setState({ to: null, inPose: null }); }, DUR); }
       },
       stop: function (e) { e.stopPropagation(); },
       curLayerStyle: curLayer, curImgs: curImgs,
       hasIncoming: st.to !== null, inLayerStyle: inLayer, inIsStory: !!inS, inImg: inImg,
       counter: st.idx < N ? (st.idx + 1) + ' of ' + N : 'Done', savedLabel: nSaved + ' saved',
-      showProgress: this.opt('progressBar', false),
-      segs: segs, progressLeft: (EDITION.filter(function (s) { return s.carried; }).length) + ' carried over from this morning', progressRight: Math.max(0, N - st.idx - 1) + ' to go',
-      cards: cards, endText: endText, restart: function () { self.setState({ idx: 0, photo: 0, prevPhoto: -1, moves: [randomMove(EDITION[0].tone === 'quiet', EDITION[0].imgs[0].fx, EDITION[0].imgs[0].fy)] }); },
+      showProgress: this.opt('progressBar', true), segs: segs,
+      cards: cards, endText: endText, restart: function () { self.setState({ idx: 0, photo: 0, prevPhoto: -1, poses: [drift(isQuiet(0))] }); },
       prev: function () { self.go(-1); }, next: function () { self.go(1); },
       prevOpacity: st.idx > 0 ? 1 : 0.25, nextOpacity: st.idx < N ? 1 : 0.25,
       arrowTop: cardTop + cardH / 2 - 22,
@@ -325,19 +377,20 @@ class Component extends DCLogic {
 </body>
 </html>
 '''
-def props(tr,pos,dek,prog):
+def props(tr,fold,paper):
     return json.dumps({"transition":{"editor":"enum","options":["fade","opposite"],"default":tr,"section":"Motion"},
-      "cardPosition":{"editor":"enum","options":["center","low"],"default":pos,"section":"Layout"},
-      "showDek":{"editor":"boolean","default":dek,"section":"Layout"},
-      "progressBar":{"editor":"boolean","default":prog,"section":"Layout"},
+      "fold":{"editor":"boolean","default":fold,"section":"Cards"},
+      "paper":{"editor":"enum","options":["clean","typed"],"default":paper,"section":"Cards"},
+      "cardPosition":{"editor":"enum","options":["low","center"],"default":"low","section":"Layout"},
+      "showDek":{"editor":"boolean","default":False,"section":"Layout"},
+      "progressBar":{"editor":"boolean","default":True,"section":"Layout"},
       "$preview":{"width":390,"height":844}})
-V=[('Edition.dc.html','Edition: crossfade','fade','center',True,False),
-   ('WipeOpposite.dc.html','Edition: wipe from the opposite side','opposite','center',True,False),
-   ('PhotoForward.dc.html','Edition: photo-forward, low cards','fade','low',False,False),
-   ('Progress.dc.html','Edition: with an edition progress bar','opposite','center',True,True)]
-for fn,title,tr,pos,dek,prog in V:
-    h=TEMPLATE.replace('__TITLE__',title).replace('__DATA__',DATA).replace('__PROPS__',props(tr,pos,dek,prog))
-    h=h.replace("this.opt('transition', 'fade')","this.opt('transition', '%s')"%tr).replace("this.opt('cardPosition', 'center')","this.opt('cardPosition', '%s')"%pos).replace("this.opt('showDek', true)","this.opt('showDek', %s)"%('true' if dek else 'false')).replace("this.opt('progressBar', false)","this.opt('progressBar', %s)"%('true' if prog else 'false'))
+V=[('Edition.dc.html','Edition: low card, quiet progress bar','fade',False,'clean'),
+   ('Folded.dc.html','Edition: folded typed notes','fade',True,'typed'),
+   ('FoldedClean.dc.html','Edition: folded cards in ADN type','fade',True,'clean')]
+for fn,title,tr,fold,paper in V:
+    h=TEMPLATE.replace('__TITLE__',title).replace('__DATA__',DATA).replace('__PROPS__',props(tr,fold,paper))
+    h=h.replace("this.opt('transition', 'fade')","this.opt('transition', '%s')"%tr).replace("this.opt('fold', false)","this.opt('fold', %s)"%('true' if fold else 'false')).replace("this.opt('paper', 'clean')","this.opt('paper', '%s')"%paper)
     h=h.replace('__BOOKSM__',SVG(BOOK,12,'#FFFFFF')).replace('__BOOK__',SVG(BOOK,16)).replace('__ARROW__',SVG(ARROW,16)).replace('__LEFT__',SVG(LEFT,20)).replace('__RIGHT__',SVG(RIGHT,20)).replace('__CLOSE__',SVG(CLOSE,20))
     open('canvas3/project/'+fn,'w').write(h)
 print('ok', len(h))

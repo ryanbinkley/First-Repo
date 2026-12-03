@@ -24,6 +24,9 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Photos always in subtle, random motion** (Dec. 3 review): slow pan or slow zoom, toward a different point each time (upper right for one, lower left for another). "Random and changing, but subtle."
 - **Rotate through each story's photos**: if you stay on a story, the photo changes.
 - **Standardized cards**: every card the same size and aligned with its neighbors.
+- **Endless photo drift** (Dec. 3, round 3): one-photo stories looked choppy when the motion reset. Motion should continue forever, no reset.
+- **Progress bar, but quieter**: visual only, no wording.
+- **Folded-paper cards** (owner's idea): side cards are folded notes that unfold as they're swiped to the center; creases stay faintly visible; looks like a typed note.
 - **No editorial/debug overlays for readers**: the "AUTO" note was a mockup aid only and is gone.
 
 ## What the owner liked
@@ -33,6 +36,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Yahoo News Digest's edition model (Dec. 3).
 - NYT's photo scrolling (Dec. 3).
 - Pry's animations, and stories layered over video and photos (Dec. 3). Shared a screen recording of its chapter menu.
+- The **low-positioned card** (photo-forward) and the **progress bar** (Dec. 3, round 3).
 - The edition mockup direction overall (Dec. 3): "I like this direction." Specifically the **Anchorage Daily News masthead** and the **white story cards**.
 
 ## What the owner rejected, and why
@@ -67,6 +71,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 2: Broadsheet and Orbs (8 screens). Both rejected.
 - Dec. 3: **The edition, built automatically from 8 real adn.com stories** (5 screens, one per motion style). See `story-engine/`.
 - Dec. 3, revised: 4 screens. Crossfade, opposite-side wipe, a photo-forward version with low compact cards, and a version with an edition progress bar. Photos drift randomly and rotate every ~7 seconds; crime stories get a gentler push-in only.
+- Dec. 3, round 3: 3 screens. Low card with a thin wordless progress bar; folded typed notes that unfold as you swipe; folded cards in ADN type. Photos drift endlessly between random waypoints.
 - Next: **story mode** (what happens when you tap into a story).
 
 ## Open questions

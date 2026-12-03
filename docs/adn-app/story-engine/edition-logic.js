@@ -1,74 +1,69 @@
 var EDITION = __DATA__;
-var W = 390, SPACING = 264, CARD_W = 252, DUR = 460, ROTATE_MS = 7000, MOVE_S = 11;
+var W = 390, H = 844, SPACING = 264, CARD_W = 252, DUR = 460, ROTATE_MS = 8000, DRIFT_MS = 9000, PANELS = 3, MAX_FOLD = 74;
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-// A subtle, random camera move: zoom in or out toward a random point, or a slow drift.
-function randomMove(quiet, fx, fy) {
-  var pts = [[22, 22], [78, 22], [22, 78], [78, 78], [50, 30], [50, 70], [fx, fy]];
-  var o = pts[Math.floor(Math.random() * pts.length)];
-  var r = Math.random();
-  if (quiet) return { ox: fx, oy: fy, s0: 1.0, s1: 1.035, x0: 0, y0: 0, x1: 0, y1: 0 };
-  if (r < 0.4) return { ox: o[0], oy: o[1], s0: 1.0, s1: 1.08, x0: 0, y0: 0, x1: 0, y1: 0 };
-  if (r < 0.7) return { ox: o[0], oy: o[1], s0: 1.08, s1: 1.0, x0: 0, y0: 0, x1: 0, y1: 0 };
-  var a = Math.random() * Math.PI * 2, d = 14;
-  return { ox: 50, oy: 50, s0: 1.09, s1: 1.09, x0: Math.cos(a) * d, y0: Math.sin(a) * d, x1: -Math.cos(a) * d, y1: -Math.sin(a) * d };
+// Endless drift: each photo wanders between random waypoints at a constant, slow speed.
+// Every leg starts exactly where the last one ended, so the motion never resets.
+function drift(quiet, prev) {
+  var sMin = quiet ? 1.02 : 1.07, sMax = quiet ? 1.045 : 1.13;
+  var bx = (sMin - 1) * W / 2 - 1, by = (sMin - 1) * H / 2 - 2;
+  if (!prev) return { s: sMin + Math.random() * (sMax - sMin), x: (Math.random() * 2 - 1) * bx, y: (Math.random() * 2 - 1) * by, h: Math.random() * Math.PI * 2 };
+  var h = prev.h + (Math.random() - 0.5) * 1.6, step = quiet ? 4 : 9 + Math.random() * 7;
+  var x = prev.x + Math.cos(h) * step, y = prev.y + Math.sin(h) * step;
+  if (Math.abs(x) > bx) { x = clamp(x, -bx, bx); h = Math.PI - h; }
+  if (Math.abs(y) > by) { y = clamp(y, -by, by); h = -h; }
+  var s = clamp(prev.s + (Math.random() - 0.5) * (quiet ? 0.01 : 0.035), sMin, sMax);
+  return { s: s, x: x, y: y, h: h };
 }
-function tf(m, end) {
-  var s = end ? m.s1 : m.s0, x = end ? m.x1 : m.x0, y = end ? m.y1 : m.y0;
-  return 'transform-origin: ' + m.ox + '% ' + m.oy + '%; transform: translate(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px) scale(' + s + ');';
-}
-function slots(s) { return s.imgs.length > 1 ? s.imgs : [s.imgs[0], s.imgs[0]]; }
+function poseCss(p) { return 'transform: translate(' + p.x.toFixed(1) + 'px, ' + p.y.toFixed(1) + 'px) scale(' + p.s.toFixed(4) + ');'; }
+function isQuiet(i) { return EDITION[i] && EDITION[i].tone === 'quiet'; }
 class Component extends DCLogic {
   constructor(props) {
     super(props);
     var saved = {};
     EDITION.forEach(function (s) { if (s.carried) saved[s.id] = true; });
-    var first = EDITION[0];
-    this.state = { idx: 0, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, moves: [randomMove(first.tone === 'quiet', first.imgs[0].fx, first.imgs[0].fy)], playing: false,
-      inMove: null, saved: saved, passed: {}, toast: '', reading: null, black: 0 };
+    this.state = { idx: 0, to: null, p: 0, dx: 0, dragging: false, photo: 0, prevPhoto: -1, poses: [drift(isQuiet(0))],
+      inPose: null, saved: saved, passed: {}, toast: '', reading: null, black: 0 };
     this.startX = null;
   }
   componentDidMount() {
     var self = this;
-    this.kick = setTimeout(function () { self.setState({ playing: true }); }, 80);
+    this.kick = setTimeout(function () { self.step(); }, 60);
+    this.driftTimer = setInterval(function () { self.step(); }, DRIFT_MS);
     this.rotTimer = setInterval(function () { self.rotate(); }, ROTATE_MS);
   }
-  componentWillUnmount() { clearTimeout(this.kick); clearInterval(this.rotTimer); clearTimeout(this.toastT); clearTimeout(this.commitT); }
+  componentWillUnmount() { clearTimeout(this.kick); clearInterval(this.driftTimer); clearInterval(this.rotTimer); clearTimeout(this.toastT); clearTimeout(this.commitT); }
   opt(name, def) { var v = this.props[name]; return v === undefined || v === null ? def : v; }
   n() { return EDITION.length; }
-  startPhoto(storyIdx, k, move) {
-    var self = this, s = EDITION[storyIdx];
-    var im = slots(s)[k];
-    var moves = this.state.moves.slice();
-    moves[k] = move || randomMove(s.tone === 'quiet', im.fx, im.fy);
-    this.setState({ photo: k, prevPhoto: this.state.photo, moves: moves, playing: false });
-    setTimeout(function () { self.setState({ playing: true }); }, 60);
+  // Advance the visible photo to its next waypoint.
+  step() {
+    var st = this.state, poses = st.poses.slice();
+    poses[st.photo] = drift(isQuiet(st.idx), poses[st.photo]);
+    this.setState({ poses: poses });
   }
   rotate() {
-    var st = this.state, s = EDITION[st.idx];
-    if (!s || st.to !== null || st.dragging || st.reading !== null) return;
-    var n = slots(s).length;
-    this.startPhoto(st.idx, (st.photo + 1) % n);
-  }
-  prepareIncoming(to) {
-    var s = EDITION[to];
-    return s ? randomMove(s.tone === 'quiet', s.imgs[0].fx, s.imgs[0].fy) : null;
+    var self = this, st = this.state, s = EDITION[st.idx];
+    if (!s || s.imgs.length < 2 || st.to !== null || st.dragging || st.reading !== null) return;
+    var k = (st.photo + 1) % s.imgs.length, poses = st.poses.slice();
+    poses[k] = drift(isQuiet(st.idx));
+    this.setState({ photo: k, prevPhoto: st.photo, poses: poses, snap: k });
+    setTimeout(function () { self.setState({ snap: -1 }); self.step(); }, 60);
   }
   commit(to) {
     var self = this, dir = to > this.state.idx ? 1 : -1;
     var passed = Object.assign({}, this.state.passed);
     if (dir > 0 && EDITION[this.state.idx]) passed[EDITION[this.state.idx].id] = true;
-    var inMove = this.state.inMove || this.prepareIncoming(to);
-    this.setState({ dragging: false, to: to, p: 1, dx: -dir * W, passed: passed, inMove: inMove });
+    var inPose = this.state.inPose || drift(isQuiet(to));
+    this.setState({ dragging: false, to: to, p: 1, dx: -dir * W, passed: passed, inPose: inPose });
     clearTimeout(this.commitT);
     this.commitT = setTimeout(function () {
-      self.setState({ idx: to, to: null, p: 0, dx: 0, photo: 0, prevPhoto: -1, moves: [inMove], inMove: null, playing: false });
-      setTimeout(function () { self.setState({ playing: true }); }, 60);
+      self.setState({ idx: to, to: null, p: 0, dx: 0, photo: 0, prevPhoto: -1, poses: [inPose], inPose: null, snap: 0 });
+      setTimeout(function () { self.setState({ snap: -1 }); self.step(); }, 60);
     }, DUR);
   }
   go(dir) {
     var to = this.state.idx + dir, self = this;
     if (to < 0 || to > this.n() || this.state.to !== null) return;
-    this.setState({ to: to, p: 0, dx: 0, dragging: true, inMove: this.prepareIncoming(to) });
+    this.setState({ to: to, p: 0, dx: 0, dragging: true, inPose: drift(isQuiet(to)) });
     setTimeout(function () { self.commit(to); }, 30);
   }
   showToast(t) { var self = this; clearTimeout(this.toastT); this.setState({ toast: t }); this.toastT = setTimeout(function () { self.setState({ toast: '' }); }, 2200); }
@@ -88,12 +83,12 @@ class Component extends DCLogic {
     this.setState({ black: 1 });
     setTimeout(function () {
       var st = { reading: null };
-      if (thenNext) { st.idx = Math.min(self.state.idx + 1, self.n()); st.photo = 0; st.prevPhoto = -1; var s = EDITION[st.idx]; st.moves = [s ? randomMove(s.tone === 'quiet', s.imgs[0].fx, s.imgs[0].fy) : null]; }
+      if (thenNext) { st.idx = Math.min(self.state.idx + 1, self.n()); st.photo = 0; st.prevPhoto = -1; st.poses = [drift(isQuiet(st.idx))]; }
       self.setState(st);
       setTimeout(function () { self.setState({ black: 0 }); }, 80);
     }, DUR);
   }
-  baseImg(im) { return 'position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: ' + im.fx + '% ' + im.fy + '%; will-change: transform, opacity;'; }
+  baseImg(im) { return 'position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: ' + im.fx + '% ' + im.fy + '%; transform-origin: 50% 50%; will-change: transform, opacity;'; }
   layerStyles(tr, p, dir, dragging) {
     var t = dragging ? 'none' : 'opacity ' + DUR + 'ms ease, clip-path ' + DUR + 'ms ease';
     var base = 'position: absolute; inset: 0; overflow: hidden; transition: ' + t + ';';
@@ -103,50 +98,80 @@ class Component extends DCLogic {
     else inc += 'opacity: ' + p.toFixed(3) + ';';
     return { cur: base, inc: inc };
   }
+  // One card as PANELS strips of paper. t = 0 is flat and open; t = 1 is folded like an accordion.
+  panels(t, cardH, paper, fold) {
+    var ph = cardH / PANELS, th = (fold ? MAX_FOLD * t : 0) * Math.PI / 180;
+    var c = Math.cos(th), sn = Math.sin(th), lift = PANELS * ph * (1 - c), out = [];
+    var typed = paper === 'typed';
+    var bg = typed ? 'background: #F4EFE3; background-image: radial-gradient(rgba(120,100,60,0.05) 1px, transparent 1px), linear-gradient(180deg, #F7F3E9, #EFE8D8); background-size: 5px 5px, 100% 100%;' : 'background: #FAFAF8;';
+    var creaseA = fold ? (typed ? 0.16 : 0.07) : 0;
+    for (var i = 0; i < PANELS; i++) {
+      var up = i % 2 === 0, ang = (up ? 1 : -1) * th * 180 / Math.PI;
+      var ty = i * ph * c + lift - i * ph, tz = up ? 0 : ph * sn;
+      var shadow = i === PANELS - 1 ? 'box-shadow: 0 22px 34px -14px rgba(0,0,0,0.55);' : '';
+      var style = 'position: absolute; left: 0; top: ' + (i * ph).toFixed(2) + 'px; width: ' + CARD_W + 'px; height: ' + (ph + 0.6).toFixed(2) + 'px; overflow: hidden; transform-origin: 50% 0; backface-visibility: hidden; ' + shadow +
+        'transform: translateY(' + ty.toFixed(2) + 'px) translateZ(' + tz.toFixed(2) + 'px) rotateX(' + ang.toFixed(2) + 'deg);' +
+        (i === 0 ? ' border-radius: 3px 3px 0 0;' : '') + (i === PANELS - 1 ? ' border-radius: 0 0 3px 3px;' : '');
+      var inner = 'position: absolute; left: 0; top: ' + (-i * ph).toFixed(2) + 'px; width: ' + CARD_W + 'px; height: ' + cardH + 'px; box-sizing: border-box; padding: ' + (typed ? '20px 20px 16px' : '18px 18px 16px') + '; display: flex; flex-direction: column; ' + bg;
+      // Light from above: strips that tip down go darker, strips that tip up catch light. Creases stay faintly visible when open.
+      var dark = up ? 0.34 * sn : 0.06 * sn, glow = up ? 0 : 0.18 * sn;
+      var layers = [];
+      if (i > 0 && creaseA) layers.push('linear-gradient(180deg, rgba(60,45,20,' + creaseA + ') 0px, rgba(60,45,20,0) 3px, rgba(255,255,255,' + (creaseA * 1.6).toFixed(3) + ') 3px, rgba(255,255,255,0) 7px)');
+      if (i < PANELS - 1 && creaseA) layers.push('linear-gradient(0deg, rgba(60,45,20,' + (creaseA * 0.7).toFixed(3) + ') 0px, rgba(60,45,20,0) 4px)');
+      if (sn > 0.001) layers.push('linear-gradient(180deg, rgba(0,0,0,' + (dark * 0.6).toFixed(3) + '), rgba(0,0,0,' + dark.toFixed(3) + '))');
+      if (glow > 0.001) layers.push('linear-gradient(180deg, rgba(255,255,255,' + glow.toFixed(3) + '), rgba(255,255,255,0))');
+      var shade = 'position: absolute; inset: 0; pointer-events: none;' + (layers.length ? ' background: ' + layers.join(', ') + ';' : '');
+      out.push({ style: style, inner: inner, shade: shade });
+    }
+    return out;
+  }
   renderVals() {
     var self = this, st = this.state, N = this.n();
     var tr = this.opt('transition', 'fade');
-    var low = this.opt('cardPosition', 'center') === 'low';
-    var showDek = this.opt('showDek', true);
+    var low = this.opt('cardPosition', 'low') === 'low';
+    var showDek = this.opt('showDek', false);
+    var fold = this.opt('fold', false), paper = this.opt('paper', 'clean');
+    var typed = paper === 'typed';
     var cur = EDITION[st.idx], dir = st.to === null ? 1 : (st.to > st.idx ? 1 : -1);
     var curImgs = [];
-    if (cur) slots(cur).forEach(function (im, k) {
-      var m = st.moves[k];
-      var isCur = k === st.photo, isPrev = k === st.prevPhoto;
-      var style = self.baseImg(im);
-      if (isCur && m) style += tf(m, st.playing) + ' opacity: 1; transition: opacity 1.6s ease, transform ' + (st.playing ? MOVE_S + 's' : '0s') + ' ease-out;';
-      else if (isPrev && m) style += tf(m, true) + ' opacity: 0; transition: opacity 1.6s ease;';
-      else style += ' opacity: 0; transition: opacity 1.6s ease;';
-      curImgs.push({ src: im.src, cap: im.cap, style: style });
+    if (cur) cur.imgs.forEach(function (im, k) {
+      var pose = st.poses[k] || drift(cur.tone === 'quiet');
+      var vis = k === st.photo;
+      var tt = st.snap === k ? 'opacity 1.6s ease' : 'opacity 1.6s ease, transform ' + DRIFT_MS + 'ms linear';
+      curImgs.push({ src: im.src, cap: im.cap, style: self.baseImg(im) + poseCss(pose) + ' opacity: ' + (vis ? 1 : 0) + '; transition: ' + tt + ';' });
     });
     var L = this.layerStyles(tr, st.p, dir, st.dragging);
     var inS = st.to !== null ? EDITION[st.to] : null;
-    var inImg = inS && st.inMove ? { src: inS.imgs[0].src, style: this.baseImg(inS.imgs[0]) + tf(st.inMove, false) } : { src: '', style: '' };
+    var inImg = inS && st.inPose ? { src: inS.imgs[0].src, style: this.baseImg(inS.imgs[0]) + poseCss(st.inPose) } : { src: '', style: '' };
     var curLayer = L.cur + (cur ? '' : ' background: #0B0B0B;');
     var inLayer = L.inc + ' background: #0B0B0B;';
-    var cardH = showDek ? 338 : 262;
-    var cardTop = low ? (844 - 44 - cardH) : Math.round(450 - cardH / 2 + 30);
+    var cardH = (showDek ? 338 : 262) + (typed ? 14 : 0);
+    var cardTop = low ? (H - 40 - cardH) : Math.round(450 - cardH / 2 + 30);
     var off = st.dx * SPACING / W, cards = [];
     for (var i = Math.max(0, st.idx - 2); i <= Math.min(N, st.idx + 2); i++) {
       var rel = (i - st.idx) + off / SPACING, t = Math.min(Math.abs(rel), 1);
       var x = W / 2 - CARD_W / 2 + (i - st.idx) * SPACING + off;
-      var op = 1 - 0.45 * t;
+      var op = fold ? 1 - 0.12 * t : 1 - 0.45 * t;
       var anim = st.dragging ? 'none' : 'transform ' + DUR + 'ms ease, opacity ' + DUR + 'ms ease';
-      var style = 'position: absolute; left: 0; top: ' + cardTop + 'px; width: ' + CARD_W + 'px; height: ' + cardH + 'px; box-sizing: border-box; padding: 18px 18px 16px; border-radius: 4px; background: #FAFAF8; color: #141414; box-shadow: 0 18px 50px rgba(0,0,0,0.35); display: flex; flex-direction: column; transform: translateX(' + x.toFixed(1) + 'px); opacity: ' + op.toFixed(3) + '; transition: ' + anim + '; pointer-events: ' + (i === st.idx && st.to === null ? 'auto' : 'none') + ';';
+      var style = 'position: absolute; left: 0; top: ' + cardTop + 'px; width: ' + CARD_W + 'px; height: ' + cardH + 'px; color: #141414; perspective: 900px; transform-style: preserve-3d; transform: translateX(' + x.toFixed(1) + 'px); opacity: ' + op.toFixed(3) + '; transition: ' + anim + '; pointer-events: ' + (i === st.idx && st.to === null ? 'auto' : 'none') + ';';
+      var pn = this.panels(t, cardH, paper, fold);
+      if (st.dragging) pn.forEach(function (q) { q.style += ' transition: none;'; });
+      else pn.forEach(function (q) { q.style += ' transition: transform ' + DUR + 'ms ease;'; q.shade += ' transition: background ' + DUR + 'ms ease;'; });
+      var base = { style: style, panels: pn, typed: typed, clean: !typed, showDek: showDek };
       if (i < N) {
         var s = EDITION[i];
-        cards.push((function (s, i) { return { style: style, isStory: true, isEnd: false, kicker: s.kicker, title: s.title, dek: s.dek, carried: !!s.carried, showDek: showDek,
+        cards.push((function (s, i) { return Object.assign(base, { isStory: true, isEnd: false, kicker: s.kicker, title: s.title, dek: s.dek, carried: !!s.carried,
           meta: s.mins + ' min read · ' + s.nphotos + (s.nphotos === 1 ? ' photo' : ' photos'),
-          saveLabel: st.saved[s.id] ? 'Saved' : 'Later', save: function () { self.toggleSave(s.id); }, read: function () { self.openStory(i); } }; })(s, i));
+          saveLabel: st.saved[s.id] ? 'Saved' : 'Later', save: function () { self.toggleSave(s.id); }, read: function () { self.openStory(i); } }); })(s, i));
       } else {
-        cards.push({ style: style, isStory: false, isEnd: true });
+        cards.push(Object.assign(base, { isStory: false, isEnd: true }));
       }
     }
     var nSaved = Object.keys(st.saved).length;
     var endText = nSaved ? ('Your ' + nSaved + ' saved ' + (nSaved === 1 ? 'story' : 'stories') + ' will lead the noon edition, along with anything new.') : 'New stories arrive in the noon edition.';
     var segs = EDITION.map(function (s, i) {
-      var c = i === st.idx ? '#FFFFFF' : st.saved[s.id] ? '#E2B65B' : (st.passed[s.id] || i < st.idx) ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.22)';
-      return { style: 'flex: 1; height: 3px; border-radius: 2px; background: ' + c + ';' };
+      var c = i === st.idx ? 'rgba(255,255,255,0.85)' : st.saved[s.id] ? 'rgba(226,182,91,0.75)' : (st.passed[s.id] || i < st.idx) ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.16)';
+      return { style: 'flex: 1; height: 2px; border-radius: 1px; background: ' + c + '; transition: background 600ms ease;' };
     });
     var rd = null;
     if (st.reading !== null) {
@@ -173,7 +198,7 @@ class Component extends DCLogic {
         var to = dx < 0 ? st.idx + 1 : st.idx - 1;
         if (to < 0 || to > N) { self.setState({ dragging: true, dx: dx * 0.25, to: null, p: 0 }); return; }
         var ch = { dragging: true, dx: dx, to: to, p: clamp(Math.abs(dx) / W, 0, 1) };
-        if (st.to !== to) ch.inMove = self.prepareIncoming(to);
+        if (st.to !== to) ch.inPose = drift(isQuiet(to));
         self.setState(ch);
       },
       up: function () {
@@ -182,15 +207,14 @@ class Component extends DCLogic {
         if (!self.moved) return;
         var s2 = self.state;
         if (s2.to !== null && s2.p > 0.2) { self.commit(s2.to); }
-        else { self.setState({ dragging: false, dx: 0, p: 0 }); setTimeout(function () { if (!self.state.dragging && self.state.p === 0) self.setState({ to: null, inMove: null }); }, DUR); }
+        else { self.setState({ dragging: false, dx: 0, p: 0 }); setTimeout(function () { if (!self.state.dragging && self.state.p === 0) self.setState({ to: null, inPose: null }); }, DUR); }
       },
       stop: function (e) { e.stopPropagation(); },
       curLayerStyle: curLayer, curImgs: curImgs,
       hasIncoming: st.to !== null, inLayerStyle: inLayer, inIsStory: !!inS, inImg: inImg,
       counter: st.idx < N ? (st.idx + 1) + ' of ' + N : 'Done', savedLabel: nSaved + ' saved',
-      showProgress: this.opt('progressBar', false),
-      segs: segs, progressLeft: (EDITION.filter(function (s) { return s.carried; }).length) + ' carried over from this morning', progressRight: Math.max(0, N - st.idx - 1) + ' to go',
-      cards: cards, endText: endText, restart: function () { self.setState({ idx: 0, photo: 0, prevPhoto: -1, moves: [randomMove(EDITION[0].tone === 'quiet', EDITION[0].imgs[0].fx, EDITION[0].imgs[0].fy)] }); },
+      showProgress: this.opt('progressBar', true), segs: segs,
+      cards: cards, endText: endText, restart: function () { self.setState({ idx: 0, photo: 0, prevPhoto: -1, poses: [drift(isQuiet(0))] }); },
       prev: function () { self.go(-1); }, next: function () { self.go(1); },
       prevOpacity: st.idx > 0 ? 1 : 0.25, nextOpacity: st.idx < N ? 1 : 0.25,
       arrowTop: cardTop + cardH / 2 - 22,

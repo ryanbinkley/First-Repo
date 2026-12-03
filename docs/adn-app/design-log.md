@@ -82,6 +82,8 @@ A running record of the owner's reactions and observations, so the pieces can be
   - "In-story, same thing. Once unfolded, everything stays that way, even if you scroll back up or down."
 - **The end of the edition in story mode** (round 16, all versions): "If you vertical scroll from story to story and get to the end of the edition, you get the same card as you do when you hit the end of the main page, with the option to extend if you want."
 - **Each next story opens like a story** (round 16, all versions): "When you vertical scroll from one story to another, the new story should start the way a story starts if you scroll up from the selection screen. Meaning it starts with the headline and subhead in a smaller card at the bottom, then scrolls up opening the story."
+- **Swipe between stories anywhere in a story** (round 17): "Let's allow side swiping (both directions) from inside a story at any time. When side swipes happen, start the new story with the small condensed card at the bottom (like what happens with a vertical scroll story change). For the folding mock ups, those smaller cards should unfold as you sideswipe."
+  - The rule behind it: "Basically I want each story to start (no matter how we got there) with the full view of the picture and the headline card at the bottom."
 
 ## What the owner liked
 
@@ -168,6 +170,10 @@ A running record of the owner's reactions and observations, so the pieces can be
   - In all: The Rabbit Hole holds for 240 px; the photo fades to black over 300 px, starting when the card's top is about 120 px from the top of the screen; black for 160; then the fade-in, hold and opening above.
   - The fades and the opening follow the scroll, so scrolling back reverses them.
 - **End card in story mode (round 16, all versions):** after the edition's last story, the photo fades to black and the edition's end card fades in where it sits on the edition. Load a new edition fades to black, closes the story and lands on the new edition's first story card.
+- **Swiping, round 17:** sideways swipes change stories anywhere in a story, not only past the end of its text.
+  - The other story's edition card comes in from the side, arcing up and growing like a card on the edition. In the folded versions it unfolds as it comes (left to right, then top to bottom), so the swipe finishes at the edition's slower pace. In the stay-open version, a card already opened comes in open.
+  - It lands exactly where that story starts: photo, with the card low on the screen. Scrolling opens it, as swiping up does on the edition; tapping the card opens it too, and its Later button saves the story.
+  - Links in story text can't be dragged by the browser, so a swipe can start on one.
 
 ## References the owner responded to
 
@@ -196,6 +202,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 14: the story screens run on from one story to the next. The Rabbit Hole pauses, scrolls away as the photo fades to black, and the next story's photo and first card come up. Past the end of a story's text, swipe left or right for the next or previous story. The Rabbit Hole now leads with linked stories on the story's own subject.
 - Dec. 3, round 15: The Rabbit Hole sits 28 px below the author card (was 300).
 - Dec. 3, round 16: renamed **ADN Editions**. 6 screens on two rows: plain cards, folded notes, and the new **folded notes that stay open** (unfold once, never fold again, fainter creases), each as an edition and in story mode. In every version, the next story opens from its small edition card, and reading past the edition's last story reaches the end card with Load a new edition. Editions lead with saved stories, then new ones, 8 in all. The Finish the edition button is gone.
+- Dec. 3, round 17: swipe sideways anywhere in a story; the other story arrives as its edition card (unfolding in the folded versions) and starts there.
 
 ## Open questions
 

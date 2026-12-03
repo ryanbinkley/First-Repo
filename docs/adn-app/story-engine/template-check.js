@@ -36,7 +36,8 @@ function run(vals, tag) {
 }
 module.exports = { run, Comp };
 if (require.main === module) {
-  // the edition, then a story read on past its end into the next, the end card, a swipe, and the stretch
+  // the edition, then a story read on past its end into the next, the end card, swipes (mid-article, at the
+  // end, from the end card and from the start of a story), a story starting after a swipe, and the stretch
   const c = new Comp({}); c.later = (ms, fn) => fn();
   run(c.renderVals(), 'start');
   if (c.state.story === null) { c.openStory(5); c.state.sph = 'open'; c.state.op = 1; }
@@ -44,11 +45,16 @@ if (require.main === module) {
   const cache = {}; const F = (k) => cache[k] || (cache[k] = ctx.fakeStory(c, c.E()[k], k === c.n() - 1));
   const el = ctx.fakeEl(c, F), first = c.state.story;
   el.scrollTop = 900; c.measure(el); run(c.renderVals(), 'story, reading');
+  c.state.sw = { to: first + 1, dir: 1, dx: -150 }; run(c.renderVals(), 'swiping mid-article (' + c.renderVals().sv.ecards.length + ' card)'); c.state.sw = null;
   const E5 = F(first).endwrap[0]; el.scrollTop = E5.top - 400; c.measure(el);
   c.state.sw = { to: first + 1, dir: 1, dx: -120 }; run(c.renderVals(), 'story end, swiping'); c.state.sw = null;
   el.scrollTop = 56 + E5.top + E5.h + c.tl().gap - 56 - c.tl().open + 100 - 56; c.measure(el); run(c.renderVals(), 'next story opening (window ' + c.renderVals().sv.w.on + ')');
   let y = 0; for (let i = c.state.chain0; i < c.n(); i++) y += F(i).h;
   for (let sy = 0; sy <= y; sy += 400) { el.scrollTop = sy; c.measure(el); }
   el.scrollTop = el.maxScroll; c.measure(el); run(c.renderVals(), 'end card (' + c.renderVals().sv.endc.on + ')');
+  c.state.sw = { to: c.state.story - 1, dir: -1, dx: 150 }; run(c.renderVals(), 'end card, swiping'); c.state.sw = null;
+  Object.assign(c.state, { lead: c.tl().open, chain0: c.state.story, chainEnd: c.state.story, lay: null }); el.scrollTop = 0; c.measure(el);
+  run(c.renderVals(), 'story start after a swipe (card ' + c.renderVals().sv.w.on + ')');
+  c.state.sw = { to: c.state.story - 1, dir: -1, dx: 150 }; run(c.renderVals(), 'swiping from a story start (' + c.renderVals().sv.ecards.length + ' cards)'); c.state.sw = null;
   c.state.sph = 'closing'; c.state.op = 0.4; run(c.renderVals(), 'closing (stretch card)');
 }

@@ -31,9 +31,13 @@ var PAUSE = 240, OUT_D = 300, BLACK_D = 160, IN_D = 200, HOLD = 160, RH_FADE_B =
 var EDITION_SIZE = 8;
 // Folded notes: the creases of an open card, and the fainter ones of the version that stays open (round 16).
 var CREASE = 0.09, CREASE_FAINT = 0.035;
-// Sideways swipes in a story move to the next or previous story, but only once its text has ended
-// (the owner's mark, round 14). Letting go past SWIPE_AT of the screen's width, or flicking, finishes it.
-var SWIPE_MS = 420, SWIPE_AT = 0.3;
+// Sideways swipes in a story move to the next or previous story, at any point in it (round 17; in round 14,
+// only once its text had ended). Letting go past SWIPE_AT of the screen's width, or flicking, finishes it.
+// The other story comes in as its edition card, from SW_REACH steps out, arcing in and growing (unfolding,
+// in the folded versions) like a card on the edition. Every story starts the same way, however the reader
+// got there (the owner's rule, round 17): its photo, with its edition card low on the screen. After a
+// swipe the column starts with tl().open of scrolling above the story, and scrolling opens the card.
+var SWIPE_MS = 420, SWIPE_AT = 0.3, SW_REACH = 1.5;
 // Links in story text, and the four caption treatments (Tweak: captionStyle). The owner chose glass, in
 // italic serif, with justified text so each line runs the full width of the caption card.
 var LINK = '#1D5A96';
@@ -67,10 +71,10 @@ var NOHEAD = { kicker: '', title: '', dek: '', hasDek: false, byline: '', meta: 
 var NOFIRST = { head: true, paras: [], author: false, au: NOAU };
 var NOEND = { wrap: '', flat: '', foldOn: false, F: NOF };
 var NOCS = Object.assign({ full: false, box: '', cards: [], endGap: '', endwrap: '', end: NOEND, pause: '', rel: { head: '', sub: '', items: [] }, link: '', after: '' }, NOHEAD);
-var NOINC = Object.assign({ on: false, first: NOFIRST, photoWrap: '', fill: false, fillStyle: '', style: '', src: '', card: '' }, NOHEAD);
+var NOINC = { on: false, photoWrap: '', fill: false, fillStyle: '', style: '', src: '' };
 var NOWIN = Object.assign({ on: false, first: NOFIRST, win: '', winStory: '', winEd: '', ed: { kicker: '', title: '', dek: '', showDek: false, carried: false, badge: '', meta: '', saveLabel: '' } }, NOHEAD);
 var NOENDC = { on: false, style: '', e: { kicker: '', title: '', text: '', primary: '', primarySub: '', hasSub: false, doPrimary: noop, secondary: '', doSecondary: noop } };
-var NOSV = { on: false, bg: '', bgs: [], inc: NOINC, w: NOWIN, endc: NOENDC, scroll: '', content: '', onScroll: noop, chain: [], gapA: '', closeStyle: '', close: noop };
+var NOSV = { on: false, bg: '', bgs: [], inc: NOINC, ecards: [], w: NOWIN, endc: NOENDC, scroll: '', content: '', onScroll: noop, tap: noop, chain: [], gapA: '', closeStyle: '', close: noop };
 function easeOut(k) { return 1 - Math.pow(1 - k, 3); }
 function ease(k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -189,7 +193,7 @@ class Component extends DCLogic {
       inPose: null, saved: saved, passed: {}, opened: opened, toast: '', black: 0,
       story: story, sph: story === null ? null : 'open', op: story === null ? 0 : 1, sy: 0, lay: null,
       chain0: story === null ? 0 : story, chainEnd: story === null ? 0 : Math.min(list.length - 1, story + 1), sw: null, bgSnap: false,
-      unf: {}, shown: {} };
+      unf: {}, shown: {}, lead: 0 };
     if (ed === 1) EDITIONS[1].forEach(function (s) { self0.state.shown[s.id] = true; });
     this.state.unf = this.markUnf(idx);
     this.state.poses = [this.pose(idx, 0)];
@@ -208,7 +212,7 @@ class Component extends DCLogic {
   }
   componentWillUnmount() {
     clearTimeout(this.kick); clearInterval(this.driftTimer); clearInterval(this.rotTimer); clearTimeout(this.toastT);
-    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.scrollRaf); cancelAnimationFrame(this.opRaf); cancelAnimationFrame(this.swRaf); this.timers.forEach(clearTimeout);
+    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.scrollRaf); cancelAnimationFrame(this.opRaf); cancelAnimationFrame(this.swRaf); cancelAnimationFrame(this.soRaf); this.timers.forEach(clearTimeout);
   }
   later(ms, fn) { this.timers.push(setTimeout(fn, ms)); }
   opt(name, def) { var v = this.props[name]; return v === undefined || v === null ? def : v; }
@@ -332,7 +336,7 @@ class Component extends DCLogic {
     if (this.state.black) return;
     this.setState({ black: 1 });
     this.later(DUR, function () {
-      self.setState({ story: null, sph: null, op: 0, lay: null, sy: 0, sw: null });
+      self.setState({ story: null, sph: null, op: 0, lay: null, sy: 0, sw: null, lead: 0 });
       fn();
       self.later(DUR + 120, function () { if (self.state.black && self.state.story === null) self.setState({ black: 0 }); });
     });
@@ -359,13 +363,13 @@ class Component extends DCLogic {
   }
   openStory(i) {
     if (!this.E()[i] || this.state.story !== null || this.recentDrag()) return;
-    this.setState({ story: i, chain0: i, chainEnd: Math.min(this.n() - 1, i + 1), sph: 'opening', op: 0, sy: 0, lay: null, sw: null });
+    this.setState({ story: i, chain0: i, chainEnd: Math.min(this.n() - 1, i + 1), sph: 'opening', op: 0, sy: 0, lay: null, sw: null, lead: 0 });
     this.finishOpen(ease);
   }
   // Swiping up on the edition pulls the story open under the finger.
   dragOpen(dist) {
     var st = this.state, op = clamp(dist / (this.geom().cardTop - S_TOP), 0, 1);
-    if (st.story === null) this.setState({ story: st.idx, chain0: st.idx, chainEnd: Math.min(this.n() - 1, st.idx + 1), sph: 'drag', op: op, sy: 0, lay: null, sw: null });
+    if (st.story === null) this.setState({ story: st.idx, chain0: st.idx, chainEnd: Math.min(this.n() - 1, st.idx + 1), sph: 'drag', op: op, sy: 0, lay: null, sw: null, lead: 0 });
     else this.setState({ op: op });
   }
   releaseOpen(flick) {
@@ -383,7 +387,7 @@ class Component extends DCLogic {
     this.later(220, function () {
       self.setState({ sph: 'closing' });
       self.tweenOp(0, CLOSE_MS, ease, function () {
-        self.setState({ story: null, sph: null, op: 0, lay: null, sy: 0, sw: null });
+        self.setState({ story: null, sph: null, op: 0, lay: null, sy: 0, sw: null, lead: 0 });
         if (next) self.later(200, function () { self.go(1); });
       });
     });
@@ -409,9 +413,9 @@ class Component extends DCLogic {
     if (this.opt('fold', false) && !this.opt('refold', true)) this.markOpened(stories, sy);
     if (st.story !== null && st.sph === 'open' && active !== st.story) Object.assign(ch, this.enterStory(active));
     this.setState(ch);
-    // The first time a reader reaches the end of a story's text, say that they can swipe.
+    // The first time a reader scrolls into a story, say that they can swipe to the others.
     var now = Object.assign({}, st, ch);
-    if (!this.hinted && this.zoneOf(now)) {
+    if (!this.hinted && now.story !== null && now.sph === 'open' && sy > (now.lead || 0) + 300) {
       this.hinted = true;
       var hasNext = now.story < list.length - 1, hasPrev = now.story > 0;
       this.showToast(hasNext && hasPrev ? 'Swipe left for the next story, right for the previous one' : hasNext ? 'Swipe left for the next story' : 'Swipe right for the previous story');
@@ -441,11 +445,11 @@ class Component extends DCLogic {
     return { story: i, idx: i, photo: 0, prevPhoto: -1, poses: [this.pose(i, 0)], opened: opened, passed: passed, unf: this.markUnf(i),
       chainEnd: Math.max(st.chainEnd, Math.min(list.length - 1, i + 1)) };
   }
-  // Sideways swipes in a story (only past the end of its text): left for the next story, right for the
-  // previous one. The column follows the finger.
+  // Sideways swipes in a story, anywhere in it: left for the next story, right for the previous one. The
+  // column follows the finger.
   storyDown(e) {
     this.swX = null;
-    if (this.state.sph !== 'open' || this.state.sw || !this.zoneOf(this.state)) return;
+    if (this.state.sph !== 'open' || this.state.sw || this.state.black) return;
     this.swX = e.clientX; this.swY = e.clientY; this.swAxis = null; this.swV = 0; this.swLastX = e.clientX; this.swLastT = Date.now();
   }
   storyMove(e) {
@@ -469,8 +473,11 @@ class Component extends DCLogic {
     if (sw.to !== null && (Math.abs(sw.dx) > W * SWIPE_AT || flick)) this.swipeTo(sw);
     else this.swTween(0, function (self) { self.setState({ sw: null }); });
   }
+  // In the folded versions, a card that unfolds as it comes in takes longer, as on the edition (SLOW_MS).
   swTween(toDx, done) {
-    var self = this, sw = this.state.sw, d0 = sw.dx, t0 = null, dur = Math.max(160, SWIPE_MS * Math.abs(toDx - d0) / W);
+    var self = this, sw = this.state.sw, d0 = sw.dx, t0 = null, sT = sw.to !== null ? this.E()[sw.to] : null;
+    var unfolds = sT && this.opt('fold', false) && !(!this.opt('refold', true) && this.state.unf[sT.id]);
+    var dur = Math.max(160, (unfolds ? SLOW_MS : SWIPE_MS) * Math.abs(toDx - d0) / W);
     cancelAnimationFrame(this.swRaf);
     function frame(now) {
       if (t0 === null) t0 = now;
@@ -480,16 +487,41 @@ class Component extends DCLogic {
     }
     this.swRaf = requestAnimationFrame(frame);
   }
-  // Once the other story's first card is in place, the column becomes that story, scrolled to its top,
-  // exactly where the card was. The old column is off screen when it is reset.
+  // Once the other story's edition card is in the middle, the column becomes that story, with the lead
+  // (the opening's length) above it: the card waits low on the screen exactly where it landed, and
+  // scrolling opens it, as swiping up does on the edition. The old column is off screen when it is reset.
   swipeTo(sw) {
     var to = sw.to;
     this.swTween(-sw.dir * W, function (self) {
       if (self.scrollEl) self.scrollEl.scrollTop = 0;
-      self.setState(Object.assign(self.enterStory(to), { chain0: to, chainEnd: Math.min(self.n() - 1, to + 1), sw: null, sy: 0, lay: null, bgSnap: true }));
+      self.setState(Object.assign(self.enterStory(to), { chain0: to, chainEnd: Math.min(self.n() - 1, to + 1), sw: null, sy: 0, lay: null, bgSnap: true, lead: self.tl().open }));
       self.later(40, function () { if (self.scrollEl) self.measure(self.scrollEl); });
       self.later(90, function () { self.setState({ bgSnap: false }); });
     });
+  }
+  // Where an edition card sits ar steps from the middle, on side sg: side cards wait lower and smaller at
+  // the screen edges (folded squares, or small plain cards) and arc up into place as they come in. Past one
+  // step away they slide off.
+  edPose(ar, sg, folds, F, alpha) {
+    var G = this.geom(), t = Math.min(ar, 1), side = folds ? SIDE : PLAIN_SIDE;
+    var cx = W / 2 + sg * (ar <= 1 ? side * ar : side + (ar - 1) * 260);
+    var sc = 1 - (1 - (folds ? FOLD_SCALE : PLAIN_SCALE)) * t;
+    var cy = G.cardTop + G.cardH / 2 + ARC_DROP * Math.min(ar, 1.4) * Math.min(ar, 1.4);
+    var op = (folds ? 1 : 1 - 0.2 * t) * (alpha === undefined ? 1 : alpha);
+    return 'position: absolute; left: 0; top: 0; width: ' + CARD_W + 'px; height: ' + G.cardH + 'px; color: #141414; perspective: 1100px; transform-style: preserve-3d; transform-origin: 0 0; transform: translate(' + (cx - sc * F.extW / 2).toFixed(1) + 'px, ' + (cy - sc * F.extH / 2).toFixed(1) + 'px) scale(' + sc.toFixed(4) + '); opacity: ' + op.toFixed(3) + ';';
+  }
+  // An edition card's paper, folded t of the way (1: a small blank square). In the version that stays open,
+  // a card that has been opened stays flat, with faint creases.
+  edFold(key, t) {
+    var fold = this.opt('fold', false), refold = this.opt('refold', true), cardH = this.geom().cardH, keep = !!(fold && !refold && this.state.unf[key]);
+    return { folds: fold && !keep, F: keep ? this.fold(0, cardH, true, CREASE_FAINT) : this.fold(t, cardH, fold, refold ? CREASE : CREASE_FAINT) };
+  }
+  // What a story's edition card says.
+  edFields(s, i) {
+    var self = this, st = this.state;
+    return { isStory: true, isEnd: false, kicker: s.kicker, title: s.title, dek: s.dek, carried: !!s.carried, badge: s.badge || 'Saved this morning',
+      meta: s.mins + ' min read · ' + s.nphotos + (s.nphotos === 1 ? ' photo' : ' photos'), showDek: this.opt('showDek', true),
+      saveLabel: st.saved[s.id] ? 'Saved' : 'Later', save: function () { if (!self.recentDrag()) self.toggleSave(s.id); }, read: function () { self.openStory(i); } };
   }
   geom() {
     var showDek = this.opt('showDek', true), low = this.opt('cardPosition', 'low') === 'low';
@@ -597,16 +629,16 @@ class Component extends DCLogic {
   chainStory(s, i, k, L, skin, fold) {
     var self = this, list = this.E(), sy = this.state.sy, D = this.storyData(s), hc = this.hc[s.id], TL = this.tl();
     var refold = this.opt('refold', true), unfS = this.unfS;
-    // A story reached by scrolling opens from its edition card (see storyVals); its own first card is
-    // hidden until that card has finished opening exactly where this one sits.
-    var hideHead = k > 0 && (!L || sy < L.top - S_TOP);
+    // A story reached by scrolling, or by a swipe (the lead), opens from its edition card (see storyVals);
+    // its own first card is hidden until that card has finished opening exactly where this one sits.
+    var hideHead = (k > 0 || this.state.lead > 0) && (!L || sy < L.top - S_TOP);
     var cards = D.cards.map(function (c, j) {
       var Lj = L && L.segs[j], flat = CARD_BASE + ' ' + CARD_PAD, F = NOF, foldOn = false;
       if (j === 0 && hideHead) flat += ' visibility: hidden;';
       // Folded notes that stay open: once a card has opened it is drawn flat from then on.
       if (fold && Lj && Lj.h > 0 && !(!refold && unfS[s.id + ':c' + j])) {
         var top = Lj.top - sy, h = Lj.h, bot = top + h;
-        var start = j === 0 && k === 0 ? Math.min(FOLD_START, S_TOP + h) : FOLD_START;
+        var start = j === 0 ? Math.min(FOLD_START, S_TOP + h) : FOLD_START;
         if (j > 0 && !c.author && top > H - UNF_R && top < H + 40) {
           // Rising from the bottom: its first stretch arrives as a folded square and opens up.
           var UH = Math.min(h, UNF_R + 30);
@@ -678,16 +710,6 @@ class Component extends DCLogic {
       // After the last story, room to scroll until the end-of-edition card has faded in (see storyVals).
       after: 'height: ' + (last ? TL.gap + H + 40 - S_TOP - TL.open - HOLD : TL.gap) + 'px;' });
   }
-  // Is the reader past the end of the story's text? From there on, swiping sideways changes stories.
-  zoneOf(st) {
-    if (st.story === null || st.sph !== 'open' || !st.lay) return false;
-    var L = st.lay.stories[st.story - st.chain0];
-    if (!L || !L.segs.length) return false;
-    var D = this.storyData(this.E()[st.story]), jt = D.cards.length - 1;
-    if (D.cards[jt].author) jt--;
-    var S = L.segs[jt];
-    return !!S && S.top + S.h - st.sy <= H;
-  }
   storyVals() {
     var self = this, st = this.state, list = this.E();
     var s = st.story !== null ? list[st.story] : null;
@@ -708,6 +730,7 @@ class Component extends DCLogic {
     var T = this.tl();
     function startOf(k) {
       if (LS[k]) return LS[k].top;
+      if (k === 0) return st.lead ? S_TOP + st.lead : null;
       var P = LS[k - 1], E = P && P.endwrap[0];
       return E ? E.top + E.h + T.gap : null;
     }
@@ -725,16 +748,18 @@ class Component extends DCLogic {
         photos: D2.photos.map(function (P, k) { return Object.assign({}, P, { wrap: 'position: absolute; inset: 0; overflow: hidden; opacity: ' + (k === bk ? 1 : 0) + '; transition: ' + tr + ';' }); }) });
     }
     // The window: the edition card stretching into the story. It plays when a story opens from the edition
-    // (st.op), and, driven by the scroll, when the column reaches a story it hasn't opened yet (round 16).
-    var w = NOWIN, ka = st.story - c0;
+    // (st.op), and, driven by the scroll, when the column reaches a story it hasn't opened yet (round 16) or
+    // starts with one that came in on a swipe (round 17).
+    var w = NOWIN, ka = st.story - c0, top0 = ka > 0 ? (LS[ka] ? LS[ka].top : null) : st.lead ? startOf(0) : null;
     this.cw = { on: false, op: 1 };
     if (ph !== 'open') w = this.winFor(s, D, st.op, 1, H + 40);
-    else if (ka > 0 && LS[ka]) {
-      var S2 = steps(LS[ka].top);
+    else if (top0 !== null) {
+      var S2 = steps(top0);
       if (sy < S2.oe) {
-        var opc = clamp((sy - S2.os) / T.open, 0, 1), hh = LS[ka].segs[0] ? LS[ka].segs[0].h : H;
-        w = this.winFor(s, D, opc, clamp((sy - S2.fi) / IN_D, 0, 1), Math.min(H + 40, S_TOP + hh));
-        this.cw = { on: true, op: opc };
+        var opc = clamp((sy - S2.os) / T.open, 0, 1), hh = LS[ka] && LS[ka].segs[0] ? LS[ka].segs[0].h : H;
+        var wa = clamp((sy - S2.fi) / IN_D, 0, 1);
+        w = this.winFor(s, D, opc, wa, Math.min(H + 40, S_TOP + hh));
+        this.cw = { on: true, op: opc, a: wa, oe: S2.oe };
       }
     }
     // After the last story: the same end-of-edition card as on the edition, where the edition card sits.
@@ -744,22 +769,34 @@ class Component extends DCLogic {
       if (ea > 0) endc = { on: true, e: this.endCard(true),
         style: 'position: absolute; left: ' + ((W - CARD_W) / 2) + 'px; top: ' + G.cardTop + 'px; width: ' + CARD_W + 'px; height: ' + G.cardH + 'px; box-sizing: border-box; padding: 18px 18px 16px; display: flex; flex-direction: column; border-radius: ' + RADIUS + 'px; background: ' + PAPER + '; color: #141414; box-shadow: 0 18px 40px rgba(0,0,0,0.3); z-index: 3; opacity: ' + ea.toFixed(3) + '; pointer-events: ' + (ea > 0.5 ? 'auto' : 'none') + ';' };
     }
-    // A sideways swipe at the end of a story: the column slides with the finger, the other story's photo
-    // fades in, and its first card slides in from the side to where it sits when that story opens.
-    var sw = st.sw, inc = NOINC, zone = this.zoneOf(st);
-    if (sw && sw.to !== null && list[sw.to]) {
-      var sT = list[sw.to], DT = this.storyData(sT), P0 = DT.photos[0], pp = clamp(Math.abs(sw.dx) / W, 0, 1);
-      inc = Object.assign(this.headOf(sT, DT), { on: true, first: DT.cards[0],
-        photoWrap: 'position: absolute; inset: 0; overflow: hidden; opacity: ' + pp.toFixed(3) + ';',
-        fill: P0.fill, fillStyle: P0.fillStyle, style: P0.style, src: P0.src,
-        card: CARD_BASE + ' ' + CARD_PAD + ' position: absolute; left: ' + (S_SIDE + sw.dir * W + sw.dx).toFixed(1) + 'px; top: ' + S_TOP + 'px; width: ' + S_W + 'px; pointer-events: none;' });
+    // A sideways swipe: the column slides with the finger, the other story's photo fades in, and its edition
+    // card comes in from the side, arcing up and growing (unfolding, in the folded versions) to where it
+    // waits, low on the screen, at the start of that story. Leaving from the start of a story (its edition
+    // card still low, not yet opening), that card goes off to the other side the same way, as on the
+    // edition. Otherwise the opening card and the end-of-edition card slide with the finger.
+    var sw = st.sw, inc = NOINC, ecards = [];
+    if (sw) {
+      var pp = clamp(Math.abs(sw.dx) / W, 0, 1), slide = ' transform: translateX(' + sw.dx.toFixed(1) + 'px);';
+      if (sw.to !== null && list[sw.to]) {
+        var sT = list[sw.to], P0 = this.storyData(sT).photos[0], arI = SW_REACH * (1 - pp), FI = this.edFold(sT.id, Math.min(arI, 1));
+        inc = { on: true, photoWrap: 'position: absolute; inset: 0; overflow: hidden; opacity: ' + pp.toFixed(3) + ';',
+          fill: P0.fill, fillStyle: P0.fillStyle, style: P0.style, src: P0.src };
+        ecards.push(Object.assign(this.edFields(sT, sw.to), { F: FI.F, tap: noop, style: this.edPose(arI, sw.dir, FI.folds, FI.F) + ' z-index: 3; pointer-events: none;' }));
+      }
+      if (w.on && this.cw.on && this.cw.op === 0 && sw.to !== null) {
+        var arO = SW_REACH * pp, FO = this.edFold(s.id, Math.min(arO, 1));
+        ecards.push(Object.assign(this.edFields(s, st.story), { F: FO.F, tap: noop, style: this.edPose(arO, -sw.dir, FO.folds, FO.F, this.cw.a) + ' z-index: 3; pointer-events: none;' }));
+        w = NOWIN;
+      } else if (w.on) w = Object.assign({}, w, { win: w.win + slide });
+      if (endc.on) endc = Object.assign({}, endc, { style: endc.style + slide });
     }
     var open = ph === 'open';
     return { on: true,
       bg: 'position: absolute; inset: 0; overflow: hidden; background: #000000; opacity: ' + clamp((st.op - 0.1) / 0.6, 0, 1).toFixed(3) + ';',
-      bgs: bgs, inc: inc, w: w, endc: endc,
-      scroll: 'position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-y; user-select: ' + (zone ? 'none' : 'text') + '; -webkit-user-select: ' + (zone ? 'none' : 'text') + '; opacity: ' + (open ? 1 : 0) + '; transition: ' + (ph === 'leaving' ? 'opacity 220ms ease' : 'none') + '; pointer-events: ' + (open ? 'auto' : 'none') + ';' + (sw ? ' transform: translateX(' + sw.dx.toFixed(1) + 'px);' : ''),
+      bgs: bgs, inc: inc, ecards: ecards, w: w, endc: endc,
+      scroll: 'position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-y; user-select: none; -webkit-user-select: none; opacity: ' + (open ? 1 : 0) + '; transition: ' + (ph === 'leaving' ? 'opacity 220ms ease' : 'none') + '; pointer-events: ' + (open ? 'auto' : 'none') + ';' + (sw ? ' transform: translateX(' + sw.dx.toFixed(1) + 'px);' : ''),
       content: 'position: relative; padding: ' + S_TOP + 'px ' + S_SIDE + 'px 0;',
+      tap: function (e) { self.tapStart(e); },
       onScroll: function (e) {
         var el = e.currentTarget;
         if (self.scrollRaf) return;
@@ -768,6 +805,28 @@ class Component extends DCLogic {
       chain: chain, gapA: 'height: ' + GAP_A + 'px;',
       closeStyle: 'position: absolute; left: 12px; top: 6px; width: 44px; height: 44px; border-radius: 22px; border: none; padding: 0; background: rgba(18,18,18,0.55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #FFFFFF; display: flex; align-items: center; justify-content: center; z-index: 4; opacity: ' + (open ? 1 : 0) + '; transition: opacity 220ms ease; pointer-events: ' + (open ? 'auto' : 'none') + ';',
       close: function () { self.closeStory(false); } };
+  }
+  // While a story waits at its start, its edition card works as it does on the edition: Later saves it, and
+  // a tap anywhere else on it (Read) opens it, scrolling the column on to where the story is open.
+  tapStart(e) {
+    var cw = this.cw, el = this.scrollEl;
+    if (!cw || !cw.on || cw.op > 0 || !el || this.recentDrag() || this.state.sw) return;
+    var r = e.currentTarget.getBoundingClientRect(), k = r.width ? W / r.width : 1, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
+    var G = this.geom(), x0 = (W - CARD_W) / 2, s = this.E()[this.state.story];
+    if (!s || x < x0 || x > x0 + CARD_W || y < G.cardTop || y > G.cardTop + G.cardH) return;
+    if (y > G.cardTop + G.cardH - 64 && x < W / 2) this.toggleSave(s.id);
+    else this.scrollOpen(el, cw.oe);
+  }
+  scrollOpen(el, to) {
+    var self = this, y0 = el.scrollTop, t0 = null, dur = OPEN_MS * clamp((to - y0) / this.tl().open, 0.3, 1);
+    cancelAnimationFrame(this.soRaf);
+    function frame(now) {
+      if (t0 === null) t0 = now;
+      var k = Math.min(1, (now - t0) / dur);
+      el.scrollTop = y0 + (to - y0) * ease(k); self.measure(el);
+      if (k < 1) self.soRaf = requestAnimationFrame(frame);
+    }
+    this.soRaf = requestAnimationFrame(frame);
   }
   // The stretching card. At op 0 it is exactly the edition card; at op 1 exactly the story's first card.
   // Its top rises to S_TOP, it widens to S_W and its bottom runs down to bottom. Inside, the story's first
@@ -813,25 +872,13 @@ class Component extends DCLogic {
       var rel = (i - st.idx) + st.dx / W, ar = Math.abs(rel), t = Math.min(ar, 1), sg = rel < 0 ? -1 : 1;
       // Folded notes that stay open (refold off): a card that has been opened stays open, with faint
       // creases, and waits at the edge as a small open card, like the plain version.
-      var keep = fold && !refold && st.unf[i < N ? list[i].id : 'end' + st.ed], folds = fold && !keep;
-      var F = keep ? this.fold(0, cardH, true, CREASE_FAINT) : this.fold(t, cardH, fold, refold ? CREASE : CREASE_FAINT), sc = 1, cx;
-      // Side cards wait lower and smaller at the screen edges (folded squares, or small plain cards),
-      // and arc up into place as they come in. Past one step away they slide off.
-      var side = folds ? SIDE : PLAIN_SIDE;
-      cx = W / 2 + sg * (ar <= 1 ? side * ar : side + (ar - 1) * 260);
-      sc = 1 - (1 - (folds ? FOLD_SCALE : PLAIN_SCALE)) * t;
-      var cy = cardTop + cardH / 2 + ARC_DROP * Math.min(ar, 1.4) * Math.min(ar, 1.4);
-      var tx = cx - sc * F.extW / 2, ty = cy - sc * F.extH / 2;
-      var op = folds ? 1 : 1 - 0.2 * t;
+      var P = this.edFold(i < N ? list[i].id : 'end' + st.ed, t), F = P.F;
       var tappable = idle && (i === st.idx || ar === 1);
-      var style = 'position: absolute; left: 0; top: 0; width: ' + CARD_W + 'px; height: ' + cardH + 'px; color: #141414; perspective: 1100px; transform-style: preserve-3d; transform-origin: 0 0; transform: translate(' + tx.toFixed(1) + 'px, ' + ty.toFixed(1) + 'px) scale(' + sc.toFixed(4) + '); opacity: ' + op.toFixed(3) + '; z-index: ' + (50 - Math.round(ar * 10)) + '; cursor: ' + (i !== st.idx && tappable ? 'pointer' : 'auto') + '; pointer-events: ' + (tappable ? 'auto' : 'none') + ';';
+      var style = this.edPose(ar, sg, P.folds, F) + ' z-index: ' + (50 - Math.round(ar * 10)) + '; cursor: ' + (i !== st.idx && tappable ? 'pointer' : 'auto') + '; pointer-events: ' + (tappable ? 'auto' : 'none') + ';';
       var tap = (function (i) { return function () { if (self.recentDrag()) return; if (i > self.state.idx) self.go(1); else if (i < self.state.idx) self.go(-1); }; })(i);
       var base = { style: style, F: F, showDek: showDek, tap: tap };
       if (i < N) {
-        var s = list[i];
-        cards.push((function (s, i) { return Object.assign(base, { isStory: true, isEnd: false, kicker: s.kicker, title: s.title, dek: s.dek, carried: !!s.carried, badge: s.badge || 'Saved this morning',
-          meta: s.mins + ' min read · ' + s.nphotos + (s.nphotos === 1 ? ' photo' : ' photos'),
-          saveLabel: st.saved[s.id] ? 'Saved' : 'Later', save: function () { if (!self.recentDrag()) self.toggleSave(s.id); }, read: function () { self.openStory(i); } }); })(s, i));
+        cards.push(Object.assign(base, this.edFields(list[i], i)));
       } else {
         cards.push(Object.assign(base, { isStory: false, isEnd: true }));
       }

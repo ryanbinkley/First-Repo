@@ -56,6 +56,7 @@ A running record of the owner's reactions and observations, so the pieces can be
   - **Round the card corners** a bit.
   - **Swipe up to open** a story, as well as the Read button.
   - **Opening is a stretch, not a lift.** Keep the card's text inside the card the whole time. The card stretches to fill the screen with the headline and subhead at its top, and the article text is pulled up with it, "as if the full size card existed and it's being drawn upward inside the card."
+- **Center the subject of the photo** (round 10). In story mode, the Iditarod story's third photo (Rob Urbach at a media briefing) showed most of his face cut off at the screen's edge, though there was room to move the picture over. "We should use this as training for the app, to center the subject of the photo."
 
 ## What the owner liked
 
@@ -93,6 +94,17 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Stories with zero or one photo need a good **text-led fallback**.
 - **Framing rule (Dec. 3):** a phone held upright shows only about a third of a horizontal photo when it fills the screen. So the app finds a region of interest (people, or the salient part of a scene) and fits it in the open window between the masthead and the card. Close shots still fill the screen; wide scenes are shown as wide as possible over a blurred copy of themselves and pan slowly. Face detection must reject false faces (doors, roofs) by checking for skin tones and an eye. See `story-engine/analyze2.py`. Judgement added Dec. 3: photos whose detail is spread evenly (city aerials, crowds) are textures and fill the screen; so does any photo that loses only a sliver (≤15% of scale) by filling.
 - **Story-mode layout rule (round 8):** the story text is split into cards at each photo's position in the adn.com story. The lead photo's gap goes after paragraph 4 (or 2 paragraphs before the second photo, if that comes sooner); gaps are at least 2 paragraphs apart (a photo too close to the one before moves down; with no room left before the end, it is left out). Story photos are framed for the open window above the frozen caption and do not move.
+- **Subject-centering rule (round 10):** the app puts the photo's subject, not just the box around the people, in the middle of the screen.
+  - **Why Urbach was cut off:** the old face finder (OpenCV's Haar profile detector) only sees faces turned one way. Urbach faces the other way, so the photo was read as a scene and centered on its busiest part, the men on the left.
+  - **Faces now come from YuNet**, OpenCV's open face detector, which finds faces turned either way. It found him (91% confidence) and three other men.
+  - **The subject is the biggest face that is in focus.** Photographers focus on their subject, so blurry faces in front of or behind them don't count. Sharpness is measured inside each face box.
+  - **People standing behind the subject** (a smaller face inside the subject's head-and-shoulders) don't count either.
+  - **Faces low in the frame** (bottom ~28%) belong to the foreground, such as a passerby or the back of a protest crowd, not the subject.
+  - **Two or more sharp faces of similar size** are a group: the middle of the group goes in the middle of the screen. If the group is too wide for the phone, the app centers the main person instead.
+  - **The caption can say who the main person is.** Captions name the subject first and often their position: "Brooke Rollins, left, is joined by Robert F. Kennedy Jr." means the leftmost face. Only a position attached to the first-named person counts.
+  - **Five or more small faces of similar size** are a crowd, framed as a scene.
+  - **Focus beats the caption.** "President Donald Trump, left, speaks as … Pete Hegseth listens" names Trump first, but he is a blurred shape at the frame's edge and the photographer focused on Hegseth. The app centers Hegseth. The caption only chooses among people who are in focus.
+  - **Results:** 12 of 31 photos now frame differently. Every subject photo puts its anchor at the screen's center line. See `story-engine/analyze3.py`.
 - **Related stories (round 8):** adn.com's section and tag RSS feeds came back empty, so the mockup uses (1) earlier ADN stories the reporter linked to in the text, newest first, with titles read from each linked page; (2) stories in today's feed sharing the section and headline words; (3) more from the same section; (4) failing all of those, what's next in the reader's edition. A production build should use the story tags in Arc's content API.
 
 ## References the owner responded to
@@ -115,6 +127,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 7: 3 screens. Plain cards with small, low side cards; folded notes with blur at the card's top; folded notes with blur halfway down the card. Texture photos fill the screen.
 - Dec. 3, round 8: 4 screens on two rows. Row 1: plain cards and folded notes (halfway blur), now with a "You're caught up" end card and **Load a new edition** (8 more stories from today, led by any saved-but-unopened stories). Row 2: **story mode**, plain and folded, opening on the Iditarod story. Every one of the 16 stories in both editions opens in story mode.
 - Dec. 3, round 9: same 4 screens. Captions stop 60 px above the bottom; rounded corners on every card, including the folding ones; swipe up on a card to open it (the card's top follows the finger); the opening is now a stretch with the story drawn up inside the card.
+- Dec. 3, round 10: same 4 screens with subject-centered photo framing (YuNet faces, in-focus subject, caption cues). Urbach's face is now centered; so are Rosen, Sullivan, Rollins and Browning (the runner, who was previously framed as a scene).
 
 ## Open questions
 

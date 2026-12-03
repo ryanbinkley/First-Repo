@@ -43,7 +43,12 @@ function frameFor(im, G) {
   // only lose a sliver by filling. Everything else keeps its region of interest in view.
   var s = (im.fill || sFit >= sCover * 0.85) ? sCover : Math.max(sFit, sFloor);
   var dw = w * s, dh = h * s, full = dh >= H - 0.5 && dw >= W - 0.5;
-  var ox = clamp(W / 2 - (r[0] + r[2]) / 2 * dw, W - dw, 0);
+  // Center the subject, not the box around it: one person's face goes in the middle; a group's
+  // middle goes in the middle if the group fits on the screen, else its main person (the biggest
+  // sharp face, or the one the caption names first). Scenes center their salient region.
+  var cx = (r[0] + r[2]) / 2;
+  if (im.kind === 'subject' && im.ax != null) cx = (im.solo || (im.gw || 0) * dw > W * 0.86) ? im.mx : im.ax;
+  var ox = clamp(W / 2 - cx * dw, W - dw, 0);
   var oy = (wy0 + wy1) / 2 - (r[1] + r[3]) / 2 * dh;
   oy = full ? clamp(oy, H - dh, 0) : clamp(oy, botReq - dh, topReq);
   var scene = im.kind === 'scene';

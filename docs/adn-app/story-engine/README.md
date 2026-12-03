@@ -2,17 +2,18 @@
 
 Turns stories from the adn.com RSS feed into a swipeable, photo-first edition and a scrolling story mode, making every layout decision automatically. Built for the Dec. 3 mockups.
 
-## Current pipeline (round 8)
+## Current pipeline (round 10)
 
 Run from a working folder that has a `pipe/` subfolder for inputs and outputs.
 
 | Step | Script | What it decides |
 |---|---|---|
 | 1 | `feed.py` | Reads the RSS feed (full text, photos and captions are already in it). Splits each story into paragraphs, keeping the reporter's links, and records where each photo sits. `python3 feed.py rss.xml pipe/feed.json` |
-| 2 | `analyze2.py` | Finds how to frame each photo on a tall phone screen: people (faces checked for skin tone and an eye, to reject doors and roofs), otherwise the salient part of the scene. Flags textures (city aerials, crowds) that can fill the screen. `python3 analyze2.py <photo folder> pipe/roi2.json` |
-| 3 | `editions.py` | Builds two editions of 8 stories (the morning edition, then "more of today"). Sets each story's tone, splits captions from credits, places a gap for each photo (the lead photo's after the opening paragraphs, the rest where they sit on adn.com) and picks related stories. Writes `pipe/editions.json`. |
+| 2 | `analyze3.py` | Finds how to frame each photo on a tall phone screen. It finds faces with YuNet, picks the subject (the biggest face in focus, ignoring people behind the subject and faces low in the frame), and records an anchor to put in the middle of the screen: that face, or the middle of a group. It also records a box to keep in view. Five or more small faces of similar size count as a crowd, and photos without faces fall back to the salient part of the scene. It flags textures (city aerials, crowds) that can fill the screen. `python3 analyze3.py <photo folder> pipe/roi2.json <path to yunet.onnx>` |
+| 3 | `editions.py` | Builds two editions of 8 stories (the morning edition, then "more of today"). Sets each story's tone, splits captions from credits, uses the caption to pick a group's main person ("Brooke Rollins, left, is joined by…"), places a gap for each photo (the lead photo's after the opening paragraphs, the rest where they sit on adn.com) and picks related stories. Writes `pipe/editions.json`. |
 | 4 | `build.py` | Writes the four interactive screens for the design canvas: plain and folded editions, and plain and folded story mode. Uses `edition-logic.js`. |
 | 5 | `smoke.js` | Headless check: opens every story in both editions, scrolls it top to bottom folded and plain, and fails on any NaN or undefined value. `node smoke.js <built script>` |
+| 6 | `anchor-check.js` | Checks that every subject photo's anchor lands on the screen's center line in story framing. `node anchor-check.js <built script>` |
 
 Related stories need the titles of the pages each story links to. `editions.py` reads them from `pipe/linktitles.tsv` (URL, tab, title), made by fetching each linked adn.com page once and reading its `og:title`. adn.com's section and tag feeds came back empty, so a production build should use the story tags in Arc's content API instead.
 
@@ -20,10 +21,10 @@ Related stories need the titles of the pages each story links to. `editions.py` 
 
 ## Earlier rounds
 
-`select.py`, `analyze.py` and `edition.py` built the first edition mockups (Dec. 3, rounds 1–7).
+`select.py`, `analyze.py` and `edition.py` built the first edition mockups (Dec. 3, rounds 1–7). `analyze2.py` framed photos in rounds 6–9. It used OpenCV's Haar face cascades, whose profile detector only sees faces turned one way; that is why Rob Urbach's photo was framed as a scene with his face cut off.
 
 ## Notes
 
-Requires Python 3 with `opencv-contrib-python-headless` and `pillow`, and Node for the check. Story text, photos and link titles are not stored in this repository.
+Requires Python 3 with `opencv-contrib-python-headless` (4.8 or later, for `cv2.FaceDetectorYN`) and `pillow`, and Node for the checks. The face model is YuNet from the OpenCV model zoo (`face_detection_yunet_2023mar.onnx`, MIT license). It is not stored here; download it and pass its path to `analyze3.py`. Story text, photos and link titles are not stored in this repository.
 
-Known limits of the prototype: tone uses keyword rules (production would use a language model), and the photo analysis uses classic OpenCV detectors, which miss some faces.
+Known limits of the prototype: tone uses keyword rules (production would use a language model), and the subject is found from faces only. Photos where the subject is an animal, a vehicle or a building fall back to the scene's salient region. The caption only chooses among people in focus; it can't name a person the detector missed.

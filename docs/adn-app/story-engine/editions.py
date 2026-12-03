@@ -25,6 +25,24 @@ ACRO = {'epa', 'uaa', 'faa', 'cfp', 'ceo', 'us', 'u.s.', 'mmhop', 'apd', 'gop', 
 
 def plain(p): return ''.join(r['t'] for r in p)
 def find(key): return [x for x in F if key in x['link']][0]
+def anchor(r, cap):
+    # Where to center the photo. analyze3 found the people; the caption can say which one the
+    # photo is about. Captions name the subject first and often say where they stand:
+    # "Brooke Rollins, left, is joined by Robert F. Kennedy Jr." -> the leftmost face.
+    # Only a position given with the first-named person counts (before "and", "with", "joined",
+    # "including"...), so "Anthony Porter leads a group including Edgar Vera (left)" gives none.
+    a = {'ax': r['ax'], 'ay': r['ay'], 'mx': r['mx'], 'my': r['my'], 'gw': r['gw'], 'solo': r['solo']}
+    g = r.get('group') or []
+    if len(g) < 2: return a
+    first = re.split(r'\b(?:and|with|joins|joined|including|as|while|after|during|at|in)\b', cap, maxsplit=1)[0]
+    m = re.search(r'(?:,|\()\s*(far left|left|far right|right|center)\s*(?:,|\))', first)
+    if not m: return a
+    pos = m.group(1)
+    i = 0 if 'left' in pos else len(g) - 1 if 'right' in pos else len(g) // 2
+    x, y, fw, fh = g[i]
+    a['mx'], a['my'], a['cue'] = round(x + fw / 2, 3), round(y + fh / 2, 3), pos
+    return a
+
 def split_cap(alt):
     alt = alt.strip(); m = re.search(r'\(([^()]*)\)\s*$', alt)
     return (alt[:m.start()].strip(), m.group(1).strip()) if m else (alt, '')
@@ -100,7 +118,7 @@ def build(keys, carried):
             n = f'{key}-{i}'
             if n not in BLOB: continue
             r = ROI[n]; cap, cr = split_cap(im['alt'])
-            imgs.append({'src': BLOB[n], 'fx': r['fx'], 'fy': r['fy'], 'w': r['w'], 'h': r['h'], 'kind': r['kind'], 'roi': r['roi'], 'fill': r['fill'],
+            imgs.append({'src': BLOB[n], 'fx': r['fx'], 'fy': r['fy'], 'w': r['w'], 'h': r['h'], 'kind': r['kind'], 'roi': r['roi'], 'fill': r['fill'], **anchor(r, cap),
                          'cap': cap, 'credit': cr, 'at': im['at']})
         n = len(s['paras']); bk = breaks([im['at'] for im in imgs], n)
         imgs = imgs[:len(bk)]

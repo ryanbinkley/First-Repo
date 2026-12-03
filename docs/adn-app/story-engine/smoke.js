@@ -21,7 +21,7 @@ function fakeLay(c, s) {
     card.paras.forEach(p => { const n = p.runs.reduce((a, r) => a + r.t.length, 0); h += Math.ceil(n / 36) * 27.9 + 16; });
     if (card.author) y += 16; else if (j > 0) y -= 260;   // OVER: cards after a photo overlap its gap
     segs.push({ top: y, h: Math.round(h) }); y += Math.round(h);
-    if (card.gap) { const capH = 30 + Math.ceil((card.img.cap || '').length / 56) * 19; gaps.push({ top: y, h: 600 + capH + 580 }); caps.push({ top: 0, h: capH }); y += 600 + capH + 580; }
+    if (card.gap) { const capH = 30 + Math.ceil((card.img.cap || '').length / 56) * 19; const gh = 480 + capH + (844 - 80 - 480 - capH + 260); gaps.push({ top: y, h: gh }); caps.push({ top: 0, h: capH }); y += gh; }
   });
   y += 300; const end = [{ top: y, h: 280 }];
   return { lay: { segs, gaps, caps, end }, total: y + 280 + 200 };
@@ -47,10 +47,11 @@ for (const fold of [false, true]) {
       // caption handoff: caption opacity against where the next card's top is on screen
       if (i === 5 && ed === 0 && !fold) {
         const g = lay.gaps[0], nx = lay.segs[1], C = lay.caps[0], rows = [];
-        for (let sy = g.top; sy < nx.top; sy += 20) { c.state.sy = sy; const b = c.renderVals().sv.cards[0]; const capTop = 844 - 60 - C.h;
-          const natCap = g.top + 600 - sy; rows.push([sy - g.top, Math.round(Math.max(natCap, capTop)), Math.round(nx.top - sy), +b.cap.wrap.match(/opacity: ([\d.]+)/)[1]]); }
+        for (let sy = g.top - 400; sy < nx.top; sy += 20) { c.state.sy = sy; const b = c.renderVals().sv.cards[0]; const capTop = 844 - 60 - C.h;
+          const natCap = g.top + 480 - sy; rows.push([sy - g.top, Math.round(Math.max(natCap, capTop)), Math.round(nx.top - sy), +b.cap.wrap.match(/opacity: ([\d.]+)/)[1]]); }
         const frozen = rows.find(r => r[1] === 844 - 60 - C.h), enters = rows.find(r => r[2] <= 844), first = rows.find(r => r[3] < 1), gone = rows.find(r => r[3] === 0);
         console.log('handoff (scroll, captionTop, nextTop, opacity): frozen', frozen, '| card enters', enters, '| fade starts', first, '| caption gone', gone, '| capTop', 844 - 60 - C.h);
+        { c.state.sy = nx.top - 844; console.log('when the next card reaches the bottom edge, the card above ends at y =', lay.segs[0].top + lay.segs[0].h - c.state.sy); }
       }
       if (c.storyData(s).cards.some(b => b.author)) stats.authorCards = (stats.authorCards || 0) + 1;
       // phases of the open/close animation

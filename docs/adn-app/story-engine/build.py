@@ -100,7 +100,7 @@ STORY = '''<sc-if value="{{ sv.on }}" hint-placeholder-val="{{ false }}">
 <div data-role="capbox" style="{{ b.cap.box }}">__CAPTION__</div>
 <sc-if value="{{ b.cap.foldOn }}" hint-placeholder-val="{{ false }}">__FOLDCAP__</sc-if>
 </div>
-<div style="{{ sv.gapB }}"></div>
+<div style="{{ b.gapB }}"></div>
 </div>
 </sc-if>
 </sc-for>

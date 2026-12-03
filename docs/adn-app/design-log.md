@@ -66,6 +66,7 @@ A running record of the owner's reactions and observations, so the pieces can be
   - **A tighter caption handoff.** "The animation of the next story block coming up as the caption is dissolving is great, but I want it a little tighter": the next card should come up a little sooner, maybe even starting to cover the caption as it dissolves.
   - **Set the caption apart as a different entity**: a subtle border, shading, italics or some other design element. If unsure, show a few options.
 - **Caption style chosen** (round 12): **D, dark glass**, "but let's also put it in italics." And: "The text needs to be justified better so that it runs the full width of the caption card."
+- **Tighter gap between cards** (round 13, with a screenshot): "Let's tighten up the timing between when the first story card hits the top and the second one starts to appear. When the top card is at this point, the next one should start coming up from the bottom." The marked point: the card above has about 80 px left on screen.
 
 ## What the owner liked
 
@@ -119,6 +120,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Story text cleanup (round 11):** inside each paragraph, the RSS feed escapes the story's own markup (sometimes twice), so the mockups showed literal tags (`<i>`, `<b>`, `&amp;`) and the raw embed code for Hearken forms and newsletter sign-ups. The parser now keeps links, bold, italics and subheads and leaves embeds out. The kitchen story got back its 9 section subheads; the weekend guide got back its event names.
 - **Author card (round 11):** ADN staff get their headshot, bio and a "More by" link to their author page, all from the credits Arc embeds in each adn.com story page. Opinion writers and contributors get the italic tagline at the end of their piece ("Trevor Storrs is president and CEO of …"), which moves out of the story into the card. Wire stories list the reporters and their news organization. No card when the byline is only an organization ("Associated Press"). The Iditarod story's RSS byline said "Anchorage Daily News", but its page now credits Zachariah Hughes, so the app uses the page's credit.
 - **Caption handoff (round 11):** the caption freezes, holds for about 260 px of scrolling (was about 460), and the next card then rises over it. The caption fades from the moment the card appears until the card has covered about a third of it. To let the card slide over a frozen caption rather than push it up, each card after a photo overlaps the end of that photo's gap.
+- **Card spacing rule (round 13):** from one card's bottom to the next card's top is the screen height less 80 px, whatever the caption's height. So the next card starts up from the bottom when the card above has 80 px left. The caption follows the card above 480 px behind it (was 600), so it still settles at the bottom about 140 px of scrolling before the next card appears. It stays fully visible until that card is about 36 px below it, then fades as the card covers it.
 - **Related stories (round 8):** adn.com's section and tag RSS feeds came back empty, so the mockup uses (1) earlier ADN stories the reporter linked to in the text, newest first, with titles read from each linked page; (2) stories in today's feed sharing the section and headline words; (3) more from the same section; (4) failing all of those, what's next in the reader's edition. A production build should use the story tags in Arc's content API.
 
 ## References the owner responded to
@@ -144,6 +146,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 10: same 4 screens with subject-centered photo framing (YuNet faces, in-focus subject, caption cues). Urbach's face is now centered; so are Rosen, Sullivan, Rollins and Browning (the runner, who was previously framed as a scene).
 - Dec. 3, round 11: same 4 screens plus a **caption options** board (A: shaded warm gray; B: white with a thin inner frame, like a photo mat; C: italic serif; D: dark frosted glass). The story screens use A until the owner picks one; on a computer, the captionStyle Tweak switches between them. Captions are full card width, links are ADN blue and underlined, embeds are gone, and every story with a named author ends with an author card, then The Rabbit Hole.
 - Dec. 3, round 12: captions are dark frosted glass with the text in italic serif (Newsreader, 16 px), justified with hyphenation so each line runs the full width of the card. Every screen uses it; the caption options board marks D as chosen.
+- Dec. 3, round 13: the next card comes up from the bottom when the card above has about 80 px left on screen; captions follow the card above more closely.
 
 ## Open questions
 

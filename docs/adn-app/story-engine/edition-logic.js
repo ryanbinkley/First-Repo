@@ -5,11 +5,15 @@ var ARC_DROP = 58, FOLD_SCALE = 0.56, PLAIN_SCALE = 0.38, EDGE = 8, SLOW_MS = 17
 var SIDE = W - EDGE - (CARD_W / 4) * FOLD_SCALE - W / 2, PLAIN_SIDE = W - EDGE - (CARD_W / 2) * PLAIN_SCALE - W / 2;
 // Story mode: the open story is a column of white cards over its photos, S_SIDE in from each edge.
 var S_TOP = 56, S_SIDE = 14, S_W = W - 2 * S_SIDE;
-// Each photo gets a long gap where it shows on its own. Its caption rises in a card as wide as the story
-// cards and freezes with its bottom CAP_BOTTOM above the bottom of the screen. The next card comes up
-// GAP_B later and slides over the caption as it fades: the next card overlaps the end of the photo's
-// gap by OVER pixels, so the caption stays frozen (sticky) underneath it instead of being pushed up.
-var CAP_Y = 548, CAP_BOTTOM = 60, CAP_W = S_W, GAP_A = 600, GAP_B = 320, OVER = 260, END_GAP = 300;
+// Each photo gets a gap where it shows on its own. Its caption, in a card as wide as the story cards,
+// follows the card above up the screen GAP_A behind it and freezes with its bottom CAP_BOTTOM above the
+// bottom of the screen. The next card starts coming up from the bottom when the card above has NEXT_AT
+// pixels left on screen (the owner's mark, round 13), and slides over the caption as it fades. To let it
+// slide over rather than push the frozen (sticky) caption up, the next card overlaps the end of the
+// photo's gap by OVER pixels.
+var CAP_Y = 548, CAP_BOTTOM = 60, CAP_W = S_W, GAP_A = 480, NEXT_AT = 80, OVER = 260, END_GAP = 300;
+// From the bottom of one card to the top of the next: the whole screen less NEXT_AT.
+var GAP_TOTAL = H - NEXT_AT;
 // Links in story text, and the four caption treatments (Tweak: captionStyle). The owner chose glass, in
 // italic serif, with justified text so each line runs the full width of the caption card.
 var LINK = '#1D5A96';
@@ -425,7 +429,7 @@ class Component extends DCLogic {
         var capH = C ? C.h : 110, capTop = H - CAP_BOTTOM - capH, next = nx ? nx.top - sy : 1e5;
         // Fully there until the next card's top comes on screen; gone once that card has covered about a
         // third of it. So the card rises over the caption as the caption dissolves.
-        var lo = capTop + capH * 0.35, op = clamp((next - lo) / (H + 10 - lo), 0, 1);
+        var lo = capTop + capH * 0.35, op = clamp((next - lo) / (H - CAP_BOTTOM + 24 - lo), 0, 1);
         var box = 'box-sizing: border-box; width: ' + CAP_W + 'px; ' + CAP_PAD + ' border-radius: ' + CAP_RADIUS + 'px; ' + skin.box;
         var CF = NOF, cOn = false;
         if (fold && Gp && C) {
@@ -438,7 +442,11 @@ class Component extends DCLogic {
       }
       // Cards after a photo overlap the end of its gap (see OVER); the author card sits just below the story.
       var wrap = 'position: relative; z-index: 2;' + (c.author ? ' margin-top: 16px;' : j > 0 ? ' margin-top: -' + OVER + 'px;' : '');
-      return { head: c.head, paras: c.paras, gap: c.gap, author: c.author, au: c.au, wrap: wrap, flat: flat, foldOn: foldOn, F: F, cap: cap };
+      // The space after the caption, so the next card's top is GAP_TOTAL below this card's bottom
+      // whatever the caption's height (measured; estimated until the first scroll).
+      var capHm = (lay && lay.caps[j]) ? lay.caps[j].h : 100;
+      var gapB = 'height: ' + Math.max(0, GAP_TOTAL - GAP_A - capHm + OVER) + 'px;';
+      return { head: c.head, paras: c.paras, gap: c.gap, author: c.author, au: c.au, wrap: wrap, flat: flat, foldOn: foldOn, F: F, cap: cap, gapB: gapB };
     });
     // Related stories: the reporter's links, then same-topic stories. With none, what's next in the edition.
     var rel = D.rel;
@@ -485,7 +493,7 @@ class Component extends DCLogic {
         if (self.scrollRaf) return;
         self.scrollRaf = requestAnimationFrame(function () { self.scrollRaf = 0; self.measure(el); });
       },
-      cards: cards, gapA: 'height: ' + GAP_A + 'px;', gapB: 'height: ' + (GAP_B + OVER) + 'px;', endGap: 'height: ' + END_GAP + 'px;',
+      cards: cards, gapA: 'height: ' + GAP_A + 'px;', endGap: 'height: ' + END_GAP + 'px;',
       rel: rel, end: { wrap: 'position: relative; z-index: 2;', flat: endFlat, foldOn: eOn, F: EF },
       kicker: s.kicker, title: s.title, dek: s.dek, hasDek: !!s.dek,
       byline: s.byline === 'Anchorage Daily News' ? 'Anchorage Daily News' : 'By ' + s.byline,

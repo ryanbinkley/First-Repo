@@ -60,8 +60,8 @@ function byId(id) { var A = allStories(); for (var k = 0; k < A.length; k++) if 
 function isHoleStory(s) { return findIdx(HOLE, s.id) >= 0; }
 // The Saved Edition and the Clippings Edition (the owner, round 23; renamed in round 24). Saving a story puts it in the Saved Edition and at the start
 // of the next edition, once: if the reader doesn't read it there, it stays in the Saved Edition only. Reading past
-// READ_AT of a story counts as reading it, and takes a saved story off the list unless it's clipped. The Clippings Edition
-// keep stories for good, read or not. Both are editions of their own, opened from the edition's masthead. In
+// READ_AT of a story counts as reading it, and takes it out of the Saved Edition, clipped or not (round 25). The Clippings
+// Edition keeps stories for good, read or not. Both are editions of their own, opened from the edition's masthead. In
 // the mockup, the Clippings Edition starts with two older stories the reader kept.
 var READ_AT = 2 / 3, CLIPPED_AT_START = ['suffering-in-style-expedition', 'epa-to-issue-long'];
 var OFF_BTN = 'border: 1px solid #D5D5D1; background: #FFFFFF; color: #1A1A1A;', SAVE_ON = 'border: 1px solid #C9A04A; background: #FBF3E0; color: #8A5A00;',
@@ -450,7 +450,7 @@ class Component extends DCLogic {
         text: sv ? 'Save a story to read it later. It leads your next edition, then waits here until you’ve read it.' : 'Clip a story to keep it for good, read or not.',
         primary: 'Back to today’s edition', primarySub: '', hasSub: false, doPrimary: back, secondary: sv ? 'Clippings Edition' : 'Saved Edition', doSecondary: other };
       return { kicker: sv ? 'End of your Saved Edition' : 'End of your Clippings Edition', title: sv ? 'That’s everything you saved.' : 'That’s all your clippings.',
-        text: sv ? 'A saved story leaves this edition once you’ve read two-thirds of it, unless you’ve clipped it.' : 'Clipped stories stay until you take them out with the clip badge.',
+        text: sv ? 'A saved story leaves this edition once you’ve read two-thirds of it. If you’ve clipped it, it stays in your Clippings Edition.' : 'Clipped stories stay until you take them out with the clip badge.',
         primary: 'Back to today’s edition', primarySub: '', hasSub: false, doPrimary: back, secondary: 'Back to the first story', doSecondary: restart };
     }
     if (st.kind === 'hole') return { kicker: 'The Rabbit Hole', title: 'Back to where you were.', text: '', primary: 'Back', primarySub: '', hasSub: false,
@@ -639,15 +639,15 @@ class Component extends DCLogic {
     else if (this.hinted && !this.hintedBack && sy > 0 && sy < open - 40) { this.hintedBack = true; this.showToast('Keep scrolling up to go back to the edition'); }
   }
   // Reading on until the middle of the screen is READ_AT of the way down the story's text (from its first card's
-  // top to its last text card's bottom) counts as reading it. A saved story then leaves the Saved Edition, unless
-  // it's clipped.
+  // top to its last text card's bottom) counts as reading it. A saved story then leaves the Saved Edition; if
+  // it's clipped, it stays in the Clippings Edition (the owner, round 25).
   readCheck(L, sy) {
     var st = this.state, s = this.storyS();
     if (!s || !L || st.read[s.id]) return;
     var D = this.storyData(s), nT = D.cards.filter(function (c) { return !c.author; }).length, a = L.segs[0], z = L.segs[nT - 1];
     if (!a || !z || (sy + H / 2 - a.top) / Math.max(1, z.top + z.h - a.top) < READ_AT) return;
     var read = Object.assign({}, st.read), ch = { read: read }; read[s.id] = true;
-    if (st.saved[s.id] && !st.clipped[s.id]) { var saved = Object.assign({}, st.saved); delete saved[s.id]; ch.saved = saved; this.showToast('Read. Removed from your Saved Edition'); }
+    if (st.saved[s.id]) { var saved = Object.assign({}, st.saved); delete saved[s.id]; ch.saved = saved; this.showToast(st.clipped[s.id] ? 'Read. Out of your Saved Edition. Still clipped.' : 'Read. Removed from your Saved Edition'); }
     this.setState(ch);
   }
   // Folded notes that stay open: a card counts as open once it has risen UNF_R up the screen (fully

@@ -445,7 +445,7 @@ for (const [vn, vp] of Object.entries(VERS)) {
   console.log('edition 3 (not read in edition 2):', d.E().map(s => s.id.slice(0, 12) + (s.carried ? '*' : '')).join(', ') || '(none)', '| still in Saved Edition:', d.shelf('saved').map(s => s.id).join(', '));
   expect(!d.E().some(s => s.id === sid) && d.shelf('saved').some(s => s.id === sid), 'leads once, then stays in Saved Edition');
 }
-// Reading two-thirds of a saved story takes it off Saved Edition, unless it's clipped.
+// Reading two-thirds of a saved story takes it out of the Saved Edition; a clipped one stays in the Clippings Edition (round 25).
 for (const clipFirst of [false, true]) {
   const P = setup({ openStory: 'housing-density' }), { c, scroll } = P; c.idle = () => {};
   if (clipFirst) c.state.clipped['housing-density'] = 99;
@@ -457,8 +457,8 @@ for (const clipFirst of [false, true]) {
       hit = sy; frac = (sy + K.H / 2 - a.top) / (z.top + z.h - a.top);
     }
   }
-  console.log((clipFirst ? 'saved and clipped' : 'saved').padEnd(18), '| read at scrollTop', hit, '(' + (frac * 100).toFixed(1) + '% of the text) | still saved:', !!c.state.saved['housing-density'], '| toast:', c.state.toast || '-');
-  expect(clipFirst ? !!c.state.saved['housing-density'] : !c.state.saved['housing-density'], 'two-thirds rule ' + clipFirst);
+  console.log((clipFirst ? 'saved and clipped' : 'saved').padEnd(18), '| read at scrollTop', hit, '(' + (frac * 100).toFixed(1) + '% of the text) | still saved:', !!c.state.saved['housing-density'], '| still clipped:', !!c.state.clipped['housing-density'], '| toast:', c.state.toast || '-');
+  expect(!c.state.saved['housing-density'] && !!c.state.clipped['housing-density'] === clipFirst, 'two-thirds rule ' + clipFirst);
 }
 { // saved while reading it (under two-thirds): it still leads the next edition
   const P = setup({ openStory: 'pebble' }), { c, scroll } = P; c.idle = () => {};

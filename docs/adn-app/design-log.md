@@ -105,9 +105,11 @@ A running record of the owner's reactions and observations, so the pieces can be
   - "We should also build an archive (think of a better name) this is for articles (read or not) that you want to keep long-term. It should have a badge that goes along with the save badge."
   - "For saved articles, if the reader scrolls past 2/3 of the article, its automatically unsaved (unless they archive it). Saved articles and archive are their own editions that can be accessed from the main edition page."
   - The archive is named **Clippings**, after the newspaper habit of clipping a story to keep. Its badge is a blue paperclip beside Saved's gold bookmark.
-  - Read literally, "unless they archive it" means a clipped story stays in Saved Articles after it's read. The alternative: it leaves Saved Articles but stays in Clippings. Waiting on the owner.
+  - Read literally, "unless they archive it" means a clipped story stays in Saved Articles after it's read. The alternative: it leaves Saved Articles but stays in Clippings. The owner chose the alternative in round 25.
 - **The names** (round 24): "Can we call it Saved Edition and Clippings Edition"
   - Done everywhere: the masthead links, the lists' own masthead line ("Saved Edition · 2 stories"), their end cards, the badges' labels and the messages ("Removed from your Saved Edition", "Back in your Clippings Edition"). On the masthead that keeps the name on one line, "Clippings Edition" is the widest link: measured with the app's fonts, it leaves 6 px beside "Anchorage Daily News".
+- **A read clipped story** (round 25), answering whether a clipped story should leave Saved once read: "It should leave Saved and stay in Clipped."
+  - Done: reading past two-thirds takes any story out of the Saved Edition. A clipped one stays in the Clippings Edition, and the message says so: "Read. Out of your Saved Edition. Still clipped."
 
 ## What the owner liked
 
@@ -229,7 +231,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Saved Edition and Clippings Edition (round 23, named in round 24):** the masthead's "2 saved" is replaced by two links, Saved Edition and Clippings Edition, each opening its own edition, newest first. From either one, the links lead back to today's edition (at the story the reader left) or to the other one. On the long masthead they get a line of their own.
   - Cards have a Save button (a bookmark, filled gold when saved) and a Clip button (a paperclip, blue when clipped), and a story's heading has both. Badges by the kicker show a story is saved or clipped; tapping one takes it off. In the Saved Edition, an unsaved card stays until the reader leaves, so it can be saved again.
   - A saved story leads the next edition once. If it isn't read there it doesn't lead again; it stays in the Saved Edition. Saving it again (after unsaving) lets it lead again.
-  - Read means scrolling past two-thirds of the story's text. Reading a saved story unsaves it ("Read. Removed from your Saved Edition"), unless it's clipped. A read story doesn't lead an edition.
+  - Read means scrolling past two-thirds of the story's text. Reading a saved story unsaves it ("Read. Removed from your Saved Edition"). A clipped one leaves the Saved Edition too and stays in the Clippings Edition (round 25). A read story doesn't lead an edition.
   - The Clippings Edition keeps a story for good, read or not, until the reader takes the badge off. In the mockup, it starts with two older stories so there's something to see.
   - The two stories saved in the morning edition count as having led it.
 
@@ -268,10 +270,10 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 22: The Rabbit Hole stops with its bottom 90 px above the screen's bottom (was 60), and in both folded versions it folds away at the top as the screen goes dark.
 - Dec. 3, round 23: stories in The Rabbit Hole open in the app as a detour (17 linked stories added); swiping, reading past the end or scrolling back up returns the reader to the edition where they were. Saved Articles and Clippings replace "2 saved": each is its own edition, with Save and Clip buttons and badges on the cards. A saved story leads the next edition once and is unsaved once two-thirds read, unless clipped.
 - Dec. 3, round 24: Saved Articles and Clippings renamed Saved Edition and Clippings Edition.
+- Dec. 3, round 25: a clipped story leaves the Saved Edition once read, and stays in the Clippings Edition.
 
 ## Open questions
 
-- Once a clipped story is read, should it also leave the Saved Edition? (Mockup: no, it stays saved, the literal reading of round 23.)
 - Should links inside a story's text open in the app as detours too? (Mockup: they still open adn.com.)
 - How many editions a day? (Stories per edition: 8 to start, then adjusted with engagement, round 16.)
 - Which engagement signals move the edition size up or down: stories opened, stories finished, editions loaded?

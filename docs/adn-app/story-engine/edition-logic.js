@@ -13,13 +13,14 @@ var S_TOP = 56, S_SIDE = 14, S_W = W - 2 * S_SIDE;
 // pixels left on screen (the owner's mark, round 13), and slides over the caption as it fades. To let it
 // slide over rather than push the frozen (sticky) caption up, the next card overlaps the end of the
 // photo's gap by OVER pixels.
-var CAP_Y = 548, CAP_BOTTOM = 110, RH_BOTTOM = 60, CAP_W = S_W, GAP_A = 480, NEXT_AT = 80, OVER = 260;
+var CAP_Y = 548, CAP_BOTTOM = 110, RH_BOTTOM = 90, CAP_W = S_W, GAP_A = 480, NEXT_AT = 80, OVER = 260;
 // The author card sits 16 px below the story; The Rabbit Hole a little further below that, END_GAP (round 15).
 var END_GAP = 28;
 // From the bottom of one card to the top of the next: the whole screen less NEXT_AT.
 var GAP_TOTAL = H - NEXT_AT;
 // Leaving a story (rounds 14, 16 and 18): The Rabbit Hole stops once it is all on screen, its bottom
-// RH_BOTTOM above the bottom of the screen, and holds there for PAUSE pixels of scrolling.
+// RH_BOTTOM above the bottom of the screen (90 px since round 22, was 60), and holds there for PAUSE pixels
+// of scrolling.
 // Then it scrolls on up and the photo fades to black over OUT_D pixels of scrolling. After BLACK_D more, as
 // The Rabbit Hole leaves the top of the screen, the reader is back on the edition, at the next story (or
 // the end of the edition), fading in from black (the owner's rule, round 18). From there, swipe for other
@@ -755,9 +756,10 @@ class Component extends DCLogic {
     var T = Math.max(S_TOP, H - RH_BOTTOM - rhH), rhTop = null;
     if (EW) { var natT = EW.top - sy; rhTop = natT > T ? natT : Math.min(T, natT + PAUSE); }
     var endFlat = CARD_BASE + ' ' + END_PAD, EF = NOF, eOn = false;
-    if (fold && refold && rhTop !== null) {
-      // Folded version: it comes up flat right behind the author card (as the author card follows the
-      // story), and leaving, it folds away at the top like the story cards.
+    if (fold && rhTop !== null) {
+      // Both folded versions: it comes up flat right behind the author card (as the author card follows the
+      // story), and leaving, it folds away at the top like the story cards, putting the story away. In the
+      // version that stays open this is the one thing that folds again (the owner, round 22).
       var eb = rhTop + rhH;
       if (eb < FOLD_START && eb > -60) {
         var FH2 = Math.min(rhH, FOLD_START);

@@ -93,6 +93,11 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Bigger side cards on the edition** (round 21): "On the editions page, the cards that are on the left and right of the main card are a little too small. Can you increase their size by 30%?"
   - Done in every version: plain side cards from 38% to 49% of the middle card's size (93×114 px to 121×148), folded squares from 56% to 73% of a half-card square (68×84 to 89×109). The story-mode swipe brings in the same larger card.
   - They keep their 8 px from the screen's edge, and there are only 73 px between the middle card and the edge, so the extra width tucks behind the middle card: about 65 px of each shows, as before, and they read mostly as taller. Folded squares now tuck 24 px behind the middle card (was 3). To show more of them, they could run partly off the screen's edge.
+- **The Rabbit Hole stops higher** (round 22, with a screenshot of The Rabbit Hole stopped): "This is the point where the rabbit hole starts scrolling up. Can you make this point at a spot where the bottom of the article card 50% higher please?"
+  - Read as: its bottom stops 90 px above the screen's bottom (was 60), half as high again. It still holds for 240 px of scrolling there before moving on. Captions are unchanged at 110 px.
+- **Fold The Rabbit Hole away** (round 22): "On the folding mock ups, can you fold up the rabbit hole as it comes to the top of the screen. To feel like putting that article away as you move to the next one."
+  - Done in both folded versions. Folded notes already folded it away at the top (since round 15); folded notes that stay open now do too. It's the one thing in that version that folds again: the story cards and captions above it still stay open.
+  - It folds like a story card at the top: flat until its bottom rises to 422 px from the top, folded away by 152 px. That runs while the photo fades to black, so it is put away as the screen goes dark. Plain cards don't fold.
 
 ## What the owner liked
 
@@ -174,7 +179,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Folded notes that stay open (round 16):** a third version alongside plain cards and folded notes.
   - On the edition, a card unfolds as it is swiped in, as before, but never folds again. Cards already seen wait at the sides as small open cards, not folded squares.
   - Creases are drawn at about 40% of the folded version's strength (0.035 against 0.09), with the highlight beside each crease faded to match.
-  - In story mode, captions and cards unfold as they come up the first time. Nothing folds at the top of the screen, and scrolling back up or down again shows everything open.
+  - In story mode, captions and cards unfold as they come up the first time. Nothing folds at the top of the screen (except The Rabbit Hole, since round 22), and scrolling back up or down again shows everything open.
   - Open story cards and captions show no crease marks. On a long text card a crease would only cross its first screen. This can change if the owner wants the creases there too.
 - **Opening the next story (round 16, all versions; replaced in round 18, below):** after The Rabbit Hole and the fade to black, the next story begins as it does from the edition.
   - Its photo fades in with its edition card (headline and subhead, small, at the bottom, where it sits on the edition) over 200 px of scrolling.
@@ -238,6 +243,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 19: no flash of the finished story's photo coming out of the black: the next photo is loaded ahead, and the black waits for it.
 - Dec. 3, round 20: captions stop higher, with their bottom 110 px above the screen's bottom (was 60), halfway back to where they first stopped.
 - Dec. 3, round 21: side cards on the edition 30% larger.
+- Dec. 3, round 22: The Rabbit Hole stops with its bottom 90 px above the screen's bottom (was 60), and in both folded versions it folds away at the top as the screen goes dark.
 
 ## Open questions
 

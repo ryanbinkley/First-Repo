@@ -55,6 +55,7 @@ A running record of the owner's reactions and observations, so the pieces can be
   - Related stories: **both** the reporter's own links in the story and same-topic stories.
 - **Story mode, round 9 feedback** (after trying it: "The story scrolls work just like I described."):
   - **Captions stop lower.** They were drifting too high; they should stop near the bottom of the screen (marked on a screenshot: bottom edge about 60 px above the screen's bottom).
+  - **Then a little higher again** (round 20): "I think we moved the caption box too low. Can you stop the box at a higher point, not quite as high as it was originally, maybe half way back to that spot?" Originally the box's top stopped at 548 px (a third of the way up); for a typical caption (about 144 px tall) its bottom was then about 150 px above the screen's bottom. Halfway back is about 106 px, so captions now stop with their bottom 110 px above the screen's bottom, 50 px higher than in rounds 9–19. Every caption stops on the same line. The Rabbit Hole still stops 60 px above the bottom. The handoff is unchanged: the caption starts fading when the next card's top is about 22 px below it and is gone, still in place, by the time the card is two-thirds of the way over it.
   - **Round the card corners** a bit.
   - **Swipe up to open** a story, as well as the Read button.
   - **Opening is a stretch, not a lift.** Keep the card's text inside the card the whole time. The card stretches to fill the screen with the headline and subhead at its top, and the article text is pulled up with it, "as if the full size card existed and it's being drawn upward inside the card."
@@ -232,6 +233,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 17: swipe sideways anywhere in a story; the other story arrives as its edition card (unfolding in the folded versions) and starts there.
 - Dec. 3, round 18: 8 screens. No close button: scroll back up past the headline and the story folds back onto the edition. Reading past a story, or swiping to another, lands on the edition at that story. A mouse wheel or trackpad opens stories on the edition. Two masthead mockups: ADN Editions, and Anchorage Daily News Editions. The disclaimer under The Rabbit Hole is gone.
 - Dec. 3, round 19: no flash of the finished story's photo coming out of the black: the next photo is loaded ahead, and the black waits for it.
+- Dec. 3, round 20: captions stop higher, with their bottom 110 px above the screen's bottom (was 60), halfway back to where they first stopped.
 
 ## Open questions
 

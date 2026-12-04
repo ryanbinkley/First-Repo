@@ -41,4 +41,5 @@ Failures show as annotations on the commit.
 
 If a Mac job fails with "The job was not acquired by Runner … even after multiple attempts", GitHub had no
 free Mac at the time (its Mac runners are sometimes short of capacity). Nothing is wrong with the build: run
-it again from the Actions tab (the run → **Re-run all jobs**), or push again.
+it again from the Actions tab (the run → **Re-run all jobs**), or push again. The Mac jobs use GitHub's
+Intel Macs (`macos-15-intel`) because the Apple-chip pool was often full; `macos-15` is the other choice.

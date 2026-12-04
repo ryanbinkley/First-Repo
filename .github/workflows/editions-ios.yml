@@ -45,8 +45,9 @@ jobs:
   ios:
     name: Build and UI test (iOS simulator)
     needs: core
-    runs-on: macos-15
-    timeout-minutes: 45
+    # Intel Macs: in Dec. 2026 the Apple-chip (arm64) pool was often full and jobs were never picked up.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Generate the Xcode project
@@ -110,8 +111,9 @@ jobs:
     name: Upload to TestFlight
     needs: ios
     if: contains(github.event.head_commit.message, '[testflight]') || inputs.testflight
-    runs-on: macos-15
-    timeout-minutes: 45
+    # Intel Macs: in Dec. 2026 the Apple-chip (arm64) pool was often full and jobs were never picked up.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

@@ -63,6 +63,9 @@ jobs:
              | .value[] | select(.name | test("^iPhone [0-9]+$"))][0].udid')
           echo "Using simulator $UDID"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          NAME=$(xcrun simctl list devices available -j | jq -r --arg u "$UDID" \
+            '.devices | to_entries[] | .key as $k | .value[] | select(.udid == $u) | "\(.name), \($k | sub(".*SimRuntime\\."; ""))"')
+          echo "::notice::Simulator: $NAME. $(xcodebuild -version | head -1)."
       - name: Build and run the UI test
         env:
           TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/editions/screenshots

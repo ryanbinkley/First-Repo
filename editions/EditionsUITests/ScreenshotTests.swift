@@ -18,7 +18,8 @@ final class ScreenshotTests: XCTestCase {
         snap("01-edition")
 
         // Sideways to the next story.
-        XCTAssertTrue(swipeLeft(app, until: app.staticTexts["story-title-1"]), "Swiping didn't reach the second story")
+        XCTAssertTrue(swipeLeft(app, until: app.staticTexts["story-title-1"]),
+                      "Swiping didn't reach the second story. \(describe(app))")
         sleep(1)
         snap("02-edition-next")
 
@@ -51,7 +52,8 @@ final class ScreenshotTests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["story-title-0"].waitForExistence(timeout: 15))
         let more = app.buttons["More of today"]
-        XCTAssertTrue(swipeLeft(app, until: more, attempts: 14), "No end of the edition after its eight stories")
+        XCTAssertTrue(swipeLeft(app, until: more, attempts: 14),
+                      "No end of the edition after its eight stories. \(describe(app))")
         sleep(1)
         snap("07-edition-end")
         more.tap()
@@ -60,16 +62,29 @@ final class ScreenshotTests: XCTestCase {
         snap("08-more-of-today")
     }
 
-    /// Swipes to the next page until `target` is on screen. A slow simulator sometimes misses a swipe, so this
-    /// tries again rather than failing on one.
+    /// Drags across the photo (above the card) to the next page until `target` is on screen, trying again if a
+    /// slow simulator misses one.
     private func swipeLeft(_ app: XCUIApplication, until target: XCUIElement, attempts: Int = 3) -> Bool {
         for _ in 0..<attempts {
-            app.swipeLeft()
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.32))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.32))
+            start.press(forDuration: 0.05, thenDragTo: end)
             if target.waitForExistence(timeout: 4) && target.isHittable {
                 return true
             }
         }
         return target.exists && target.isHittable
+    }
+
+    /// What's on screen, for a failure message: the story titles (and which are visible) and any alerts.
+    private func describe(_ app: XCUIApplication) -> String {
+        let titles = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'story-title-'"))
+            .allElementsBoundByIndex
+            .map { $0.identifier + ($0.isHittable ? " (visible)" : " (off screen)") }
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.allElementsBoundByIndex
+            .map(\.label)
+        return "Titles: \(titles.joined(separator: ", ")). App alerts: \(app.alerts.count). "
+            + "System alerts: \(system.joined(separator: " | "))."
     }
 
     private func snap(_ name: String) {

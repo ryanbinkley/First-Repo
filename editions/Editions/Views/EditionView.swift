@@ -2,7 +2,9 @@ import EditionsCore
 import SwiftUI
 
 /// An edition: one story per page, swiped sideways, each over its photo, with the masthead on top. Tapping a
-/// story's card, or swiping up on it, opens the story. After the last story, the edition's end.
+/// story's card opens the story. (Swiping up into the story, as in the mockup, comes with its scroll into the
+/// story: a drag gesture over the whole page can block the sideways swipe on iOS 18.) After the last story,
+/// the edition's end.
 struct EditionView: View {
     @Environment(EditionStore.self) private var store
     @State private var page = 0
@@ -81,11 +83,6 @@ struct EditionPage: View {
                 .padding(.bottom, 40)
         }
         .frame(width: screen.width, height: screen.height)
-        .contentShape(Rectangle())
-        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
-            let up = -drag.translation.height
-            if up > 60 && up > abs(drag.translation.width) * 1.5 { open() }
-        })
     }
 }
 

@@ -62,7 +62,12 @@ final class ScreenshotTests: XCTestCase {
         sleep(1)
         snap("07-edition-end")
         tapCenter(more)
-        XCTAssertTrue(app.staticTexts["story-title-0"].waitForExistence(timeout: 5))
+        // A slow simulator can miss a tap while the page is still settling: if the end is still there, tap again.
+        if !app.staticTexts["story-title-0"].waitForExistence(timeout: 5), onScreen(more, in: app) {
+            tapCenter(more)
+        }
+        XCTAssertTrue(app.staticTexts["story-title-0"].waitForExistence(timeout: 10),
+                      "No More of today after tapping it. \(describe(app))")
         sleep(1)
         snap("08-more-of-today")
     }
@@ -114,7 +119,10 @@ final class ScreenshotTests: XCTestCase {
             .map { "\($0.identifier) at x \(Int($0.frame.minX))" }
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.allElementsBoundByIndex
             .map(\.label)
-        return "Screen width \(Int(app.frame.width)). Titles: \(titles.joined(separator: ", ")). "
+        let buttons = app.buttons.allElementsBoundByIndex
+            .map { "\($0.label) at (\(Int($0.frame.minX)), \(Int($0.frame.minY)))" }
+        return "Screen \(Int(app.frame.width))×\(Int(app.frame.height)). Titles: \(titles.joined(separator: ", ")). "
+            + "Buttons: \(buttons.joined(separator: ", ")). "
             + "App alerts: \(app.alerts.count). System alerts: \(system.joined(separator: " | "))."
     }
 

@@ -50,6 +50,13 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: Use the newest Xcode
+        run: |
+          # The one TestFlight builds with, and the one that matches the newest simulators. (The runner's
+          # default Xcode can be older than its newest simulator.)
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
       - name: Generate the Xcode project
         run: |
           brew install xcodegen

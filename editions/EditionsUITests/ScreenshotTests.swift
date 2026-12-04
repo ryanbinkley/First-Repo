@@ -18,17 +18,18 @@ final class ScreenshotTests: XCTestCase {
         snap("01-edition")
 
         // Sideways to the next story.
-        XCTAssertTrue(swipeLeft(app, until: app.staticTexts["story-title-1"]),
+        let second = app.staticTexts["story-title-1"]
+        XCTAssertTrue(swipeLeft(app, until: second, leaving: first),
                       "Swiping didn't reach the second story. \(describe(app))")
         sleep(1)
         snap("02-edition-next")
 
         // Save it, then open it.
-        let save = app.buttons["Save to your Saved Edition"].firstMatch
-        if save.waitForExistence(timeout: 3) && save.isHittable {
-            save.tap()
+        let saves = app.buttons.matching(NSPredicate(format: "label == 'Save to your Saved Edition'"))
+        if let save = saves.allElementsBoundByIndex.first(where: { onScreen($0, in: app) }) {
+            tapCenter(save)
         }
-        app.staticTexts["story-title-1"].tap()
+        tapCenter(second)
         XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 5), "The story didn't open")
         sleep(1)
         snap("03-story")
@@ -56,35 +57,61 @@ final class ScreenshotTests: XCTestCase {
                       "No end of the edition after its eight stories. \(describe(app))")
         sleep(1)
         snap("07-edition-end")
-        more.tap()
+        tapCenter(more)
         XCTAssertTrue(app.staticTexts["story-title-0"].waitForExistence(timeout: 5))
         sleep(1)
         snap("08-more-of-today")
     }
 
-    /// Drags across the photo (above the card) to the next page until `target` is on screen, trying again if a
-    /// slow simulator misses one.
-    private func swipeLeft(_ app: XCUIApplication, until target: XCUIElement, attempts: Int = 3) -> Bool {
+    /// Drags across the photo (above the card) to the next page until `target` is on screen. If a slow
+    /// simulator misses the swipe (`current` is still on screen), it tries again; it never swipes past `target`.
+    private func swipeLeft(_ app: XCUIApplication, until target: XCUIElement, leaving current: XCUIElement? = nil,
+                           attempts: Int = 3) -> Bool {
         for _ in 0..<attempts {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.32))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.32))
             start.press(forDuration: 0.05, thenDragTo: end)
-            if target.waitForExistence(timeout: 4) && target.isHittable {
+            if waitOnScreen(target, in: app, timeout: 4) {
                 return true
             }
+            if let current, !onScreen(current, in: app) {
+                return false
+            }
         }
-        return target.exists && target.isHittable
+        return onScreen(target, in: app)
     }
 
-    /// What's on screen, for a failure message: the story titles (and which are visible) and any alerts.
+    /// On screen: the element's frame lies within the app's. (Paging keeps the pages either side in the
+    /// hierarchy, just off screen. `isHittable` isn't used: on some simulators it's false for visible titles.)
+    private func onScreen(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard element.exists else { return false }
+        let frame = element.frame, screen = app.frame
+        return !frame.isEmpty && frame.minX >= screen.minX - 2 && frame.maxX <= screen.maxX + 2
+    }
+
+    private func waitOnScreen(_ element: XCUIElement, in app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if onScreen(element, in: app) { return true }
+            usleep(250_000)
+        } while Date() < deadline
+        return false
+    }
+
+    /// Taps the middle of an element by position, which works whether or not the simulator calls it hittable.
+    private func tapCenter(_ element: XCUIElement) {
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
+    /// What's on screen, for a failure message: the story titles with where they are, and any alerts.
     private func describe(_ app: XCUIApplication) -> String {
         let titles = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'story-title-'"))
             .allElementsBoundByIndex
-            .map { $0.identifier + ($0.isHittable ? " (visible)" : " (off screen)") }
+            .map { "\($0.identifier) at x \(Int($0.frame.minX))" }
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.allElementsBoundByIndex
             .map(\.label)
-        return "Titles: \(titles.joined(separator: ", ")). App alerts: \(app.alerts.count). "
-            + "System alerts: \(system.joined(separator: " | "))."
+        return "Screen width \(Int(app.frame.width)). Titles: \(titles.joined(separator: ", ")). "
+            + "App alerts: \(app.alerts.count). System alerts: \(system.joined(separator: " | "))."
     }
 
     private func snap(_ name: String) {

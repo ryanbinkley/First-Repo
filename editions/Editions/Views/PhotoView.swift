@@ -21,6 +21,7 @@ struct PhotoView: View {
                 }
                 Picture(photo: photo, fill: false)
                     .frame(width: frame.width, height: frame.height)
+                    .clipped()
                     .offset(x: frame.x, y: frame.y)
             }
         }
@@ -32,7 +33,8 @@ struct PhotoView: View {
     }
 }
 
-/// The picture itself: a demo drawing, or the photo from the web.
+/// The picture itself: a demo drawing, or the photo from adn.com. A photo from the web fills its frame: the
+/// frame has the photo's own shape, so nothing is cut unless the feed gave the wrong size.
 private struct Picture: View {
     let photo: Photo
     let fill: Bool
@@ -41,17 +43,7 @@ private struct Picture: View {
         if photo.src.hasPrefix("demo:") {
             DemoPicture(photo: photo)
         } else {
-            AsyncImage(url: URL(string: photo.src)) { phase in
-                if let image = phase.image {
-                    if fill {
-                        image.resizable().scaledToFill()
-                    } else {
-                        image.resizable()
-                    }
-                } else {
-                    Color(white: 0.12)
-                }
-            }
+            RemotePicture(url: URL(string: photo.src))
         }
     }
 }

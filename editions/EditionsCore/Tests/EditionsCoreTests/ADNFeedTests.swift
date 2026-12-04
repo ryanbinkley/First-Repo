@@ -1,0 +1,253 @@
+import XCTest
+@testable import EditionsCore
+
+/// The feed reader, on a made-up feed shaped like adn.com's: CDATA everywhere, the story's own markup
+/// escaped inside each paragraph (sometimes twice), photos as <img> with width and height, embeds,
+/// separators and subheads. None of the text is real.
+final class ADNFeedTests: XCTestCase {
+    static func item(_ path: String, title: String, creator: String = "Pat Example", paras: [String],
+                     imgs: [(at: Int, alt: String)] = [], media: Bool = false, description: String = "A made-up summary.") -> String {
+        var html = ""
+        var placed = 0
+        func images(before k: Int) {
+            for im in imgs where im.at == k {
+                html += #"<img src="https://www.example.com/photo-\#(placed).jpg" alt="\#(im.alt)" height="1000" width="1500"/>"#
+                placed += 1
+            }
+        }
+        for (k, p) in paras.enumerated() {
+            images(before: k)
+            html += p
+        }
+        images(before: paras.count)
+        let mediaXML = media
+            ? #"<media:content type="image/jpeg" url="https://www.example.com/media.jpg"><media:description type="plain"><![CDATA[A made-up scene. (Sam Lens / ADN)]]></media:description><media:credit role="author">Sam Lens</media:credit></media:content>"#
+            : ""
+        return """
+        <item><title><![CDATA[\(title)]]></title><link>https://www.adn.com/\(path)</link>\
+        <dc:creator><![CDATA[\(creator)]]></dc:creator><description><![CDATA[\(description)]]></description>\
+        <pubDate>Fri, 04 Dec 2026 12:00:00 +0000</pubDate><content:encoded><![CDATA[\(html)]]></content:encoded>\(mediaXML)</item>
+        """
+    }
+
+    static func rss(_ items: [String]) -> Data {
+        Data("""
+        <?xml version="1.0" encoding="UTF-8"?><rss xmlns:content="http://purl.org/rss/1.0/modules/content/" \
+        xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" version="2.0">\
+        <channel><title><![CDATA[Made-up feed]]></title><link>https://www.adn.com</link>\
+        <description><![CDATA[Made-up]]></description>\(items.joined())</channel></rss>
+        """.utf8)
+    }
+
+    static let plainParas = (1...8).map { "<p>Made-up paragraph \($0) with a few words in it.</p>" }
+
+    func testItems() throws {
+        let data = Self.rss([Self.item("alaska-news/anchorage/2026/12/04/a-made-up-story/", title: "A made-up story",
+                                       paras: Self.plainParas, media: true)])
+        let items = try ADNFeed.items(data)
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items[0].title, "A made-up story")
+        XCTAssertEqual(items[0].link, "https://www.adn.com/alaska-news/anchorage/2026/12/04/a-made-up-story/")
+        XCTAssertEqual(items[0].creator, "Pat Example")
+        XCTAssertEqual(items[0].mediaURL, "https://www.example.com/media.jpg")
+        XCTAssertEqual(items[0].mediaCredit, "Sam Lens")
+        XCTAssertTrue(items[0].encoded.hasPrefix("<p>Made-up paragraph 1"))
+    }
+
+    func testNotRSS() {
+        XCTAssertThrowsError(try ADNFeed.items(Data("<html><body>Not a feed</body></html>".utf8)))
+        XCTAssertThrowsError(try ADNFeed.items(Data("not even xml".utf8)))
+    }
+
+    func testRunsFromEscapedMarkup() throws {
+        let p = #"<p>A &lt;b&gt;bold&lt;/b&gt; word, an &lt;i&gt;italic&lt;/i&gt; one, &lt;a href="https://www.example.com/x"&gt;a link&lt;/a&gt; and Texas A&amp;amp;M.</p>"#
+        let story = try ADNFeed.stories(Self.rss([Self.item("politics/2026/12/04/made-up/", title: "Made up", paras: [p])]))[0]
+        XCTAssertEqual(story.paras.count, 1)
+        let runs = story.paras[0]
+        XCTAssertEqual(runs.map(\.text).joined(), "A bold word, an italic one, a link and Texas A&M.")
+        XCTAssertEqual(runs.first { $0.bold }?.text, "bold")
+        XCTAssertEqual(runs.first { $0.italic }?.text, "italic")
+        XCTAssertEqual(runs.first { !$0.link.isEmpty }?.text, "a link")
+        XCTAssertEqual(runs.first { !$0.link.isEmpty }?.link, "https://www.example.com/x")
+    }
+
+    func testRunsMergeAndTrim() {
+        let runs = ADNFeed.runs("  One <span>two</span>\n   three<br/>four <b></b> ")
+        XCTAssertEqual(runs.count, 1)
+        XCTAssertEqual(runs[0].text, "One two three four")
+    }
+
+    func testEmbedsSeparatorsAndSubheads() throws {
+        let paras = [
+            "<p>Before.</p>",
+            #"<p>&lt;script src="https://www.example.com/form.js"&gt;&lt;/script&gt;</p>"#,
+            "<p>---</p>",
+            "<p>   </p>",
+            "<h3>A made-up subhead</h3>",
+            "<p>After.</p>",
+        ]
+        let story = try ADNFeed.stories(Self.rss([Self.item("alaska-news/2026/12/04/made-up/", title: "Made up", paras: paras)]))[0]
+        XCTAssertEqual(story.paras.map { $0.map(\.text).joined() }, ["Before.", "A made-up subhead", "After."])
+        XCTAssertTrue(story.paras[1].allSatisfy(\.subhead))
+        XCTAssertFalse(story.paras[0].contains { $0.subhead })
+    }
+
+    func testPhotosCaptionsAndBreaks() throws {
+        let imgs = [(at: 0, alt: "A made-up lead photo. (Sam Lens / ADN)"),
+                    (at: 5, alt: "A second made-up photo."),
+                    (at: 7, alt: "A third. (Wire Photo)"),
+                    (at: 8, alt: "A fourth, left out.")]
+        let story = try ADNFeed.stories(Self.rss([Self.item("sports/2026/12/04/made-up/", title: "Made up",
+                                                            paras: Self.plainParas, imgs: imgs)]))[0]
+        XCTAssertEqual(story.imgs.count, 3)
+        XCTAssertEqual(story.imgs.map(\.at), [0, 5, 7])
+        XCTAssertEqual(story.imgs[0].caption, "A made-up lead photo.")
+        XCTAssertEqual(story.imgs[0].credit, "Sam Lens / ADN")
+        XCTAssertEqual(story.imgs[1].credit, "")
+        XCTAssertEqual(story.imgs[0].width, 1500)
+        XCTAssertEqual(story.imgs[0].height, 1000)
+        XCTAssertEqual(story.imgs[0].src, "https://www.example.com/photo-0.jpg")
+        XCTAssertEqual(story.breaks, [3, 5, 7])
+        XCTAssertEqual(story.tone, "lively")
+        XCTAssertEqual(story.kicker, "Sports")
+        XCTAssertEqual(story.mins, 1)
+    }
+
+    func testMediaPhotoWhenTheStoryHasNone() throws {
+        let story = try ADNFeed.stories(Self.rss([Self.item("politics/2026/12/04/made-up/", title: "Made up",
+                                                            paras: Self.plainParas, media: true)]))[0]
+        XCTAssertEqual(story.imgs.count, 1)
+        XCTAssertEqual(story.imgs[0].src, "https://www.example.com/media.jpg")
+        XCTAssertEqual(story.imgs[0].caption, "A made-up scene.")
+        XCTAssertEqual(story.imgs[0].credit, "Sam Lens / ADN", "the caption's own credit wins")
+        XCTAssertEqual(story.breaks, [4])
+    }
+
+    func testBreaks() {
+        XCTAssertEqual(ADNFeed.breaks([0], 10), [4])
+        XCTAssertEqual(ADNFeed.breaks([0, 5], 10), [3, 5])
+        XCTAssertEqual(ADNFeed.breaks([0, 3], 10), [2, 4])
+        XCTAssertEqual(ADNFeed.breaks([0], 3), [2])
+        XCTAssertEqual(ADNFeed.breaks([], 5), [])
+        XCTAssertEqual(ADNFeed.breaks([0, 0, 0], 2), [1])
+        XCTAssertEqual(ADNFeed.breaks([2, 9], 6), [2, 5])
+    }
+
+    func testAuthorCards() throws {
+        let wire = ADNFeed.splitByline("Pat Example and Lee Sample, Associated Press")
+        XCTAssertEqual(wire.names, ["Pat Example", "Lee Sample"])
+        XCTAssertEqual(wire.outlet, "Associated Press")
+        XCTAssertEqual(ADNFeed.splitByline("Anchorage Daily News").names, [])
+
+        let tagline = "<p>&lt;i&gt;Robin Made-Up is a made-up teacher in a made-up town .&lt;/i&gt;</p>"
+        let opinion = try ADNFeed.stories(Self.rss([Self.item("opinions/2026/12/04/made-up/", title: "Made up",
+                                                              creator: "Robin Made-Up",
+                                                              paras: Self.plainParas + [tagline])]))[0]
+        XCTAssertEqual(opinion.kicker, "Opinion")
+        XCTAssertEqual(opinion.paras.count, 8, "the tagline moves into the author card")
+        XCTAssertEqual(opinion.author?.people.first?.bio, "Robin Made-Up is a made-up teacher in a made-up town.")
+        XCTAssertEqual(opinion.author?.label, "About the author")
+
+        let org = try ADNFeed.stories(Self.rss([Self.item("alaska-news/2026/12/04/made-up/", title: "Made up",
+                                                          creator: "Anchorage Daily News", paras: Self.plainParas)]))[0]
+        XCTAssertNil(org.author)
+        XCTAssertEqual(org.byline, "Anchorage Daily News")
+
+        let two = try ADNFeed.stories(Self.rss([Self.item("nation-world/2026/12/04/made-up/", title: "Made up",
+                                                          creator: "Pat Example and Lee Sample, The Washington Post",
+                                                          paras: Self.plainParas)]))[0]
+        XCTAssertEqual(two.author?.label, "About the authors")
+        XCTAssertEqual(two.author?.people.map(\.org), ["The Washington Post", "The Washington Post"])
+    }
+
+    func testTone() throws {
+        let court = try ADNFeed.stories(Self.rss([Self.item("alaska-news/crime-courts/2026/12/04/made-up/", title: "Made up",
+                                                            paras: Self.plainParas)]))[0]
+        XCTAssertEqual(court.tone, "quiet")
+        XCTAssertEqual(court.kicker, "Crime & courts")
+        let grim = ["<p>Made-up words: killed, fatal and a victim.</p>"]
+        XCTAssertEqual(try ADNFeed.stories(Self.rss([Self.item("politics/2026/12/04/made-up/", title: "Made up",
+                                                               paras: grim)]))[0].tone, "quiet")
+        XCTAssertEqual(try ADNFeed.stories(Self.rss([Self.item("politics/2026/12/04/made-up/", title: "Made up",
+                                                               paras: Self.plainParas)]))[0].tone, "civic")
+    }
+
+    func testLabels() {
+        XCTAssertEqual(ADNFeed.label("alaska-news", "anchorage"), "Anchorage")
+        XCTAssertEqual(ADNFeed.label("alaska-news", "education"), "Alaska")
+        XCTAssertEqual(ADNFeed.label("alaska-life", ""), "Alaska Life")
+        XCTAssertEqual(ADNFeed.sections("https://www.adn.com/politics/2026/12/04/x/").1, "")
+        XCTAssertEqual(ADNFeed.sections("https://www.adn.com/sports/uaa-athletics/2026/12/04/x/").1, "uaa-athletics")
+        XCTAssertEqual(ADNFeed.dateOf("https://www.adn.com/politics/2026/12/04/x/", year: 2026), "Dec. 4")
+        XCTAssertEqual(ADNFeed.dateOf("https://www.adn.com/politics/2025/05/09/x/", year: 2026), "May 9, 2025")
+        XCTAssertEqual(ADNFeed.slugTitle("https://www.adn.com/alaska-news/2025/05/09/heres-what-uaa-plans-for-anchorage"),
+                       "Here's what UAA plans for Anchorage")
+    }
+
+    func testHTMLEntities() {
+        XCTAssertEqual(HTML.unescape("Tom &amp; Jerry &#8217;s &#x2014; &rsquo;&nbsp;&bogus;"), "Tom & Jerry ’s — ’\u{A0}&bogus;")
+        XCTAssertEqual(HTML.unescapeAll("A&amp;amp;M"), "A&M")
+        XCTAssertEqual(HTML.unescape("no entities"), "no entities")
+    }
+
+    func testEditionsAndTheRabbitHole() throws {
+        var items: [String] = []
+        // Story 0 links two stories in today's feed and one that isn't; stories 1 and 2 share its subject.
+        let link = #"<p>See &lt;a href="https://www.adn.com/alaska-news/anchorage/2026/12/03/made-up-moose-count/?utm=x"&gt;this&lt;/a&gt;, &lt;a href="https://www.adn.com/alaska-news/2025/01/02/made-up-old-uaa-story/"&gt;that&lt;/a&gt; and &lt;a href="https://www.example.com/elsewhere"&gt;elsewhere&lt;/a&gt;.</p>"#
+        items.append(Self.item("alaska-news/anchorage/2026/12/04/made-up-moose-moves/", title: "Made-up moose moves downtown",
+                               paras: [link] + Self.plainParas, imgs: [(0, "Made up.")]))
+        items.append(Self.item("alaska-news/anchorage/2026/12/03/made-up-moose-count/", title: "Made-up moose count rises",
+                               paras: Self.plainParas, imgs: [(0, "Made up.")]))
+        items.append(Self.item("alaska-news/anchorage/2026/12/02/made-up-moose-downtown/", title: "Made-up moose seen downtown again",
+                               paras: Self.plainParas, imgs: [(0, "Made up.")]))
+        // A story without a photo goes to "more of today", whatever its place in the feed.
+        items.append(Self.item("business-economy/2026/12/04/made-up-no-photo/", title: "Made-up business story without a photo",
+                               paras: Self.plainParas))
+        for k in 0..<8 {
+            items.append(Self.item("sports/2026/12/04/made-up-game-\(k)/", title: "Made-up game number \(k)",
+                                   paras: Self.plainParas, imgs: [(0, "Made up.")]))
+        }
+        let stories = try ADNFeed.stories(Self.rss(items), year: 2026)
+        XCTAssertEqual(stories.count, 12)
+        XCTAssertEqual(stories[0].id, "https://www.adn.com/alaska-news/anchorage/2026/12/04/made-up-moose-moves/")
+
+        let related = stories[0].related
+        XCTAssertEqual(related.head, "Keep reading")
+        XCTAssertEqual(related.items.count, 3)
+        // The reporter's links first: the story's own subsection, then newest first.
+        XCTAssertEqual(related.items[0].title, "Made-up moose count rises")
+        XCTAssertEqual(related.items[0].id, stories[1].id, "a story in today's feed opens in the app")
+        XCTAssertEqual(related.items[0].why, "link")
+        XCTAssertEqual(related.items[0].meta, "Anchorage · Dec. 3")
+        XCTAssertEqual(related.items[1].title, "Made up old UAA story")
+        XCTAssertEqual(related.items[1].id, "")
+        XCTAssertEqual(related.items[1].meta, "Alaska · Jan. 2, 2025")
+        XCTAssertEqual(related.items[1].href, "https://www.adn.com/alaska-news/2025/01/02/made-up-old-uaa-story/")
+        // Then the same subject in today's feed.
+        XCTAssertEqual(related.items[2].title, "Made-up moose seen downtown again")
+        XCTAssertEqual(related.items[2].why, "topic")
+
+        // Nothing on the subject: more from the section.
+        let game = stories[4].related
+        XCTAssertTrue(game.items.allSatisfy { $0.why == "topic" } || game.head == "More in Sports")
+
+        let feed = ADNFeed.feed(from: stories)
+        XCTAssertEqual(feed.morning.count, Reader.editionSize)
+        XCTAssertFalse(feed.morning.contains { $0.imgs.isEmpty })
+        XCTAssertEqual(feed.morning.first?.id, stories[0].id)
+        XCTAssertEqual(feed.moreOfToday.map(\.title).first, "Made-up business story without a photo")
+        XCTAssertEqual(feed.morning.count + feed.moreOfToday.count, stories.count)
+    }
+
+    func testSectionFallback() throws {
+        let items = [
+            Self.item("arts/2026/12/04/made-up-quilt-show/", title: "Quilters gather", paras: Self.plainParas),
+            Self.item("arts/2026/12/04/made-up-concert/", title: "Orchestra rehearses", paras: Self.plainParas),
+            Self.item("politics/2026/12/04/made-up-vote/", title: "Assembly votes", paras: Self.plainParas),
+        ]
+        let stories = try ADNFeed.stories(Self.rss(items), year: 2026)
+        XCTAssertEqual(stories[0].related.head, "More in Things to do")
+        XCTAssertEqual(stories[0].related.items.map(\.title), ["Orchestra rehearses"])
+        XCTAssertEqual(stories[0].related.items[0].why, "section")
+    }
+}

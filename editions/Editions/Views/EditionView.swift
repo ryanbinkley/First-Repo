@@ -26,7 +26,12 @@ struct EditionView: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 Masthead(edition: store.title, top: insets.top)
+                if store.loading && store.source == .demo {
+                    Loading()
+                        .transition(.opacity)
+                }
             }
+            .animation(.easeOut(duration: 0.3), value: store.loading)
             .ignoresSafeArea()
         }
         .background(Color.black)
@@ -38,6 +43,22 @@ struct EditionView: View {
         .onChange(of: store.stories.map(\.id)) {
             page = 0
         }
+    }
+}
+
+/// The first launch, while adn.com's feed comes in.
+struct Loading: View {
+    var body: some View {
+        VStack(spacing: 14) {
+            ProgressView()
+                .tint(.white)
+            Text("Getting today’s stories…")
+                .font(.system(.subheadline))
+                .foregroundStyle(.white.opacity(0.85))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -179,12 +200,38 @@ struct EditionEnd: View {
             if store.kind != .morning {
                 endButton("Back to the Morning Edition") { store.startMorning() }
             }
+            Text(sourceNote)
+                .font(.system(.footnote))
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
         }
         .paperCard()
         .padding(.horizontal, Theme.sideMargin)
         .padding(.bottom, 40)
         .frame(width: screen.width, height: screen.height, alignment: .bottom)
         .background(Color.black)
+    }
+
+    /// Where the stories came from.
+    private var sourceNote: String {
+        switch store.source {
+        case .demo where store.offline:
+            return "These are made-up demo stories: the app couldn’t reach adn.com. It will try again when you come back to it."
+        case .demo:
+            return "These are made-up demo stories."
+        case .live(let date):
+            return "Stories from adn.com, updated \(Self.stamp(date))."
+        case .saved(let date):
+            return "Stories from adn.com, updated \(Self.stamp(date)). The app can’t reach adn.com right now."
+        }
+    }
+
+    /// "at 6:42 AM" today, "Dec 3 at 6:42 AM" before.
+    private static func stamp(_ date: Date) -> String {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if Calendar.current.isDateInToday(date) { return "at \(time)" }
+        return date.formatted(.dateTime.month(.abbreviated).day()) + " at " + time
     }
 
     private func endButton(_ title: String, action: @escaping () -> Void) -> some View {

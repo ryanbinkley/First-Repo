@@ -88,7 +88,7 @@ enum DemoStories {
             tone: n == 7 ? "quiet" : "civic",
             imgs: imgs,
             paras: paras,
-            breaks: [3, 6],
+            breaks: [2, 5, 7],
             author: AuthorCard(label: "About the author", people: [
                 AuthorCard.Person(name: "Demo Writer", bio: "A stand-in byline for the demo stories.")]),
             related: Related(sub: "Stories to read next", items: related))

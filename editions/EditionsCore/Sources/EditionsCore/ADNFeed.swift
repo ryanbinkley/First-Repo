@@ -1,0 +1,570 @@
+import Foundation
+#if canImport(FoundationXML)
+import FoundationXML
+#endif
+
+/// adn.com's public RSS feed, read on the phone: each item becomes a `Story` the way the story engine makes
+/// them (`docs/adn-app/story-engine/feed.py` and `editions.py`): paragraphs as runs (links, bold, italics),
+/// subheads, embeds left out, up to three photos with their captions and credits, where the photos' gaps go,
+/// the author card, the tone, the kicker and The Rabbit Hole.
+///
+/// What the engine adds that the phone doesn't have yet: photo analysis (photos are framed on their middle
+/// for now), staff headshots and bios, and stories from the archive for The Rabbit Hole.
+public enum ADNFeed {
+    public static let url = URL(string: "https://www.adn.com/arc/outboundfeeds/rss/?outputType=xml")!
+
+    /// One `<item>` of the feed, as it comes.
+    public struct Item: Hashable, Sendable {
+        public var title = ""
+        public var link = ""
+        public var description = ""
+        public var creator = ""
+        public var pubDate = ""
+        /// The story's HTML (`content:encoded`).
+        public var encoded = ""
+        /// The feed's own photo for the story (`media:content`), used when the story's HTML has none.
+        public var mediaURL = ""
+        public var mediaCaption = ""
+        public var mediaCredit = ""
+
+        public init() {}
+    }
+
+    public enum ParseError: Error {
+        case notRSS
+    }
+
+    /// The feed's items.
+    public static func items(_ data: Data) throws -> [Item] {
+        let parser = XMLParser(data: data)
+        let reader = RSSReader()
+        parser.delegate = reader
+        guard parser.parse() else { throw parser.parserError ?? ParseError.notRSS }
+        guard reader.sawChannel else { throw ParseError.notRSS }
+        return reader.items
+    }
+
+    /// The feed's stories, in the feed's order (newest first).
+    public static func stories(_ data: Data, year: Int = ADNFeed.currentYear()) throws -> [Story] {
+        stories(from: try items(data), year: year)
+    }
+
+    /// The editions from the feed: the morning edition is the newest `Reader.editionSize` stories with a
+    /// photo; "more of today" is the rest, in the feed's order.
+    public static func feed(_ data: Data, year: Int = ADNFeed.currentYear()) throws -> Feed {
+        feed(from: try stories(data, year: year))
+    }
+
+    public static func feed(from stories: [Story]) -> Feed {
+        let withPhotos = stories.filter { !$0.imgs.isEmpty }
+        let morning = Array(withPhotos.prefix(Reader.editionSize))
+        let ids = Set(morning.map(\.id))
+        return Feed(morning: morning, moreOfToday: stories.filter { !ids.contains($0.id) })
+    }
+
+    public static func currentYear() -> Int { Calendar(identifier: .gregorian).component(.year, from: Date()) }
+
+    // MARK: - Stories
+
+    /// A story as read from the feed, before The Rabbit Hole is added (it needs the other stories).
+    struct Parsed {
+        var item: Item
+        var section: String
+        var sub: String
+        var paras: [[Run]]
+        var images: [(src: String, alt: String, width: Double, height: Double, at: Int)]
+        var words: Int
+    }
+
+    public static func stories(from items: [Item], year: Int) -> [Story] {
+        let parsed = items.map(parse)
+        return parsed.map { story($0, all: parsed, year: year) }
+    }
+
+    static func parse(_ item: Item) -> Parsed {
+        let (section, sub) = sections(item.link)
+        var paras: [[Run]] = []
+        var images: [(src: String, alt: String, width: Double, height: Double, at: Int)] = []
+        let html = item.encoded as NSString
+        for m in Pattern.block.matches(item.encoded) {
+            if let attrs = html.group(m, 1) {
+                var a: [String: String] = [:]
+                for am in Pattern.attribute.matches(attrs) {
+                    let ns = attrs as NSString
+                    if let k = ns.group(am, 1), let v = ns.group(am, 2) { a[k] = v }
+                }
+                images.append((src: HTML.unescape(a["src"] ?? ""), alt: HTML.unescape(a["alt"] ?? ""),
+                               width: Double(a["width"] ?? "") ?? 0, height: Double(a["height"] ?? "") ?? 0,
+                               at: paras.count))
+                continue
+            }
+            let isSubhead = html.group(m, 4) != nil
+            let inner = HTML.unescapeAll(html.group(m, 2) ?? html.group(m, 4) ?? "")
+            if Pattern.embed.firstMatch(inner) != nil { continue }
+            var r = runs(inner)
+            let text = r.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty || Pattern.separator.wholeMatch(text) { continue }
+            if isSubhead {
+                for k in r.indices { r[k].subhead = true }
+            }
+            paras.append(r)
+        }
+        let words = paras.reduce(0) { $0 + plain($1).split(whereSeparator: \.isWhitespace).count }
+        return Parsed(item: item, section: section, sub: sub, paras: paras, images: images, words: words)
+    }
+
+    static func story(_ s: Parsed, all: [Parsed], year: Int) -> Story {
+        var photos: [Photo] = []
+        var images = s.images
+        if images.isEmpty, !s.item.mediaURL.isEmpty {
+            // The caption usually ends with the full credit in parentheses; if not, the credit comes separately.
+            let cap = s.item.mediaCaption, credit = s.item.mediaCredit
+            let alt = credit.isEmpty || Pattern.credit.firstMatch(cap) != nil ? cap : "\(cap) (\(credit))"
+            images = [(src: s.item.mediaURL, alt: alt, width: 0, height: 0, at: 0)]
+        }
+        for im in images.prefix(3) where !im.src.isEmpty {
+            let (cap, credit) = splitCaption(im.alt)
+            let known = im.width > 0 && im.height > 0
+            photos.append(Photo(src: im.src, width: known ? im.width : 1600, height: known ? im.height : 1067,
+                                kind: .scene, caption: cap, credit: credit, at: im.at))
+        }
+        let (card, paras, byline) = authorCard(s.item.creator, paras: s.paras)
+        let bk = breaks(photos.map(\.at), paras.count)
+        photos = Array(photos.prefix(bk.count))
+        return Story(
+            id: s.item.link,
+            kicker: label(s.section, s.sub),
+            title: HTML.unescape(s.item.title).trimmingCharacters(in: .whitespacesAndNewlines),
+            dek: HTML.unescape(s.item.description.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression))
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+            byline: byline,
+            link: s.item.link,
+            mins: max(1, Int((Double(s.words) / 230).rounded())),
+            tone: tone(s),
+            imgs: photos,
+            paras: paras,
+            breaks: bk,
+            author: card,
+            related: related(s, all: all, year: year))
+    }
+
+    /// Section and subsection from the story's address: adn.com/alaska-news/anchorage/2026/12/04/... gives
+    /// ("alaska-news", "anchorage"); adn.com/politics/2026/... gives ("politics", "").
+    static func sections(_ link: String) -> (String, String) {
+        guard let r = link.range(of: "adn.com/") else { return ("", "") }
+        let parts = link[r.upperBound...].split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        let section = parts.first ?? ""
+        let sub = parts.count > 1 && !parts[1].allSatisfy(\.isNumber) ? parts[1] : ""
+        return (section, sub)
+    }
+
+    static let kickers: [String: String] = [
+        "alaska-news/anchorage": "Anchorage", "alaska-news/": "Alaska", "alaska-news/crime-courts": "Crime & courts",
+        "politics/": "Politics", "sports/uaa-athletics": "Sports · UAA", "outdoors-adventure/iditarod": "Iditarod",
+        "arts/": "Things to do", "alaska-news/military": "Military", "alaska-news/aviation": "Aviation",
+        "nation-world/": "Nation & world", "opinions/": "Opinion", "alaska-life/advice": "Life",
+        "business-economy/": "Business", "sports/national-sports": "Sports",
+    ]
+
+    /// The kicker over the headline.
+    static func label(_ section: String, _ sub: String) -> String {
+        if let k = kickers["\(section)/\(sub)"] ?? kickers["\(section)/"] { return k }
+        return section.replacingOccurrences(of: "-", with: " ").capitalized
+    }
+
+    static func plain(_ p: [Run]) -> String { p.map(\.text).joined() }
+
+    /// "quiet" for crime and tragedy (the photo barely moves), "lively" for sports, the outdoors and the arts,
+    /// "civic" otherwise.
+    static func tone(_ s: Parsed) -> String {
+        let text = s.paras.map(plain).joined(separator: " ").lowercased()
+        let hits = Set(Pattern.violent.matches(text).compactMap { (text as NSString).group($0, 1) })
+        if s.sub == "crime-courts" || hits.count >= 3 { return "quiet" }
+        return ["sports", "outdoors-adventure", "arts"].contains(s.section) ? "lively" : "civic"
+    }
+
+    /// A caption and its credit: "A moose crosses the road. (Jane Doe / ADN)" gives the credit in parentheses.
+    static func splitCaption(_ alt: String) -> (String, String) {
+        let alt = alt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ns = alt as NSString
+        guard let m = Pattern.credit.firstMatch(alt) else { return (alt, "") }
+        let cap = ns.substring(to: m.range.location).trimmingCharacters(in: .whitespacesAndNewlines)
+        return (cap, (ns.group(m, 1) ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// Where each photo's gap goes, as a paragraph index. The lead photo (at the top on adn.com) gets its gap
+    /// after the opening, about 4 paragraphs in, sooner if the second photo is close. The rest go where
+    /// adn.com has them.
+    public static func breaks(_ at: [Int], _ n: Int) -> [Int] {
+        var pos: [Int] = []
+        for (k, given) in at.enumerated() {
+            var a = given
+            if k == 0 && a == 0 {
+                a = at.count < 2 ? 4 : min(4, max(2, at[1] - 2))
+            }
+            if let last = pos.last { a = max(a, last + 2) }
+            a = min(max(a, 1), max(1, n - 1))
+            if let last = pos.last, a <= last { break }
+            pos.append(a)
+        }
+        return pos
+    }
+
+    // MARK: - Bylines and the author card
+
+    static func splitByline(_ by: String) -> (names: [String], outlet: String) {
+        var parts = by.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        var outlet = ""
+        if parts.count > 1, Pattern.outlet.firstMatch(parts[parts.count - 1]) != nil {
+            outlet = parts.removeLast()
+        } else if parts.count == 1, Pattern.outlet.firstMatch(parts[0]) != nil {
+            return ([], parts[0])
+        }
+        let names = parts.flatMap { $0.components(separatedBy: " and ") }
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        return (names, outlet)
+    }
+
+    /// The author card, and the paragraphs without the contributor's tagline when it moved into the card.
+    /// Names come from the byline; a wire story's card names the news organization; a contributor's italic
+    /// tagline at the end of the piece ("Jane Doe is a teacher in Bethel.") becomes their bio. No card when
+    /// the byline is only an organization.
+    static func authorCard(_ creator: String, paras: [[Run]]) -> (AuthorCard?, [[Run]], String) {
+        var paras = paras
+        let (names, outlet) = splitByline(HTML.unescape(creator))
+        var people = names.map { AuthorCard.Person(name: $0, org: outlet) }
+        if !paras.isEmpty {
+            for k in stride(from: paras.count - 1, to: max(-1, paras.count - 4), by: -1) {
+                let r = paras[k]
+                let t = plain(r).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard r.allSatisfy({ $0.italic || $0.text.trimmingCharacters(in: .whitespaces).isEmpty }) else { continue }
+                if let who = people.firstIndex(where: { t.hasPrefix($0.name) }), people[who].bio.isEmpty {
+                    people[who].bio = t.replacingOccurrences(of: "\\s+([.,])", with: "$1", options: .regularExpression)
+                    paras.remove(at: k)
+                    break
+                }
+            }
+        }
+        let byline = HTML.unescape(creator)
+        if people.isEmpty { return (nil, paras, byline) }
+        return (AuthorCard(label: people.count > 1 ? "About the authors" : "About the author", people: people),
+                paras, byline)
+    }
+
+    // MARK: - The Rabbit Hole
+
+    static let stop = Set("the a an of to in for on and at as is are be with by from after before over its it new how what why who says said will can".split(separator: " ").map(String.init))
+
+    static func titleWords(_ t: String) -> Set<String> {
+        let lower = t.lowercased()
+        return Set(Pattern.word.matches(lower).compactMap { (lower as NSString).group($0, 0) }.filter { $0.count > 3 })
+    }
+
+    /// Stories to read next: first what the reporter linked in the story (newest first, the story's own
+    /// subsection first), then stories on the same subject in today's feed; with neither, more from the
+    /// section. A story in today's feed opens in the app.
+    static func related(_ s: Parsed, all: [Parsed], year: Int) -> Related {
+        func trimmed(_ link: String) -> String {
+            var l = link
+            while l.hasSuffix("/") { l.removeLast() }
+            return l
+        }
+        func meta(_ link: String) -> String {
+            let (sec, sub) = sections(link)
+            let date = dateOf(link, year: year)
+            return date.isEmpty ? label(sec, sub) : "\(label(sec, sub)) · \(date)"
+        }
+        var seen: Set<String> = [trimmed(s.item.link)]
+        var linked: [(item: Related.Item, date: String, same: Bool, order: Int)] = []
+        for p in s.paras {
+            for r in p where !r.link.isEmpty {
+                let h = trimmed(String(r.link.split(separator: "?", omittingEmptySubsequences: false).first ?? ""))
+                guard Pattern.storyLink.firstMatch(h + "/") != nil, !seen.contains(h), !h.contains("guidelines") else { continue }
+                seen.insert(h)
+                let hit = all.first { trimmed($0.item.link) == h }
+                let (sec, sub) = sections(h + "/")
+                let title = hit.map { HTML.unescape($0.item.title) } ?? slugTitle(h)
+                let date = Pattern.date.firstMatch(h + "/").flatMap { ((h + "/") as NSString).group($0, 1) } ?? ""
+                linked.append((Related.Item(title: title, meta: meta(h + "/"), href: hit?.item.link ?? h + "/", why: "link",
+                                            id: hit?.item.link ?? ""),
+                               date, !s.sub.isEmpty && sec == s.section && sub == s.sub, linked.count))
+            }
+        }
+        linked.sort { a, b in
+            if a.same != b.same { return a.same }
+            if a.date != b.date { return a.date > b.date }
+            return a.order < b.order
+        }
+        var out = linked.prefix(3).map(\.item)
+        let tw = titleWords(HTML.unescape(s.item.title)).subtracting(stop)
+        var candidates: [(score: Double, x: Parsed, order: Int)] = []
+        for (k, x) in all.enumerated() where !seen.contains(trimmed(x.item.link)) {
+            var score = !x.sub.isEmpty && x.sub == s.sub && x.section == s.section ? 2.0 : 0
+            score += 1.5 * Double(tw.intersection(titleWords(HTML.unescape(x.item.title))).count)
+            if score >= 3 { candidates.append((score, x, k)) }
+        }
+        candidates.sort { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }
+        for c in candidates where out.count < 3 {
+            out.append(Related.Item(title: HTML.unescape(c.x.item.title), meta: meta(c.x.item.link), href: c.x.item.link,
+                                    why: "topic", id: c.x.item.link))
+        }
+        var head = "Keep reading"
+        if out.isEmpty {
+            head = "More in " + label(s.section, "")
+            out = all.filter { $0.section == s.section && $0.item.link != s.item.link }.prefix(3).map {
+                Related.Item(title: HTML.unescape($0.item.title), meta: meta($0.item.link), href: $0.item.link,
+                             why: "section", id: $0.item.link)
+            }
+        }
+        return Related(head: head, items: out)
+    }
+
+    static let months = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "Jun.", "Jul.", "Aug.", "Sep.", "Oct.", "Nov.", "Dec."]
+
+    /// "Dec. 4" from a story's address, with the year when it isn't this year.
+    static func dateOf(_ link: String, year: Int) -> String {
+        guard let m = Pattern.dateParts.firstMatch(link) else { return "" }
+        let ns = link as NSString
+        guard let y = Int(ns.group(m, 1) ?? ""), let mo = Int(ns.group(m, 2) ?? ""), let d = Int(ns.group(m, 3) ?? ""),
+              (1...12).contains(mo) else { return "" }
+        return "\(months[mo - 1]) \(d)" + (y == year ? "" : ", \(y)")
+    }
+
+    static let proper: Set<String> = ["anchorage", "alaska", "alaskans", "alaskan", "iditarod", "assembly", "juneau",
+                                      "fairbanks", "senate", "legislature", "bristol", "bay", "kenai", "mat-su", "nome",
+                                      "bethel", "kodiak", "dec", "nov"]
+    static let acronyms: Set<String> = ["epa", "uaa", "uaf", "faa", "ceo", "us", "apd", "gop", "nfl", "nba"]
+    static let contractions = ["heres": "here's", "whats": "what's", "dont": "don't", "cant": "can't", "wont": "won't",
+                               "isnt": "isn't", "doesnt": "doesn't", "theyre": "they're", "youre": "you're"]
+
+    /// A readable title from a story's address, for links to stories the app doesn't have.
+    static func slugTitle(_ url: String) -> String {
+        let slug = url.split(separator: "/").last.map(String.init) ?? ""
+        return slug.split(separator: "-").enumerated().map { (i, part) -> String in
+            let w = contractions[String(part)] ?? String(part)
+            if acronyms.contains(w) { return w.uppercased() }
+            if proper.contains(w) || i == 0 { return w.prefix(1).uppercased() + w.dropFirst() }
+            return w
+        }.joined(separator: " ")
+    }
+
+    // MARK: - Runs
+
+    /// Paragraph HTML to runs: links, bold and italics kept; other tags dropped; spaces collapsed.
+    public static func runs(_ html: String) -> [Run] {
+        var out: [Run] = []
+        var href = "", bold = 0, italic = 0
+        func add(_ raw: String) {
+            let text = raw.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            guard !text.isEmpty else { return }
+            if let last = out.last, last.link == href, last.bold == (bold > 0), last.italic == (italic > 0) {
+                out[out.count - 1].text += text
+            } else {
+                out.append(Run(text, link: href, bold: bold > 0, italic: italic > 0))
+            }
+        }
+        let ns = html as NSString
+        var pos = 0
+        for m in Pattern.token.matches(html) {
+            add(ns.substring(with: NSRange(location: pos, length: m.range.location - pos)))
+            pos = m.range.location + m.range.length
+            let close = (ns.group(m, 1) ?? "") == "/"
+            switch (ns.group(m, 2) ?? "").lowercased() {
+            case "a":
+                if close {
+                    href = ""
+                } else {
+                    let attrs = ns.group(m, 3) ?? ""
+                    let a = attrs as NSString
+                    let found = Pattern.hrefDouble.firstMatch(attrs) ?? Pattern.hrefSingle.firstMatch(attrs)
+                    href = found.flatMap { a.group($0, 1) }?.trimmingCharacters(in: .whitespaces) ?? ""
+                }
+            case "b", "strong": bold += close ? -1 : 1
+            case "i", "em": italic += close ? -1 : 1
+            case "br": add(" ")
+            default: break
+            }
+        }
+        add(ns.substring(from: pos))
+        if !out.isEmpty {
+            out[0].text = String(out[0].text.drop(while: \.isWhitespace))
+            var last = out[out.count - 1].text
+            while last.last?.isWhitespace == true { last.removeLast() }
+            out[out.count - 1].text = last
+        }
+        return out.filter { !$0.text.isEmpty }
+    }
+}
+
+// MARK: - Patterns
+
+/// A regular expression, compiled once.
+struct Pattern: @unchecked Sendable {
+    let re: NSRegularExpression
+
+    init(_ pattern: String, _ options: NSRegularExpression.Options = []) {
+        // The patterns are fixed in the code: a bad one is a programming error.
+        re = try! NSRegularExpression(pattern: pattern, options: options)
+    }
+
+    func matches(_ s: String) -> [NSTextCheckingResult] {
+        re.matches(in: s, range: NSRange(location: 0, length: (s as NSString).length))
+    }
+
+    func firstMatch(_ s: String) -> NSTextCheckingResult? {
+        re.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length))
+    }
+
+    func wholeMatch(_ s: String) -> Bool {
+        guard let m = firstMatch(s) else { return false }
+        return m.range.location == 0 && m.range.length == (s as NSString).length
+    }
+
+    static let block = Pattern(#"<img ([^>]+?)/?>|<p>(.*?)</p>|<h([2-4])>(.*?)</h\3>"#, [.dotMatchesLineSeparators])
+    static let attribute = Pattern(#"(\w+)="([^"]*)""#)
+    static let embed = Pattern(#"<\s*(script|iframe|form|noscript|style)\b|<div[^>]*class="_form"#, [.caseInsensitive])
+    static let token = Pattern(#"<(/?)(a|b|strong|i|em|br)\b([^>]*)>|<[^>]+>"#, [.caseInsensitive])
+    static let hrefDouble = Pattern(#"href\s*=\s*"([^"]*)""#)
+    static let hrefSingle = Pattern(#"href\s*=\s*'([^']*)'"#)
+    static let separator = Pattern(#"[-–—_*\s]+"#)
+    static let credit = Pattern(#"\(([^()]*)\)\s*$"#)
+    static let violent = Pattern(#"\b(killed|died|death|dead|murder\w*|shooting|shot|homicide|fatal|execution|assault|rape|manslaughter|victim\w*)\b"#)
+    static let outlet = Pattern(#"Associated Press|Washington Post|New York Times|Alaska Beacon|Bloomberg|Reuters|Wall Street Journal|Los Angeles Times|Special to|Daily News|Public Media"#, [.caseInsensitive])
+    static let storyLink = Pattern(#"^https://www\.adn\.com/.+/\d{4}/\d{2}/\d{2}/"#)
+    static let date = Pattern(#"/(\d{4}/\d{2}/\d{2})/"#)
+    static let dateParts = Pattern(#"/(\d{4})/(\d{2})/(\d{2})/"#)
+    static let word = Pattern(#"[a-z]+"#)
+}
+
+extension NSString {
+    /// A capture group's text, or nil when the group didn't take part in the match.
+    func group(_ m: NSTextCheckingResult, _ i: Int) -> String? {
+        guard i < m.numberOfRanges else { return nil }
+        let r = m.range(at: i)
+        return r.location == NSNotFound ? nil : substring(with: r)
+    }
+}
+
+// MARK: - HTML entities
+
+enum HTML {
+    static let entity = Pattern(#"&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});"#)
+
+    static let named: [String: String] = [
+        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{A0}",
+        "ndash": "–", "mdash": "—", "lsquo": "‘", "rsquo": "’", "sbquo": "‚", "ldquo": "“", "rdquo": "”",
+        "bdquo": "„", "hellip": "…", "bull": "•", "middot": "·", "prime": "′", "Prime": "″", "laquo": "«",
+        "raquo": "»", "copy": "©", "reg": "®", "trade": "™", "deg": "°", "times": "×", "divide": "÷",
+        "frac12": "½", "frac14": "¼", "frac34": "¾", "cent": "¢", "pound": "£", "euro": "€", "yen": "¥",
+        "sect": "§", "para": "¶", "ensp": "\u{2002}", "emsp": "\u{2003}", "thinsp": "\u{2009}", "shy": "\u{AD}",
+        "zwj": "\u{200D}", "zwnj": "\u{200C}", "iexcl": "¡", "iquest": "¿", "plusmn": "±", "micro": "µ",
+        "aacute": "á", "agrave": "à", "acirc": "â", "auml": "ä", "atilde": "ã", "aring": "å", "aelig": "æ",
+        "ccedil": "ç", "eacute": "é", "egrave": "è", "ecirc": "ê", "euml": "ë", "iacute": "í", "igrave": "ì",
+        "icirc": "î", "iuml": "ï", "ntilde": "ñ", "oacute": "ó", "ograve": "ò", "ocirc": "ô", "ouml": "ö",
+        "otilde": "õ", "oslash": "ø", "uacute": "ú", "ugrave": "ù", "ucirc": "û", "uuml": "ü", "yacute": "ý",
+        "yuml": "ÿ", "szlig": "ß", "Aacute": "Á", "Agrave": "À", "Acirc": "Â", "Auml": "Ä", "Atilde": "Ã",
+        "Aring": "Å", "Ccedil": "Ç", "Eacute": "É", "Egrave": "È", "Ecirc": "Ê", "Iacute": "Í", "Ntilde": "Ñ",
+        "Oacute": "Ó", "Ouml": "Ö", "Oslash": "Ø", "Uacute": "Ú", "Uuml": "Ü",
+    ]
+
+    /// Entities decoded once, as `html.unescape` does: numeric and the common named ones. Unknown names stay.
+    static func unescape(_ s: String) -> String {
+        guard s.contains("&") else { return s }
+        let ns = s as NSString
+        var out = ""
+        var pos = 0
+        for m in entity.matches(s) {
+            out += ns.substring(with: NSRange(location: pos, length: m.range.location - pos))
+            pos = m.range.location + m.range.length
+            let name = ns.group(m, 1) ?? ""
+            if name.hasPrefix("#") {
+                let digits = name.dropFirst()
+                let value = digits.first == "x" || digits.first == "X"
+                    ? UInt32(digits.dropFirst(), radix: 16) : UInt32(digits)
+                if let value, value != 0, let scalar = Unicode.Scalar(value) {
+                    out.unicodeScalars.append(scalar)
+                } else {
+                    out += "\u{FFFD}"
+                }
+            } else if let v = named[name] {
+                out += v
+            } else {
+                out += ns.substring(with: m.range)
+            }
+        }
+        out += ns.substring(from: pos)
+        return out
+    }
+
+    /// The feed escapes a story's own markup inside each paragraph, sometimes twice ("A&amp;amp;M"): decode
+    /// until it stops changing, at most three times.
+    static func unescapeAll(_ s: String) -> String {
+        var s = s
+        for _ in 0..<3 {
+            let t = unescape(s)
+            if t == s { break }
+            s = t
+        }
+        return s
+    }
+}
+
+// MARK: - XML
+
+/// Reads the RSS items. Element names are as written (`content:encoded`), and CDATA counts as text.
+final class RSSReader: NSObject, XMLParserDelegate {
+    var items: [ADNFeed.Item] = []
+    var sawChannel = false
+    private var current: ADNFeed.Item?
+    private var text = ""
+    private var mediaCount = 0
+
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
+                qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+        switch elementName {
+        case "channel":
+            sawChannel = true
+        case "item":
+            current = ADNFeed.Item()
+            mediaCount = 0
+        case "media:content":
+            mediaCount += 1
+            if mediaCount == 1, current != nil, (attributeDict["medium"] ?? "image") == "image" {
+                current?.mediaURL = attributeDict["url"] ?? ""
+            }
+        default:
+            break
+        }
+        text = ""
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        text += string
+    }
+
+    func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
+        text += String(decoding: CDATABlock, as: UTF8.self)
+    }
+
+    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?,
+                qualifiedName qName: String?) {
+        guard current != nil else { return }
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch elementName {
+        case "item":
+            if let item = current, !item.link.isEmpty { items.append(item) }
+            current = nil
+        case "title": current?.title = value
+        case "link": current?.link = value
+        case "description": current?.description = value
+        case "dc:creator": current?.creator = value
+        case "pubDate": current?.pubDate = value
+        case "content:encoded": current?.encoded = text
+        case "media:description": if mediaCount == 1 { current?.mediaCaption = value }
+        case "media:credit": if mediaCount == 1 { current?.mediaCredit = value }
+        default: break
+        }
+        text = ""
+    }
+}

@@ -16,36 +16,129 @@ enum EditionKind: Equatable {
     }
 }
 
+/// Where the stories on screen came from.
+enum FeedSource: Equatable {
+    /// The made-up demo stories: the first launch before adn.com answers, no connection, or the UI test.
+    case demo
+    /// adn.com's feed, fetched at this time.
+    case live(Date)
+    /// The last feed the phone fetched, from this time, while it can't reach adn.com.
+    case saved(Date)
+}
+
 /// The app's state: the stories it has, the edition on screen, and the reader's saved, clipped and read
 /// stories (kept on the phone). The rules themselves live in EditionsCore's `Reader`.
+///
+/// Stories come from adn.com's feed. Saved and clipped stories are kept on the phone too, so they stay in
+/// the Saved and Clippings editions after they leave the feed.
 @Observable
 final class EditionStore {
-    let feed: Feed
+    private(set) var feed: Feed
+    private(set) var source: FeedSource = .demo
+    private(set) var loading = false
+    /// The last try at adn.com didn't work.
+    private(set) var offline = false
     private(set) var reader: Reader
     private(set) var kind: EditionKind = .morning
     private(set) var stories: [Story] = []
+    /// Saved and clipped stories, whatever feed they came from.
+    private var kept: [Story] = []
 
     private let defaults: UserDefaults
+    private let live: Bool
     private static let readerKey = "reader.v1"
+    private static let keptKey = "kept.v1"
+    /// adn.com's feed as last fetched, so the app opens on real stories even before it's online.
+    private static var feedFile: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("adn-feed.xml")
+    }
 
-    init(feed: Feed, defaults: UserDefaults) {
+    /// `live`: read adn.com's feed (false for the UI test, which uses the demo stories).
+    init(feed: Feed, defaults: UserDefaults, live: Bool) {
         self.feed = feed
         self.defaults = defaults
+        self.live = live
         if let data = defaults.data(forKey: Self.readerKey),
            let saved = try? JSONDecoder().decode(Reader.self, from: data) {
             reader = saved
         } else {
             reader = Reader()
         }
+        if let data = defaults.data(forKey: Self.keptKey),
+           let saved = try? JSONDecoder().decode([Story].self, from: data) {
+            kept = saved
+        }
+        if live, let saved = Self.savedFeed() {
+            self.feed = saved.feed
+            source = .saved(saved.date)
+        }
         startMorning()
     }
 
     var title: String { kind.title }
 
+    /// Every story the app has: today's and the reader's saved and clipped ones.
+    var library: [Story] {
+        var seen = Set<String>()
+        return (feed.all + kept).filter { seen.insert($0.id).inserted }
+    }
+
+    func story(_ id: String) -> Story? { library.first { $0.id == id } }
+
     func isSaved(_ story: Story) -> Bool { reader.isSaved(story.id) }
     func isClipped(_ story: Story) -> Bool { reader.isClipped(story.id) }
-    var savedCount: Int { reader.savedEdition(from: feed.all).count }
-    var clippingsCount: Int { reader.clippingsEdition(from: feed.all).count }
+    var savedCount: Int { reader.savedEdition(from: library).count }
+    var clippingsCount: Int { reader.clippingsEdition(from: library).count }
+
+    // MARK: - adn.com
+
+    /// Fetches adn.com's feed and starts the morning edition from it. Without a connection, the stories
+    /// already on screen stay (the last feed fetched, or the demo stories).
+    @MainActor
+    func loadLive() async {
+        guard live, !loading else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            let request = URLRequest(url: ADNFeed.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                throw URLError(.badServerResponse)
+            }
+            let fresh = try await Task.detached(priority: .userInitiated) { try ADNFeed.feed(data) }.value
+            guard !fresh.morning.isEmpty else { throw URLError(.cannotParseResponse) }
+            try? data.write(to: Self.feedFile, options: .atomic)
+            offline = false
+            use(fresh, from: .live(Date()))
+        } catch {
+            // Keep what's on screen.
+            offline = true
+        }
+    }
+
+    /// Fetches the feed again when it's more than `age` seconds old (coming back to the app later).
+    @MainActor
+    func refresh(olderThan age: TimeInterval) async {
+        switch source {
+        case .live(let date) where Date().timeIntervalSince(date) < age: return
+        default: await loadLive()
+        }
+    }
+
+    private func use(_ fresh: Feed, from: FeedSource) {
+        feed = fresh
+        source = from
+        startMorning()
+    }
+
+    private static func savedFeed() -> (feed: Feed, date: Date)? {
+        guard let data = try? Data(contentsOf: feedFile),
+              let feed = try? ADNFeed.feed(data), !feed.morning.isEmpty else { return nil }
+        let date = (try? FileManager.default.attributesOfItem(atPath: feedFile.path)[.modificationDate]) as? Date
+        return (feed, date ?? Date())
+    }
+
+    // MARK: - Editions
 
     /// The morning edition: saved stories that haven't had their turn, then the morning's stories.
     func startMorning() {
@@ -57,12 +150,12 @@ final class EditionStore {
 
     func showSaved() {
         kind = .saved
-        stories = reader.savedEdition(from: feed.all)
+        stories = reader.savedEdition(from: library)
     }
 
     func showClippings() {
         kind = .clippings
-        stories = reader.clippingsEdition(from: feed.all)
+        stories = reader.clippingsEdition(from: library)
     }
 
     func toggleSave(_ story: Story) {
@@ -84,7 +177,7 @@ final class EditionStore {
     }
 
     private func show(_ next: EditionKind, fresh: [Story]) {
-        let edition = reader.nextEdition(all: feed.all, fresh: fresh)
+        let edition = reader.nextEdition(all: library, fresh: fresh)
         reader.begin(saved: edition.saved, fresh: edition.fresh)
         kind = next
         stories = edition.list
@@ -94,6 +187,13 @@ final class EditionStore {
     private func persist() {
         if let data = try? JSONEncoder().encode(reader) {
             defaults.set(data, forKey: Self.readerKey)
+        }
+        let keep = library.filter { reader.isSaved($0.id) || reader.isClipped($0.id) }
+        if keep.map(\.id) != kept.map(\.id) {
+            kept = keep
+            if let data = try? JSONEncoder().encode(keep) {
+                defaults.set(data, forKey: Self.keptKey)
+            }
         }
     }
 }

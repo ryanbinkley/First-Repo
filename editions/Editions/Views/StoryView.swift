@@ -101,7 +101,9 @@ private struct StoryColumn: View {
                         .onGeometryChange(for: Double.self) { proxy in
                             Double(proxy.frame(in: .global).minY)
                         } action: { top in
-                            gapMoved(k + 1, top)
+                            // Each photo has its gap: the lead photo's comes after the opening, so it shows
+                            // again there, whole.
+                            gapMoved(k, top)
                         }
                 }
             }
@@ -214,6 +216,10 @@ private struct AuthorCardView: View {
                             .font(.system(.subheadline))
                             .foregroundStyle(Theme.body)
                             .fixedSize(horizontal: false, vertical: true)
+                    } else if !person.org.isEmpty {
+                        Text(person.org)
+                            .font(.system(.subheadline))
+                            .foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -243,7 +249,7 @@ private struct RabbitHoleCard: View {
             ForEach(related.items.indices, id: \.self) { k in
                 let item = related.items[k]
                 Button {
-                    if let next = store.feed.story(item.id) {
+                    if let next = store.story(item.id) {
                         openStory(next)
                     } else if let url = URL(string: item.href) {
                         openURL(url)

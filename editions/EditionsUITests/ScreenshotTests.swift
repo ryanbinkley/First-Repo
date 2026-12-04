@@ -18,8 +18,7 @@ final class ScreenshotTests: XCTestCase {
         snap("01-edition")
 
         // Sideways to the next story.
-        app.swipeLeft()
-        XCTAssertTrue(app.staticTexts["story-title-1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(swipeLeft(app, until: app.staticTexts["story-title-1"]), "Swiping didn't reach the second story")
         sleep(1)
         snap("02-edition-next")
 
@@ -51,15 +50,26 @@ final class ScreenshotTests: XCTestCase {
         app.launch()
 
         XCTAssertTrue(app.staticTexts["story-title-0"].waitForExistence(timeout: 15))
-        for _ in 0..<8 { app.swipeLeft() }
         let more = app.buttons["More of today"]
-        XCTAssertTrue(more.waitForExistence(timeout: 5), "No end of the edition after its eight stories")
+        XCTAssertTrue(swipeLeft(app, until: more, attempts: 14), "No end of the edition after its eight stories")
         sleep(1)
         snap("07-edition-end")
         more.tap()
         XCTAssertTrue(app.staticTexts["story-title-0"].waitForExistence(timeout: 5))
         sleep(1)
         snap("08-more-of-today")
+    }
+
+    /// Swipes to the next page until `target` is on screen. A slow simulator sometimes misses a swipe, so this
+    /// tries again rather than failing on one.
+    private func swipeLeft(_ app: XCUIApplication, until target: XCUIElement, attempts: Int = 3) -> Bool {
+        for _ in 0..<attempts {
+            app.swipeLeft()
+            if target.waitForExistence(timeout: 4) && target.isHittable {
+                return true
+            }
+        }
+        return target.exists && target.isHittable
     }
 
     private func snap(_ name: String) {

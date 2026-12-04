@@ -116,7 +116,10 @@ struct EditionCard: View {
                 .font(.system(.caption))
                 .foregroundStyle(Theme.muted)
         }
+        // 300 points with its padding, as in the mockup, or taller for large text; never more than it needs
+        // (without fixedSize, the Spacer stretches the card up the whole screen).
         .frame(minHeight: 300 - 50, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: true)
         .paperCard()
         .contentShape(Rectangle())
         .onTapGesture(perform: open)

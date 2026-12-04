@@ -3,6 +3,8 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 4, 2026**: More of today (and the Saved and Clippings editions) open on their first story;
+  in the build before, they could open on their end card.
 - **0.1, Dec. 4, 2026**: real stories. The app reads adn.com's public feed when it opens: the Morning
   Edition is the newest 8 stories with a photo, More of today the rest, with their text, links, bold and
   italics, subheads, photos, captions and credits. Photos are framed on their middle for now (finding

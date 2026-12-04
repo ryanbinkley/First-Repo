@@ -41,6 +41,12 @@ final class EditionStore {
     private(set) var reader: Reader
     private(set) var kind: EditionKind = .morning
     private(set) var stories: [Story] = []
+    /// The page on screen: a story's index, or `stories.count` for the edition's end. It goes back to the first
+    /// story in the same change that brings a new edition, so the pager never shows the new edition at the old
+    /// page (after More of today, its end instead of its first story).
+    var page = 0
+    /// Counts editions shown, so the pager starts afresh with each.
+    private(set) var edition = 0
     /// Saved and clipped stories, whatever feed they came from.
     private var kept: [Story] = []
 
@@ -149,13 +155,11 @@ final class EditionStore {
     func showMoreOfToday() { show(.moreOfToday, fresh: feed.moreOfToday) }
 
     func showSaved() {
-        kind = .saved
-        stories = reader.savedEdition(from: library)
+        present(.saved, reader.savedEdition(from: library))
     }
 
     func showClippings() {
-        kind = .clippings
-        stories = reader.clippingsEdition(from: library)
+        present(.clippings, reader.clippingsEdition(from: library))
     }
 
     func toggleSave(_ story: Story) {
@@ -176,12 +180,18 @@ final class EditionStore {
         persist()
     }
 
-    private func show(_ next: EditionKind, fresh: [Story]) {
-        let edition = reader.nextEdition(all: library, fresh: fresh)
-        reader.begin(saved: edition.saved, fresh: edition.fresh)
-        kind = next
-        stories = edition.list
+    private func show(_ kind: EditionKind, fresh: [Story]) {
+        let next = reader.nextEdition(all: library, fresh: fresh)
+        reader.begin(saved: next.saved, fresh: next.fresh)
+        present(kind, next.list)
         persist()
+    }
+
+    private func present(_ next: EditionKind, _ list: [Story]) {
+        kind = next
+        stories = list
+        page = 0
+        edition += 1
     }
 
     private func persist() {

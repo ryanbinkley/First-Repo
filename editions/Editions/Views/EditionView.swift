@@ -7,16 +7,16 @@ import SwiftUI
 /// the edition's end.
 struct EditionView: View {
     @Environment(EditionStore.self) private var store
-    @State private var page = 0
     @State private var open: Story?
 
     var body: some View {
+        @Bindable var store = store
         GeometryReader { outer in
             let insets = outer.safeAreaInsets
             let screen = ScreenSize(width: outer.size.width + insets.leading + insets.trailing,
                                     height: outer.size.height + insets.top + insets.bottom)
             ZStack(alignment: .top) {
-                TabView(selection: $page) {
+                TabView(selection: $store.page) {
                     ForEach(Array(store.stories.enumerated()), id: \.element.id) { index, story in
                         EditionPage(story: story, index: index, screen: screen) { open = story }
                             .tag(index)
@@ -25,6 +25,7 @@ struct EditionView: View {
                         .tag(store.stories.count)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
+                .id(store.edition)
                 Masthead(edition: store.title, top: insets.top)
                 if store.loading && store.source == .demo {
                     Loading()
@@ -39,9 +40,6 @@ struct EditionView: View {
             StoryView(story: story) { open = nil }
                 .environment(store)
                 .preferredColorScheme(.dark)
-        }
-        .onChange(of: store.stories.map(\.id)) {
-            page = 0
         }
     }
 }

@@ -95,6 +95,9 @@ account), or set up an external group, which Apple reviews once.
 The build's errors appear on the commit in GitHub (the red ✗ → **Details**), and Claude can read them.
 
 - **"No app with bundle ID … in App Store Connect"**: step 3 isn't done yet, or the app was made with a different bundle ID.
+- **"ASC_ISSUER_ID should be 36 characters …"**: the Issuer ID picked up an extra or wrong character. Copy it
+  with the **Copy** button next to Issuer ID in App Store Connect (not by selecting the text) and paste it
+  into the secret without typing anything.
 - **"Apple rejected the key (401)"**: the Key ID, Issuer ID and `.p8` text must all come from the same Team Key.
 - **"lacks permission (403)"** or **"Cloud signing permission error"**: the key needs **Admin** access.
 - **"won't issue another distribution certificate"**: revoke an old *Apple Distribution* certificate you no longer use under Certificates, then build again.

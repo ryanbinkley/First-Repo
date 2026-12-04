@@ -35,7 +35,7 @@ adn.com's public feed on the phone.
 2. **Build and UI test (iOS simulator)** on a Mac, then a Release build with the newest Xcode. Screenshots
    are saved with the run (*editions-screenshots*).
 3. **Upload to TestFlight**, only when the commit message includes `[testflight]` and the four Apple
-   secrets are set. Build numbers are 100 plus the run number.
+   secrets are set. Build numbers are 100 plus the run number. `TESTFLIGHT.md` notes what each build is for.
 
 Failures show as annotations on the commit.
 

@@ -24,13 +24,13 @@ This is `APPLE_TEAM_ID`.
 
 ## 2. Register the app's bundle ID
 
-ADN Editions uses the bundle ID **`Com.ryanbinkley.adneditions`**. Safari on the iPad will probably
-capitalize the first letter, as it did for Deets. That's fine either way: the build uses the bundle ID
-exactly as Apple has it.
+ADN Editions uses the bundle ID **`com.ryanbinkley.adneditions`**, registered all lowercase. (Unlike
+Deets, whose ID starts with a capital C. If Safari capitalizes it, that still works: the build uses the
+bundle ID exactly as Apple has it.)
 
 1. [developer.apple.com/account/resources/identifiers](https://developer.apple.com/account/resources/identifiers/list) → **+**.
 2. Choose **App IDs** → **App** → Continue.
-3. Description: `ADN Editions`. Bundle ID: **Explicit**, `Com.ryanbinkley.adneditions`.
+3. Description: `ADN Editions`. Bundle ID: **Explicit**, `com.ryanbinkley.adneditions`.
 4. Leave every capability unticked.
 5. Continue → Register.
 
@@ -39,7 +39,7 @@ exactly as Apple has it.
 1. [appstoreconnect.apple.com](https://appstoreconnect.apple.com) → **Apps** → **+** → **New App**.
 2. Platform **iOS**. Name: `ADN Editions`. App Store names are unique, so if it's taken, use something like
    `ADN Editions Beta`. Only testers see it in TestFlight, and you can change it before any release.
-3. Primary language: English (U.S.). Bundle ID: pick **Com.ryanbinkley.adneditions**. SKU: `adneditions`.
+3. Primary language: English (U.S.). Bundle ID: pick **com.ryanbinkley.adneditions**. SKU: `adneditions`.
    User access: Full Access.
 4. Create. Nothing else on that page is needed for TestFlight.
 

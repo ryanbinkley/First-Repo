@@ -73,6 +73,11 @@ jobs:
           NAME=$(xcrun simctl list devices available -j | jq -r --arg u "$UDID" \
             '.devices | to_entries[] | .key as $k | .value[] | select(.udid == $u) | "\(.name), \($k | sub(".*SimRuntime\\."; ""))"')
           echo "::notice::Simulator: $NAME. $(xcodebuild -version | head -1)."
+          # Boot it and wait until it's fully up before testing: on a slow Mac a cold simulator can make the UI
+          # test runner time out ("Timed out waiting for AX loaded notification").
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          sleep 20
       - name: Build and run the UI test
         env:
           TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/editions/screenshots

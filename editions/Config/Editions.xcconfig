@@ -1,0 +1,9 @@
+// The bundle ID registered for ADN Editions in the Apple Developer portal (see docs/APPLE_SETUP.md).
+// It must match the portal exactly, capitals included. The iPad capitalized the first letter when Deets was
+// registered ("Com.ryanbinkley.deets"); if it does the same here, keep "Com". If the portal shows
+// "com.ryanbinkley.adneditions", change this line to match.
+EDITIONS_BUNDLE_ID = Com.ryanbinkley.adneditions
+
+// The provisioning profile for manual signing. Empty means Xcode picks one (automatic signing); CI's
+// TestFlight build sets it to the App Store profile it creates.
+EDITIONS_PROFILE =

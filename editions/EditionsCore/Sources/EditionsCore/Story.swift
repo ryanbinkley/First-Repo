@@ -1,0 +1,307 @@
+import Foundation
+
+/// One story as the app shows it, in the format the story engine writes
+/// (`docs/adn-app/story-engine/editions.py`). Decoding is forgiving: a missing field takes a default,
+/// so the engine can add fields without breaking older builds.
+public struct Story: Codable, Identifiable, Hashable, Sendable {
+    public var id: String
+    /// The section label above the headline ("Anchorage", "Sports").
+    public var kicker: String
+    public var title: String
+    /// The summary under the headline on the edition card.
+    public var dek: String
+    public var byline: String
+    /// The story's page on adn.com.
+    public var link: String
+    /// Reading time in minutes.
+    public var mins: Int
+    /// "quiet" (obituaries, tragedies: the photo barely moves), "civic" or "lively".
+    public var tone: String
+    public var imgs: [Photo]
+    /// The story's text: paragraphs, each a list of runs.
+    public var paras: [[Run]]
+    /// Where the story's text is broken by its photos' gaps: after this many paragraphs, one per photo.
+    public var breaks: [Int]
+    public var author: AuthorCard?
+    public var related: Related
+
+    public var isQuiet: Bool { tone == "quiet" }
+
+    public init(id: String, kicker: String = "", title: String, dek: String = "", byline: String = "",
+                link: String = "", mins: Int = 0, tone: String = "civic", imgs: [Photo] = [],
+                paras: [[Run]] = [], breaks: [Int] = [], author: AuthorCard? = nil,
+                related: Related = Related()) {
+        self.id = id
+        self.kicker = kicker
+        self.title = title
+        self.dek = dek
+        self.byline = byline
+        self.link = link
+        self.mins = mins
+        self.tone = tone
+        self.imgs = imgs
+        self.paras = paras
+        self.breaks = breaks
+        self.author = author
+        self.related = related
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, kicker, title, dek, byline, link, mins, tone, imgs, paras, breaks, author, related
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        kicker = try c.decodeIfPresent(String.self, forKey: .kicker) ?? ""
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        dek = try c.decodeIfPresent(String.self, forKey: .dek) ?? ""
+        byline = try c.decodeIfPresent(String.self, forKey: .byline) ?? ""
+        link = try c.decodeIfPresent(String.self, forKey: .link) ?? ""
+        mins = try c.decodeIfPresent(Int.self, forKey: .mins) ?? 0
+        tone = try c.decodeIfPresent(String.self, forKey: .tone) ?? "civic"
+        imgs = try c.decodeIfPresent([Photo].self, forKey: .imgs) ?? []
+        paras = try c.decodeIfPresent([[Run]].self, forKey: .paras) ?? []
+        breaks = try c.decodeIfPresent([Int].self, forKey: .breaks) ?? []
+        author = try c.decodeIfPresent(AuthorCard.self, forKey: .author)
+        related = try c.decodeIfPresent(Related.self, forKey: .related) ?? Related()
+    }
+}
+
+/// A run of story text: plain, bold, italic, a link, or a subhead.
+public struct Run: Codable, Hashable, Sendable {
+    public var text: String
+    /// The link's address, or empty.
+    public var link: String
+    public var bold: Bool
+    public var italic: Bool
+    /// The paragraph is a subhead.
+    public var subhead: Bool
+
+    public init(_ text: String, link: String = "", bold: Bool = false, italic: Bool = false, subhead: Bool = false) {
+        self.text = text
+        self.link = link
+        self.bold = bold
+        self.italic = italic
+        self.subhead = subhead
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text = "t", link = "href", bold = "b", italic = "i", subhead = "sub"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        link = try c.decodeIfPresent(String.self, forKey: .link) ?? ""
+        bold = try c.decodeIfPresent(Bool.self, forKey: .bold) ?? false
+        italic = try c.decodeIfPresent(Bool.self, forKey: .italic) ?? false
+        subhead = try c.decodeIfPresent(Bool.self, forKey: .subhead) ?? false
+    }
+}
+
+/// A photo, with what the analysis step found in it (see `analyze3.py`): a region of interest to keep
+/// in view, and for photos of people, the subject to put in the middle of the screen.
+public struct Photo: Codable, Hashable, Sendable {
+    public enum Kind: String, Codable, Sendable {
+        /// People: the photo is framed on its subject.
+        case subject
+        /// No faces: the photo is framed on its salient region.
+        case scene
+    }
+
+    public var src: String
+    public var width: Double
+    public var height: Double
+    public var kind: Kind
+    /// The region to keep in view, as fractions of the photo: [left, top, right, bottom].
+    public var roi: [Double]
+    /// A texture (a city from the air, a crowd) that can fill the screen.
+    public var fill: Bool
+    /// The anchor to put in the middle of the screen: one face, or a group's middle (fractions).
+    public var anchorX: Double?
+    public var anchorY: Double?
+    /// A group's main person, used when the group is too wide for the screen (fractions).
+    public var mainX: Double?
+    public var mainY: Double?
+    /// A group's width (fraction of the photo), and whether the photo has one person alone.
+    public var groupWidth: Double
+    public var solo: Bool
+    public var caption: String
+    public var credit: String
+    /// The paragraph this photo sits after on adn.com.
+    public var at: Int
+
+    public init(src: String, width: Double = 1600, height: Double = 1067, kind: Kind = .scene,
+                roi: [Double] = [0.15, 0.15, 0.85, 0.85], fill: Bool = false,
+                anchorX: Double? = nil, anchorY: Double? = nil, mainX: Double? = nil, mainY: Double? = nil,
+                groupWidth: Double = 0, solo: Bool = false, caption: String = "", credit: String = "", at: Int = 0) {
+        self.src = src
+        self.width = width
+        self.height = height
+        self.kind = kind
+        self.roi = roi
+        self.fill = fill
+        self.anchorX = anchorX
+        self.anchorY = anchorY
+        self.mainX = mainX
+        self.mainY = mainY
+        self.groupWidth = groupWidth
+        self.solo = solo
+        self.caption = caption
+        self.credit = credit
+        self.at = at
+    }
+
+    /// The region of interest, or the middle 70% of the photo when there isn't a usable one.
+    public var region: (x0: Double, y0: Double, x1: Double, y1: Double) {
+        roi.count == 4 ? (roi[0], roi[1], roi[2], roi[3]) : (0.15, 0.15, 0.85, 0.85)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case src, width = "w", height = "h", kind, roi, fill, anchorX = "ax", anchorY = "ay",
+             mainX = "mx", mainY = "my", groupWidth = "gw", solo, caption = "cap", credit, at
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        src = try c.decodeIfPresent(String.self, forKey: .src) ?? ""
+        width = try c.decodeIfPresent(Double.self, forKey: .width) ?? 1600
+        height = try c.decodeIfPresent(Double.self, forKey: .height) ?? 1067
+        kind = (try? c.decodeIfPresent(Kind.self, forKey: .kind)) ?? .scene
+        roi = try c.decodeIfPresent([Double].self, forKey: .roi) ?? [0.15, 0.15, 0.85, 0.85]
+        fill = try c.decodeIfPresent(Bool.self, forKey: .fill) ?? false
+        anchorX = try c.decodeIfPresent(Double.self, forKey: .anchorX)
+        anchorY = try c.decodeIfPresent(Double.self, forKey: .anchorY)
+        mainX = try c.decodeIfPresent(Double.self, forKey: .mainX)
+        mainY = try c.decodeIfPresent(Double.self, forKey: .mainY)
+        groupWidth = try c.decodeIfPresent(Double.self, forKey: .groupWidth) ?? 0
+        solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
+        caption = try c.decodeIfPresent(String.self, forKey: .caption) ?? ""
+        credit = try c.decodeIfPresent(String.self, forKey: .credit) ?? ""
+        at = try c.decodeIfPresent(Int.self, forKey: .at) ?? 0
+    }
+}
+
+/// The author card at the end of a story: staff headshots and bios, an opinion writer's tagline, or a
+/// wire story's names and news organization.
+public struct AuthorCard: Codable, Hashable, Sendable {
+    public struct Person: Codable, Hashable, Sendable {
+        public var name: String
+        public var bio: String
+        /// Headshot address, or empty.
+        public var img: String
+        /// Author page on adn.com, or empty.
+        public var page: String
+        /// News organization, for wire stories.
+        public var org: String
+
+        public init(name: String, bio: String = "", img: String = "", page: String = "", org: String = "") {
+            self.name = name
+            self.bio = bio
+            self.img = img
+            self.page = page
+            self.org = org
+        }
+
+        private enum CodingKeys: String, CodingKey { case name, bio, img, page, org }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+            bio = try c.decodeIfPresent(String.self, forKey: .bio) ?? ""
+            img = try c.decodeIfPresent(String.self, forKey: .img) ?? ""
+            page = try c.decodeIfPresent(String.self, forKey: .page) ?? ""
+            org = try c.decodeIfPresent(String.self, forKey: .org) ?? ""
+        }
+    }
+
+    public var label: String
+    public var people: [Person]
+
+    public init(label: String, people: [Person]) {
+        self.label = label
+        self.people = people
+    }
+}
+
+/// The Rabbit Hole: stories to read next.
+public struct Related: Codable, Hashable, Sendable {
+    public struct Item: Codable, Hashable, Sendable {
+        public var title: String
+        /// "Anchorage · Nov. 24"
+        public var meta: String
+        public var href: String
+        /// Why it's here: "link" (the reporter linked it), "topic", "section".
+        public var why: String
+        /// The story's id when the app has it, so it opens in the app; empty otherwise.
+        public var id: String
+
+        public init(title: String, meta: String = "", href: String = "", why: String = "", id: String = "") {
+            self.title = title
+            self.meta = meta
+            self.href = href
+            self.why = why
+            self.id = id
+        }
+
+        private enum CodingKeys: String, CodingKey { case title, meta, href, why, id }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+            meta = try c.decodeIfPresent(String.self, forKey: .meta) ?? ""
+            href = try c.decodeIfPresent(String.self, forKey: .href) ?? ""
+            why = try c.decodeIfPresent(String.self, forKey: .why) ?? ""
+            id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        }
+    }
+
+    public var head: String
+    public var sub: String
+    public var items: [Item]
+
+    public init(head: String = "The Rabbit Hole", sub: String = "", items: [Item] = []) {
+        self.head = head
+        self.sub = sub
+        self.items = items
+    }
+
+    private enum CodingKeys: String, CodingKey { case head, sub, items }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        head = try c.decodeIfPresent(String.self, forKey: .head) ?? "The Rabbit Hole"
+        sub = try c.decodeIfPresent(String.self, forKey: .sub) ?? ""
+        items = try c.decodeIfPresent([Item].self, forKey: .items) ?? []
+    }
+}
+
+/// What the story engine writes: the morning edition, "more of today", and the stories The Rabbit Hole
+/// links to (`editions.json`: a list of those three lists).
+public struct Feed: Hashable, Sendable {
+    public var morning: [Story]
+    public var moreOfToday: [Story]
+    public var rabbitHole: [Story]
+
+    public init(morning: [Story], moreOfToday: [Story] = [], rabbitHole: [Story] = []) {
+        self.morning = morning
+        self.moreOfToday = moreOfToday
+        self.rabbitHole = rabbitHole
+    }
+
+    public init(json: Data) throws {
+        let lists = try JSONDecoder().decode([[Story]].self, from: json)
+        self.init(morning: lists.first ?? [],
+                  moreOfToday: lists.count > 1 ? lists[1] : [],
+                  rabbitHole: lists.count > 2 ? lists[2] : [])
+    }
+
+    /// Every story the app has, each once.
+    public var all: [Story] {
+        var seen = Set<String>()
+        return (morning + moreOfToday + rabbitHole).filter { seen.insert($0.id).inserted }
+    }
+
+    public func story(_ id: String) -> Story? { all.first { $0.id == id } }
+}

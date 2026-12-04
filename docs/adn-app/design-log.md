@@ -309,6 +309,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 3, round 28: each photo is framed the same on the edition and in the story (the more zoomed in framing), and its drift holds as a story opens, so swiping up no longer zooms the photo.
 - Dec. 3, round 29: The Rabbit Hole comes up, folded, once the author card's bottom is three-quarters of the way up the screen (it was 28 px below the author card), with the story's last photo in the space before it.
 - Dec. 3, round 30: reading on, the page rests for a second as The Rabbit Hole reaches the middle of the screen, then scrolls on (it used to hold for 240 px of scrolling with its bottom 90 px above the screen's bottom). No more scrolling and swiping hints, and no note when reading a saved story takes it out of the Saved Edition.
+- Dec. 4: the native iPhone app begins in `editions/` (plan: `docs/adn-app/ios-plan.md`). Built like Deets, from the iPad: GitHub's Mac runners build it and TestFlight delivers it, under the owner's own developer account for now. Its core ports the final design's framing and edition rules, tested against the mockup; the first screens run on made-up demo stories.
 
 ## Open questions
 

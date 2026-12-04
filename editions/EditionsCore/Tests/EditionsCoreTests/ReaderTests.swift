@@ -1,0 +1,93 @@
+import XCTest
+@testable import EditionsCore
+
+/// The edition rules (the owner, rounds 16, 23 and 25), on made-up stories.
+final class ReaderTests: XCTestCase {
+    let stories = (1...20).map { Story(id: "s\($0)", title: "Story \($0)") }
+    var fresh: [Story] { Array(stories[8...]) }
+
+    func ids(_ list: [Story]) -> [String] { list.map(\.id) }
+
+    func testSavedStoriesLeadTheNextEditionOnce() {
+        var r = Reader()
+        r.toggleSave("s3")
+        r.toggleSave("s1")
+        var next = r.nextEdition(all: stories, fresh: fresh)
+        XCTAssertEqual(ids(next.saved), ["s3", "s1"], "in the order they were saved")
+        XCTAssertEqual(next.list.count, Reader.editionSize)
+        XCTAssertEqual(ids(next.fresh), ["s9", "s10", "s11", "s12", "s13", "s14"])
+        r.begin(saved: next.saved, fresh: next.fresh)
+        // They've had their turn: the next edition is all new stories, starting after the ones shown.
+        next = r.nextEdition(all: stories, fresh: fresh)
+        XCTAssertEqual(ids(next.saved), [])
+        XCTAssertEqual(ids(next.fresh), ["s15", "s16", "s17", "s18", "s19", "s20"])
+        // Still in the Saved Edition, newest first.
+        XCTAssertEqual(ids(r.savedEdition(from: stories)), ["s1", "s3"])
+    }
+
+    func testSavingAgainLetsAStoryLeadAgain() {
+        var r = Reader()
+        r.toggleSave("s2")
+        r.begin(saved: r.nextEdition(all: stories, fresh: fresh).saved, fresh: [])
+        XCTAssertEqual(ids(r.nextEdition(all: stories, fresh: fresh).saved), [])
+        r.toggleSave("s2")   // out
+        r.toggleSave("s2")   // and back in
+        XCTAssertEqual(ids(r.nextEdition(all: stories, fresh: fresh).saved), ["s2"])
+    }
+
+    func testReadingTwoThirdsTakesAStoryOutOfSaved() {
+        var r = Reader()
+        r.toggleSave("s4")
+        r.toggleSave("s5")
+        r.toggleClip("s5")
+        XCTAssertFalse(r.readProgress("s4", 0.66))
+        XCTAssertTrue(r.isSaved("s4"))
+        XCTAssertTrue(r.readProgress("s4", 2.0 / 3.0))
+        XCTAssertFalse(r.readProgress("s4", 0.9), "counts once")
+        XCTAssertFalse(r.isSaved("s4"))
+        XCTAssertTrue(r.readProgress("s5", 0.8))
+        XCTAssertFalse(r.isSaved("s5"), "clipped or not, it leaves the Saved Edition")
+        XCTAssertTrue(r.isClipped("s5"), "and stays in the Clippings Edition")
+        XCTAssertEqual(ids(r.clippingsEdition(from: stories)), ["s5"])
+    }
+
+    func testAReadStoryDoesNotLead() {
+        var r = Reader()
+        r.readProgress("s6", 1)
+        r.toggleSave("s6")
+        XCTAssertTrue(r.isSaved("s6"), "a read story can still be saved")
+        XCTAssertEqual(ids(r.nextEdition(all: stories, fresh: fresh).saved), [])
+    }
+
+    func testStoriesSavedEarlierHaveHadTheirTurn() {
+        var r = Reader()
+        r.markSavedAndLed("s7")
+        XCTAssertTrue(r.isSaved("s7"))
+        XCTAssertEqual(ids(r.nextEdition(all: stories, fresh: fresh).saved), [])
+    }
+
+    func testAtMostAnEditionOfSavedStories() {
+        var r = Reader()
+        for k in 1...10 { r.toggleSave("s\(k)") }
+        let next = r.nextEdition(all: stories, fresh: fresh)
+        XCTAssertEqual(next.saved.count, Reader.editionSize)
+        XCTAssertEqual(next.fresh.count, 0)
+    }
+
+    func testBackToTheMorningShowsNewStoriesAgain() {
+        var r = Reader()
+        let first = r.nextEdition(all: stories, fresh: fresh)
+        r.begin(saved: first.saved, fresh: first.fresh)
+        r.resetShown()
+        XCTAssertEqual(ids(r.nextEdition(all: stories, fresh: fresh).fresh), ids(first.fresh))
+    }
+
+    func testRoundTripsThroughJSON() throws {
+        var r = Reader()
+        r.toggleSave("s1")
+        r.toggleClip("s2")
+        r.readProgress("s3", 1)
+        let back = try JSONDecoder().decode(Reader.self, from: JSONEncoder().encode(r))
+        XCTAssertEqual(back, r)
+    }
+}

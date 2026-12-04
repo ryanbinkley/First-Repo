@@ -50,11 +50,15 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Use the newest Xcode
+      - name: Use Xcode 16 for the simulator test
         run: |
-          # The one TestFlight builds with, and the one that matches the newest simulators. (The runner's
-          # default Xcode can be older than its newest simulator.)
-          XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
+          # On GitHub's Intel Macs, Xcode 26 with an iOS 26 simulator couldn't start UI tests ("Timed out waiting for
+          # AX loaded notification"); Xcode 16 with an iOS 18 simulator runs them. The newest Xcode still builds
+          # the app below, and TestFlight builds with it.
+          XCODE=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
+          if [ -z "$XCODE" ]; then
+            XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
+          fi
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
       - name: Generate the Xcode project
@@ -65,9 +69,16 @@ jobs:
         id: sim
         run: |
           xcodebuild -version
-          UDID=$(xcrun simctl list devices available -j | jq -r '
-            [.devices | to_entries | sort_by(.key) | reverse[] | select(.key | test("iOS"))
+          # An iPhone on the iOS version this Xcode was made for, else the newest.
+          MAJOR=$(xcrun --sdk iphonesimulator --show-sdk-version | cut -d. -f1)
+          UDID=$(xcrun simctl list devices available -j | jq -r --arg m "$MAJOR" '
+            [.devices | to_entries | sort_by(.key) | reverse[] | select(.key | test("iOS-" + $m + "-"))
              | .value[] | select(.name | test("^iPhone [0-9]+$"))][0].udid')
+          if [ -z "$UDID" ] || [ "$UDID" = "null" ]; then
+            UDID=$(xcrun simctl list devices available -j | jq -r '
+              [.devices | to_entries | sort_by(.key) | reverse[] | select(.key | test("iOS"))
+               | .value[] | select(.name | test("^iPhone [0-9]+$"))][0].udid')
+          fi
           echo "Using simulator $UDID"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           NAME=$(xcrun simctl list devices available -j | jq -r --arg u "$UDID" \
@@ -124,7 +135,10 @@ jobs:
 
   testflight:
     name: Upload to TestFlight
-    needs: ios
+    # Runs beside the simulator test rather than after it, so a slow or stuck simulator on GitHub's Macs doesn't
+    # hold up a build to the owner's own TestFlight. The app must still compile with the newest Xcode to upload,
+    # and a failing simulator test still marks the commit failed.
+    needs: core
     if: contains(github.event.head_commit.message, '[testflight]') || inputs.testflight
     # Intel Macs: in Dec. 2026 the Apple-chip (arm64) pool was often full and jobs were never picked up.
     runs-on: macos-15-intel

@@ -32,10 +32,11 @@ adn.com's public feed on the phone.
 `.github/workflows/editions-ios.yml` runs on every push that changes `editions/`:
 
 1. **Core tests (Linux)**: `swift test --package-path EditionsCore`.
-2. **Build and UI test (iOS simulator)** on a Mac, then a Release build with the newest Xcode. Screenshots
+2. **Build and UI test (iOS simulator)** on a Mac with Xcode 16 and an iOS 18 simulator (the pairing GitHub's
+   Intel Macs run UI tests on reliably), then a Release build with the newest Xcode. Screenshots
    are saved with the run (*editions-screenshots*).
-3. **Upload to TestFlight**, only when the commit message includes `[testflight]` and the four Apple
-   secrets are set. Build numbers are 100 plus the run number. `TESTFLIGHT.md` notes what each build is for.
+3. **Upload to TestFlight**, beside step 2 (after step 1), only when the commit message includes
+   `[testflight]` and the four Apple secrets are set. Build numbers are 100 plus the run number. `TESTFLIGHT.md` notes what each build is for.
 
 Failures show as annotations on the commit.
 

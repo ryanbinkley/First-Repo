@@ -170,15 +170,32 @@ jobs:
           BUNDLE_ID=$(sed -n 's/^EDITIONS_BUNDLE_ID *= *//p' Config/Editions.xcconfig) "$RUNNER_TEMP/venv/bin/python" - <<'PY'
           # Tidies the secrets (stray spaces, lost line breaks from copying on an iPad), checks their
           # shape, then asks Apple whether it accepts the key. Never prints the secret values.
-          import json, os, re, sys, time, urllib.error, urllib.request
+          import json, os, re, sys, time, unicodedata, urllib.error, urllib.request
           import jwt
 
           raw = os.environ["ASC_KEY_P8"]
-          # Spaces and invisible characters (zero-width spaces, byte-order marks) can come along when copying.
-          junk = r"[\s\u200b-\u200f\u2060\ufeff]"
-          kid = re.sub(junk, "", os.environ["ASC_KEY_ID"])
-          iss = re.sub(junk, "", os.environ["ASC_ISSUER_ID"])
-          team = re.sub(junk, "", os.environ["APPLE_TEAM_ID"])
+
+          def tidy(value):
+              # Drop spaces and invisible characters that can come along when copying on an iPad, and turn
+              # look-alike dashes (en dash, em dash, minus sign) into hyphens.
+              value = "".join(c for c in value if not c.isspace() and unicodedata.category(c) != "Cf")
+              return re.sub("[\u2010-\u2015\u2212]", "-", value)
+
+          def shape_problem(value, name):
+              # Where a UUID-shaped value goes wrong, without showing the value itself.
+              expected = "hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh"
+              shape = "".join("h" if c in "0123456789abcdefABCDEF" else "-" if c == "-" else "?" for c in value)
+              at = next((i for i, (a, b) in enumerate(zip(shape, expected)) if a != b), min(len(shape), len(expected)))
+              odd = sorted({unicodedata.name(c, f"U+{ord(c):04X}") for c in value
+                            if not c.isalnum() and c != "-"})
+              hint = f" It contains {', '.join(odd)}." if odd else ""
+              return (f"{name} should be 36 characters: 8, 4, 4, 4 and 12 letters a-f or digits, with dashes between; "
+                      f"it is {len(value)} characters and first differs at character {at + 1}.{hint} "
+                      "Copy it again with the Copy button next to Issuer ID in App Store Connect.")
+
+          kid = tidy(os.environ["ASC_KEY_ID"])
+          iss = tidy(os.environ["ASC_ISSUER_ID"])
+          team = tidy(os.environ["APPLE_TEAM_ID"])
           # If the Issuer ID picked up a stray character (a quote, a period), use the ID inside it.
           found = re.search(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", iss)
           if found and found.group(0) != iss:
@@ -194,8 +211,10 @@ jobs:
           if len(kid) != 10:
               problems.append(f"ASC_KEY_ID should be 10 characters; it is {len(kid)}.")
           if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", iss.lower()):
-              hint = " It may be swapped with ASC_KEY_ID." if len(iss) == 10 else ""
-              problems.append(f"ASC_ISSUER_ID should look like xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx (36 characters with dashes); it is {len(iss)} characters.{hint}")
+              if len(iss) == 10:
+                  problems.append("ASC_ISSUER_ID is 10 characters: it may be swapped with ASC_KEY_ID.")
+              else:
+                  problems.append(shape_problem(iss, "ASC_ISSUER_ID"))
           if len(team) != 10:
               problems.append(f"APPLE_TEAM_ID should be 10 characters; it is {len(team)}.")
 

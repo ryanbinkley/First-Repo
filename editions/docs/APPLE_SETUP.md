@@ -55,8 +55,13 @@ GitHub can't copy secrets between repositories, though, so the values have to be
   its text on an iPad: in **Files**, long-press the file → **Rename** → change `.p8` to `.txt` → open it
   → select all → Copy.
 
+An API key comes in two pieces, and they go in different secrets: its **Key ID** (about 10 letters and
+digits, shown in the Team Keys list) goes in `ASC_KEY_ID`; the **contents of its downloaded `.p8` file**
+(several lines between `-----BEGIN PRIVATE KEY-----` and `-----END PRIVATE KEY-----`) go in `ASC_KEY_P8`.
+Both must come from the same key. The Team ID and Issuer ID are the same for every key on the account.
+
 Then, at [github.com/ryanbinkley/first-repo/settings/secrets/actions](https://github.com/ryanbinkley/first-repo/settings/secrets/actions)
-→ **New repository secret**, once for each:
+→ **New repository secret**, once for each (if one already exists, tap its pencil and enter the new value):
 
 - `APPLE_TEAM_ID`
 - `ASC_KEY_ID`

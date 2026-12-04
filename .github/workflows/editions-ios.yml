@@ -145,9 +145,17 @@ jobs:
           import jwt
 
           raw = os.environ["ASC_KEY_P8"]
-          kid = re.sub(r"\s", "", os.environ["ASC_KEY_ID"])
-          iss = re.sub(r"\s", "", os.environ["ASC_ISSUER_ID"])
-          team = re.sub(r"\s", "", os.environ["APPLE_TEAM_ID"])
+          # Spaces and invisible characters (zero-width spaces, byte-order marks) can come along when copying.
+          junk = r"[\s\u200b-\u200f\u2060\ufeff]"
+          kid = re.sub(junk, "", os.environ["ASC_KEY_ID"])
+          iss = re.sub(junk, "", os.environ["ASC_ISSUER_ID"])
+          team = re.sub(junk, "", os.environ["APPLE_TEAM_ID"])
+          # If the Issuer ID picked up a stray character (a quote, a period), use the ID inside it.
+          found = re.search(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", iss)
+          if found and found.group(0) != iss:
+              print(f"::add-mask::{found.group(0)}")
+              print(f"::notice::ASC_ISSUER_ID had {len(iss) - 36} extra character(s) around the ID; using the ID itself.")
+              iss = found.group(0)
           for value in (kid, iss, team):
               print(f"::add-mask::{value}")
 

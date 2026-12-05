@@ -140,15 +140,19 @@ struct StyledLabel: UIViewRepresentable {
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = style.lineHeight
         paragraph.maximumLineHeight = style.lineHeight
-        label.attributedText = NSAttributedString(string: text, attributes: [
+        let attributed = NSAttributedString(string: text, attributes: [
             .font: font,
             .foregroundColor: UIColor(color),
             .paragraphStyle: paragraph,
             // Centers the glyphs in each line, as a browser does with its line height.
             .baselineOffset: (style.lineHeight - font.lineHeight) / 4,
         ])
-        label.accessibilityIdentifier = identifier
-        label.accessibilityTraits = isHeader ? [.staticText, .header] : .staticText
+        // Only when it changed: setting the text makes the label ask for a new layout, and doing that on every
+        // update can keep SwiftUI laying out forever.
+        if label.attributedText != attributed { label.attributedText = attributed }
+        if label.accessibilityIdentifier != identifier { label.accessibilityIdentifier = identifier }
+        let traits: UIAccessibilityTraits = isHeader ? [.staticText, .header] : .staticText
+        if label.accessibilityTraits != traits { label.accessibilityTraits = traits }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView label: UILabel, context: Context) -> CGSize? {

@@ -14,7 +14,9 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
   down past its top and it folds back into its card. Swipe sideways in a story for the next or previous
   one: its card arcs in and you land on the edition at it. The Rabbit Hole comes up folded and opens, the
   page rests a second with it in the middle of the screen, and reading on folds it away, fades to black
-  and lands on the edition's next story.
+  and lands on the edition's next story. Each of these gestures has a test that runs on every build in the
+  simulator: swiping and tapping side cards on the edition, swiping up to open and pulling down to close,
+  swiping sideways in a story, reading on past The Rabbit Hole, and the edition's end.
 - **0.1, Dec. 5, 2026**: the look of the mockup, in adn.com's type. Every kind of text uses adn.com's
   fonts and sizes as its story pages set them: PT Serif for section labels, headlines, subheads, captions,
   author bios and lists; Lato for story text, bylines and dates (both under the SIL Open Font License,

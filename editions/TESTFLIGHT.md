@@ -3,6 +3,10 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 5, 2026 (motion, fix)**: a story now and then opened a fraction of a point short of its first
+  card, which left the heading's Save and Clip under a copy of the card that couldn't be tapped (scrolling
+  a little cleared it). It now opens exactly at the card. Pulling a story down past its top goes back to
+  the edition only once you've scrolled it yourself.
 - **0.1, Dec. 5, 2026 (motion)**: the mockup's motion, played under the finger. On the edition the card
   in the middle is the mockup's 244 by 300, with the stories either side waiting small at the screen's
   edges, lower down; dragging sideways moves them all along the arc while the next story's photo fades

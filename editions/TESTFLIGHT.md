@@ -3,6 +3,13 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 5, 2026 (framing rules, fuller cards)**: from the first feedback notes. Edition cards: the
+  headline and summary are as big as they can be with all of both showing (up to 1.4 times adn.com's size).
+  Gallery mode: pinch out to see the whole photo, and move it as far as its edges. Framing: the phone now
+  also finds people's whole bodies, cats and dogs, the objects that stand out, and text. People and animals
+  aren't cut in half by the screen's sides (the photo is shown smaller if it must be); maps and diagrams
+  are shown whole; with no people, an object that stands out (a vehicle, a boat) is the focus; scenes are
+  centered where the eye goes. Photos analyzed by the last build are analyzed again.
 - **0.1, Dec. 5, 2026 (feedback sent, photos analyzed)**: the Feedback button asks for your name the first
   time, and each note records who, when (your clock and time zone), the app, the iPhone and iOS. With the
   upload key set (docs/FEEDBACK.md), notes go straight to the private feedback repo; otherwise they stay on

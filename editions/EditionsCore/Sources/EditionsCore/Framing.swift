@@ -110,23 +110,46 @@ public enum Framing {
         let sFloor = max(W / w, (botReq - topReq) / h)
         // Judgement: textures fill the screen; so does any photo that would only lose a sliver by filling.
         // Everything else keeps its region of interest in view.
-        let s = (photo.fill || sFit >= sCover * 0.85) ? sCover : max(sFit, sFloor)
+        var s = (photo.fill || sFit >= sCover * 0.85) ? sCover : max(sFit, sFloor)
         if why != nil {
             let share = Int((sFit / sCover * 100).rounded())
-            if photo.fill {
+            if photo.whole {
+            } else if photo.fill {
                 why?.append("a texture: fills the screen")
             } else if sFit >= sCover * 0.85 {
                 why?.append("filling the screen keeps the region in view, or loses only a sliver (it fits at \(share)% of the fill zoom; 85% is enough): fills the screen")
             } else {
-                why?.append("filling the screen would cut the region (it fits only at \(share)% of the fill zoom; 85% is needed): shown whole over a blurred copy")
+                why?.append("filling the screen would cut the region (it fits only at \(share)% of the fill zoom; 85% is needed): shown from above the window to below the card, over a blurred copy")
+            }
+        }
+        // The whole photo on the screen, however small: maps, charts and diagrams (the owner, Dec. 5, 2026).
+        let sWhole = min(W / w, H / h)
+        if photo.whole {
+            s = sWhole
+            why?.append("a map, chart or diagram: the whole of it is shown")
+        }
+        // People and animals are never cut in two by the screen's sides (the owner, Dec. 5, 2026): if they
+        // don't fit side by side, the photo is shown smaller, down to its whole width.
+        let keep = photo.keepBox
+        let margin: Double = 8
+        if let k = keep, !photo.whole {
+            let need = (k.x1 - k.x0) * w
+            if need * s > W - 2 * margin {
+                let fit = max(sWhole, (W - 2 * margin) / need)
+                if fit < s {
+                    why?.append("smaller, so the screen's sides don't cut \(photo.keepWhat) (\(Int((fit / s * 100).rounded()))% of the size)")
+                    s = fit
+                }
             }
         }
         let dw = w * s, dh = h * s
         let full = dh >= H - 0.5 && dw >= W - 0.5
         // Center the subject, not the box around it: one person's face goes in the middle; a group's middle
-        // if the group fits on the screen, else its main person. Scenes center their salient region.
+        // if the group fits on the screen, else its main person. Scenes center where the eye goes.
         var cx = (r.x0 + r.x1) / 2
-        if photo.kind == .subject, let ax = photo.anchorX {
+        if photo.whole {
+            cx = 0.5
+        } else if photo.kind == .subject, let ax = photo.anchorX {
             cx = (photo.solo || photo.groupWidth * dw > W * 0.86) ? (photo.mainX ?? ax) : ax
             if why != nil {
                 if photo.solo {
@@ -137,19 +160,58 @@ public enum Framing {
                     why?.append("the group fits on the screen: centered on the group")
                 }
             }
+        } else if photo.kind == .scene, let ax = photo.anchorX {
+            cx = ax
+            why?.append("a scene: centered where the eye goes (x \(String(format: "%.2f", ax)))")
         } else if why != nil {
             why?.append(photo.kind == .subject ? "centered on the region" : "a scene: centered on its region")
         }
-        let ox = clamp(W / 2 - cx * dw, W - dw, 0)
+        var ox = dw <= W ? (W - dw) / 2 : clamp(W / 2 - cx * dw, W - dw, 0)
+        // ...but moved, if need be, so the people and animals are on the screen.
+        // The photo's left edge may go from keepLo (what's kept starts a margin in from the screen's left) to
+        // keepHi (it ends a margin in from the screen's right).
+        var keepLo = -Double.infinity, keepHi = Double.infinity
+        if let k = keep, dw > W {
+            keepLo = margin - k.x0 * dw
+            keepHi = W - margin - k.x1 * dw
+            if keepLo > keepHi {
+                // Just too wide (or wider than the screen at the whole photo's width): centered.
+                let middle = (keepLo + keepHi) / 2
+                keepLo = middle
+                keepHi = middle
+            }
+            let moved = clamp(clamp(ox, keepLo, keepHi), W - dw, 0)
+            if abs(moved - ox) > 0.5 { why?.append("moved to keep \(photo.keepWhat) on the screen") }
+            ox = moved
+        }
         var oy = (wy0 + wy1) / 2 - (r.y0 + r.y1) / 2 * dh
-        oy = full ? clamp(oy, H - dh, 0) : clamp(oy, botReq - dh, topReq)
+        if photo.whole {
+            // In the middle of the window if it fits there; otherwise as high as it needs to be to show it all.
+            oy = max(0, min((wy0 + wy1) / 2 - dh / 2, H - dh))
+        } else if full {
+            oy = clamp(oy, H - dh, 0)
+        } else if dh < botReq - topReq - 0.5 {
+            // Too small to reach from above the window to below the card: in the middle of the window.
+            oy = max(0, (wy0 + wy1) / 2 - dh / 2)
+        } else {
+            oy = clamp(oy, botReq - dh, topReq)
+        }
         let scene = photo.kind == .scene
-        let slackX: Double = scene ? 70 : 22, slackY: Double = full ? 16 : 8
+        var slackX: Double = scene ? 70 : 22
+        let slackY: Double = full ? 16 : 8
+        if photo.whole || dw <= W { slackX = 0 }
+        var xMin = max(W - dw - ox, -slackX), xMax = min(-ox, slackX)
+        if dw <= W { xMin = 0; xMax = 0 }
+        // The drift doesn't carry the people and animals off the screen either.
+        if keepLo.isFinite {
+            xMin = max(xMin, min(0, keepLo - ox))
+            xMax = min(xMax, max(0, keepHi - ox))
+        }
         return PhotoFrame(
             scale: s, x: ox, y: oy, width: dw, height: dh, fillsScreen: full, isScene: scene,
-            driftXMin: max(W - dw - ox, -slackX), driftXMax: min(-ox, slackX),
-            driftYMin: full ? max(H - dh - oy, -slackY) : -slackY,
-            driftYMax: full ? min(-oy, slackY) : slackY)
+            driftXMin: xMin, driftXMax: xMax,
+            driftYMin: full ? max(H - dh - oy, -slackY) : (photo.whole ? 0 : -slackY),
+            driftYMax: full ? min(-oy, slackY) : (photo.whole ? 0 : slackY))
     }
 
     /// The mockup's clamp: at least `lo`, and no more than `hi` unless `lo` is more.

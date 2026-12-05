@@ -6,8 +6,9 @@ import Vision
 
 /// The phone's photo analysis (the owner, Dec. 5, 2026: framing that understands the photo, without making the
 /// reader wait). Each photo from adn.com is analyzed once, as it downloads, before it's on screen: Apple's
-/// Vision finds the faces, how sharp each is, and where the eye goes; EditionsCore's `PhotoAnalysis` decides
-/// who or what the photo is about (with the caption's help) and says why; `Framing` places it. What Vision
+/// Vision finds the faces, how sharp each is, where the eye goes, people's whole bodies, cats and dogs, the
+/// objects that stand out, and text (a map's labels); EditionsCore's `PhotoAnalysis` decides who or what the
+/// photo is about (with the caption's help), what mustn't be cut, and says why; `Framing` places it. What Vision
 /// found is kept on the phone, so a photo is only analyzed once; the rules run again each time (they're quick,
 /// and a new build's rules apply at once).
 ///
@@ -26,7 +27,7 @@ final class PhotoLab {
     @ObservationIgnored private var running = false
 
     /// Bump when what Vision is asked changes, so photos are analyzed again.
-    private static let version = 1
+    private static let version = 2
 
     /// The photo with what the analysis found, or as it came until the analysis is done.
     func photo(_ p: Photo) -> Photo {
@@ -117,7 +118,8 @@ final class PhotoLab {
         SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined() + ".json"
     }
 
-    /// Faces (with how sharp each is), the attention map, and the edge grid, on the photo at 1024 pixels.
+    /// Faces (with how sharp each is), the attention map, the edge grid, bodies, animals, objects and text, on
+    /// the photo at 1024 pixels. The last four are each asked for on their own: one that fails leaves the rest.
     private static func detect(_ photo: CGImage) -> Detections? {
         guard let image = scaled(photo, longest: 1024) else { return nil }
         let faces = VNDetectFaceRectanglesRequest()
@@ -145,7 +147,35 @@ final class PhotoLab {
         let gw = 192
         let gh = max(3, Int((Double(gw) * H / W).rounded()))
         let edges = PhotoAnalysis.edgeGrid(gray: gray(image, crop: nil, width: gw, height: gh), width: gw, height: gh)
-        return Detections(faces: list, saliency: map.values, columns: map.columns, rows: map.rows, edges: edges)
+        var out = Detections(faces: list, saliency: map.values, columns: map.columns, rows: map.rows, edges: edges)
+
+        let people = VNDetectHumanRectanglesRequest()
+        people.upperBodyOnly = false
+        if (try? handler.perform([people])) != nil {
+            out.bodies = (people.results ?? []).map { thing($0.boundingBox, $0.confidence) }
+        }
+        let animals = VNRecognizeAnimalsRequest()
+        if (try? handler.perform([animals])) != nil {
+            out.animals = (animals.results ?? []).map { o in
+                thing(o.boundingBox, o.confidence, o.labels.first?.identifier ?? "")
+            }
+        }
+        let objectness = VNGenerateObjectnessBasedSaliencyImageRequest()
+        if (try? handler.perform([objectness])) != nil {
+            let objects: [VNRectangleObservation] = objectness.results?.first?.salientObjects ?? []
+            out.objects = objects.map { thing($0.boundingBox, $0.confidence) }
+        }
+        let text = VNDetectTextRectanglesRequest()
+        if (try? handler.perform([text])) != nil {
+            out.text = (text.results ?? []).map { thing($0.boundingBox, $0.confidence) }
+        }
+        return out
+    }
+
+    /// A box Vision found, measured from the top-left as the analysis does (Vision measures from the bottom-left).
+    private static func thing(_ b: CGRect, _ confidence: VNConfidence, _ label: String = "") -> Detections.Thing {
+        Detections.Thing(x: Double(b.minX), y: 1 - Double(b.maxY), w: Double(b.width), h: Double(b.height),
+                         confidence: Double(confidence), label: label)
     }
 
     /// The picture at no more than `longest` pixels on its longest side.

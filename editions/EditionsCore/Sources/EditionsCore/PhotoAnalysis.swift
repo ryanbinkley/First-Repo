@@ -27,6 +27,29 @@ public struct Detections: Codable, Hashable, Sendable {
         var midY: Double { y + h / 2 }
     }
 
+    /// Something Vision found: a person's body, an animal, an object that stands out, a piece of text.
+    public struct Thing: Codable, Hashable, Sendable {
+        public var x: Double
+        public var y: Double
+        public var w: Double
+        public var h: Double
+        public var confidence: Double
+        /// What it is, when Vision says ("Dog", "Cat").
+        public var label: String
+
+        public init(x: Double, y: Double, w: Double, h: Double, confidence: Double = 1, label: String = "") {
+            self.x = x
+            self.y = y
+            self.w = w
+            self.h = h
+            self.confidence = confidence
+            self.label = label
+        }
+
+        var midX: Double { x + w / 2 }
+        var midY: Double { y + h / 2 }
+    }
+
     public var faces: [Face]
     /// Where the eye goes: a coarse map (Vision's attention saliency), row by row; empty if there isn't one.
     public var saliency: [Double]
@@ -34,13 +57,41 @@ public struct Detections: Codable, Hashable, Sendable {
     public var rows: Int
     /// The share of edge pixels in each cell of a grid (`PhotoAnalysis.edgeGrid`), row by row, or empty.
     public var edges: [Double]
+    /// People's whole bodies (with or without a face to see), cats and dogs, objects that stand out, and
+    /// pieces of text. Empty in notes from builds before they were looked for.
+    public var bodies: [Thing]
+    public var animals: [Thing]
+    public var objects: [Thing]
+    public var text: [Thing]
 
-    public init(faces: [Face] = [], saliency: [Double] = [], columns: Int = 0, rows: Int = 0, edges: [Double] = []) {
+    public init(faces: [Face] = [], saliency: [Double] = [], columns: Int = 0, rows: Int = 0, edges: [Double] = [],
+                bodies: [Thing] = [], animals: [Thing] = [], objects: [Thing] = [], text: [Thing] = []) {
         self.faces = faces
         self.saliency = saliency
         self.columns = columns
         self.rows = rows
         self.edges = edges
+        self.bodies = bodies
+        self.animals = animals
+        self.objects = objects
+        self.text = text
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case faces, saliency, columns, rows, edges, bodies, animals, objects, text
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        faces = try c.decodeIfPresent([Face].self, forKey: .faces) ?? []
+        saliency = try c.decodeIfPresent([Double].self, forKey: .saliency) ?? []
+        columns = try c.decodeIfPresent(Int.self, forKey: .columns) ?? 0
+        rows = try c.decodeIfPresent(Int.self, forKey: .rows) ?? 0
+        edges = try c.decodeIfPresent([Double].self, forKey: .edges) ?? []
+        bodies = try c.decodeIfPresent([Thing].self, forKey: .bodies) ?? []
+        animals = try c.decodeIfPresent([Thing].self, forKey: .animals) ?? []
+        objects = try c.decodeIfPresent([Thing].self, forKey: .objects) ?? []
+        text = try c.decodeIfPresent([Thing].self, forKey: .text) ?? []
     }
 }
 
@@ -76,6 +127,25 @@ public struct AnalysisSettings: Hashable, Sendable {
     /// least `textureEdges` of the pixels are edges).
     public var textureSpread = 0.27
     public var textureEdges = 0.12
+    /// People and animals kept whole (the owner: "framings should never cut a person or animal in half"): those
+    /// at least `livingShare` as tall as the tallest and `livingMin` of the photo's height. `livingCrowd` or
+    /// more is a crowd: they can't all be kept whole. One wider than `livingWide` of the photo is a close-up
+    /// (a tight crop isn't cutting them in half: their face is kept in view as before); one the photo's own
+    /// edge already cuts (within `livingEdge` of it) can't be kept whole.
+    public var livingShare = 0.5
+    public var livingMin = 0.12
+    public var livingCrowd = 6
+    public var livingWide = 0.5
+    public var livingEdge = 0.01
+    /// With no people or animals, an object that stands out (a truck on the tundra) is the focus: at most
+    /// `objectWidth` of the width and between `objectArea.lowerBound` and `.upperBound` of the photo.
+    public var objectWidth = 0.55
+    public var objectArea = 0.01...0.35
+    /// A map, chart or diagram (shown whole; the owner: "maps and diagrams usually need to be shown full size
+    /// to understand them"): no faces, and at least `graphicText` pieces of text over at least
+    /// `graphicSpread` of the image's ninths; or a caption that says so (`PhotoAnalysis.captionGraphic`).
+    public var graphicText = 4
+    public var graphicSpread = 3
 
     public static let standard = AnalysisSettings()
 
@@ -100,8 +170,141 @@ public enum PhotoAnalysis {
         } else {
             scene(&out, d, settings: s, why: &why)
         }
+        // What mustn't be cut by the screen's sides: the people and animals, or else an object that stands out.
+        var keep: Box?
+        var label = ""
+        if let living = living(d, settings: s, why: &why) {
+            keep = living.box
+            label = living.label
+        }
+        if keep == nil, pick == nil, let o = mainObject(d, settings: s) {
+            keep = (o.x, o.y, o.x + o.w, o.y + o.h)
+            label = "the main object"
+            out.anchorX = o.midX
+            out.anchorY = o.midY
+            out.mainX = o.midX
+            out.mainY = o.midY
+            why.append("no people or animals; an object stands out at x \(f2(o.x))–\(f2(o.x + o.w)): it's the focus, "
+                       + "kept whole")
+        }
+        if let k = keep {
+            out.keep = [max(0, k.x0), max(0, k.y0), min(1, k.x1), min(1, k.y1)]
+            out.keepLabel = label
+        }
+        out.whole = graphic(out, d, settings: s, why: &why)
         out.why = why
         return out
+    }
+
+    // MARK: - Keeping things whole
+
+    /// The people and animals to keep whole, and what they are; nil if there are none (or a crowd).
+    static func living(_ d: Detections, settings s: AnalysisSettings, why: inout [String]) -> (box: Box, label: String)? {
+        var things: [(thing: Detections.Thing, animal: Bool)] = d.bodies.map { ($0, false) }
+        things += d.animals.map { ($0, true) }
+        guard let tallest = things.map({ $0.thing.h }).max() else { return nil }
+        var big = things.filter { $0.thing.h >= s.livingShare * tallest && $0.thing.h >= s.livingMin }
+        if big.isEmpty {
+            why.append("people or animals found, all small in the photo: none kept whole")
+            return nil
+        }
+        var closeUps = 0
+        var atEdge = 0
+        var kept: [(thing: Detections.Thing, animal: Bool)] = []
+        for t in big {
+            let right: Double = t.thing.x + t.thing.w
+            if t.thing.w > s.livingWide {
+                closeUps += 1
+            } else if t.thing.x < s.livingEdge || right > 1 - s.livingEdge {
+                atEdge += 1
+            } else {
+                kept.append(t)
+            }
+        }
+        big = kept
+        if closeUps > 0 {
+            why.append(count(closeUps, "close-up") + " of a person or animal (over \(percent(s.livingWide)) of the width): "
+                       + "not kept whole, a tight crop doesn't cut them in half")
+        }
+        if atEdge > 0 {
+            why.append("\(atEdge) already cut by the photo's own edge: not kept whole")
+        }
+        if big.isEmpty { return nil }
+        if big.count >= s.livingCrowd {
+            why.append("\(big.count) people or animals: a crowd, they can't all be kept whole")
+            return nil
+        }
+        var box: Box?
+        for t in big {
+            box = union(box, (t.thing.x, t.thing.y, t.thing.x + t.thing.w, t.thing.y + t.thing.h))
+        }
+        let people: Int = big.filter { !$0.animal }.count
+        let kinds: [String] = Array(Set(big.filter { $0.animal }.map { $0.thing.label.lowercased() })).sorted()
+        let animals: Int = big.count - people
+        var names: [String] = []
+        if people > 0 { names.append(people == 1 ? "the person" : "the people") }
+        if animals > 0 {
+            let kind: String = kinds.count == 1 && !kinds[0].isEmpty ? kinds[0] : "animal"
+            names.append(animals == 1 ? "the \(kind)" : "the \(kind)s")
+        }
+        let label: String = names.joined(separator: " and ")
+        guard let b = box else { return nil }
+        let how: String = big.count == 1 ? "1 person or animal" : "\(big.count) people or animals"
+        why.append("\(how) to keep whole (\(label), x \(f2(b.x0))–\(f2(b.x1)))")
+        return (b, label)
+    }
+
+    /// The object that stands out most, if one is compact enough to be a subject.
+    static func mainObject(_ d: Detections, settings s: AnalysisSettings) -> Detections.Thing? {
+        let candidates = d.objects.filter { o in
+            let area: Double = o.w * o.h
+            return o.w <= s.objectWidth && s.objectArea.contains(area)
+        }
+        var best: Detections.Thing?
+        for o in candidates {
+            guard let b = best else {
+                best = o
+                continue
+            }
+            let score: Double = o.confidence * (o.w * o.h).squareRoot()
+            let bestScore: Double = b.confidence * (b.w * b.h).squareRoot()
+            if score > bestScore { best = o }
+        }
+        return best
+    }
+
+    // MARK: - Maps, charts and diagrams
+
+    private static let graphicWords = Pattern(
+        #"\b(map|chart|graph|graphics?|diagram|illustration|infographic|rendering|screenshot)\b|\bshown in (red|blue|green|yellow|orange|purple|pink|gr[ae]y|black|white)\b"#,
+        [.caseInsensitive])
+
+    /// The word in a caption that says the image is a map, chart or diagram, if any. Nouns only: "charts a
+    /// course" and "maps out" are verbs.
+    public static func captionGraphic(_ caption: String) -> String? {
+        guard let m = graphicWords.firstMatch(caption) else { return nil }
+        return (caption as NSString).substring(with: m.range)
+    }
+
+    /// A map, chart or diagram: the caption says so, or there's text all over the image (and no faces).
+    static func graphic(_ p: Photo, _ d: Detections, settings s: AnalysisSettings, why: inout [String]) -> Bool {
+        guard d.faces.isEmpty else { return false }
+        if let word = captionGraphic(p.caption) {
+            why.append("the caption says \"\(word)\": a map, chart or diagram, shown whole")
+            return true
+        }
+        let pieces = d.text.filter { $0.h < 0.25 }
+        guard pieces.count >= s.graphicText else { return false }
+        var ninths = Set<Int>()
+        for t in pieces {
+            let column: Int = min(2, max(0, Int(t.midX * 3)))
+            let row: Int = min(2, max(0, Int(t.midY * 3)))
+            ninths.insert(row * 3 + column)
+        }
+        guard ninths.count >= s.graphicSpread else { return false }
+        why.append("\(pieces.count) pieces of text spread over \(ninths.count) ninths of the image: a map, chart or "
+                   + "diagram, shown whole")
+        return true
     }
 
     /// The main face and the group around it (left to right), or nil for a scene.
@@ -396,6 +599,11 @@ public enum PhotoAnalysis {
     /// A face's head and shoulders: the part of a person to keep in view.
     static func headAndShoulders(_ f: Face) -> Box {
         (f.x - 0.7 * f.w, f.y - 0.5 * f.h, f.x + 1.7 * f.w, f.y + 2.2 * f.h)
+    }
+
+    static func union(_ a: Box?, _ b: Box) -> Box {
+        guard let a else { return b }
+        return (min(a.x0, b.x0), min(a.y0, b.y0), max(a.x1, b.x1), max(a.y1, b.y1))
     }
 
     static func padded(_ b: Box, _ pad: Double) -> [Double] {

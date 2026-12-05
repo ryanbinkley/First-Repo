@@ -6,11 +6,17 @@ import SwiftUI
 /// into it rather than stopping in a hard line (the owner, Dec. 5, 2026). `pose` is where it is in its slow
 /// drift (scaled about its middle, then moved); with `drifting`, a new pose is reached linearly over a drift
 /// leg, as the mockup's CSS transition does.
+///
+/// Gallery mode (`zoom`, `pan`) zooms the photo about the middle of the screen, then moves it, before the
+/// screen cuts it: zoomed out, the whole photo shows, not just the part its framing showed (feedback #2).
 struct PhotoView: View {
     let photo: Photo?
     let screen: ScreenSize
     var pose: Motion.Pose = .still
     var drifting = false
+    var zoom: Double = 1
+    var pan: CGSize = .zero
+    var gallery = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -25,18 +31,22 @@ struct PhotoView: View {
                         .blur(radius: 28)
                         .overlay { Color.black.opacity(0.35) }
                 }
+                let midX: Double = screen.width / 2, midY: Double = screen.height / 2
+                let x: Double = midX + (frame.x + frame.width / 2 + pose.x - midX) * zoom + Double(pan.width) - frame.width / 2
+                let y: Double = midY + (frame.y + frame.height / 2 + pose.y - midY) * zoom + Double(pan.height) - frame.height / 2
                 Picture(photo: photo, fill: false)
                     .frame(width: frame.width, height: frame.height)
                     .clipped()
                     .mask {
-                        if frame.fillsScreen {
+                        // In gallery mode the photo's edges show as they are.
+                        if frame.fillsScreen || gallery {
                             Rectangle()
                         } else {
                             EdgeFade(height: frame.height)
                         }
                     }
-                    .scaleEffect(pose.s)
-                    .offset(x: frame.x + pose.x, y: frame.y + pose.y)
+                    .scaleEffect(pose.s * zoom)
+                    .offset(x: x, y: y)
                     .animation(drifting ? .linear(duration: Motion.driftSeconds) : nil, value: pose)
                     // A photo whose analysis lands while it's on screen moves gently into its framing.
                     .animation(.easeInOut(duration: 0.6), value: frame)

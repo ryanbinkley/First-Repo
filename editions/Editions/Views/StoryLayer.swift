@@ -58,12 +58,12 @@ private struct StoryBackground: View {
             ZStack {
                 ForEach(story.imgs.indices, id: \.self) { k in
                     let zoomed: Bool = motion.gallery == k
-                    PhotoView(photo: story.imgs[k], screen: screen, pose: k == 0 ? lead : .still)
+                    // Gallery mode: zoomed about the middle of the screen, then moved, inside the photo's view, so
+                    // zooming out shows the whole photo.
+                    PhotoView(photo: story.imgs[k], screen: screen, pose: k == 0 ? lead : .still,
+                              zoom: zoomed ? zoom : 1, pan: zoomed ? pan : .zero, gallery: zoomed)
                         .opacity(k == shown ? 1 : 0)
                         .animation(.easeInOut(duration: 1.2), value: shown)
-                        // Gallery mode: zoomed about the middle of the screen, then moved.
-                        .scaleEffect(zoomed ? zoom : 1)
-                        .offset(zoomed ? pan : .zero)
                 }
             }
             .opacity(motion.storyPhotoAlpha)
@@ -273,10 +273,12 @@ private struct GalleryLayer: View {
     private var zoomAndMove: some Gesture {
         let pinch = MagnifyGesture()
             .onChanged { value in
-                motion.galleryZoom = EditionMotion.clampZoom(baseZoom * Double(value.magnification))
+                motion.galleryZoom = motion.clampedZoom(baseZoom * Double(value.magnification))
             }
             .onEnded { _ in
                 baseZoom = motion.galleryZoom
+                motion.settleGallery()
+                basePan = motion.galleryPan
             }
         let move = DragGesture(minimumDistance: 0)
             .onChanged { value in

@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// A story's edition card: the owner's Dec. 5, 2026 design, bigger than the mockup's and cleaned up. The
-/// headline and summary in adn.com's type, as one text that fills the card (an ellipsis where it runs out),
+/// headline and summary in adn.com's type, as one text sized to fill the card (whole unless it's very long),
 /// flowing around Save and Clip, two small icons in the top-right corner (gold once saved, blue once
 /// clipped). No section, reading time or Read button: stories open with a swipe up (or a tap). `live`: the
 /// card in the middle of the edition, whose icons work and whose headline the UI tests find; side cards and
@@ -75,7 +75,6 @@ struct CardText: UIViewRepresentable {
         let key = "\(title)|\(dek)|\(size.width)x\(size.height)"
         guard context.coordinator.key != key else { return }
         context.coordinator.key = key
-        view.attributedText = text()
         fit(view)
     }
 
@@ -83,16 +82,34 @@ struct CardText: UIViewRepresentable {
         size
     }
 
-    /// Lays the text out without a limit, counts the lines that fit the card, and limits it to those.
+    /// The text's size on the card, as a share of adn.com's (`cardHeadline`, `dek`): as big as it can be with
+    /// the whole headline and summary showing, up to `largest`, so a short summary isn't huge (feedback #1).
+    /// Below `smallest`, the summary is cut instead.
+    static let largest: CGFloat = 1.4
+    static let smallest: CGFloat = 0.9
+
+    /// Finds the biggest text that fits the card; if even the smallest doesn't, limits it to the lines that do.
     private func fit(_ view: UITextView) {
         let container = view.textContainer
         let manager = view.layoutManager
         let cut = CGRect(x: size.width - corner.width, y: 0, width: corner.width, height: corner.height)
         container.exclusionPaths = [UIBezierPath(rect: cut)]
+        let limit: CGFloat = size.height + 0.5
+        var scale: CGFloat = Self.largest
+        if height(view, scale: scale) > limit {
+            var lo: CGFloat = Self.smallest, hi: CGFloat = Self.largest
+            if height(view, scale: lo) <= limit {
+                for _ in 0..<7 {
+                    let mid: CGFloat = (lo + hi) / 2
+                    if height(view, scale: mid) <= limit { lo = mid } else { hi = mid }
+                }
+            }
+            scale = lo
+        }
+        view.attributedText = text(scale: scale)
         container.maximumNumberOfLines = 0
         container.size = CGSize(width: size.width, height: 10_000)
         manager.ensureLayout(for: container)
-        let limit: CGFloat = size.height + 0.5
         var lines = 0
         var fitting = 0
         let glyphs = manager.glyphRange(for: container)
@@ -105,12 +122,31 @@ struct CardText: UIViewRepresentable {
         manager.ensureLayout(for: container)
     }
 
-    private func text() -> NSAttributedString {
-        let out = NSMutableAttributedString(string: title, attributes: Self.attributes(.cardHeadline, gapBefore: 0))
+    /// How tall the whole text is at this scale.
+    private func height(_ view: UITextView, scale: CGFloat) -> CGFloat {
+        let container = view.textContainer
+        let manager = view.layoutManager
+        view.attributedText = text(scale: scale)
+        container.maximumNumberOfLines = 0
+        container.size = CGSize(width: size.width, height: 10_000)
+        manager.ensureLayout(for: container)
+        return manager.usedRect(for: container).maxY
+    }
+
+    private func text(scale: CGFloat) -> NSAttributedString {
+        let headline = Self.scaled(.cardHeadline, scale)
+        let summary = Self.scaled(.dek, scale)
+        let out = NSMutableAttributedString(string: title, attributes: Self.attributes(headline, gapBefore: 0))
         if !dek.isEmpty {
-            out.append(NSAttributedString(string: "\n" + dek, attributes: Self.attributes(.dek, gapBefore: 8)))
+            let gap: CGFloat = (8 * scale).rounded()
+            out.append(NSAttributedString(string: "\n" + dek, attributes: Self.attributes(summary, gapBefore: gap)))
         }
         return out
+    }
+
+    private static func scaled(_ style: TextStyle, _ scale: CGFloat) -> TextStyle {
+        TextStyle(fontName: style.fontName, size: (style.size * scale * 2).rounded() / 2,
+                  lineHeight: (style.lineHeight * scale).rounded())
     }
 
     /// A style's font, color and exact line height (as StyledLabel sets them).

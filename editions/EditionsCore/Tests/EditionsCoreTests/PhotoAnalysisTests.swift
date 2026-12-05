@@ -5,6 +5,7 @@ import XCTest
 /// detections: no photos.
 final class PhotoAnalysisTests: XCTestCase {
     typealias Face = Detections.Face
+    typealias Thing = Detections.Thing
 
     private func photo(_ caption: String = "") -> Photo {
         Photo(src: "https://example.com/a.jpg", caption: caption)
@@ -144,5 +145,88 @@ final class PhotoAnalysisTests: XCTestCase {
         var lines: [String] = []
         XCTAssertEqual(Framing.frame(p, on: .mockup, layout: .edition(.mockup), why: &lines),
                        Framing.frame(p, on: .mockup, layout: .edition(.mockup)))
+    }
+
+    // MARK: - The owner's rules of Dec. 5, 2026 (feedback #3, #4, #5, #8)
+
+    func testPeopleAndAnimalsAreKeptWhole() {
+        let person = Thing(x: 0.2, y: 0.3, w: 0.12, h: 0.5)
+        let dog = Thing(x: 0.5, y: 0.55, w: 0.2, h: 0.25, label: "Dog")
+        let p = PhotoAnalysis.analyze(photo(), Detections(bodies: [person], animals: [dog]))
+        let expected: [Double] = [0.2, 0.3, 0.7, 0.8]
+        XCTAssertEqual(p.keep.count, 4)
+        for (a, b) in zip(p.keep, expected) { XCTAssertEqual(a, b, accuracy: 1e-9) }
+        XCTAssertEqual(p.keepLabel, "the person and the dog")
+        XCTAssertTrue(p.why.contains { $0.hasPrefix("2 people or animals to keep whole") }, p.why.joined(separator: " | "))
+        XCTAssertFalse(p.whole)
+    }
+
+    func testCloseUpsFarAwayCutAndCrowdsAreNotKept() {
+        // A close-up (wider than half the photo), with someone far behind (small next to them).
+        let near = Thing(x: 0.3, y: 0.2, w: 0.6, h: 0.8)
+        let far = Thing(x: 0.1, y: 0.4, w: 0.03, h: 0.1)
+        let close = PhotoAnalysis.analyze(photo(), Detections(bodies: [near, far]))
+        XCTAssertTrue(close.keep.isEmpty)
+        XCTAssertTrue(close.why.contains { $0.contains("close-up") }, close.why.joined(separator: " | "))
+
+        let edge = PhotoAnalysis.analyze(photo(), Detections(bodies: [Thing(x: 0, y: 0.2, w: 0.2, h: 0.7)]))
+        XCTAssertTrue(edge.keep.isEmpty)
+        XCTAssertTrue(edge.why.contains { $0.contains("already cut by the photo's own edge") })
+
+        let crowd: [Thing] = (0..<6).map { Thing(x: 0.05 + Double($0) * 0.15, y: 0.3, w: 0.1, h: 0.5) }
+        let many = PhotoAnalysis.analyze(photo(), Detections(bodies: crowd))
+        XCTAssertTrue(many.keep.isEmpty)
+        XCTAssertTrue(many.why.contains { $0.contains("a crowd") })
+    }
+
+    func testAnObjectThatStandsOutIsTheFocus() {
+        let truck = Thing(x: 0.72, y: 0.55, w: 0.14, h: 0.1, confidence: 0.9)
+        let land = Thing(x: 0.05, y: 0.3, w: 0.9, h: 0.6)
+        let p = PhotoAnalysis.analyze(photo(), Detections(objects: [land, truck]))
+        XCTAssertEqual(p.kind, .scene)
+        XCTAssertEqual(p.anchorX!, 0.79, accuracy: 1e-9)
+        XCTAssertEqual(p.keepLabel, "the main object")
+        let expected: [Double] = [0.72, 0.55, 0.86, 0.65]
+        for (a, b) in zip(p.keep, expected) { XCTAssertEqual(a, b, accuracy: 1e-9) }
+        // People and animals come first.
+        let person = Thing(x: 0.2, y: 0.3, w: 0.12, h: 0.5)
+        let q = PhotoAnalysis.analyze(photo(), Detections(bodies: [person], objects: [truck]))
+        XCTAssertEqual(q.keepLabel, "the person")
+    }
+
+    func testMapsAndDiagramsAreShownWhole() {
+        XCTAssertTrue(PhotoAnalysis.analyze(photo("A map shows the proposed road."), Detections()).whole)
+        XCTAssertTrue(PhotoAnalysis.analyze(photo("The new trail is shown in red."), Detections()).whole)
+        XCTAssertFalse(PhotoAnalysis.analyze(photo("A fisherman charts a course past the spit."), Detections()).whole)
+        XCTAssertNil(PhotoAnalysis.captionGraphic("A photographer maps out the shot."))
+        XCTAssertEqual(PhotoAnalysis.captionGraphic("This graphic shows the vote."), "graphic")
+
+        // Labels all over the image.
+        let spots: [(Double, Double)] = [(0.1, 0.1), (0.7, 0.15), (0.4, 0.5), (0.15, 0.8), (0.8, 0.85)]
+        let labels: [Thing] = spots.map { Thing(x: $0.0, y: $0.1, w: 0.1, h: 0.03) }
+        let map = PhotoAnalysis.analyze(photo(), Detections(text: labels))
+        XCTAssertTrue(map.whole)
+        XCTAssertTrue(map.why.last!.contains("shown whole"), map.why.joined(separator: " | "))
+
+        // Not with a face: a sign behind someone.
+        let face = Face(x: 0.45, y: 0.2, w: 0.1, h: 0.15)
+        let mayor = PhotoAnalysis.analyze(photo("A map hangs behind the mayor."), Detections(faces: [face], text: labels))
+        XCTAssertFalse(mayor.whole)
+
+        // A few words in one place aren't a map.
+        let sign: [Thing] = (0..<5).map { Thing(x: 0.4 + Double($0) * 0.02, y: 0.4, w: 0.02, h: 0.03) }
+        XCTAssertFalse(PhotoAnalysis.analyze(photo(), Detections(text: sign)).whole)
+    }
+
+    /// Notes from build 135 have no bodies, animals, objects or text: they still read.
+    func testEarlierNotesStillRead() throws {
+        let json = #"{"faces":[{"x":0.1,"y":0.2,"w":0.1,"h":0.1,"confidence":1,"sharpness":50}],"saliency":[],"columns":0,"rows":0,"edges":[]}"#
+        let d = try JSONDecoder().decode(Detections.self, from: Data(json.utf8))
+        XCTAssertEqual(d.faces.count, 1)
+        XCTAssertTrue(d.bodies.isEmpty && d.animals.isEmpty && d.objects.isEmpty && d.text.isEmpty)
+        let full = Detections(bodies: [Thing(x: 0.1, y: 0.1, w: 0.2, h: 0.5)],
+                              animals: [Thing(x: 0.5, y: 0.5, w: 0.2, h: 0.2, label: "Cat")])
+        let back = try JSONDecoder().decode(Detections.self, from: JSONEncoder().encode(full))
+        XCTAssertEqual(back, full)
     }
 }

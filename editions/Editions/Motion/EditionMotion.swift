@@ -841,25 +841,53 @@ final class EditionMotion {
             openGallery(k)
         }
         guard gallery != nil else { return }
-        galleryZoom = Self.clampZoom(magnification)
+        galleryZoom = clampedZoom(magnification)
     }
 
-    static func clampZoom(_ z: Double) -> Double {
-        min(Motion.galleryZoomMax, max(Motion.galleryZoomMin, z))
+    /// The photo in gallery mode as it's framed (before the zoom and move): its frame and drift pose.
+    private func galleryPhoto() -> (frame: PhotoFrame, pose: Motion.Pose)? {
+        guard let s = story, let k = gallery, s.imgs.indices.contains(k) else { return nil }
+        let f = Framing.frame(PhotoLab.shared.photo(s.imgs[k]), on: screen)
+        let pose: Motion.Pose = (k == 0 ? leadPose : nil) ?? .still
+        return (f, pose)
     }
 
-    /// Keeps the zoomed photo's middle part on screen: it can't be moved further than half its size.
+    /// Gallery mode's zoom: out to the whole photo on the screen (feedback #2), in to `galleryZoomMax`.
+    func clampedZoom(_ z: Double) -> Double {
+        var least: Double = Motion.galleryZoomMin
+        if let g = galleryPhoto() {
+            let w: Double = g.frame.width * g.pose.s, h: Double = g.frame.height * g.pose.s
+            least = min(1, min(screen.width / w, screen.height / h))
+        }
+        return min(Motion.galleryZoomMax, max(least, z))
+    }
+
+    /// Keeps the photo where it can be seen: one bigger than the screen covers it (no black past its edges);
+    /// one smaller stays wholly on it.
     func settleGallery() {
+        guard let g = galleryPhoto() else { return }
         let z: Double = galleryZoom
-        let maxX: Double = screen.width * z / 2
-        let maxY: Double = screen.height * z / 2
-        let x: Double = min(maxX, max(-maxX, Double(galleryPan.width)))
-        let y: Double = min(maxY, max(-maxY, Double(galleryPan.height)))
-        if x != Double(galleryPan.width) || y != Double(galleryPan.height) {
+        let f = g.frame
+        let W: Double = screen.width, H: Double = screen.height
+        let w: Double = f.width * g.pose.s * z, h: Double = f.height * g.pose.s * z
+        // The photo's middle before the move, zoomed about the middle of the screen.
+        let cx: Double = W / 2 + (f.x + f.width / 2 + g.pose.x - W / 2) * z
+        let cy: Double = H / 2 + (f.y + f.height / 2 + g.pose.y - H / 2) * z
+        let x: Double = Self.within(Double(galleryPan.width), middle: cx, size: w, screen: W)
+        let y: Double = Self.within(Double(galleryPan.height), middle: cy, size: h, screen: H)
+        if abs(x - Double(galleryPan.width)) > 0.5 || abs(y - Double(galleryPan.height)) > 0.5 {
             withAnimation(.easeOut(duration: 0.2)) {
                 galleryPan = CGSize(width: x, height: y)
             }
         }
+    }
+
+    /// A move along one side, limited so the photo (`size` long, its middle at `middle` before the move)
+    /// covers the screen if it's longer, or stays on it if it's shorter.
+    static func within(_ move: Double, middle: Double, size: Double, screen: Double) -> Double {
+        let a: Double = screen - size / 2, b: Double = size / 2
+        let lo: Double = min(a, b) - middle, hi: Double = max(a, b) - middle
+        return min(hi, max(lo, move))
     }
 
     /// A photo stop the reader went back up past can catch them again.

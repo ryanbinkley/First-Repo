@@ -602,6 +602,18 @@ final class EditionMotion {
 
     // MARK: - Feedback
 
+    /// The photo on screen, for a feedback note: the open story's (gallery mode's, or the one behind the text),
+    /// or the edition's.
+    func feedbackPhoto() -> Photo? {
+        if let s = story {
+            let k: Int = gallery ?? storyPhoto
+            return s.imgs.indices.contains(k) ? s.imgs[k] : nil
+        }
+        guard stories.indices.contains(idx) else { return nil }
+        let s = stories[idx]
+        return s.imgs.indices.contains(photo) ? s.imgs[photo] : nil
+    }
+
     /// Where the app is, for a feedback note: the story and photo on screen, how the photo is framed and what
     /// part of it shows, the scroll, and gallery mode's zoom. Enough to find the case again and see why the
     /// photo was framed as it was.

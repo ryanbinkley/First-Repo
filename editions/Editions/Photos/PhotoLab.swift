@@ -19,6 +19,8 @@ final class PhotoLab {
 
     /// Photos with what the analysis found, by address.
     private(set) var analyzed: [String: Photo] = [:]
+    /// What Vision found in each, for feedback notes (to replay the analysis exactly).
+    @ObservationIgnored private(set) var found: [String: Detections] = [:]
     @ObservationIgnored private var queue: [Photo] = []
     @ObservationIgnored private var queued: Set<String> = []
     @ObservationIgnored private var running = false
@@ -67,8 +69,9 @@ final class PhotoLab {
     private func work() async {
         while !queue.isEmpty {
             let p = queue.removeFirst()
-            if let found = await Self.detections(for: p) {
-                analyzed[p.src] = PhotoAnalysis.analyze(p, found)
+            if let detections = await Self.detections(for: p) {
+                found[p.src] = detections
+                analyzed[p.src] = PhotoAnalysis.analyze(p, detections)
             }
             queued.remove(p.src)
         }

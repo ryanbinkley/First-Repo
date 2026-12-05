@@ -52,6 +52,9 @@ struct FeedbackItem: Codable, Identifiable {
     var context: [Line]
     /// The issue it became in the feedback repo, once sent.
     var issue: Int?
+    /// What Vision found in the photo on screen (adn.com photos only): with the caption, enough to replay the
+    /// analysis exactly, whatever phone the note came from.
+    var detections: Detections?
 
     static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
@@ -85,6 +88,9 @@ struct FeedbackItem: Codable, Identifiable {
             md += "| \(Self.cell(line.key)) | \(Self.cell(line.value)) |\n"
         }
         md += "\n</details>\n\nFiles: [\(folder)](https://github.com/\(repo)/tree/main/\(folder))\n"
+        if detections != nil {
+            md += "\nWhat the phone found in the photo is in feedback.json (`detections`), to replay the analysis.\n"
+        }
         return md
     }
 
@@ -255,7 +261,7 @@ final class FeedbackStore {
         items = out.sorted { $0.date < $1.date }
     }
 
-    func add(note: String, context: [FeedbackItem.Line], screenshot: UIImage?) {
+    func add(note: String, context: [FeedbackItem.Line], screenshot: UIImage?, detections: Detections?) {
         let date = Date()
         let phone: String = Tester.phone
         let local = DateFormatter()
@@ -264,7 +270,7 @@ final class FeedbackStore {
         let item = FeedbackItem(id: Self.stamp(date) + "-" + phone, date: date, local: local.string(from: date),
                                 timeZone: TimeZone.current.identifier, from: Tester.name, phone: phone,
                                 device: Tester.device, system: Tester.system, app: Tester.app,
-                                note: note, context: context, issue: nil)
+                                note: note, context: context, issue: nil, detections: detections)
         let dir = folder.appendingPathComponent(item.id, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if let png = screenshot?.pngData() {
@@ -390,6 +396,7 @@ struct FeedbackDraft: Identifiable {
     let id = UUID()
     let screenshot: UIImage?
     let context: [FeedbackItem.Line]
+    let detections: Detections?
 }
 
 /// The button, in the bottom-right corner over everything.
@@ -424,12 +431,13 @@ struct FeedbackButton: View {
     /// Notes where the app is, hides the button, and takes the picture once it's gone from the screen.
     private func capture() {
         let context = motion.feedbackContext()
+        let found: Detections? = motion.feedbackPhoto().flatMap { PhotoLab.shared.found[$0.src] }
         hidden = true
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 80_000_000)
             let shot = Feedback.captureScreen()
             hidden = false
-            draft = FeedbackDraft(screenshot: shot, context: context)
+            draft = FeedbackDraft(screenshot: shot, context: context, detections: found)
         }
     }
 }
@@ -513,7 +521,7 @@ struct FeedbackSheet: View {
 
     private func save() {
         Tester.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        feedback.add(note: note, context: draft.context, screenshot: draft.screenshot)
+        feedback.add(note: note, context: draft.context, screenshot: draft.screenshot, detections: draft.detections)
         dismiss()
         Task { @MainActor in
             await FeedbackStore.shared.sendPending()

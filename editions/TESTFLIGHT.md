@@ -3,6 +3,16 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 5, 2026**: the look of the mockup, in adn.com's type. Every kind of text uses adn.com's
+  fonts and sizes as its story pages set them: PT Serif for section labels, headlines, subheads, captions,
+  author bios and lists; Lato for story text, bylines and dates (both under the SIL Open Font License,
+  bundled with the app). The masthead is adn.com's logo. The edition card is the mockup's: summary in two
+  lines, a rule, reading time and photos, then Save, Clip (a paperclip) and Read, 40 points above the
+  bottom of the screen; saved turns gold and clipped blue. Anchorage stories come first, then the rest of
+  Alaska, then national and wire stories, opinion last. A story opens on one card, heading and opening
+  paragraphs together, with Save and Clip pills between rules; captions sit on dark glass in the photo
+  gaps, rise with the text, stop near the bottom and fade as the next card comes over them. The top of the
+  screen darkens in a story so text doesn't run under the clock.
 - **0.1, Dec. 4, 2026**: More of today (and the Saved and Clippings editions) open on their first story;
   in the build before, they could open on their end card.
 - **0.1, Dec. 4, 2026**: real stories. The app reads adn.com's public feed when it opens: the Morning

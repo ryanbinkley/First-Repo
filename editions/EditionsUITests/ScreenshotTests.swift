@@ -14,6 +14,8 @@ final class ScreenshotTests: XCTestCase {
 
         let first = app.staticTexts["story-title-0"]
         XCTAssertTrue(first.waitForExistence(timeout: 15), "The edition's first story didn't appear")
+        XCTAssertFalse(app.staticTexts["missing-fonts"].exists,
+                       "adn.com's fonts didn't load: \(app.staticTexts["missing-fonts"].label)")
         // The card sits in the lower part of the screen, under the photo (the mockup: its top 340 points above
         // the bottom), so the headline can't be up under the masthead.
         XCTAssertGreaterThan(first.frame.minY, app.frame.height * 0.4,

@@ -35,6 +35,16 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         # Keep the approved look when built with the iOS 26 SDK (no Liquid Glass for now).
         UIDesignRequiresCompatibility: true
+        # adn.com's fonts (Editions/Fonts, SIL Open Font License).
+        UIAppFonts:
+          - PTSerif-Regular.ttf
+          - PTSerif-Bold.ttf
+          - PTSerif-Italic.ttf
+          - PTSerif-BoldItalic.ttf
+          - Lato-Regular.ttf
+          - Lato-Bold.ttf
+          - Lato-Italic.ttf
+          - Lato-BoldItalic.ttf
     settings:
       base:
         PRODUCT_NAME: Editions

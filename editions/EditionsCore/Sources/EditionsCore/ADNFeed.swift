@@ -49,17 +49,32 @@ public enum ADNFeed {
         stories(from: try items(data), year: year)
     }
 
-    /// The editions from the feed: the morning edition is the newest `Reader.editionSize` stories with a
-    /// photo; "more of today" is the rest, in the feed's order.
+    /// The editions from the feed: the morning edition is `Reader.editionSize` stories with a photo, Anchorage
+    /// first (see `rank`), newest first within each rank; "more of today" is the rest, in the same order.
     public static func feed(_ data: Data, year: Int = ADNFeed.currentYear()) throws -> Feed {
         feed(from: try stories(data, year: year))
     }
 
     public static func feed(from stories: [Story]) -> Feed {
-        let withPhotos = stories.filter { !$0.imgs.isEmpty }
-        let morning = Array(withPhotos.prefix(Reader.editionSize))
+        let ranked = stories.enumerated()
+            .sorted { a, b in
+                let ra = rank(a.element), rb = rank(b.element)
+                return ra != rb ? ra < rb : a.offset < b.offset
+            }
+            .map(\.element)
+        let morning = Array(ranked.filter { !$0.imgs.isEmpty }.prefix(Reader.editionSize))
         let ids = Set(morning.map(\.id))
-        return Feed(morning: morning, moreOfToday: stories.filter { !ids.contains($0.id) })
+        return Feed(morning: morning, moreOfToday: ranked.filter { !ids.contains($0.id) })
+    }
+
+    /// Where a story goes in an edition: Anchorage (0), the rest of Alaska and the paper's other local
+    /// sections (1), national and world news and wire stories (2), opinion (3).
+    public static func rank(_ story: Story) -> Int {
+        let (section, sub) = sections(story.link)
+        if section == "opinions" { return 3 }
+        if section == "nation-world" || Pattern.wire.firstMatch(story.byline) != nil { return 2 }
+        if section == "alaska-news" && sub == "anchorage" { return 0 }
+        return 1
     }
 
     public static func currentYear() -> Int { Calendar(identifier: .gregorian).component(.year, from: Date()) }
@@ -212,7 +227,15 @@ public enum ADNFeed {
 
     // MARK: - Bylines and the author card
 
+    /// The byline as shown: empty when it has no letters (the feed sometimes carries placeholders like
+    /// "123 123"), its spaces tidied.
+    static func cleanByline(_ creator: String) -> String {
+        let by = HTML.unescape(creator).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return by.contains(where: \.isLetter) ? by : ""
+    }
+
     static func splitByline(_ by: String) -> (names: [String], outlet: String) {
+        let by = cleanByline(by)
         var parts = by.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         var outlet = ""
         if parts.count > 1, Pattern.outlet.firstMatch(parts[parts.count - 1]) != nil {
@@ -222,7 +245,7 @@ public enum ADNFeed {
         }
         let names = parts.flatMap { $0.components(separatedBy: " and ") }
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+            .filter { $0.contains(where: \.isLetter) }
         return (names, outlet)
     }
 
@@ -246,7 +269,7 @@ public enum ADNFeed {
                 }
             }
         }
-        let byline = HTML.unescape(creator)
+        let byline = cleanByline(creator)
         if people.isEmpty { return (nil, paras, byline) }
         return (AuthorCard(label: people.count > 1 ? "About the authors" : "About the author", people: people),
                 paras, byline)
@@ -430,6 +453,8 @@ struct Pattern: @unchecked Sendable {
     static let separator = Pattern(#"[-–—_*\s]+"#)
     static let credit = Pattern(#"\(([^()]*)\)\s*$"#)
     static let violent = Pattern(#"\b(killed|died|death|dead|murder\w*|shooting|shot|homicide|fatal|execution|assault|rape|manslaughter|victim\w*)\b"#)
+    /// News services whose stories adn.com runs: national news, after the paper's own.
+    static let wire = Pattern(#"Associated Press|Washington Post|New York Times|Bloomberg|Reuters|Wall Street Journal|Los Angeles Times"#, [.caseInsensitive])
     static let outlet = Pattern(#"Associated Press|Washington Post|New York Times|Alaska Beacon|Bloomberg|Reuters|Wall Street Journal|Los Angeles Times|Special to|Daily News|Public Media"#, [.caseInsensitive])
     static let storyLink = Pattern(#"^https://www\.adn\.com/.+/\d{4}/\d{2}/\d{2}/"#)
     static let date = Pattern(#"/(\d{4}/\d{2}/\d{2})/"#)

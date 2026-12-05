@@ -250,4 +250,40 @@ final class ADNFeedTests: XCTestCase {
         XCTAssertEqual(stories[0].related.items.map(\.title), ["Orchestra rehearses"])
         XCTAssertEqual(stories[0].related.items[0].why, "section")
     }
+
+    func testAnchorageFirst() throws {
+        let items = [
+            Self.item("opinions/2026/12/04/made-up-column/", title: "A made-up column", paras: Self.plainParas,
+                      imgs: [(0, "Made up.")]),
+            Self.item("nation-world/2026/12/04/made-up-national/", title: "A made-up national story",
+                      creator: "Pat Example, Associated Press", paras: Self.plainParas, imgs: [(0, "Made up.")]),
+            Self.item("alaska-news/2026/12/04/made-up-wire-alaska/", title: "A made-up wire story from Alaska",
+                      creator: "Lee Example, Associated Press", paras: Self.plainParas, imgs: [(0, "Made up.")]),
+            Self.item("sports/2026/12/04/made-up-game/", title: "A made-up game", paras: Self.plainParas,
+                      imgs: [(0, "Made up.")]),
+            Self.item("alaska-news/anchorage/2026/12/04/made-up-assembly/", title: "A made-up Assembly story",
+                      paras: Self.plainParas, imgs: [(0, "Made up.")]),
+            Self.item("alaska-news/anchorage/2026/12/04/made-up-no-photo/", title: "A made-up story without a photo",
+                      paras: Self.plainParas),
+        ]
+        let stories = try ADNFeed.stories(Self.rss(items), year: 2026)
+        XCTAssertEqual(stories.map(ADNFeed.rank), [3, 2, 2, 1, 0, 0])
+        let feed = ADNFeed.feed(from: stories)
+        XCTAssertEqual(feed.morning.map(\.title), ["A made-up Assembly story", "A made-up game",
+                                                   "A made-up national story", "A made-up wire story from Alaska",
+                                                   "A made-up column"])
+        XCTAssertEqual(feed.moreOfToday.map(\.title), ["A made-up story without a photo"])
+    }
+
+    func testBylinesWithoutLetters() throws {
+        let items = [
+            Self.item("alaska-news/2026/12/04/made-up-a/", title: "A", creator: "123 123", paras: Self.plainParas),
+            Self.item("alaska-news/2026/12/04/made-up-b/", title: "B", creator: "Pat  Example and 42", paras: Self.plainParas),
+        ]
+        let stories = try ADNFeed.stories(Self.rss(items), year: 2026)
+        XCTAssertEqual(stories[0].byline, "")
+        XCTAssertNil(stories[0].author)
+        XCTAssertEqual(stories[1].byline, "Pat Example and 42")
+        XCTAssertEqual(stories[1].author?.people.map(\.name), ["Pat Example"])
+    }
 }

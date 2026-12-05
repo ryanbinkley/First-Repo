@@ -31,6 +31,17 @@ struct EditionView: View {
                     Loading()
                         .transition(.opacity)
                 }
+                #if DEBUG
+                // For the UI test: the app's fonts didn't load (a missing file or a wrong name).
+                if !TextStyle.missingFonts.isEmpty {
+                    Text("Missing fonts: " + TextStyle.missingFonts.joined(separator: ", "))
+                        .foregroundStyle(.white)
+                        .padding(8)
+                        .background(Color.red)
+                        .padding(.top, 200)
+                        .accessibilityIdentifier("missing-fonts")
+                }
+                #endif
             }
             .animation(.easeOut(duration: 0.3), value: store.loading)
             .ignoresSafeArea()
@@ -51,8 +62,7 @@ struct Loading: View {
             ProgressView()
                 .tint(.white)
             Text("Getting today’s stories…")
-                .font(.system(.subheadline))
-                .foregroundStyle(.white.opacity(0.85))
+                .textStyle(.byline, color: .white.opacity(0.85))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black)
@@ -60,24 +70,33 @@ struct Loading: View {
     }
 }
 
-/// "Anchorage Daily News Editions" over the photo, with the edition's name under it.
+/// adn.com's masthead (its logo) with "Editions" beside it, over the photo, and the edition's name under it.
 struct Masthead: View {
     let edition: String
     let top: CGFloat
 
     var body: some View {
-        VStack(spacing: 3) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Anchorage Daily News")
-                    .font(.system(size: 23, weight: .semibold, design: .serif))
+        VStack(spacing: 6) {
+            HStack(alignment: .lastTextBaseline, spacing: 8) {
+                // adn.com's logo is 600 by 44 pixels: 200 points wide, pixel for pixel on a 3x screen.
+                Image("ADNLogo")
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 200)
+                    .alignmentGuide(.lastTextBaseline) { d in d[.bottom] }
+                    .accessibilityLabel("Anchorage Daily News")
                 Text("Editions")
-                    .font(.system(size: 19))
+                    .font(.custom("Lato-Regular", fixedSize: 19))
             }
-            Kicker(text: edition, color: .white.opacity(0.85))
+            Text(edition.uppercased())
+                .font(TextStyle.label.font)
+                .tracking(0.6)
+                .foregroundStyle(.white.opacity(0.85))
         }
         .foregroundStyle(.white)
         .shadow(color: .black.opacity(0.4), radius: 6)
-        .padding(.top, top + 4)
+        .padding(.top, top + 6)
         .padding(.bottom, 18)
         .frame(maxWidth: .infinity)
         .background(LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .top, endPoint: .bottom))
@@ -102,73 +121,116 @@ struct EditionPage: View {
                 .padding(.bottom, 40)
         }
         .frame(width: screen.width, height: screen.height)
+        // The pager lays pages out in the safe area; without this the page sits 16 points low and the card
+        // 24 points from the bottom instead of 40.
+        .ignoresSafeArea()
     }
 }
 
-/// The edition card: section, headline, summary, byline, and the Save and Clip buttons.
+/// The edition card, as in the mockup, in adn.com's type: section, headline, summary (two lines), a rule,
+/// reading time and photos, then Save, Clip and Read. Every card is at least 300 points tall (262 without
+/// a summary), so neighbours line up.
 struct EditionCard: View {
     let story: Story
     let index: Int
     let open: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center) {
-                Kicker(text: story.kicker)
-                Spacer()
-                SaveClipButtons(story: story)
-            }
-            Text(story.title)
-                .font(.system(.title2, design: .serif, weight: .semibold))
-                .foregroundStyle(Theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("story-title-\(index)")
-                .accessibilityAction(named: "Read the story", open)
+        VStack(alignment: .leading, spacing: 0) {
+            Kicker(text: story.kicker)
+            StyledLabel(text: story.title, style: .cardHeadline, color: Theme.ink,
+                        identifier: "story-title-\(index)")
+                // Taps go to the card, which opens the story.
+                .allowsHitTesting(false)
+                .padding(.top, 8)
             if !story.dek.isEmpty {
                 Text(story.dek)
-                    .font(.system(.subheadline))
-                    .foregroundStyle(Theme.body)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .textStyle(.dek, color: Theme.ink)
+                    .lineLimit(2)
+                    .padding(.top, 8)
             }
             Spacer(minLength: 0)
-            Text(byline)
-                .font(.system(.caption))
-                .foregroundStyle(Theme.muted)
+            Rectangle()
+                .fill(Theme.rule)
+                .frame(height: 1)
+                .padding(.top, 12)
+            Text(meta)
+                .textStyle(.byline, color: Theme.gray)
+                .lineLimit(1)
+                .padding(.top, 8)
+            CardButtons(story: story, open: open)
+                .padding(.top, 12)
         }
-        // 300 points with its padding, as in the mockup, or taller for large text; never more than it needs
-        // (without fixedSize, the Spacer stretches the card up the whole screen).
-        .frame(minHeight: 300 - 50, alignment: .topLeading)
+        .padding(EdgeInsets(top: 18, leading: 18, bottom: 16, trailing: 18))
+        // Never taller than it needs (without fixedSize, the Spacer stretches the card up the whole screen).
+        .frame(minHeight: story.dek.isEmpty ? 262 : 300, alignment: .topLeading)
         .fixedSize(horizontal: false, vertical: true)
-        .paperCard()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.paper, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
     }
 
-    private var byline: String {
-        [story.byline, story.mins > 0 ? "\(story.mins) min read" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    /// As in the mockup: "4 min read · 3 photos".
+    private var meta: String {
+        let n = story.imgs.count
+        return "\(story.mins) min read" + (n > 0 ? " · \(n) " + (n == 1 ? "photo" : "photos") : "")
     }
 }
 
-/// Save (to the Saved Edition) and Clip (to the Clippings Edition).
-struct SaveClipButtons: View {
+/// The card's buttons, as in the mockup: Save (gold once saved), Clip (a paperclip, blue once clipped) and
+/// Read.
+struct CardButtons: View {
     @Environment(EditionStore.self) private var store
     let story: Story
+    let open: () -> Void
 
     var body: some View {
         let saved = store.isSaved(story), clipped = store.isClipped(story)
-        HStack(spacing: 14) {
+        HStack(spacing: 8) {
             Button { store.toggleSave(story) } label: {
-                Image(systemName: saved ? "bookmark.fill" : "bookmark")
+                Label(saved ? "Saved" : "Save", systemImage: saved ? "bookmark.fill" : "bookmark")
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
+            .buttonStyle(CardButtonStyle(fill: saved ? Theme.savedFill : .white,
+                                         border: saved ? Theme.savedBorder : Theme.buttonBorder,
+                                         ink: saved ? Theme.savedInk : Theme.buttonInk))
             .accessibilityLabel(saved ? "Saved. Take it out of your Saved Edition" : "Save to your Saved Edition")
             Button { store.toggleClip(story) } label: {
-                Image(systemName: clipped ? "scissors.circle.fill" : "scissors")
+                Image(systemName: "paperclip")
+                    .frame(width: 44, height: 44)
             }
+            .buttonStyle(CardButtonStyle(fill: clipped ? Theme.clipFill : .white,
+                                         border: clipped ? Theme.clipInk : Theme.buttonBorder,
+                                         ink: clipped ? Theme.clipInk : Theme.buttonInk))
             .accessibilityLabel(clipped ? "Clipped. Take it out of your Clippings Edition" : "Clip to your Clippings Edition")
+            Button(action: open) {
+                HStack(spacing: 6) {
+                    Text("Read")
+                    Image(systemName: "arrow.right")
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(CardButtonStyle(fill: Theme.readFill, border: Theme.readFill, ink: .white))
+            .accessibilityLabel("Read the story")
         }
-        .font(.system(.body))
-        .foregroundStyle(Theme.link)
-        .buttonStyle(.plain)
+        .labelStyle(.titleAndIcon)
+    }
+}
+
+/// A rounded button on a card: 10-point corners, a hairline border, Lato bold.
+struct CardButtonStyle: ButtonStyle {
+    let fill: Color
+    let border: Color
+    let ink: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(TextStyle.button.font)
+            .foregroundStyle(ink)
+            .background(fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(border, lineWidth: 1))
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
@@ -180,12 +242,10 @@ struct EditionEnd: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Kicker(text: store.title)
-            Text(store.stories.isEmpty ? "Nothing here yet." : "That’s the \(store.title).")
-                .font(.system(.title2, design: .serif, weight: .semibold))
-                .foregroundStyle(Theme.ink)
+            StyledLabel(text: store.stories.isEmpty ? "Nothing here yet." : "That’s the \(store.title).",
+                        style: .listHeading, color: Theme.black)
             Text("Swipe back to look again, or go on:")
-                .font(.system(.subheadline))
-                .foregroundStyle(Theme.body)
+                .textStyle(.byline, color: Theme.gray)
             if store.kind != .moreOfToday {
                 endButton("More of today") { store.showMoreOfToday() }
             }
@@ -199,8 +259,7 @@ struct EditionEnd: View {
                 endButton("Back to the Morning Edition") { store.startMorning() }
             }
             Text(sourceNote)
-                .font(.system(.footnote))
-                .foregroundStyle(Theme.muted)
+                .textStyle(.byline, color: Theme.gray)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
         }
@@ -209,6 +268,7 @@ struct EditionEnd: View {
         .padding(.bottom, 40)
         .frame(width: screen.width, height: screen.height, alignment: .bottom)
         .background(Color.black)
+        .ignoresSafeArea()
     }
 
     /// Where the stories came from.
@@ -240,7 +300,7 @@ struct EditionEnd: View {
                 Image(systemName: "chevron.right")
                     .accessibilityHidden(true)
             }
-            .font(.system(.body, weight: .semibold))
+            .font(TextStyle.listItem.variant(bold: true, italic: false).font)
             .foregroundStyle(Theme.link)
             .padding(.vertical, 10)
             .contentShape(Rectangle())

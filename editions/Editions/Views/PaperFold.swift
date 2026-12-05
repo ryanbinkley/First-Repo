@@ -17,8 +17,8 @@ struct PaperFold<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     private static var paperBack: Color { Color(hex: 0xF1F0EB) }
-    /// The mockup's perspective: 1400 points away.
-    private static let distance: Double = 1400
+    /// The mockup's perspective: 1400 points away. (Computed: a generic type can't store a static.)
+    private static var distance: Double { 1400 }
 
     var body: some View {
         let angles = Motion.foldAngles(fold.amount)

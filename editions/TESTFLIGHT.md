@@ -3,6 +3,18 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 5, 2026 (motion)**: the mockup's motion, played under the finger. On the edition the card
+  in the middle is the mockup's 244 by 300, with the stories either side waiting small at the screen's
+  edges, lower down; dragging sideways moves them all along the arc while the next story's photo fades
+  in; let go past 30% of the screen (or flick) and it carries on, less and it springs back. Tap a side card
+  to move to it. Photos drift slowly and the edition moves to a story's next photo every 8 seconds. The
+  masthead shows where you are ("3 of 8") and links to the Saved and Clippings editions; a line of
+  segments along the bottom shows the edition (saved stories gold). Swipe up on the card (or tap it, or
+  Read) and it stretches open into the story under your finger, as the masthead blurs away; pull the story
+  down past its top and it folds back into its card. Swipe sideways in a story for the next or previous
+  one: its card arcs in and you land on the edition at it. The Rabbit Hole comes up folded and opens, the
+  page rests a second with it in the middle of the screen, and reading on folds it away, fades to black
+  and lands on the edition's next story.
 - **0.1, Dec. 5, 2026**: the look of the mockup, in adn.com's type. Every kind of text uses adn.com's
   fonts and sizes as its story pages set them: PT Serif for section labels, headlines, subheads, captions,
   author bios and lists; Lato for story text, bylines and dates (both under the SIL Open Font License,

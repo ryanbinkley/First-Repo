@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct EditionsApp: App {
     @State private var store: EditionStore
+    @State private var motion: EditionMotion
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -18,13 +19,16 @@ struct EditionsApp: App {
         } else {
             defaults = .standard
         }
-        _store = State(initialValue: EditionStore(feed: DemoStories.feed, defaults: defaults, live: !demo))
+        let store = EditionStore(feed: DemoStories.feed, defaults: defaults, live: !demo)
+        _store = State(initialValue: store)
+        _motion = State(initialValue: EditionMotion(store: store))
     }
 
     var body: some Scene {
         WindowGroup {
-            EditionView()
+            EditionScreen()
                 .environment(store)
+                .environment(motion)
                 .preferredColorScheme(.dark)
                 .task { await store.loadLive() }
         }

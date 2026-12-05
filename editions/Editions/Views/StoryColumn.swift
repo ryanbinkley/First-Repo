@@ -1,118 +1,50 @@
 import EditionsCore
 import SwiftUI
 
-/// A story: its photos stay behind while the text scrolls over them in paper cards. Between passages, a gap the
-/// height of the screen (less `nextAt`) lets the next photo show. At the end, the author card, then The Rabbit
-/// Hole. Pulling down past the top goes back to the edition, as in the mockup (no close button).
+/// The story's scrolling column: room above the first card (the lead, where the story folds back into its
+/// edition card), the story card (heading and opening paragraphs), the text in passages with gaps for the
+/// photos and their captions, the author card, The Rabbit Hole three-quarters of a screen further on, and a
+/// screen and a bit after it to read on into the next story. Each card reports where it is in the column, for
+/// the photo behind, the reading progress and The Rabbit Hole's rest and fold.
 ///
-/// The type is adn.com's (see `TextStyle`). Still to come: the mockup's lead from the edition card, the photo's
-/// zoom-out in the gaps and the rest at The Rabbit Hole.
-struct StoryView: View {
-    @Environment(EditionStore.self) private var store
-    @State private var story: Story
-    @State private var photoIndex = 0
-    @State private var gapTops: [Int: Double] = [:]
-    @State private var closing = false
-    let onClose: () -> Void
-
-    init(story: Story, onClose: @escaping () -> Void) {
-        _story = State(initialValue: story)
-        self.onClose = onClose
-    }
-
-    var body: some View {
-        GeometryReader { outer in
-            let insets = outer.safeAreaInsets
-            let screen = ScreenSize(width: outer.size.width + insets.leading + insets.trailing,
-                                    height: outer.size.height + insets.top + insets.bottom)
-            ZStack {
-                PhotoView(photo: photo(photoIndex), screen: screen)
-                    .id(photoIndex)
-                    .transition(.opacity)
-                ScrollView {
-                    StoryColumn(story: story, screen: screen, gapMoved: { k, top in
-                        gapTops[k] = top
-                        updatePhoto(screenHeight: screen.height)
-                    }, openStory: openStory)
-                }
-                .id(story.id)
-                .scrollIndicators(.hidden)
-                .onScrollGeometryChange(for: Double.self) { geo in
-                    Double(geo.contentOffset.y + geo.contentInsets.top)
-                } action: { _, pulled in
-                    if pulled < -90 { close() }
-                }
-                .onScrollGeometryChange(for: Double.self) { geo in
-                    Double((geo.contentOffset.y + geo.containerSize.height / 2) / max(1, geo.contentSize.height))
-                } action: { _, progress in
-                    store.readProgress(story, progress)
-                }
-                // The top of the screen darkens, so text passing under the status bar fades out rather than
-                // running into it.
-                VStack(spacing: 0) {
-                    LinearGradient(stops: [.init(color: .black.opacity(0.85), location: 0),
-                                           .init(color: .black.opacity(0.55), location: 0.45),
-                                           .init(color: .clear, location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                        .frame(height: insets.top + 56)
-                    Spacer(minLength: 0)
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-            .animation(.easeInOut(duration: 0.45), value: photoIndex)
-            .ignoresSafeArea()
-        }
-        .background(Color.black)
-        .accessibilityAction(.escape) { close() }
-    }
-
-    private func photo(_ k: Int) -> Photo? {
-        story.imgs.indices.contains(k) ? story.imgs[k] : story.imgs.first
-    }
-
-    /// The photo behind is the one whose gap has come a quarter of the way up the screen.
-    private func updatePhoto(screenHeight: Double) {
-        let shown = gapTops.filter { $0.value < screenHeight * 0.75 }.map(\.key).max() ?? 0
-        if shown != photoIndex { photoIndex = shown }
-    }
-
-    private func openStory(_ next: Story) {
-        gapTops = [:]
-        photoIndex = 0
-        story = next
-    }
-
-    private func close() {
-        guard !closing else { return }
-        closing = true
-        onClose()
-    }
-}
-
-/// The scrolling column: the story card (heading and opening paragraphs), the text in passages with gaps for
-/// the photos and their captions, the author card and The Rabbit Hole.
-private struct StoryColumn: View {
+/// It only changes with the story: what moves as it scrolls (the first card hiding, The Rabbit Hole folding)
+/// is in small views of its own.
+struct StoryColumn: View, Equatable {
+    @Environment(EditionMotion.self) private var motion
     let story: Story
     let screen: ScreenSize
-    let gapMoved: (Int, Double) -> Void
-    let openStory: (Story) -> Void
+    let leadSpace: Double
+
+    static let space = "story-column"
+
+    static func == (a: StoryColumn, b: StoryColumn) -> Bool {
+        a.story.id == b.story.id && a.screen == b.screen && a.leadSpace == b.leadSpace
+    }
 
     var body: some View {
         let geometry = StoryGeometry(screen: screen)
         let passages = Self.passages(story)
         VStack(spacing: 0) {
-            Color.clear.frame(height: FrameLayout.story(screen).cardTop)
+            Color.clear.frame(height: leadSpace)
             ForEach(passages.indices, id: \.self) { k in
-                StoryCard(story: k == 0 ? story : nil, paragraphs: passages[k])
-                    .zIndex(1)
-                if k < passages.count - 1 {
-                    PhotoGap(photo: story.imgs.indices.contains(k) ? story.imgs[k] : nil, screen: screen,
-                             height: geometry.gapTotal) { top in
-                        // Each photo has its gap: the lead photo's comes after the opening, so it shows
-                        // again there, whole.
-                        gapMoved(k, top)
+                Group {
+                    if k == 0 {
+                        FirstCard(story: story, paragraphs: passages[0])
+                    } else {
+                        StoryCard(story: nil, paragraphs: passages[k])
                     }
+                }
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .named(StoryColumn.space))
+                } action: { frame in
+                    motion.report(.card(k), frame)
+                }
+                .zIndex(1)
+                if k < passages.count - 1 {
+                    // Each photo has its gap: the lead photo's comes after the opening, so it shows again
+                    // there, whole.
+                    PhotoGap(photo: story.imgs.indices.contains(k) ? story.imgs[k] : nil, screen: screen,
+                             height: geometry.gapTotal)
                 }
             }
             if let author = story.author, !author.people.isEmpty {
@@ -121,10 +53,11 @@ private struct StoryColumn: View {
                     .zIndex(1)
             }
             Color.clear.frame(height: geometry.endGap)
-            RabbitHoleCard(related: story.related, openStory: openStory)
-            Color.clear.frame(height: screen.height * 0.45)
+            RabbitHoleSlot(story: story, screen: screen)
+            Color.clear.frame(height: screen.height + 40)
         }
         .padding(.horizontal, Theme.sideMargin)
+        .coordinateSpace(.named(StoryColumn.space))
     }
 
     /// The story's paragraphs split at its photo breaks.
@@ -140,11 +73,28 @@ private struct StoryColumn: View {
     }
 }
 
+/// The story's first card, hidden while the reader is in the lead above it, where it's drawn as the card
+/// stretching between the edition and the story.
+struct FirstCard: View {
+    @Environment(EditionMotion.self) private var motion
+    let story: Story
+    let paragraphs: [[Run]]
+
+    var body: some View {
+        StoryCard(story: story, paragraphs: paragraphs)
+            .opacity(motion.hideHead ? 0 : 1)
+    }
+}
+
 /// A card of the story's text. The first also carries the heading, as one piece (the mockup's story card):
 /// section, headline, summary, then between rules the byline and reading time with Save and Clip.
-private struct StoryCard: View {
+struct StoryCard: View, Equatable {
     let story: Story?
     let paragraphs: [[Run]]
+
+    static func == (a: StoryCard, b: StoryCard) -> Bool {
+        a.story?.id == b.story?.id && a.paragraphs == b.paragraphs
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -301,7 +251,6 @@ private struct PhotoGap: View {
     let photo: Photo?
     let screen: ScreenSize
     let height: Double
-    let moved: (Double) -> Void
     @State private var top: Double = 10_000
     @State private var captionHeight: Double = 80
 
@@ -318,7 +267,6 @@ private struct PhotoGap: View {
                 Double(proxy.frame(in: .global).minY)
             } action: { y in
                 top = y
-                moved(y)
             }
             .overlay(alignment: .top) {
                 if let photo, !caption(photo).isEmpty {
@@ -419,16 +367,21 @@ private struct AuthorCardView: View {
 }
 
 /// The Rabbit Hole: stories to read next, set as adn.com sets its lists (a PT Serif bold heading, stories in
-/// PT Serif). One the app has opens here; others open on adn.com.
-private struct RabbitHoleCard: View {
+/// PT Serif). One the app has opens in place of this story; others open on adn.com. Without `open` it's a
+/// picture of itself (the copies The Rabbit Hole folds). The heading is a Text, not a StyledLabel, so the
+/// copies drawn in the fold (3D effects and UIKit views don't mix well) are exactly the same.
+struct RabbitHoleFace: View {
     @Environment(EditionStore.self) private var store
     @Environment(\.openURL) private var openURL
     let related: Related
-    let openStory: (Story) -> Void
+    var open: ((Story) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            StyledLabel(text: "The Rabbit Hole", style: .listHeading, color: Theme.black, isHeader: true)
+            Text("The Rabbit Hole")
+                .font(TextStyle.listHeading.font)
+                .foregroundStyle(Theme.black)
+                .accessibilityAddTraits(.isHeader)
             Text(subhead)
                 .textStyle(.byline, color: Theme.gray)
                 .padding(.top, 4)
@@ -437,8 +390,8 @@ private struct RabbitHoleCard: View {
                 let item = related.items[k]
                 Button {
                     if let next = store.story(item.id) {
-                        openStory(next)
-                    } else if let url = URL(string: item.href) {
+                        open?(next)
+                    } else if open != nil, let url = URL(string: item.href) {
                         openURL(url)
                     }
                 } label: {
@@ -461,6 +414,7 @@ private struct RabbitHoleCard: View {
             }
         }
         .paperCard(padding: EdgeInsets(top: 18, leading: 20, bottom: 8, trailing: 20))
+        .allowsHitTesting(open != nil)
     }
 
     /// Why these stories, as in the mockup.
@@ -471,5 +425,43 @@ private struct RabbitHoleCard: View {
         if why.contains("topic") { return "More on this topic today" }
         if !related.sub.isEmpty { return related.sub }
         return related.head.isEmpty ? "Also on adn.com today" : related.head
+    }
+}
+
+/// The Rabbit Hole in the column. The one thing in the app that folds (the owner, round 26): coming up from
+/// the bottom of the screen it arrives as a folded square and opens, left to right and then top to bottom,
+/// all open as it reaches the middle of the screen, where the page rests for a second; read on, and it folds
+/// away at the top as the screen goes dark.
+struct RabbitHoleSlot: View {
+    @Environment(EditionMotion.self) private var motion
+    let story: Story
+    let screen: ScreenSize
+
+    var body: some View {
+        let fold = currentFold
+        RabbitHoleFace(related: story.related, open: { next in motion.openRelated(next) })
+            .opacity(fold == nil ? 1 : 0)
+            .allowsHitTesting(fold == nil)
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .named(StoryColumn.space))
+            } action: { frame in
+                motion.report(.end, frame)
+            }
+            .overlay(alignment: .topLeading) {
+                if let fold, let end = motion.layout.end {
+                    PaperFold(fold: fold, width: Double(end.width), height: Double(end.height)) {
+                        RabbitHoleFace(related: story.related)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+    }
+
+    /// The fold for where The Rabbit Hole is on screen, or nil while it's flat.
+    private var currentFold: Motion.Fold? {
+        guard let end = motion.layout.end else { return nil }
+        let top: Double = Double(end.minY) - motion.sy
+        return Motion.rabbitHoleFold(top: top, height: Double(end.height), on: screen, storyTop: motion.storyTop)
     }
 }

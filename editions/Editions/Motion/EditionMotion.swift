@@ -1,0 +1,737 @@
+import EditionsCore
+import Observation
+import SwiftUI
+
+/// Everything that moves on the edition and in a story, following the mockup's logic (edition-logic.js) step
+/// for step. The positions come from EditionsCore's `Motion`; this holds where things are and plays the
+/// moves:
+///
+/// - The edition: a finger moving sideways drags the cards along their arc (`dx`) and fades in the next
+///   story's photo (`p`); letting go past 30% of the screen, or flicking, finishes the move (`commit`), less
+///   springs back. Tapping a side card moves to it. Photos drift slowly and the edition moves to a story's
+///   next photo every 8 seconds.
+/// - Opening: swiping up on the card pulls the story open under the finger (`op`), as does tapping it. The
+///   card stretches to fill the screen and the story is drawn up inside it.
+/// - Reading (`sy`, the story's scroll): scrolling up into the room above the first card folds the story back
+///   into its card; at the top the reader is on the edition. Sideways swipes move to the next or previous
+///   story, ending on the edition. The Rabbit Hole rests for a second in the middle of the screen, and reading
+///   on past it fades to black and lands on the edition's next story.
+@Observable
+final class EditionMotion {
+    let store: EditionStore
+
+    init(store: EditionStore) {
+        self.store = store
+    }
+
+    // MARK: - The screen
+
+    private(set) var screen = ScreenSize.mockup
+    private(set) var safeTop: Double = 47
+
+    /// The phone's screen, and the room the clock and camera take at its top.
+    func setScreen(_ size: ScreenSize, safeTop top: Double) {
+        if size != screen { screen = size }
+        if top != safeTop { safeTop = top }
+        start()
+    }
+
+    /// The story's column scrolls in the part of the screen below the clock (so SwiftUI adds no room above
+    /// it), drawing over it: a point `c` down the column is `colTop + c - sy` from the top of the screen.
+    /// Positions in `layout` are kept as the mockup measures them, already moved down by `colTop`, so
+    /// one of them is on screen at its value less `sy`.
+    var colTop: Double { safeTop }
+    /// The room above the story's first card in its column.
+    var leadSpace: Double { storyTop + lead - colTop }
+    /// Stories start at the mockup's 56 points from the top, or just under the clock and the camera.
+    var storyTop: Double { max(Motion.storyTop, safeTop + 8) }
+    /// The room above a story's first card (the mockup's tl().open).
+    var lead: Double { Motion.lead(screen, top: storyTop) }
+
+    // MARK: - The edition
+
+    var stories: [Story] { store.stories }
+    var count: Int { store.stories.count }
+    /// The story in the middle of the edition, or `count` for its end.
+    var idx: Int {
+        get { store.page }
+        set { store.page = newValue }
+    }
+
+    /// The story being swiped to, how far (0–1), and where the finger has dragged the cards.
+    private(set) var to: Int?
+    private(set) var p: Double = 0
+    private(set) var dx: Double = 0
+    private(set) var dragging = false
+    /// The pose of the photo coming in.
+    private(set) var inPose: Motion.Pose?
+
+    /// Which of the story's photos is showing on the edition, and each photo's pose. `snapPhotos`: the next
+    /// pose change jumps rather than drifts.
+    private(set) var photo = 0
+    private(set) var poses: [Int: Motion.Pose] = [:]
+    private(set) var snapPhotos = false
+    /// Stories the reader has gone past, for the progress line.
+    private(set) var passed: Set<String> = []
+
+    @ObservationIgnored private var leg: (k: Int, from: Motion.Pose, to: Motion.Pose, at: Date)?
+    @ObservationIgnored private var rng = SystemRandomNumberGenerator()
+    private let animator = Animator()
+    @ObservationIgnored private var driftTimer: Timer?
+    @ObservationIgnored private var rotateTimer: Timer?
+    /// When the finger last let go of a swipe: taps just after one are the swipe ending, not taps.
+    @ObservationIgnored private var lastDrag = Date.distantPast
+
+    /// The black over everything after a story, and whether it changes at once (rather than fading).
+    private(set) var black: Double = 0
+    private(set) var blackSnap = false
+
+    /// Starts the photos drifting and rotating.
+    func start() {
+        guard driftTimer == nil else { return }
+        if poses[photo] == nil, let pose = newPose(idx, photo) {
+            poses[photo] = pose
+            snapPhotos = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+                self?.snapPhotos = false
+                self?.step()
+            }
+        }
+        driftTimer = Timer.scheduledTimer(withTimeInterval: Motion.driftSeconds, repeats: true) { [weak self] _ in
+            self?.step()
+        }
+        rotateTimer = Timer.scheduledTimer(withTimeInterval: Motion.rotateSeconds, repeats: true) { [weak self] _ in
+            self?.rotate()
+        }
+    }
+
+    /// A new edition is on screen: its first story, still.
+    func reset() {
+        animator.cancel("swipe")
+        animator.cancel("open")
+        animator.cancel("scroll")
+        animator.cancel("storySwipe")
+        closeStory()
+        to = nil
+        p = 0
+        dx = 0
+        dragging = false
+        inPose = nil
+        photo = 0
+        leg = nil
+        passed = []
+        snapPhotos = true
+        poses = [:]
+        if let pose = newPose(idx, 0) { poses[0] = pose }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+            self?.snapPhotos = false
+            self?.step()
+        }
+    }
+
+    /// A fresh pose for photo `k` of story `i`.
+    private func newPose(_ i: Int, _ k: Int) -> Motion.Pose? {
+        guard stories.indices.contains(i), stories[i].imgs.indices.contains(k) else { return nil }
+        let s = stories[i]
+        let frame = Framing.frame(s.imgs[k], on: screen)
+        return Motion.drift(quiet: s.isQuiet, from: nil, frame: frame, using: &rng)
+    }
+
+    /// Moves the photo showing on to its next waypoint (every `driftSeconds`). While a story is open, the photo
+    /// it opened on holds still, so it's the same when the reader comes back.
+    func step() {
+        guard stories.indices.contains(idx) else { return }
+        if story != nil, poses[photo] != nil { return }
+        let s = stories[idx], k = photo
+        guard s.imgs.indices.contains(k) else { return }
+        let from = driftNow(k)
+        let next = Motion.drift(quiet: s.isQuiet, from: poses[k], frame: Framing.frame(s.imgs[k], on: screen), using: &rng)
+        poses[k] = next
+        leg = (k: k, from: from ?? next, to: next, at: Date())
+    }
+
+    /// Where photo `k` is right now: part way along its current leg.
+    private func driftNow(_ k: Int) -> Motion.Pose? {
+        guard let to = poses[k] else { return nil }
+        guard let leg, leg.k == k, leg.to == to, !snapPhotos else { return to }
+        return leg.from.toward(to, Date().timeIntervalSince(leg.at) / Motion.driftSeconds)
+    }
+
+    /// The edition moves to the story's next photo (every `rotateSeconds`), crossfading.
+    func rotate() {
+        guard stories.indices.contains(idx), isIdle else { return }
+        let s = stories[idx]
+        guard s.imgs.count >= 2 else { return }
+        let k = (photo + 1) % s.imgs.count
+        snapPhotos = true
+        poses[k] = newPose(idx, k)
+        photo = k
+        leg = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+            self?.snapPhotos = false
+            self?.step()
+        }
+    }
+
+    // MARK: - Swiping on the edition
+
+    private enum DragAxis { case sideways, up, ignored }
+    @ObservationIgnored private var axis: DragAxis?
+
+    /// The finger let go of a swipe a moment ago.
+    var recentDrag: Bool { Date().timeIntervalSince(lastDrag) < 0.35 }
+
+    /// Nothing is moving on the edition: the card in the middle and its buttons can be used.
+    var isIdle: Bool { to == nil && !dragging && story == nil && black == 0 }
+
+    /// The edition's links and end-card buttons work (not mid-swipe, not just after one).
+    var canUseEdition: Bool { isIdle && !recentDrag }
+
+    /// The finger has moved `translation` since it went down on the edition.
+    func editionDragChanged(_ translation: CGSize) {
+        let tx = Double(translation.width), ty = Double(translation.height)
+        if axis == nil {
+            let busy = animator.isRunning("swipe") || animator.isRunning("open") || black > 0
+                || (story != nil && phase != .drag)
+            if busy {
+                axis = .ignored
+            } else if abs(ty) > abs(tx) {
+                // Only an upward swipe on a story's card opens it.
+                axis = (ty > 0 || idx >= count) ? .ignored : .up
+            } else {
+                axis = .sideways
+            }
+        }
+        switch axis {
+        case .up: dragOpen(-ty)
+        case .sideways: dragSideways(tx)
+        default: break
+        }
+    }
+
+    func editionDragEnded(_ translation: CGSize, velocity: CGSize) {
+        let was = axis
+        axis = nil
+        if was == .up || was == .sideways { lastDrag = Date() }
+        switch was {
+        case .up:
+            releaseOpen(flick: Double(velocity.height) < -Motion.openFlickSpeed)
+        case .sideways:
+            let vx = Double(velocity.width)
+            let flick = abs(vx) > Motion.flickSpeed && (vx < 0) == (dx < 0)
+            if let target = to, p > Motion.commitAt || flick {
+                commit(target, fromRest: false)
+            } else if to != nil || dx != 0 {
+                snapBack()
+            }
+        default: break
+        }
+    }
+
+    /// The drag stopped without ending (the system took the touch): let go where it is.
+    func editionDragCancelled() {
+        guard axis != nil else { return }
+        editionDragEnded(.zero, velocity: .zero)
+    }
+
+    private func dragSideways(_ tx: Double) {
+        let target = tx < 0 ? idx + 1 : idx - 1
+        dragging = true
+        if target < 0 || target > count {
+            // Nothing that way: the cards give a little and come back.
+            dx = tx * 0.25
+            p = 0
+            to = nil
+            inPose = nil
+            return
+        }
+        if to != target { inPose = newPose(target, 0) }
+        to = target
+        dx = tx
+        p = Motion.clamp(abs(tx) / screen.width, 0, 1)
+    }
+
+    /// Finishes the move to `target`: the cards carry on along their arc and its photo fades all the way in.
+    func commit(_ target: Int, fromRest: Bool) {
+        let dir: Double = target > idx ? 1 : -1
+        if dir > 0, stories.indices.contains(idx) { passed.insert(stories[idx].id) }
+        if inPose == nil { inPose = newPose(target, 0) }
+        to = target
+        dragging = true
+        let d0 = dx, p0 = p, toDx = -dir * screen.width
+        animator.run("swipe", duration: Motion.swipeDuration(from: d0, to: toDx, width: screen.width), step: { [weak self] k in
+            guard let self else { return }
+            let e = fromRest ? Motion.ease(k) : Motion.easeOut(k)
+            self.dx = d0 + (toDx - d0) * e
+            self.p = p0 + (1 - p0) * e
+        }, done: { [weak self] in
+            guard let self else { return }
+            let pose = self.inPose
+            self.snapPhotos = true
+            self.idx = target
+            self.to = nil
+            self.p = 0
+            self.dx = 0
+            self.dragging = false
+            self.photo = 0
+            self.poses = [:]
+            if let pose { self.poses[0] = pose }
+            self.inPose = nil
+            self.leg = nil
+            self.preload(around: target)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+                self?.snapPhotos = false
+                self?.step()
+            }
+        })
+    }
+
+    private func snapBack() {
+        let d0 = dx, p0 = p
+        animator.run("swipe", duration: Motion.swipeDuration(from: d0, to: 0, width: screen.width), step: { [weak self] k in
+            guard let self else { return }
+            let e = Motion.easeOut(k)
+            self.dx = d0 * (1 - e)
+            self.p = p0 * (1 - e)
+        }, done: { [weak self] in
+            guard let self else { return }
+            self.dragging = false
+            self.to = nil
+            self.inPose = nil
+            self.dx = 0
+            self.p = 0
+        })
+    }
+
+    /// Tapping a side card: one story along.
+    func go(_ dir: Int) {
+        let target = idx + dir
+        guard target >= 0, target <= count, isIdle, !recentDrag, !animator.isRunning("swipe") else { return }
+        inPose = newPose(target, 0)
+        commit(target, fromRest: true)
+    }
+
+    /// Back to the edition's first story ("Back to the first story" on its end card).
+    func restart() {
+        guard canUseEdition else { return }
+        snapPhotos = true
+        idx = 0
+        photo = 0
+        poses = [:]
+        if let pose = newPose(0, 0) { poses[0] = pose }
+        leg = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+            self?.snapPhotos = false
+            self?.step()
+        }
+    }
+
+    // MARK: - Opening a story
+
+    enum Phase { case drag, opening, open, handoff }
+
+    /// The story open (or opening), its place in the edition (nil for one opened from The Rabbit Hole), and
+    /// how far open it is: 0 the edition card, 1 the story filling the screen.
+    private(set) var story: Story?
+    private(set) var storyIndex: Int?
+    private(set) var phase: Phase?
+    private(set) var op: Double = 0
+    /// The story's scroll: `lead` with its first card at the top of the screen, 0 back at the edition.
+    private(set) var sy: Double = 0
+    /// The lead photo's pose, held from the edition so opening the story doesn't move it.
+    private(set) var leadPose: Motion.Pose?
+    /// Where the story's cards and The Rabbit Hole are in its column.
+    private(set) var layout = StoryLayout()
+    var position = ScrollPosition(y: 0)
+    /// The Rabbit Hole is resting in the middle of the screen: the page doesn't scroll.
+    private(set) var resting = false
+    /// A sideways swipe in the story.
+    private(set) var swipe: Swipe?
+    private(set) var swiping = false
+
+    @ObservationIgnored private var needTop = false
+    @ObservationIgnored private var backReady = false
+    @ObservationIgnored private var restArmed = false
+    @ObservationIgnored private var restStory: String?
+
+    struct Swipe {
+        var to: Int?
+        var story: Story?
+        /// 1: to the next story (the finger moving left), -1: to the previous one.
+        var dir: Double
+        var dx: Double
+        var pose: Motion.Pose?
+    }
+
+    /// Tapping the card (or Read): the story opens.
+    func openStory(_ i: Int) {
+        guard i == idx, i < count, isIdle, !recentDrag, !animator.isRunning("swipe") else { return }
+        begin(i, phase: .opening)
+        finishOpen(curve: Motion.ease)
+    }
+
+    private func begin(_ i: Int, phase: Phase) {
+        // The photo stops drifting where it is, and the story opens on it.
+        if let now = driftNow(photo) {
+            poses[photo] = now
+            snapPhotos = true
+        }
+        leg = nil
+        leadPose = poses[0]
+        story = stories[i]
+        storyIndex = i
+        self.phase = phase
+        op = 0
+        prepareColumn(at: 0)
+        preload(around: i)
+    }
+
+    /// A fresh column for the story, to be scrolled to its first card; `sy` meanwhile.
+    private func prepareColumn(at y: Double) {
+        sy = y
+        layout = StoryLayout()
+        swipe = nil
+        swiping = false
+        resting = false
+        restArmed = false
+        backReady = false
+        needTop = true
+        position = ScrollPosition(y: lead)
+    }
+
+    /// Swiping up on the edition pulls the story open under the finger.
+    private func dragOpen(_ distance: Double) {
+        if story == nil {
+            guard idx < count else { return }
+            begin(idx, phase: .drag)
+        }
+        op = Motion.clamp(distance / lead, 0, 1)
+    }
+
+    private func releaseOpen(flick: Bool) {
+        guard story != nil, phase == .drag else { return }
+        if op > Motion.openAt || flick {
+            finishOpen(curve: Motion.easeOut)
+        } else {
+            let o0 = op
+            animator.run("open", duration: Motion.openDuration(from: o0, to: 0, seconds: Motion.fallBackSeconds), step: { [weak self] k in
+                self?.op = o0 * (1 - Motion.easeOut(k))
+            }, done: { [weak self] in
+                self?.closeStory()
+            })
+        }
+    }
+
+    private func finishOpen(curve: @escaping (Double) -> Double) {
+        phase = .opening
+        let o0 = op
+        animator.run("open", duration: Motion.openDuration(from: o0, to: 1), step: { [weak self] k in
+            self?.op = o0 + (1 - o0) * curve(k)
+        }, done: { [weak self] in
+            guard let self else { return }
+            self.phase = .open
+            self.op = 1
+            self.sy = self.lead
+            self.position.scrollTo(y: self.lead)
+        })
+    }
+
+    private func closeStory() {
+        story = nil
+        storyIndex = nil
+        phase = nil
+        op = 0
+        sy = 0
+        swipe = nil
+        swiping = false
+        resting = false
+        layout = StoryLayout()
+        snapPhotos = false
+    }
+
+    /// Fetches the first photos of the stories either side ahead of time.
+    func preload(around i: Int) {
+        for j in [i - 1, i + 1] where stories.indices.contains(j) {
+            guard let src = stories[j].imgs.first?.src, !src.hasPrefix("demo:"), let url = URL(string: src) else { continue }
+            Task { _ = await ImageLoader.shared.image(url) }
+        }
+    }
+
+    /// Down The Rabbit Hole: a story the app has opens in place of this one, at its top. Every way out leads
+    /// back to the edition at the story the reader went down from.
+    func openRelated(_ next: Story) {
+        guard story != nil, phase == .open, black == 0, !swiping else { return }
+        animator.cancel("scroll")
+        blackSnap = false
+        black = 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.blackFadeSeconds) { [weak self] in
+            guard let self, self.story != nil else { return }
+            self.story = next
+            self.storyIndex = nil
+            self.leadPose = nil
+            self.prepareColumn(at: self.lead)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                self?.black = 0
+            }
+        }
+    }
+
+    // MARK: - Reading
+
+    /// The story's column has scrolled to `y` (from the top of its content).
+    func scrolled(_ y: Double, contentHeight: Double) {
+        guard let s = story else { return }
+        if needTop {
+            if abs(y - lead) < 1 {
+                needTop = false
+            } else {
+                if contentHeight >= lead + screen.height { position.scrollTo(y: lead) }
+                return
+            }
+        }
+        guard phase == .open || phase == .handoff else { return }
+        var y = y
+        if phase == .open { y = rest(y) }
+        sy = y
+        guard phase == .open, !swiping else { return }
+        op = Motion.clamp(y / lead, 0, 1)
+        if y >= lead - 1 { backReady = true }
+        if let first = layout.cards[0], let last = layout.textBottom {
+            let top = Double(first.minY)
+            let progress: Double = (y + screen.height / 2 - top) / max(1, last - top)
+            store.readProgress(s, progress)
+        }
+        if let end = layout.end, Motion.pastTheEnd(scroll: y, endTop: Double(end.minY), endHeight: Double(end.height)) {
+            nextFromStory()
+            return
+        }
+        if y <= 0 && backReady {
+            backToEdition()
+        }
+    }
+
+    /// The reader let go part way into the room above the first card: the story settles open, or closes.
+    func scrollStopped() {
+        guard story != nil, phase == .open, !swiping else { return }
+        let y = sy
+        if y > 0 && y < lead {
+            let target = Motion.settle(y, lead: lead)
+            animator.run("scroll", duration: Motion.settleDuration(from: y, to: target, lead: lead), step: { [weak self] k in
+                self?.position.scrollTo(y: y + (target - y) * Motion.ease(k))
+            })
+        }
+    }
+
+    /// The finger is on the story again: whatever it was settling into stops.
+    func touchedStory() { animator.cancel("scroll") }
+
+    private func backToEdition() {
+        animator.cancel("scroll")
+        closeStory()
+    }
+
+    /// The Rabbit Hole's rest (round 30): reading on, the page stops as The Rabbit Hole reaches the middle of the
+    /// screen and stays for a second, then scrolls on. Once each time it comes up from below the screen.
+    private func rest(_ y: Double) -> Double {
+        guard let s = story, let end = layout.end else { return y }
+        let at = Motion.restAt(endTop: Double(end.minY), height: Double(end.height), on: screen, top: storyTop)
+        if resting {
+            if restStory == s.id {
+                if abs(y - at) > 0.5 { position.scrollTo(y: at) }
+                return at
+            }
+            resting = false
+        }
+        if y < Double(end.minY) - screen.height {
+            restArmed = true
+        } else if restArmed && y >= at && y < Double(end.maxY) {
+            restArmed = false
+            restStory = s.id
+            resting = true
+            position.scrollTo(y: at)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Motion.restSeconds) { [weak self] in
+                self?.resting = false
+            }
+            return at
+        }
+        return y
+    }
+
+    /// Which of the story's photos is behind it: photo k once the middle of card k passes the middle of the
+    /// screen.
+    var storyPhoto: Int {
+        let half = screen.height / 2, y = sy
+        let passed = layout.cards.filter { $0.key >= 1 && Double($0.value.midY) - y < half }
+        let k = passed.keys.max() ?? 0
+        return min(k, max(0, (story?.imgs.count ?? 1) - 1))
+    }
+
+    /// The story's photo fading to black past The Rabbit Hole.
+    var storyPhotoAlpha: Double {
+        guard let end = layout.end else { return 1 }
+        return Motion.photoAlpha(scroll: sy, endTop: Double(end.minY), endHeight: Double(end.height))
+    }
+
+    /// The story's first card is hidden while it's drawn as the card stretching (in the room above it).
+    var hideHead: Bool { phase != .open || sy < lead - 0.5 }
+
+    /// The card stretching between the edition and the story: as the story opens (following `op`), and as the
+    /// reader scrolls up into the room above its first card, where it folds back into its edition card.
+    var window: Motion.Window? {
+        guard story != nil, let phase else { return nil }
+        switch phase {
+        case .drag, .opening:
+            return Motion.window(op, bottom: screen.height + 40, on: screen, top: storyTop)
+        case .open:
+            guard sy < lead else { return nil }
+            let first: Double = layout.cards[0].map { Double($0.height) } ?? screen.height
+            let bottom: Double = min(screen.height + 40, storyTop + first)
+            return Motion.window(Motion.clamp(sy / lead, 0, 1), bottom: bottom, on: screen, top: storyTop)
+        case .handoff:
+            return nil
+        }
+    }
+
+    /// Where a part of the story's column is (from the column's top); kept moved down by `colTop`.
+    func report(_ part: StoryLayout.Part, _ columnFrame: CGRect) {
+        let frame = columnFrame.offsetBy(dx: 0, dy: colTop)
+        switch part {
+        case .card(let k): if layout.cards[k] != frame { layout.cards[k] = frame }
+        case .end: if layout.end != frame { layout.end = frame }
+        }
+    }
+
+    /// Read past the end of a story: on the edition at the next story (or its end), fading in from black. From
+    /// a story opened in The Rabbit Hole, back to the story the reader went down from.
+    private func nextFromStory() {
+        let target: Int
+        if let i = storyIndex {
+            if stories.indices.contains(i) { passed.insert(stories[i].id) }
+            target = min(count, i + 1)
+        } else {
+            target = idx
+        }
+        landOn(target)
+    }
+
+    private func landOn(_ target: Int) {
+        animator.cancel("scroll")
+        blackSnap = true
+        black = 1
+        closeStory()
+        snapPhotos = true
+        idx = target
+        to = nil
+        p = 0
+        dx = 0
+        dragging = false
+        photo = 0
+        inPose = nil
+        leg = nil
+        poses = [:]
+        if let pose = newPose(target, 0) { poses[0] = pose }
+        preload(around: target)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.blackMinSeconds + 0.1) { [weak self] in
+            guard let self else { return }
+            self.blackSnap = false
+            self.black = 0
+            self.snapPhotos = false
+            self.step()
+        }
+    }
+
+    // MARK: - Swiping sideways in a story
+
+    /// The finger has moved `tx` sideways in the story: the column follows it, the other story's photo fades in
+    /// and its edition card arcs in from the side.
+    func storyPanChanged(_ tx: Double) {
+        guard phase == .open, black == 0, !animator.isRunning("storySwipe") else { return }
+        animator.cancel("scroll")
+        swiping = true
+        let dir: Double = tx < 0 ? 1 : -1
+        let target: Int
+        if let i = storyIndex {
+            target = i + Int(dir)
+        } else {
+            // Down The Rabbit Hole, either way leads back to the story the reader went down from.
+            target = idx
+        }
+        guard target >= 0, target < count else {
+            swipe = Swipe(to: nil, story: nil, dir: dir, dx: tx * 0.25, pose: nil)
+            return
+        }
+        let pose = (swipe?.to == target ? swipe?.pose : nil) ?? newPose(target, 0)
+        swipe = Swipe(to: target, story: stories[target], dir: dir, dx: tx, pose: pose)
+    }
+
+    func storyPanEnded(velocity v: Double) {
+        lastDrag = Date()
+        guard let sw = swipe, !animator.isRunning("storySwipe") else {
+            if swipe == nil { swiping = false }
+            return
+        }
+        let flick = abs(v) > Motion.flickSpeed && (v < 0 ? 1.0 : -1.0) == sw.dir
+        if sw.story != nil && (abs(sw.dx) > screen.width * Motion.storySwipeAt || flick) {
+            swipeTo(sw)
+        } else {
+            swipeTween(to: 0) { [weak self] in
+                self?.swipe = nil
+                self?.swiping = false
+            }
+        }
+    }
+
+    private func swipeTween(to toDx: Double, done: @escaping () -> Void) {
+        guard let sw = swipe else { return }
+        let d0 = sw.dx
+        animator.run("storySwipe", duration: Motion.storySwipeDuration(from: d0, to: toDx, width: screen.width), step: { [weak self] k in
+            self?.swipe?.dx = d0 + (toDx - d0) * Motion.easeOut(k)
+        }, done: done)
+    }
+
+    /// Once the other story's edition card is in the middle, the reader is on the edition at that story: the
+    /// edition takes the same photo, pose and card, and the story fades away over it.
+    private func swipeTo(_ sw: Swipe) {
+        guard let target = sw.to else { return }
+        swipeTween(to: -sw.dir * screen.width) { [weak self] in
+            guard let self else { return }
+            if sw.dir > 0, let i = self.storyIndex, self.stories.indices.contains(i) {
+                self.passed.insert(self.stories[i].id)
+            }
+            self.snapPhotos = true
+            self.idx = target
+            self.to = nil
+            self.p = 0
+            self.dx = 0
+            self.dragging = false
+            self.photo = 0
+            self.inPose = nil
+            self.leg = nil
+            self.poses = [:]
+            if let pose = sw.pose { self.poses[0] = pose }
+            self.phase = .handoff
+            self.op = 0
+            DispatchQueue.main.asyncAfter(deadline: .now() + Motion.handoffSeconds) { [weak self] in
+                guard let self, self.phase == .handoff else { return }
+                self.closeStory()
+                self.step()
+            }
+        }
+    }
+}
+
+/// Where a story's cards and The Rabbit Hole sit in its scrolling column (from the top of its content).
+struct StoryLayout: Equatable {
+    enum Part: Equatable {
+        case card(Int)
+        case end
+    }
+
+    /// The story's text cards, by passage.
+    var cards: [Int: CGRect] = [:]
+    /// The Rabbit Hole.
+    var end: CGRect?
+
+    /// The bottom of the story's last text card.
+    var textBottom: Double? { cards.values.map { Double($0.maxY) }.max() }
+}

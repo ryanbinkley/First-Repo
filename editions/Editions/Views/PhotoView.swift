@@ -2,10 +2,14 @@ import EditionsCore
 import SwiftUI
 
 /// A photo, framed by EditionsCore's `Framing` (the mockup's frameFor) for this screen. When the photo doesn't
-/// fill the screen, a blurred, darkened copy of it fills the rest.
+/// fill the screen, a blurred, darkened copy of it fills the rest. `pose` is where it is in its slow drift
+/// (scaled about its middle, then moved); with `drifting`, a new pose is reached linearly over a drift leg, as
+/// the mockup's CSS transition does.
 struct PhotoView: View {
     let photo: Photo?
     let screen: ScreenSize
+    var pose: Motion.Pose = .still
+    var drifting = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -22,7 +26,9 @@ struct PhotoView: View {
                 Picture(photo: photo, fill: false)
                     .frame(width: frame.width, height: frame.height)
                     .clipped()
-                    .offset(x: frame.x, y: frame.y)
+                    .scaleEffect(pose.s)
+                    .offset(x: frame.x + pose.x, y: frame.y + pose.y)
+                    .animation(drifting ? .linear(duration: Motion.driftSeconds) : nil, value: pose)
             }
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)

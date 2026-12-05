@@ -7,19 +7,28 @@ final class ScreenshotTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testEditionAndStory() throws {
+    private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
         app.launch()
+        XCTAssertTrue(app.staticTexts["story-title-0"].waitForExistence(timeout: 15),
+                      "The edition's first story didn't appear")
+        return app
+    }
 
+    func testEditionAndStory() throws {
+        let app = launch()
         let first = app.staticTexts["story-title-0"]
-        XCTAssertTrue(first.waitForExistence(timeout: 15), "The edition's first story didn't appear")
         XCTAssertFalse(app.staticTexts["missing-fonts"].exists,
                        "adn.com's fonts didn't load: \(app.staticTexts["missing-fonts"].label)")
         // The card sits in the lower part of the screen, under the photo (the mockup: its top 340 points above
         // the bottom), so the headline can't be up under the masthead.
         XCTAssertGreaterThan(first.frame.minY, app.frame.height * 0.4,
                              "The headline is too high: the card has stretched up the screen")
+        // The next story waits small at the right edge of the screen, lower down (the arc).
+        let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next story'")).firstMatch
+        XCTAssertTrue(next.exists, "No side card for the next story. \(describe(app))")
+        XCTAssertGreaterThan(next.frame.maxX, app.frame.width * 0.9, "The next story's card isn't at the edge")
         sleep(1)
         snap("01-edition")
 
@@ -30,11 +39,12 @@ final class ScreenshotTests: XCTestCase {
         sleep(1)
         snap("02-edition-next")
 
-        // Save it, then open it.
+        // Save it, then open it with a tap.
         let saves = app.buttons.matching(NSPredicate(format: "label == 'Save to your Saved Edition'"))
         if let save = saves.allElementsBoundByIndex.first(where: { onScreen($0, in: app) }) {
             tapCenter(save)
         }
+        sleep(1)
         tapCenter(second)
         XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 5), "The story didn't open")
         sleep(1)
@@ -47,28 +57,99 @@ final class ScreenshotTests: XCTestCase {
         for _ in 0..<3 { app.swipeUp() }
         sleep(1)
         snap("05-story-further")
-        for _ in 0..<12 { app.swipeUp(velocity: .fast) }
+    }
+
+    /// Tapping the card at the side moves to that story; tapping the one on the other side comes back.
+    func testTapSideCards() throws {
+        let app = launch()
+        let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next story'")).firstMatch
+        XCTAssertTrue(next.exists, "No side card for the next story. \(describe(app))")
+        tapCenter(next)
+        XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-1"], in: app, timeout: 4),
+                      "Tapping the side card didn't move to it. \(describe(app))")
         sleep(1)
-        snap("06-story-end")
+        let previous = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Previous story'")).firstMatch
+        XCTAssertTrue(previous.exists, "No side card for the previous story. \(describe(app))")
+        tapCenter(previous)
+        XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-0"], in: app, timeout: 4),
+                      "Tapping the side card didn't move back. \(describe(app))")
+    }
+
+    /// Swiping up on the edition opens the story in front; pulling the story down past its top folds it back
+    /// into its card on the edition.
+    func testSwipeUpOpensAndPullingDownCloses() throws {
+        let app = launch()
+        drag(app, from: CGVector(dx: 0.5, dy: 0.82), to: CGVector(dx: 0.5, dy: 0.3))
+        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 5),
+                      "Swiping up didn't open the story. \(describe(app))")
+        sleep(1)
+        snap("06-swiped-open")
+        drag(app, from: CGVector(dx: 0.5, dy: 0.2), to: CGVector(dx: 0.5, dy: 0.97))
+        XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-0"], in: app, timeout: 5),
+                      "Pulling down didn't close the story. \(describe(app))")
+        sleep(1)
+        snap("07-pulled-closed")
+    }
+
+    /// Swiping left in a story moves to the next one, ending on the edition at its card.
+    func testSwipeSidewaysInAStory() throws {
+        let app = launch()
+        tapCenter(app.staticTexts["story-title-0"])
+        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 5), "The story didn't open")
+        sleep(1)
+        drag(app, from: CGVector(dx: 0.9, dy: 0.5), to: CGVector(dx: 0.1, dy: 0.52))
+        XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-1"], in: app, timeout: 5),
+                      "Swiping in the story didn't move to the next one. \(describe(app))")
+        sleep(1)
+        snap("08-swiped-in-story")
+    }
+
+    /// Reading on past The Rabbit Hole lands on the edition at the next story.
+    func testReadingOnLandsOnTheNextStory() throws {
+        let app = launch()
+        tapCenter(app.staticTexts["story-title-0"])
+        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 5), "The story didn't open")
+        sleep(1)
+        let second = app.staticTexts["story-title-1"]
+        var landed = false
+        var shotEnd = false
+        for _ in 0..<40 {
+            app.swipeUp(velocity: .fast)
+            if !shotEnd && inView(app.staticTexts["The Rabbit Hole"], in: app) {
+                shotEnd = true
+                sleep(1)
+                snap("09-rabbit-hole")
+            }
+            if waitOnScreen(second, in: app, timeout: 1.5) {
+                landed = true
+                break
+            }
+        }
+        XCTAssertTrue(landed, "Reading on past The Rabbit Hole didn't land on the next story. \(describe(app))")
+        sleep(1)
+        snap("10-landed")
     }
 
     func testEndOfTheEdition() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["-demo"]
-        app.launch()
-
-        XCTAssertTrue(app.staticTexts["story-title-0"].waitForExistence(timeout: 15))
+        let app = launch()
         let more = app.buttons["More of today"]
         XCTAssertTrue(swipeLeft(app, until: more, attempts: 14),
                       "No end of the edition after its eight stories. \(describe(app))")
         sleep(1)
-        snap("07-edition-end")
+        snap("11-edition-end")
         tapCenter(more)
-        // More of today opens on its first story (not its end, where the morning's pager was).
+        // More of today opens on its first story (not its end, where the morning's edition was).
         XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-0"], in: app, timeout: 10),
                       "More of today didn't open on its first story. \(describe(app))")
         sleep(1)
-        snap("08-more-of-today")
+        snap("12-more-of-today")
+    }
+
+    /// A drag between two points of the screen (as fractions of it).
+    private func drag(_ app: XCUIApplication, from: CGVector, to: CGVector) {
+        let start = app.coordinate(withNormalizedOffset: from)
+        let end = app.coordinate(withNormalizedOffset: to)
+        start.press(forDuration: 0.05, thenDragTo: end)
     }
 
     /// Drags across the photo (above the card) to the next page until `target` is on screen. If a slow
@@ -89,12 +170,19 @@ final class ScreenshotTests: XCTestCase {
         return onScreen(target, in: app)
     }
 
-    /// On screen: the element's frame lies within the app's. (Paging keeps the pages either side in the
-    /// hierarchy, just off screen. `isHittable` isn't used: on some simulators it's false for visible titles.)
+    /// On screen: the element's frame lies within the app's. (`isHittable` isn't used: on some simulators it's
+    /// false for visible titles.)
     private func onScreen(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
         guard element.exists else { return false }
         let frame = element.frame, screen = app.frame
         return !frame.isEmpty && frame.minX >= screen.minX - 2 && frame.maxX <= screen.maxX + 2
+    }
+
+    /// Up or down the screen: some of the element is between its top and bottom.
+    private func inView(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard element.exists else { return false }
+        let frame = element.frame
+        return !frame.isEmpty && frame.minY < app.frame.maxY && frame.maxY > app.frame.minY
     }
 
     private func waitOnScreen(_ element: XCUIElement, in app: XCUIApplication, timeout: TimeInterval) -> Bool {

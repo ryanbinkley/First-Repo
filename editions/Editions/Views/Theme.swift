@@ -126,10 +126,12 @@ struct StyledLabel: UIViewRepresentable {
     let color: Color
     var identifier: String? = nil
     var isHeader = false
+    /// At most this many lines (0: as many as it takes).
+    var maxLines = 0
 
     func makeUIView(context: Context) -> UILabel {
         let label = UILabel()
-        label.numberOfLines = 0
+        label.numberOfLines = maxLines
         label.lineBreakMode = .byWordWrapping
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         label.setContentHuggingPriority(.required, for: .vertical)
@@ -151,6 +153,7 @@ struct StyledLabel: UIViewRepresentable {
         // Only when it changed: setting the text makes the label ask for a new layout, and doing that on every
         // update can keep SwiftUI laying out forever.
         if label.attributedText != attributed { label.attributedText = attributed }
+        if label.numberOfLines != maxLines { label.numberOfLines = maxLines }
         if label.accessibilityIdentifier != identifier { label.accessibilityIdentifier = identifier }
         let traits: UIAccessibilityTraits = isHeader ? [.staticText, .header] : .staticText
         if label.accessibilityTraits != traits { label.accessibilityTraits = traits }

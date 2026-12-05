@@ -10,6 +10,13 @@ struct RemotePicture: View {
     let url: URL?
     @State private var image: UIImage?
 
+    /// A photo already in memory shows at once (one moving from the edition's incoming layer to its own, or
+    /// into a story, mustn't flash grey while it's fetched again).
+    init(url: URL?) {
+        self.url = url
+        _image = State(initialValue: PhotoMemory.image(url))
+    }
+
     var body: some View {
         ZStack {
             Color(white: 0.12)
@@ -22,9 +29,23 @@ struct RemotePicture: View {
         }
         .animation(.easeOut(duration: 0.25), value: image != nil)
         .task(id: url) {
-            guard let url else { return }
+            guard let url, image == nil else { return }
             image = await ImageLoader.shared.image(url)
         }
+    }
+}
+
+/// Photos fetched this session, readable at once from any view.
+enum PhotoMemory {
+    static let cache: NSCache<NSURL, UIImage> = {
+        let cache = NSCache<NSURL, UIImage>()
+        cache.totalCostLimit = 160 * 1024 * 1024
+        return cache
+    }()
+
+    static func image(_ url: URL?) -> UIImage? {
+        guard let url else { return nil }
+        return cache.object(forKey: url as NSURL)
     }
 }
 
@@ -35,11 +56,6 @@ actor ImageLoader {
     /// The longest side kept: enough for the framing's zoom on the largest phones.
     static let maxPixels = 2600
 
-    private let memory: NSCache<NSURL, UIImage> = {
-        let cache = NSCache<NSURL, UIImage>()
-        cache.totalCostLimit = 160 * 1024 * 1024
-        return cache
-    }()
     private var inFlight: [URL: Task<UIImage?, Never>] = [:]
     private let session: URLSession = {
         let config = URLSessionConfiguration.default
@@ -56,7 +72,7 @@ actor ImageLoader {
     }()
 
     func image(_ url: URL) async -> UIImage? {
-        if let hit = memory.object(forKey: url as NSURL) { return hit }
+        if let hit = PhotoMemory.image(url) { return hit }
         if let task = inFlight[url] { return await task.value }
         let session = self.session
         let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
@@ -74,7 +90,7 @@ actor ImageLoader {
         let image = await task.value
         inFlight[url] = nil
         if let image, let cg = image.cgImage {
-            memory.setObject(image, forKey: url as NSURL, cost: cg.bytesPerRow * cg.height)
+            PhotoMemory.cache.setObject(image, forKey: url as NSURL, cost: cg.bytesPerRow * cg.height)
         }
         return image
     }

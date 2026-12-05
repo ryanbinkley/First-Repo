@@ -24,6 +24,7 @@ struct EditionScreen: View {
                         .transition(.opacity)
                 }
                 #if DEBUG
+                MotionState()
                 // For the UI test: the app's fonts didn't load (a missing file or a wrong name).
                 if !TextStyle.missingFonts.isEmpty {
                     Text("Missing fonts: " + TextStyle.missingFonts.joined(separator: ", "))
@@ -48,6 +49,23 @@ struct EditionScreen: View {
         }
     }
 }
+
+#if DEBUG
+/// For the UI tests: where the motion is, as an invisible label their failure messages read. A view of its
+/// own, so that only it redraws as the story scrolls.
+private struct MotionState: View {
+    @Environment(EditionMotion.self) private var motion
+
+    var body: some View {
+        Text(motion.debugState)
+            .font(.system(size: 1))
+            .foregroundStyle(.clear)
+            .frame(width: 1, height: 1)
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("motion-state")
+    }
+}
+#endif
 
 /// The screen's size and the room the clock and the home indicator take.
 private struct ScreenPlace: Equatable {

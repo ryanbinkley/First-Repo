@@ -481,8 +481,11 @@ final class EditionMotion {
     /// The story's column has scrolled to `y` (from the top of its content).
     func scrolled(_ y: Double, contentHeight: Double) {
         guard let s = story else { return }
+        // Within a point of the first card is at it: the scroll view stops on the screen's pixels, and a
+        // fraction short would leave the card's heading hidden behind the stretching card.
+        var y: Double = abs(y - lead) < 1 ? lead : y
         if needTop {
-            if abs(y - lead) < 1 {
+            if y == lead {
                 needTop = false
             } else {
                 if contentHeight >= lead + screen.height { position.scrollTo(y: lead) }
@@ -490,7 +493,6 @@ final class EditionMotion {
             }
         }
         guard phase == .open || phase == .handoff else { return }
-        var y = y
         if phase == .open { y = rest(y) }
         sy = y
         guard phase == .open, !swiping else { return }
@@ -578,7 +580,17 @@ final class EditionMotion {
     }
 
     /// The story's first card is hidden while it's drawn as the card stretching (in the room above it).
-    var hideHead: Bool { phase != .open || sy < lead - 0.5 }
+    var hideHead: Bool { phase != .open || sy < lead }
+
+    #if DEBUG
+    /// For the UI tests' failure messages: where the motion is.
+    var debugState: String {
+        let ph: String = phase.map { "\($0)" } ?? "none"
+        let at: String = storyIndex.map { String($0) } ?? "-"
+        return "phase \(ph), story \(at), sy \(String(format: "%.2f", sy)), lead \(String(format: "%.2f", lead)), "
+            + "waiting for the first card \(needTop), idle \(isIdle), page \(idx)"
+    }
+    #endif
 
     /// The card stretching between the edition and the story: as the story opens (following `op`), and as the
     /// reader scrolls up into the room above its first card, where it folds back into its edition card.

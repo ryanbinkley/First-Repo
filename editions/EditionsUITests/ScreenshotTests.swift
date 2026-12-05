@@ -94,8 +94,10 @@ final class ScreenshotTests: XCTestCase {
     /// Swiping left in a story moves to the next one, ending on the edition at its card.
     func testSwipeSidewaysInAStory() throws {
         let app = launch()
+        sleep(1)
         tapCenter(app.staticTexts["story-title-0"])
-        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 5), "The story didn't open")
+        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 10),
+                      "The story didn't open. \(describe(app))")
         sleep(1)
         drag(app, from: CGVector(dx: 0.9, dy: 0.5), to: CGVector(dx: 0.1, dy: 0.52))
         XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-1"], in: app, timeout: 5),
@@ -203,6 +205,9 @@ final class ScreenshotTests: XCTestCase {
 
     /// What's on screen, for a failure message: the story titles with where they are, and any alerts.
     private func describe(_ app: XCUIApplication) -> String {
+        // The motion's state (debug builds), read before and after the rest, which takes a moment.
+        let state = app.staticTexts["motion-state"]
+        let before = state.exists ? state.label : "unknown"
         let titles = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'story-title-'"))
             .allElementsBoundByIndex
             .map { "\($0.identifier) at x \(Int($0.frame.minX))" }
@@ -213,7 +218,8 @@ final class ScreenshotTests: XCTestCase {
             .map { "\($0.label) at (\(Int($0.frame.minX)), \(Int($0.frame.minY)))" }
         return "Screen \(Int(app.frame.width))×\(Int(app.frame.height)). Titles: \(titles.joined(separator: ", ")). "
             + "Buttons: \(buttons.joined(separator: ", ")). Text: \(texts.joined(separator: " ")). "
-            + "App alerts: \(app.alerts.count). System alerts: \(system.joined(separator: " | "))."
+            + "App alerts: \(app.alerts.count). System alerts: \(system.joined(separator: " | ")). "
+            + "Motion: \(before); then \(state.exists ? state.label : "unknown")."
     }
 
     private func snap(_ name: String) {

@@ -432,9 +432,6 @@ final class EditionMotion {
             self.phase = .open
             self.op = 1
             self.sy = self.lead
-            // Open at its first card: from here, scrolling up past the top goes back to the edition. (The
-            // column is usually there already, so no scroll may come to say so.)
-            self.backReady = true
             self.position.scrollTo(y: self.lead)
         })
     }
@@ -487,8 +484,6 @@ final class EditionMotion {
         if needTop {
             if abs(y - lead) < 1 {
                 needTop = false
-                // At its first card, open: scrolling up past the top now goes back to the edition.
-                if phase == .open { backReady = true }
             } else {
                 if contentHeight >= lead + screen.height { position.scrollTo(y: lead) }
                 return
@@ -500,7 +495,6 @@ final class EditionMotion {
         sy = y
         guard phase == .open, !swiping else { return }
         op = Motion.clamp(y / lead, 0, 1)
-        if y >= lead - 1 { backReady = true }
         if let first = layout.cards[0], let last = layout.textBottom {
             let top = Double(first.minY)
             let progress: Double = (y + screen.height / 2 - top) / max(1, last - top)
@@ -528,7 +522,13 @@ final class EditionMotion {
     }
 
     /// The finger is on the story again: whatever it was settling into stops.
-    func touchedStory() { animator.cancel("scroll") }
+    /// The reader's finger is scrolling the story. Once it has, scrolling up past the top goes back to the
+    /// edition. (Not before: a story opens at its first card, often without a scroll to say it's there, and
+    /// nothing but the reader should close it.)
+    func touchedStory() {
+        animator.cancel("scroll")
+        if phase == .open { backReady = true }
+    }
 
     private func backToEdition() {
         animator.cancel("scroll")

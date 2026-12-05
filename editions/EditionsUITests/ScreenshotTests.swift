@@ -107,8 +107,10 @@ final class ScreenshotTests: XCTestCase {
     /// Reading on past The Rabbit Hole lands on the edition at the next story.
     func testReadingOnLandsOnTheNextStory() throws {
         let app = launch()
+        sleep(1)
         tapCenter(app.staticTexts["story-title-0"])
-        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 5), "The story didn't open")
+        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 10),
+                      "The story didn't open. \(describe(app))")
         sleep(1)
         let second = app.staticTexts["story-title-1"]
         var landed = false

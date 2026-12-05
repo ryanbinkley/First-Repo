@@ -200,10 +200,7 @@ private struct StoryHeading: View {
         return "By " + by
     }
 
-    private var meta: String {
-        let n = story.imgs.count
-        return "\(story.mins) min read" + (n > 0 ? " · \(n) " + (n == 1 ? "photo" : "photos") : "")
-    }
+    private var meta: String { readingMeta(story) }
 }
 
 /// Save and Clip on the story's heading: round pills, as in the mockup.
@@ -313,11 +310,8 @@ private struct PhotoGap: View {
     static let fadeFrom: Double = 22
 
     var body: some View {
-        let offset = max(Self.follow, screen.height - Self.stopAbove - captionHeight - top)
-        let nextTop = top + height
-        let d = nextTop - (top + offset + captionHeight)
-        let gone = -captionHeight * 2 / 3
-        let opacity = min(1, max(0, (d - gone) / (Self.fadeFrom - gone)))
+        let offset = captionOffset
+        let opacity = captionOpacity(offset: offset)
         Color.clear
             .frame(height: height)
             .onGeometryChange(for: Double.self) { proxy in
@@ -334,6 +328,22 @@ private struct PhotoGap: View {
                         .opacity(opacity)
                 }
             }
+    }
+
+    /// Where the caption sits, from the top of the gap: `follow` behind the card above, or stopped.
+    private var captionOffset: Double {
+        let stopped: Double = screen.height - Self.stopAbove - captionHeight - top
+        return max(Self.follow, stopped)
+    }
+
+    /// 1 until the next card's top comes within `fadeFrom` of the caption's bottom, 0 once it covers two-thirds.
+    private func captionOpacity(offset: Double) -> Double {
+        let nextTop: Double = top + height
+        let bottom: Double = top + offset + captionHeight
+        let d: Double = nextTop - bottom
+        let gone: Double = captionHeight * -2 / 3
+        let t: Double = (d - gone) / (Self.fadeFrom - gone)
+        return min(1, max(0, t))
     }
 
     /// The caption with its credit in parentheses, as adn.com runs it.

@@ -172,10 +172,7 @@ struct EditionCard: View {
     }
 
     /// As in the mockup: "4 min read · 3 photos".
-    private var meta: String {
-        let n = story.imgs.count
-        return "\(story.mins) min read" + (n > 0 ? " · \(n) " + (n == 1 ? "photo" : "photos") : "")
-    }
+    private var meta: String { readingMeta(story) }
 }
 
 /// The card's buttons, as in the mockup: Save (gold once saved), Clip (a paperclip, blue once clipped) and

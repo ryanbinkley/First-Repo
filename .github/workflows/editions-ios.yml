@@ -90,6 +90,8 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           sleep 20
       - name: Build and run the UI test
+        # A stalled compile (Dec. 5, 2026) otherwise uses the job's whole hour.
+        timeout-minutes: 40
         env:
           TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/editions/screenshots
         run: |
@@ -99,7 +101,8 @@ jobs:
             -project Editions.xcodeproj -scheme Editions \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -resultBundlePath build/Tests.xcresult \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/xcodebuild.log | grep -E "error:|warning: .*Editions|Test Case|TEST|BUILD" || true
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/xcodebuild.log \
+            | grep --line-buffered -E "error:|warning: .*Editions|Test Case|TEST|BUILD|^SwiftCompile .*/Editions/" || true
           if ! grep -q "TEST SUCCEEDED" build/xcodebuild.log; then
             grep -E "error:|failed|Failing tests|Testing failed" build/xcodebuild.log | awk '!seen[$0]++' | head -10 \
               | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::${line:0:900}"; done

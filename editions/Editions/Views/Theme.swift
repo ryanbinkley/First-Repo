@@ -1,3 +1,4 @@
+import EditionsCore
 import SwiftUI
 import UIKit
 
@@ -160,6 +161,19 @@ struct StyledLabel: UIViewRepresentable {
         let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
         return CGSize(width: proposal.width ?? ceil(size.width), height: ceil(size.height))
     }
+}
+
+/// "4 min read · 3 photos", as on the mockup's cards. (Built in steps: a one-line version with nested `?:` and
+/// `+` took Xcode 16's compiler forever.)
+func readingMeta(_ story: Story) -> String {
+    var parts: [String] = ["\(story.mins) min read"]
+    let n: Int = story.imgs.count
+    if n == 1 {
+        parts.append("1 photo")
+    } else if n > 1 {
+        parts.append("\(n) photos")
+    }
+    return parts.joined(separator: " · ")
 }
 
 /// The section label over a headline, in adn.com's style.

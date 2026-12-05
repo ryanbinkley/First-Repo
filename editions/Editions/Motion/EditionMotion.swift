@@ -137,10 +137,14 @@ final class EditionMotion {
         return Motion.drift(quiet: s.isQuiet, from: nil, frame: frame, using: &rng)
     }
 
+    /// The UI tests' `-still`: the photos hold still and don't move on, so the app settles between gestures.
+    /// (The tests wait for the app to stop moving before each step, and the drift never stops.)
+    private static let still = ProcessInfo.processInfo.arguments.contains("-still")
+
     /// Moves the photo showing on to its next waypoint (every `driftSeconds`). While a story is open, the photo
     /// it opened on holds still, so it's the same when the reader comes back.
     func step() {
-        guard stories.indices.contains(idx) else { return }
+        guard !Self.still, stories.indices.contains(idx) else { return }
         if story != nil, poses[photo] != nil { return }
         let s = stories[idx], k = photo
         guard s.imgs.indices.contains(k) else { return }
@@ -159,7 +163,7 @@ final class EditionMotion {
 
     /// The edition moves to the story's next photo (every `rotateSeconds`), crossfading.
     func rotate() {
-        guard stories.indices.contains(idx), isIdle else { return }
+        guard !Self.still, stories.indices.contains(idx), isIdle else { return }
         let s = stories[idx]
         guard s.imgs.count >= 2 else { return }
         let k = (photo + 1) % s.imgs.count

@@ -102,7 +102,7 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -resultBundlePath build/Tests.xcresult \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/xcodebuild.log \
-            | grep --line-buffered -E "error:|warning: .*Editions|Test Case|TEST|BUILD|^SwiftCompile .*/Editions/" || true
+            | grep --line-buffered -E "error:|warning: .*Editions|Test Case|TEST|BUILD|^SwiftCompile .*/Editions/|^ +t = " || true
           if ! grep -q "TEST SUCCEEDED" build/xcodebuild.log; then
             grep -E "error:|failed|Failing tests|Testing failed" build/xcodebuild.log | awk '!seen[$0]++' | head -10 \
               | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::${line:0:900}"; done

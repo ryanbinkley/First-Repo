@@ -7,9 +7,12 @@ final class ScreenshotTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func launch() -> XCUIApplication {
+    /// The app on the demo stories. `still`: the photos don't drift or move on, so the app settles between
+    /// gestures (XCUITest waits for it to before each step, and the drift never stops); the first test keeps
+    /// them moving, so every run plays them.
+    private func launch(still: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo"]
+        app.launchArguments = still ? ["-demo", "-still"] : ["-demo"]
         app.launch()
         XCTAssertTrue(app.staticTexts["story-title-0"].waitForExistence(timeout: 15),
                       "The edition's first story didn't appear")
@@ -17,7 +20,7 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testEditionAndStory() throws {
-        let app = launch()
+        let app = launch(still: false)
         let first = app.staticTexts["story-title-0"]
         XCTAssertFalse(app.staticTexts["missing-fonts"].exists,
                        "adn.com's fonts didn't load: \(app.staticTexts["missing-fonts"].label)")

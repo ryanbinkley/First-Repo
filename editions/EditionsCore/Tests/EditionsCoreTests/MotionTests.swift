@@ -1,7 +1,8 @@
 import XCTest
 @testable import EditionsCore
 
-/// The motion against the mockup's own numbers (edition-logic.js, run in node on its 390 × 844 screen).
+/// The motion against the mockup's own numbers (edition-logic.js, run in node on its 390 × 844 screen), with
+/// the app's edition card since Dec. 5, 2026: 317 by 360, side cards at 70%.
 final class MotionTests: XCTestCase {
     let screen = ScreenSize.mockup
 
@@ -17,12 +18,12 @@ final class MotionTests: XCTestCase {
 
     func testCardPoses() {
         // In the middle, 40 above the bottom; side cards lower, smaller and fainter at the edges; then off.
-        assertPose(0, 195, 654, 1, 1, 50)
-        assertPose(1, 321.732, 712, 0.494, 0.8, 40)
-        assertPose(-1, 68.268, 712, 0.494, 0.8, 40)
-        assertPose(2, 581.732, 767.68, 0.494, 0.8, 30)
-        assertPose(0.5, 258.366, 668.5, 0.747, 0.9, 45)
-        assertPose(-1.5, -61.732, 767.68, 0.494, 0.8, 35)
+        assertPose(0, 195, 624, 1, 1, 50)
+        assertPose(1, 271.05, 682, 0.7, 0.8, 40)
+        assertPose(-1, 118.95, 682, 0.7, 0.8, 40)
+        assertPose(2, 531.05, 737.68, 0.7, 0.8, 30)
+        assertPose(0.5, 233.025, 638.5, 0.85, 0.9, 45)
+        assertPose(-1.5, -11.05, 737.68, 0.7, 0.8, 35)
         // A side card's outer edge is EDGE (8) from the screen's edge.
         let right = Motion.cardPose(1, on: screen)
         XCTAssertEqual(right.x + Motion.cardWidth * right.scale / 2, screen.width - 8, accuracy: 0.001)
@@ -38,16 +39,16 @@ final class MotionTests: XCTestCase {
     }
 
     func testOpeningAndTheLead() {
-        XCTAssertEqual(Motion.cardTop(screen), 504)
-        XCTAssertEqual(Motion.lead(screen), 448)
+        XCTAssertEqual(Motion.cardTop(screen), 444)
+        XCTAssertEqual(Motion.lead(screen), 388)
         let closed = Motion.window(0, bottom: 884, on: screen)
-        XCTAssertEqual(closed, Motion.Window(x: 73, y: 504, width: 244, height: 300, storyAlpha: 0))
+        XCTAssertEqual(closed, Motion.Window(x: 36.5, y: 444, width: 317, height: 360, storyAlpha: 0))
         let open = Motion.window(1, bottom: 884, on: screen)
         XCTAssertEqual(open, Motion.Window(x: 14, y: 56, width: 362, height: 828, storyAlpha: 1))
         let half = Motion.window(0.5, bottom: 884, on: screen)
-        XCTAssertEqual(half.x, 43.5, accuracy: 1e-9)
-        XCTAssertEqual(half.y, 280, accuracy: 1e-9)
-        XCTAssertEqual(half.width, 303, accuracy: 1e-9)
+        XCTAssertEqual(half.x, 25.25, accuracy: 1e-9)
+        XCTAssertEqual(half.y, 250, accuracy: 1e-9)
+        XCTAssertEqual(half.width, 339.5, accuracy: 1e-9)
         XCTAssertEqual(Motion.window(0.08, bottom: 884, on: screen).storyAlpha, 0.5, accuracy: 1e-9)
 
         XCTAssertEqual(Motion.mastheadFade(0.25), 0.5, accuracy: 1e-9)
@@ -76,6 +77,13 @@ final class MotionTests: XCTestCase {
         XCTAssertEqual(Motion.photoAlpha(scroll: 5220, endTop: 5000, endHeight: 380), 0)
         XCTAssertFalse(Motion.pastTheEnd(scroll: 5379, endTop: 5000, endHeight: 380))
         XCTAssertTrue(Motion.pastTheEnd(scroll: 5380, endTop: 5000, endHeight: 380))
+    }
+
+    func testPhotoStops() {
+        // A gap at 2000 in the column, its caption 80 tall: the caption lands (its bottom 110 above the bottom
+        // of the 844 screen, 480 behind the card above) with the page at 2000 - (844 - 110 - 80 - 480).
+        XCTAssertEqual(Motion.photoStop(gapTop: 2000, captionHeight: 80, on: screen), 1826)
+        XCTAssertEqual(Motion.photoStop(gapTop: 2000, captionHeight: 120, on: screen), 1866)
     }
 
     func testTheRabbitHole() {

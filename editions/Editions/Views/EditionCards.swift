@@ -1,47 +1,38 @@
 import EditionsCore
 import SwiftUI
+import UIKit
 
-/// A story's edition card, as in the mockup: 244 by 300 points, in adn.com's type. Section (with a gold or blue
-/// badge once saved or clipped), headline (up to four lines), summary (two), a rule, reading time and photos,
-/// then Save, Clip and Read. `live`: the card in the middle of the edition, whose buttons work and whose
-/// headline the UI test finds; side cards and the copies drawn as a story opens or comes in are pictures.
+/// A story's edition card: the owner's Dec. 5, 2026 design, bigger than the mockup's and cleaned up. The
+/// headline and summary in adn.com's type, as one text that fills the card (an ellipsis where it runs out),
+/// flowing around Save and Clip, two small icons in the top-right corner (gold once saved, blue once
+/// clipped). No section, reading time or Read button: stories open with a swipe up (or a tap). `live`: the
+/// card in the middle of the edition, whose icons work and whose headline the UI tests find; side cards and
+/// the copies drawn as a story opens or comes in are pictures.
 struct EditionCardFace: View {
     let story: Story
     let index: Int
     var live = false
 
+    static let padding: Double = 18
+    /// Where the text keeps clear of the icons, from the top-right of the text's box.
+    static let iconCorner = CGSize(width: 60, height: 20)
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 8) {
-                Kicker(text: story.kicker)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                CardBadges(story: story, live: live)
-            }
-            StyledLabel(text: story.title, style: .cardHeadline, color: Theme.ink,
-                        identifier: live ? "story-title-\(index)" : nil, maxLines: 4)
-                // Taps go to the card, which opens the story.
+        let inner = CGSize(width: Motion.cardWidth - 2 * Self.padding, height: Motion.cardHeight - 2 * Self.padding)
+        ZStack(alignment: .topTrailing) {
+            CardText(title: story.title, dek: story.dek, size: inner, corner: Self.iconCorner)
+                .frame(width: inner.width, height: inner.height, alignment: .topLeading)
+                .padding(Self.padding)
                 .allowsHitTesting(false)
-                .padding(.top, 8)
-            if !story.dek.isEmpty {
-                Text(story.dek)
-                    .textStyle(.dek, color: Theme.ink)
-                    .lineLimit(2)
-                    .padding(.top, 8)
-            }
-            Spacer(minLength: 0)
-            Rectangle()
-                .fill(Theme.rule)
-                .frame(height: 1)
-                .padding(.top, 12)
-            Text(readingMeta(story))
-                .textStyle(.byline, color: Theme.gray)
-                .lineLimit(1)
-                .padding(.top, 8)
-            CardButtons(story: story, index: index, live: live)
-                .padding(.top, 12)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(story.title)
+                .accessibilityValue(story.dek)
+                .accessibilityAddTraits(.isStaticText)
+                .accessibilityIdentifier(live ? "story-title-\(index)" : "")
+            CardIcons(story: story, live: live)
+                .padding(.top, 3)
+                .padding(.trailing, 3)
         }
-        .padding(EdgeInsets(top: 18, leading: 18, bottom: 16, trailing: 18))
         .frame(width: Motion.cardWidth, height: Motion.cardHeight, alignment: .topLeading)
         .background(Theme.paper)
         .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
@@ -49,105 +40,145 @@ struct EditionCardFace: View {
     }
 }
 
-/// The badges on a saved or clipped story's card: tap one to take the story off that list.
-struct CardBadges: View {
+/// The card's headline and summary as one UIKit text, which can flow around the icons in the corner (an
+/// exclusion path) and cut off with an ellipsis on the last line that fits.
+struct CardText: UIViewRepresentable {
+    let title: String
+    let dek: String
+    let size: CGSize
+    let corner: CGSize
+
+    final class Coordinator {
+        var key = ""
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UITextView {
+        // TextKit 1, for its line fragments and line limit.
+        let view = UITextView(usingTextLayoutManager: false)
+        view.isEditable = false
+        view.isSelectable = false
+        view.isScrollEnabled = false
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        view.textContainer.lineBreakMode = .byTruncatingTail
+        view.textContainer.widthTracksTextView = false
+        view.textContainer.heightTracksTextView = false
+        view.isAccessibilityElement = false
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {
+        let key = "\(title)|\(dek)|\(size.width)x\(size.height)"
+        guard context.coordinator.key != key else { return }
+        context.coordinator.key = key
+        view.attributedText = text()
+        fit(view)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        size
+    }
+
+    /// Lays the text out without a limit, counts the lines that fit the card, and limits it to those.
+    private func fit(_ view: UITextView) {
+        let container = view.textContainer
+        let manager = view.layoutManager
+        let cut = CGRect(x: size.width - corner.width, y: 0, width: corner.width, height: corner.height)
+        container.exclusionPaths = [UIBezierPath(rect: cut)]
+        container.maximumNumberOfLines = 0
+        container.size = CGSize(width: size.width, height: 10_000)
+        manager.ensureLayout(for: container)
+        let limit: CGFloat = size.height + 0.5
+        var lines = 0
+        var fitting = 0
+        let glyphs = manager.glyphRange(for: container)
+        manager.enumerateLineFragments(forGlyphRange: glyphs) { rect, _, _, _, _ in
+            lines += 1
+            if rect.maxY <= limit { fitting = lines }
+        }
+        container.maximumNumberOfLines = lines > fitting ? max(1, fitting) : 0
+        container.size = CGSize(width: size.width, height: size.height)
+        manager.ensureLayout(for: container)
+    }
+
+    private func text() -> NSAttributedString {
+        let out = NSMutableAttributedString(string: title, attributes: Self.attributes(.cardHeadline, gapBefore: 0))
+        if !dek.isEmpty {
+            out.append(NSAttributedString(string: "\n" + dek, attributes: Self.attributes(.dek, gapBefore: 8)))
+        }
+        return out
+    }
+
+    /// A style's font, color and exact line height (as StyledLabel sets them).
+    private static func attributes(_ style: TextStyle, gapBefore: CGFloat) -> [NSAttributedString.Key: Any] {
+        let font = style.uiFont
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = style.lineHeight
+        paragraph.maximumLineHeight = style.lineHeight
+        paragraph.paragraphSpacingBefore = gapBefore
+        paragraph.lineBreakMode = .byWordWrapping
+        let offset: CGFloat = (style.lineHeight - font.lineHeight) / 4
+        return [.font: font, .foregroundColor: UIColor(Theme.ink), .paragraphStyle: paragraph, .baselineOffset: offset]
+    }
+}
+
+/// Save and Clip as small round icons, gold once saved and blue once clipped. Each has a 36-point square to
+/// tap. On a card that isn't live they're drawn the same but aren't buttons (so nothing finds them).
+struct CardIcons: View {
     @Environment(EditionStore.self) private var store
     @Environment(EditionMotion.self) private var motion
     let story: Story
     let live: Bool
 
     var body: some View {
-        HStack(spacing: 4) {
-            if store.isSaved(story) {
-                badge("bookmark.fill", fill: Theme.savedBorder,
-                      label: "Saved. Take it out of your Saved Edition") { store.toggleSave(story) }
-            }
-            if store.isClipped(story) {
-                badge("paperclip", fill: Theme.clipInk,
-                      label: "Clipped. Take it out of your Clippings Edition") { store.toggleClip(story) }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func badge(_ icon: String, fill: Color, label: String, action: @escaping () -> Void) -> some View {
-        let look = Image(systemName: icon)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: 22, height: 22)
-            .background(fill, in: Circle())
-        if live {
-            Button {
-                if motion.canUseEdition { action() }
-            } label: {
-                look
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(label)
-        } else {
-            look
-                .accessibilityHidden(true)
-        }
-    }
-}
-
-/// The card's buttons, as in the mockup: Save (gold once saved), Clip (a paperclip, blue once clipped) and
-/// Read. On a card that isn't live they're drawn the same but aren't buttons (so nothing finds them).
-struct CardButtons: View {
-    @Environment(EditionStore.self) private var store
-    @Environment(EditionMotion.self) private var motion
-    let story: Story
-    let index: Int
-    var live = true
-
-    var body: some View {
-        let saved = store.isSaved(story), clipped = store.isClipped(story)
+        let saved: Bool = store.isSaved(story)
+        let clipped: Bool = store.isClipped(story)
         let saveLook = CardButtonLook(fill: saved ? Theme.savedFill : .white,
                                       border: saved ? Theme.savedBorder : Theme.buttonBorder,
                                       ink: saved ? Theme.savedInk : Theme.buttonInk)
         let clipLook = CardButtonLook(fill: clipped ? Theme.clipFill : .white,
                                       border: clipped ? Theme.clipInk : Theme.buttonBorder,
                                       ink: clipped ? Theme.clipInk : Theme.buttonInk)
-        let readLook = CardButtonLook(fill: Theme.readFill, border: Theme.readFill, ink: .white)
-        let saveLabel = Label(saved ? "Saved" : "Save", systemImage: saved ? "bookmark.fill" : "bookmark")
-            .frame(maxWidth: .infinity, minHeight: 44)
-        let clipLabel = Image(systemName: "paperclip")
-            .frame(width: 44, height: 44)
-        let readLabel = HStack(spacing: 6) {
-            Text("Read")
-            Image(systemName: "arrow.right")
-        }
-        .frame(maxWidth: .infinity, minHeight: 44)
-        HStack(spacing: 8) {
-            if live {
-                Button {
-                    if motion.canUseEdition { store.toggleSave(story) }
-                } label: {
-                    saveLabel
-                }
-                .buttonStyle(CardButtonStyle(look: saveLook))
-                .accessibilityLabel(saved ? "Saved. Take it out of your Saved Edition" : "Save to your Saved Edition")
-                Button {
-                    if motion.canUseEdition { store.toggleClip(story) }
-                } label: {
-                    clipLabel
-                }
-                .buttonStyle(CardButtonStyle(look: clipLook))
-                .accessibilityLabel(clipped ? "Clipped. Take it out of your Clippings Edition" : "Clip to your Clippings Edition")
-                Button {
-                    motion.openStory(index)
-                } label: {
-                    readLabel
-                }
-                .buttonStyle(CardButtonStyle(look: readLook))
-                .accessibilityLabel("Read the story")
-            } else {
-                saveLabel.modifier(saveLook)
-                clipLabel.modifier(clipLook)
-                readLabel.modifier(readLook)
+        let saveIcon: String = saved ? "bookmark.fill" : "bookmark"
+        let saveLabel: String = saved ? "Saved. Take it out of your Saved Edition" : "Save to your Saved Edition"
+        let clipLabel: String = clipped ? "Clipped. Take it out of your Clippings Edition" : "Clip to your Clippings Edition"
+        HStack(spacing: 0) {
+            icon(saveIcon, look: saveLook, label: saveLabel) {
+                store.toggleSave(story)
+            }
+            icon("paperclip", look: clipLook, label: clipLabel) {
+                store.toggleClip(story)
             }
         }
-        .labelStyle(.titleAndIcon)
+    }
+
+    @ViewBuilder
+    private func icon(_ name: String, look: CardButtonLook, label: String,
+                      action: @escaping () -> Void) -> some View {
+        let circle = Image(systemName: name)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(look.ink)
+            .frame(width: 26, height: 26)
+            .background(look.fill, in: Circle())
+            .overlay(Circle().strokeBorder(look.border, lineWidth: 1))
+            .frame(width: 36, height: 36)
+            .contentShape(Rectangle())
+        if live {
+            Button {
+                if motion.canUseEdition { action() }
+            } label: {
+                circle
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(label)
+        } else {
+            circle
+                .accessibilityHidden(true)
+        }
     }
 }
 

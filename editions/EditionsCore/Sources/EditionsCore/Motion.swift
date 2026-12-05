@@ -35,13 +35,14 @@ public enum Motion {
 
     // MARK: - The edition
 
-    /// The edition card (CARD_W) and its height: 300 with the summary, as every card has.
-    public static let cardWidth: Double = 244
-    public static let cardHeight: Double = 300
-    /// Side cards wait this much lower (ARC_DROP), at this size (PLAIN_SCALE), this far from the screen's
-    /// edges (EDGE).
+    /// The edition card: the owner's Dec. 5, 2026 size, 30% wider and 20% taller than the mockup's 244 by
+    /// 300 (CARD_W), for more of the headline and summary.
+    public static let cardWidth: Double = 317
+    public static let cardHeight: Double = 360
+    /// Side cards wait this much lower (ARC_DROP), at this size (the owner: 70% of the middle card, almost
+    /// covered by it; the mockup's PLAIN_SCALE was 0.494), this far from the screen's edges (EDGE).
     public static let arcDrop: Double = 58
-    public static let sideScale: Double = 0.494
+    public static let sideScale: Double = 0.7
     public static let edgeGap: Double = 8
     /// Letting go past this share of the screen's width moves to the next story; less springs back.
     public static let commitAt: Double = 0.3
@@ -171,6 +172,27 @@ public enum Motion {
     /// (rhStop).
     public static func rabbitHoleStop(height: Double, on screen: ScreenSize, top: Double = storyTop) -> Double {
         max(top, ((screen.height - height) / 2).rounded())
+    }
+
+    // MARK: - Photo stops (the owner, Dec. 5, 2026)
+
+    /// A photo's caption rises this far behind the card above it, then stops this far above the bottom of the
+    /// screen (rounds 20 and 27).
+    public static let captionFollow: Double = 480
+    public static let captionStopAbove: Double = 110
+    /// The caption starts to fade as the next card comes within this of it.
+    public static let captionFadeFrom: Double = 22
+    /// How long reading on pauses where a photo's caption stops: the moment to open the photo (gallery mode).
+    public static let photoPauseSeconds: Double = 1.0
+    /// How far the photo can be zoomed out (to see all of it) and in, in gallery mode.
+    public static let galleryZoomMin: Double = 0.4
+    public static let galleryZoomMax: Double = 5
+
+    /// The scroll position at which a photo's caption lands in its spot: rising `captionFollow` behind the
+    /// card above, its bottom reaches `captionStopAbove` over the bottom of the screen. Reading on, the page's
+    /// momentum lands here and pauses. `gapTop` is the photo's gap in the column, as the cards are reported.
+    public static func photoStop(gapTop: Double, captionHeight: Double, on screen: ScreenSize) -> Double {
+        gapTop - (screen.height - captionStopAbove - captionHeight - captionFollow)
     }
 
     /// The scroll position at which The Rabbit Hole is at its stop.

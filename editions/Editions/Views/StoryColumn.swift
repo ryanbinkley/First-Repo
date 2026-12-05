@@ -43,7 +43,7 @@ struct StoryColumn: View, Equatable {
                 if k < passages.count - 1 {
                     // Each photo has its gap: the lead photo's comes after the opening, so it shows again
                     // there, whole.
-                    PhotoGap(photo: story.imgs.indices.contains(k) ? story.imgs[k] : nil, screen: screen,
+                    PhotoGap(index: k, photo: story.imgs.indices.contains(k) ? story.imgs[k] : nil, screen: screen,
                              height: geometry.gapTotal)
                 }
             }
@@ -244,19 +244,20 @@ private struct Passage: View {
 }
 
 /// A photo's gap: the photo shows on its own, its caption on a dark glass card. The caption rises with the card
-/// above, `follow` points behind it, then stops with its bottom `stopAbove` points above the bottom of the
-/// screen. It starts to fade as the next card's top comes within `fadeFrom` points of it, and is gone once that
-/// card covers two-thirds of it (rounds 20 and 27).
+/// above, `Motion.captionFollow` points behind it, then stops with its bottom `Motion.captionStopAbove` points
+/// above the bottom of the screen. It starts to fade as the next card's top comes within `fadeFrom` points of
+/// it, and is gone once that card covers two-thirds of it (rounds 20 and 27). Reading on, the page lands where
+/// the caption stops and pauses there; a tap on the photo opens gallery mode (the owner, Dec. 5, 2026).
 private struct PhotoGap: View {
+    @Environment(EditionMotion.self) private var motion
+    let index: Int
     let photo: Photo?
     let screen: ScreenSize
     let height: Double
     @State private var top: Double = 10_000
     @State private var captionHeight: Double = 80
 
-    static let follow: Double = 480
-    static let stopAbove: Double = 110
-    static let fadeFrom: Double = 22
+    static let fadeFrom: Double = Motion.captionFadeFrom
 
     var body: some View {
         let offset = captionOffset
@@ -268,20 +269,36 @@ private struct PhotoGap: View {
             } action: { y in
                 top = y
             }
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .named(StoryColumn.space))
+            } action: { frame in
+                motion.report(.gap(index), frame)
+            }
             .overlay(alignment: .top) {
                 if let photo, !caption(photo).isEmpty {
                     CaptionCard(text: caption(photo))
-                        .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { captionHeight = $0 }
+                        .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { h in
+                            captionHeight = h
+                            motion.reportCaption(index, height: h)
+                        }
                         .offset(y: offset)
                         .opacity(opacity)
                 }
             }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                motion.openGallery(index)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityAction(named: "Open the photo") {
+                motion.openGallery(index)
+            }
     }
 
-    /// Where the caption sits, from the top of the gap: `follow` behind the card above, or stopped.
+    /// Where the caption sits, from the top of the gap: `captionFollow` behind the card above, or stopped.
     private var captionOffset: Double {
-        let stopped: Double = screen.height - Self.stopAbove - captionHeight - top
-        return max(Self.follow, stopped)
+        let stopped: Double = screen.height - Motion.captionStopAbove - captionHeight - top
+        return max(Motion.captionFollow, stopped)
     }
 
     /// 1 until the next card's top comes within `fadeFrom` of the caption's bottom, 0 once it covers two-thirds.

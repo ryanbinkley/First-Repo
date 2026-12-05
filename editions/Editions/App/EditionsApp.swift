@@ -10,12 +10,13 @@ struct EditionsApp: App {
     init() {
         // The app reads adn.com's feed; until it answers the first time, or without a connection, it shows
         // made-up demo stories. `-demo` (the UI test) uses only the demo stories, and starts from a clean
-        // slate: nothing saved, clipped or read.
+        // slate: nothing saved, clipped or read, and no feedback notes.
         let demo = ProcessInfo.processInfo.arguments.contains("-demo")
         let defaults: UserDefaults
         if demo, let clean = UserDefaults(suiteName: "demo-run") {
             clean.removePersistentDomain(forName: "demo-run")
             defaults = clean
+            FeedbackStore.shared.deleteAll()
         } else {
             defaults = .standard
         }

@@ -3,6 +3,14 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 5, 2026 (cards, gallery, feedback)**: from the notes on build 129. The masthead's "Editions"
+  no longer wraps a letter to a line. Edition cards are bigger (30% wider, 20% taller) and cleaner: no
+  section, reading time or Read button; the headline and summary fill the card around Save and Clip, two
+  small icons in the top-right corner. Side cards are 70% of the middle one, mostly behind it. In a story
+  the top darkening is over the photo, behind the cards, and photos that don't fill the screen fade out at
+  their top and bottom. Reading on, the page lands where each photo's caption stops and pauses a second:
+  pinch, or tap the photo, for gallery mode (zoom and move it; the X brings the text back). A feedback
+  button in the bottom-right corner takes a screenshot and a note; "Send them" shares the notes.
 - **0.1, Dec. 5, 2026 (motion, fix)**: a story now and then opened a fraction of a point short of its first
   card, which left the heading's Save and Clip under a copy of the card that couldn't be tapped (scrolling
   a little cleared it). It now opens exactly at the card. Pulling a story down past its top goes back to

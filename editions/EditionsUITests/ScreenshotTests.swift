@@ -67,13 +67,13 @@ final class ScreenshotTests: XCTestCase {
         let app = launch()
         let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next story'")).firstMatch
         XCTAssertTrue(next.exists, "No side card for the next story. \(describe(app))")
-        tapCenter(next)
+        tapEdge(of: next, in: app, right: true)
         XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-1"], in: app, timeout: 4),
                       "Tapping the side card didn't move to it. \(describe(app))")
         sleep(1)
         let previous = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Previous story'")).firstMatch
         XCTAssertTrue(previous.exists, "No side card for the previous story. \(describe(app))")
-        tapCenter(previous)
+        tapEdge(of: previous, in: app, right: false)
         XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-0"], in: app, timeout: 4),
                       "Tapping the side card didn't move back. \(describe(app))")
     }
@@ -150,6 +150,72 @@ final class ScreenshotTests: XCTestCase {
                       "More of today didn't open on its first story. \(describe(app))")
         sleep(1)
         snap("12-more-of-today")
+    }
+
+    /// Reading on, the page lands where a photo's caption stops; a tap on the photo there opens gallery mode,
+    /// and its X brings the text back.
+    func testGalleryMode() throws {
+        let app = launch()
+        sleep(1)
+        tapCenter(app.staticTexts["story-title-0"])
+        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 10),
+                      "The story didn't open. \(describe(app))")
+        sleep(1)
+        let state = app.staticTexts["motion-state"]
+        var stopped = false
+        for _ in 0..<6 {
+            app.swipeUp(velocity: .fast)
+            sleep(2)
+            if state.exists, !state.label.contains("photo stop -") {
+                stopped = true
+                break
+            }
+        }
+        XCTAssertTrue(stopped, "Reading on didn't land at a photo's stop. \(describe(app))")
+        snap("13-photo-stop")
+        // The photo shows between the card above and its caption, low on the screen.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        let close = app.buttons["Close the photo"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "Tapping the photo didn't open gallery mode. \(describe(app))")
+        sleep(1)
+        snap("14-gallery")
+        close.tap()
+        XCTAssertTrue(waitGone(close, timeout: 5), "The X didn't close gallery mode. \(describe(app))")
+    }
+
+    /// The feedback button takes a note with a screenshot and keeps it.
+    func testFeedbackNote() throws {
+        let app = launch()
+        let button = app.buttons["Feedback"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "No feedback button. \(describe(app))")
+        button.tap()
+        let field = app.descendants(matching: .any).matching(identifier: "feedback-note").firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "The feedback sheet didn't open. \(describe(app))")
+        field.tap()
+        field.typeText("A test note: the photo is cut off.")
+        snap("15-feedback")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(waitGone(field, timeout: 5), "Saving didn't close the feedback sheet. \(describe(app))")
+        button.tap()
+        XCTAssertTrue(app.staticTexts["1 saved note"].waitForExistence(timeout: 5),
+                      "The note wasn't kept. \(describe(app))")
+        app.buttons["Cancel"].tap()
+    }
+
+    /// Taps the part of a side card that shows past the card in the middle (it covers most of it).
+    private func tapEdge(of card: XCUIElement, in app: XCUIApplication, right: Bool) {
+        let x: CGFloat = right ? app.frame.width - 22 : 22
+        let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+        origin.withOffset(CGVector(dx: x, dy: card.frame.midY)).tap()
+    }
+
+    private func waitGone(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if !element.exists { return true }
+            usleep(250_000)
+        } while Date() < deadline
+        return !element.exists
     }
 
     /// A drag between two points of the screen (as fractions of it).

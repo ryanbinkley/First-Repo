@@ -22,13 +22,15 @@ struct StoryLayer: View {
                 StoryBackground(story: story, screen: screen)
                     .opacity(background)
                 IncomingPhoto(screen: screen)
+                // Over the photo, under the cards (the owner, Dec. 5, 2026): the cards stay in front.
+                TopFade(safeTop: safeTop)
+                    .opacity(motion.gallery == nil ? background : 0)
                 StoryScroll(story: story, screen: screen, safeTop: safeTop, safeBottom: safeBottom)
                     .offset(x: dx)
                 StoryWindow(story: story, screen: screen)
                     .offset(x: dx)
                 IncomingCard(screen: screen)
-                TopFade(safeTop: safeTop)
-                    .opacity(background)
+                GalleryLayer(screen: screen, safeTop: safeTop)
             }
             .frame(width: screen.width, height: screen.height, alignment: .topLeading)
             .opacity(handoff ? 0 : 1)
@@ -47,15 +49,21 @@ private struct StoryBackground: View {
     let screen: ScreenSize
 
     var body: some View {
-        let shown = motion.storyPhoto
+        let shown: Int = motion.gallery ?? motion.storyPhoto
         let lead: Motion.Pose = motion.leadPose ?? .still
+        let zoom: Double = motion.galleryZoom
+        let pan: CGSize = motion.galleryPan
         ZStack {
             Color.black
             ZStack {
                 ForEach(story.imgs.indices, id: \.self) { k in
+                    let zoomed: Bool = motion.gallery == k
                     PhotoView(photo: story.imgs[k], screen: screen, pose: k == 0 ? lead : .still)
                         .opacity(k == shown ? 1 : 0)
                         .animation(.easeInOut(duration: 1.2), value: shown)
+                        // Gallery mode: zoomed about the middle of the screen, then moved.
+                        .scaleEffect(zoomed ? zoom : 1)
+                        .offset(zoomed ? pan : .zero)
                 }
             }
             .opacity(motion.storyPhotoAlpha)
@@ -101,8 +109,8 @@ private struct IncomingCard: View {
     }
 }
 
-/// The top of the screen darkens over a story, so text passing under the clock fades out rather than running
-/// into it.
+/// The top of the screen darkens over a story's photo, under the clock. It's behind the cards, which stay in
+/// front of it (the owner, Dec. 5, 2026).
 private struct TopFade: View {
     let safeTop: Double
 
@@ -137,14 +145,18 @@ private struct StoryScroll: View {
     var body: some View {
         @Bindable var motion = motion
         let open = motion.phase == .open
+        // In gallery mode the text is gone and the photo takes the touches.
+        let reading = open && motion.gallery == nil
+        let held = motion.resting || motion.swiping || motion.pausedAt != nil
         ScrollView {
             StoryColumn(story: story, screen: screen, leadSpace: motion.leadSpace)
                 .equatable()
         }
         .scrollPosition($motion.position)
+        .scrollTargetBehavior(PhotoStops(motion: motion))
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
-        .scrollDisabled(motion.resting || motion.swiping)
+        .scrollDisabled(held)
         .onScrollGeometryChange(for: ScrollMetrics.self) { geo in
             ScrollMetrics(y: Double(geo.contentOffset.y + geo.contentInsets.top),
                           height: Double(geo.contentSize.height))
@@ -157,12 +169,15 @@ private struct StoryScroll: View {
         }
         .gesture(SidewaysPan(changed: { tx in motion.storyPanChanged(tx) },
                              ended: { vx in motion.storyPanEnded(velocity: vx) }))
+        .simultaneousGesture(MagnifyGesture().onChanged { value in
+            motion.pinchedStory(Double(value.magnification))
+        })
         .padding(.top, safeTop)
         .padding(.bottom, safeBottom)
         .frame(width: screen.width, height: screen.height)
-        .opacity(open ? 1 : 0)
-        .allowsHitTesting(open)
-        .accessibilityHidden(!open)
+        .opacity(reading ? 1 : 0)
+        .allowsHitTesting(reading)
+        .accessibilityHidden(!reading)
         .id(story.id)
     }
 }
@@ -198,6 +213,82 @@ private struct StoryWindow: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+    }
+}
+
+/// Reading on, a scroll the reader lets go of lands where the next photo's caption stops, rather than running
+/// on past it (the owner, Dec. 5, 2026): the momentum comes to rest there, and the page pauses a second.
+struct PhotoStops: ScrollTargetBehavior {
+    let motion: EditionMotion
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        if let y = motion.landing(Double(target.rect.minY)) {
+            target.rect.origin.y = CGFloat(y)
+        }
+    }
+}
+
+/// Gallery mode: over the photo, two fingers zoom it and one moves it; a small X in the top corner brings the
+/// story's text back. The photo itself is drawn by StoryBackground, with `galleryZoom` and `galleryPan`.
+private struct GalleryLayer: View {
+    @Environment(EditionMotion.self) private var motion
+    let screen: ScreenSize
+    let safeTop: Double
+    @State private var baseZoom: Double = 1
+    @State private var basePan: CGSize = .zero
+
+    var body: some View {
+        if motion.gallery != nil {
+            ZStack(alignment: .topTrailing) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(zoomAndMove)
+                    .accessibilityHidden(true)
+                Button {
+                    motion.closeGallery()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(Color.black.opacity(0.55), in: Circle())
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close the photo")
+                .padding(.top, safeTop + 6)
+                .padding(.trailing, 10)
+            }
+            .frame(width: screen.width, height: screen.height)
+            .transition(.opacity)
+            .onAppear {
+                baseZoom = motion.galleryZoom
+                basePan = motion.galleryPan
+            }
+        }
+    }
+
+    private var zoomAndMove: some Gesture {
+        let pinch = MagnifyGesture()
+            .onChanged { value in
+                motion.galleryZoom = EditionMotion.clampZoom(baseZoom * Double(value.magnification))
+            }
+            .onEnded { _ in
+                baseZoom = motion.galleryZoom
+            }
+        let move = DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                let x: Double = Double(basePan.width + value.translation.width)
+                let y: Double = Double(basePan.height + value.translation.height)
+                motion.galleryPan = CGSize(width: x, height: y)
+            }
+            .onEnded { _ in
+                motion.settleGallery()
+                basePan = motion.galleryPan
+            }
+        return SimultaneousGesture(pinch, move)
     }
 }
 

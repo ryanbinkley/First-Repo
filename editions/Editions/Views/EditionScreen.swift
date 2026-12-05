@@ -35,6 +35,10 @@ struct EditionScreen: View {
                         .accessibilityIdentifier("missing-fonts")
                 }
                 #endif
+                // For testing: a note with a screenshot (Editions/Feedback).
+                if Feedback.enabled {
+                    FeedbackButton(screen: screen)
+                }
             }
             .frame(width: screen.width, height: screen.height, alignment: .topLeading)
             .animation(.easeOut(duration: 0.3), value: store.loading)
@@ -293,21 +297,26 @@ private struct Masthead: View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .lastTextBaseline, spacing: 7) {
-                    // adn.com's logo is 600 by 44 pixels.
+                    // adn.com's logo is 600 by 44 pixels. It gives up width before "Editions" or the links
+                    // do: squeezed, "Editions" had wrapped a letter to a line down the screen.
                     Image("ADNLogo")
                         .resizable()
                         .interpolation(.high)
                         .aspectRatio(contentMode: .fit)
-                        .frame(width: 172)
+                        .frame(maxWidth: 172)
                         .alignmentGuide(.lastTextBaseline) { d in d[.bottom] }
                         .accessibilityLabel("Anchorage Daily News")
                     Text("Editions")
                         .font(.custom("Lato-Regular", fixedSize: 17))
+                        .lineLimit(1)
+                        .fixedSize()
                 }
                 Text(label)
                     .font(TextStyle.label.font)
                     .tracking(0.6)
                     .foregroundStyle(Color(hex: 0xE9E9E9))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
@@ -331,6 +340,7 @@ private struct Masthead: View {
                     .buttonStyle(.plain)
                 }
             }
+            .fixedSize()
             .padding(.top, 1)
         }
         .foregroundStyle(.white)

@@ -1,6 +1,8 @@
 // Usage: node ios-fixtures.js edition-logic.js > fixtures.json
 // Feeds the iOS app's FramingTests (editions/EditionsCore/Tests): made-up photos only.
 // Expected framings from the mockup's own frameFor, for synthetic photos on several screens (round 30 logic).
+// The edition card is the app's since Dec. 5, 2026: 360 tall (the owner: 20% taller than the mockup's 300).
+// CARD_H=300 gives the mockup's.
 const fs = require('fs');
 const src = fs.readFileSync(process.argv[2], 'utf8');
 const grab = (name) => { const a = src.indexOf('function ' + name + '('); let d = 0, k = src.indexOf('{', a); for (let j = k; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}') { d--; if (!d) return src.slice(a, j + 1); } } };
@@ -14,10 +16,11 @@ const photos = [
   { name: 'wide', im: { w: 1600, h: 600, kind: 'scene', roi: [0.2, 0.2, 0.8, 0.8], fill: false } },
 ];
 const screens = [[390, 844], [393, 852], [430, 932], [375, 667]];
+const CARD_H = Number(process.env.CARD_H || 360);
 const out = [];
 for (const [W, H] of screens) {
   const frameFor = new Function('W', 'H', code)(W, H);
-  const ed = { cardH: 300, cardTop: H - 40 - 300, blurEdge: 'top' };
+  const ed = { cardH: CARD_H, cardTop: H - 40 - CARD_H, blurEdge: 'top' };
   const story = { cardTop: H - 296, cardH: 100, blurEdge: 'middle', winTop: 44 };
   for (const p of photos) for (const [lname, G] of [['edition', ed], ['story', story]]) {
     const f = frameFor(p.im, G);

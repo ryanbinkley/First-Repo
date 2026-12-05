@@ -2,9 +2,10 @@ import EditionsCore
 import SwiftUI
 
 /// A photo, framed by EditionsCore's `Framing` (the mockup's frameFor) for this screen. When the photo doesn't
-/// fill the screen, a blurred, darkened copy of it fills the rest. `pose` is where it is in its slow drift
-/// (scaled about its middle, then moved); with `drifting`, a new pose is reached linearly over a drift leg, as
-/// the mockup's CSS transition does.
+/// fill the screen, a blurred, darkened copy of it fills the rest, and the photo's top and bottom edges fade
+/// into it rather than stopping in a hard line (the owner, Dec. 5, 2026). `pose` is where it is in its slow
+/// drift (scaled about its middle, then moved); with `drifting`, a new pose is reached linearly over a drift
+/// leg, as the mockup's CSS transition does.
 struct PhotoView: View {
     let photo: Photo?
     let screen: ScreenSize
@@ -26,6 +27,13 @@ struct PhotoView: View {
                 Picture(photo: photo, fill: false)
                     .frame(width: frame.width, height: frame.height)
                     .clipped()
+                    .mask {
+                        if frame.fillsScreen {
+                            Rectangle()
+                        } else {
+                            EdgeFade(height: frame.height)
+                        }
+                    }
                     .scaleEffect(pose.s)
                     .offset(x: frame.x + pose.x, y: frame.y + pose.y)
                     .animation(drifting ? .linear(duration: Motion.driftSeconds) : nil, value: pose)
@@ -36,6 +44,21 @@ struct PhotoView: View {
         .accessibilityElement()
         .accessibilityLabel(photo?.caption ?? "")
         .accessibilityHidden(photo?.caption.isEmpty ?? true)
+    }
+}
+
+/// A photo that doesn't fill the screen fades in over its top `fade` points and out over its bottom ones.
+struct EdgeFade: View {
+    let height: Double
+    static let fade: Double = 56
+
+    var body: some View {
+        let f: Double = min(0.3, Self.fade / max(1, height))
+        LinearGradient(stops: [.init(color: .clear, location: 0),
+                               .init(color: .black, location: f),
+                               .init(color: .black, location: 1 - f),
+                               .init(color: .clear, location: 1)],
+                       startPoint: .top, endPoint: .bottom)
     }
 }
 

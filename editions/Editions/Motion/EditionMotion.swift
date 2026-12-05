@@ -400,6 +400,7 @@ final class EditionMotion {
         restArmed = false
         backReady = false
         needTop = true
+        resetPhotoStops()
         position = ScrollPosition(y: lead)
     }
 
@@ -441,6 +442,7 @@ final class EditionMotion {
     }
 
     private func closeStory() {
+        resetPhotoStops()
         story = nil
         storyIndex = nil
         phase = nil
@@ -499,6 +501,7 @@ final class EditionMotion {
         guard phase == .open || phase == .handoff else { return }
         if phase == .open { y = rest(y) }
         sy = y
+        rearmStops(y)
         guard phase == .open, !swiping else { return }
         op = Motion.clamp(y / lead, 0, 1)
         if let first = layout.cards[0], let last = layout.textBottom {
@@ -519,6 +522,11 @@ final class EditionMotion {
     func scrollStopped() {
         guard story != nil, phase == .open, !swiping else { return }
         let y = sy
+        scrollFrom = nil
+        if let k = landingAt {
+            landingAt = nil
+            if let at = photoStops[k], abs(y - at) < 2 { pause(at: k) }
+        }
         if y > 0 && y < lead {
             let target = Motion.settle(y, lead: lead)
             animator.run("scroll", duration: Motion.settleDuration(from: y, to: target, lead: lead), step: { [weak self] k in
@@ -534,6 +542,7 @@ final class EditionMotion {
     func touchedStory() {
         animator.cancel("scroll")
         if phase == .open { backReady = true }
+        scrollFrom = sy
     }
 
     private func backToEdition() {
@@ -586,13 +595,103 @@ final class EditionMotion {
     /// The story's first card is hidden while it's drawn as the card stretching (in the room above it).
     var hideHead: Bool { phase != .open || sy < lead }
 
+    // MARK: - Feedback
+
+    /// Where the app is, for a feedback note: the story and photo on screen, how the photo is framed and what
+    /// part of it shows, the scroll, and gallery mode's zoom. Enough to find the case again and see why the
+    /// photo was framed as it was.
+    func feedbackContext() -> [FeedbackItem.Line] {
+        var lines: [FeedbackItem.Line] = []
+        let info = Bundle.main.infoDictionary
+        let version: String = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build: String = info?["CFBundleVersion"] as? String ?? "?"
+        lines.append(.init(key: "App", value: "\(version) (\(build))"))
+        lines.append(.init(key: "Taken", value: Date().formatted(date: .abbreviated, time: .standard)))
+        lines.append(.init(key: "Screen", value: "\(Int(screen.width)) x \(Int(screen.height)) points"))
+        lines.append(.init(key: "Edition", value: store.title))
+        if let s = story {
+            let k: Int = gallery ?? storyPhoto
+            lines.append(.init(key: "Where", value: gallery != nil ? "gallery mode" : "reading a story"))
+            lines.append(.init(key: "Story", value: s.title))
+            lines.append(.init(key: "Story id", value: s.id))
+            if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
+            lines.append(.init(key: "Scroll", value: "\(Int(sy)) (first card at \(Int(lead)))"))
+            if let stop = stopHere { lines.append(.init(key: "At the stop of photo", value: "\(stop + 1)")) }
+            if s.imgs.indices.contains(k) {
+                let pose: Motion.Pose = (k == 0 ? leadPose : nil) ?? .still
+                let zoom: Double = gallery == k ? galleryZoom : 1
+                let pan: CGSize = gallery == k ? galleryPan : .zero
+                lines += photoLines(s.imgs[k], number: k, of: s.imgs.count, pose: pose, zoom: zoom, pan: pan)
+            }
+        } else if stories.indices.contains(idx) {
+            let s = stories[idx]
+            lines.append(.init(key: "Where", value: "the edition, story \(idx + 1) of \(count)"))
+            lines.append(.init(key: "Story", value: s.title))
+            lines.append(.init(key: "Story id", value: s.id))
+            if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
+            if s.imgs.indices.contains(photo) {
+                let pose: Motion.Pose = driftNow(photo) ?? .still
+                lines += photoLines(s.imgs[photo], number: photo, of: s.imgs.count, pose: pose, zoom: 1, pan: .zero)
+            }
+        } else {
+            lines.append(.init(key: "Where", value: "the end of the edition"))
+        }
+        return lines
+    }
+
+    /// A photo's part of a feedback note: which it is, the region the framing keeps in view, the framing, and
+    /// the part of the photo on screen (as fractions of it, so it can be compared with the region).
+    private func photoLines(_ p: Photo, number k: Int, of n: Int, pose: Motion.Pose, zoom: Double,
+                            pan: CGSize) -> [FeedbackItem.Line] {
+        let f = Framing.frame(p, on: screen)
+        let r = p.region
+        var out: [FeedbackItem.Line] = []
+        out.append(.init(key: "Photo", value: "\(k + 1) of \(n), \(Int(p.width)) x \(Int(p.height)), \(p.kind)"))
+        out.append(.init(key: "Photo source", value: p.src))
+        let region: String = "x \(Self.f2(r.x0))-\(Self.f2(r.x1)), y \(Self.f2(r.y0))-\(Self.f2(r.y1))"
+        out.append(.init(key: "Region kept in view", value: region))
+        if let ax = p.anchorX, let ay = p.anchorY {
+            out.append(.init(key: "Subject at", value: "x \(Self.f2(ax)), y \(Self.f2(ay)), solo \(p.solo)"))
+        }
+        let how: String = f.fillsScreen ? "fills the screen" : "over a blurred copy"
+        let framing: String = "scale \(Self.f3(f.scale)), at \(Int(f.x)), \(Int(f.y)), \(Int(f.width)) x \(Int(f.height)), \(how)"
+        out.append(.init(key: "Framing", value: framing))
+        // The photo on screen: its frame, scaled about its middle and moved by the drift, then gallery mode's
+        // zoom about the middle of the screen and move.
+        let W: Double = screen.width, H: Double = screen.height
+        var w: Double = f.width * pose.s
+        var h: Double = f.height * pose.s
+        var x: Double = f.x + f.width / 2 - w / 2 + pose.x
+        var y: Double = f.y + f.height / 2 - h / 2 + pose.y
+        x = W / 2 + (x - W / 2) * zoom + Double(pan.width)
+        y = H / 2 + (y - H / 2) * zoom + Double(pan.height)
+        w *= zoom
+        h *= zoom
+        let x0: Double = max(0, -x / w), x1: Double = min(1, (W - x) / w)
+        let y0: Double = max(0, -y / h), y1: Double = min(1, (H - y) / h)
+        let shown: String = "x \(Self.f3(x0))-\(Self.f3(x1)), y \(Self.f3(y0))-\(Self.f3(y1))"
+        out.append(.init(key: "Part of the photo on screen", value: shown))
+        if zoom != 1 || pan != .zero {
+            out.append(.init(key: "Gallery", value: "zoom \(Self.f2(zoom)), moved \(Int(pan.width)), \(Int(pan.height))"))
+        }
+        if !p.caption.isEmpty { out.append(.init(key: "Caption", value: p.caption)) }
+        return out
+    }
+
+    private static func f2(_ v: Double) -> String { String(format: "%.2f", v) }
+    private static func f3(_ v: Double) -> String { String(format: "%.3f", v) }
+
     #if DEBUG
     /// For the UI tests' failure messages: where the motion is.
     var debugState: String {
         let ph: String = phase.map { "\($0)" } ?? "none"
         let at: String = storyIndex.map { String($0) } ?? "-"
-        return "phase \(ph), story \(at), sy \(String(format: "%.2f", sy)), lead \(String(format: "%.2f", lead)), "
-            + "waiting for the first card \(needTop), idle \(isIdle), page \(idx)"
+        let stop: String = stopHere.map { String($0) } ?? "-"
+        let shown: String = gallery.map { String($0) } ?? "-"
+        let first: String = "phase \(ph), story \(at), sy \(String(format: "%.2f", sy)), lead \(String(format: "%.2f", lead)), "
+        let second: String = "waiting for the first card \(needTop), idle \(isIdle), page \(idx), "
+        let third: String = "photo stop \(stop), gallery \(shown)"
+        return first + second + third
     }
     #endif
 
@@ -618,8 +717,150 @@ final class EditionMotion {
         let frame = columnFrame.offsetBy(dx: 0, dy: colTop)
         switch part {
         case .card(let k): if layout.cards[k] != frame { layout.cards[k] = frame }
+        case .gap(let k): if layout.gaps[k] != frame { layout.gaps[k] = frame }
         case .end: if layout.end != frame { layout.end = frame }
         }
+    }
+
+    /// How tall photo `k`'s caption is.
+    func reportCaption(_ k: Int, height: Double) {
+        if layout.captions[k] != height { layout.captions[k] = height }
+    }
+
+    // MARK: - Photo stops and gallery mode (the owner, Dec. 5, 2026)
+
+    /// Reading on, the page's momentum lands where each photo's caption stops and pauses there for a second
+    /// (`pausedAt`). There, a pinch, or a tap on the photo anywhere, opens gallery mode (`gallery`): the text
+    /// goes, the photo can be zoomed and moved, and a small X brings the text back.
+    private(set) var pausedAt: Int?
+    private(set) var gallery: Int?
+    /// The photo in gallery mode: zoomed about the middle of the screen, then moved.
+    var galleryZoom: Double = 1
+    var galleryPan: CGSize = .zero
+    /// Where the reader's scroll started, the stop it's landing on, and the stops already rested at (until the
+    /// reader goes back up past them).
+    @ObservationIgnored private var scrollFrom: Double?
+    @ObservationIgnored private var landingAt: Int?
+    @ObservationIgnored private var usedStops: Set<Int> = []
+    @ObservationIgnored private var pauseID = 0
+
+    /// Each photo's stop: the scroll position at which its caption lands.
+    var photoStops: [Int: Double] {
+        var out: [Int: Double] = [:]
+        for (k, gap) in layout.gaps {
+            let h: Double = layout.captions[k] ?? 80
+            out[k] = Motion.photoStop(gapTop: Double(gap.minY), captionHeight: h, on: screen)
+        }
+        return out
+    }
+
+    /// The photo whose stop the page is at (or near), if any.
+    var stopHere: Int? {
+        guard story != nil, phase == .open else { return nil }
+        if let k = pausedAt { return k }
+        for (k, y) in photoStops where abs(sy - y) < 40 {
+            return k
+        }
+        return nil
+    }
+
+    /// Where a scroll the reader let go of should end (`target`, where its momentum would take it): at the
+    /// first photo stop it would carry the page onto or past, reading on. Nil: where it was going.
+    func landing(_ target: Double) -> Double? {
+        guard story != nil, phase == .open, !swiping, gallery == nil, let from = scrollFrom else { return nil }
+        guard target > from + 1 else { return nil }
+        var best: Int?
+        var bestY: Double = .infinity
+        for (k, y) in photoStops where y > from + 1 && y <= target + 0.5 && !usedStops.contains(k) && y < bestY {
+            best = k
+            bestY = y
+        }
+        guard let best else { return nil }
+        landingAt = best
+        return bestY
+    }
+
+    /// The page has come to rest at photo `k`'s stop: it holds there for a moment.
+    private func pause(at k: Int) {
+        usedStops.insert(k)
+        pauseID += 1
+        let id = pauseID
+        pausedAt = k
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.photoPauseSeconds) { [weak self] in
+            guard let self, self.pauseID == id else { return }
+            self.pausedAt = nil
+        }
+    }
+
+    /// Gallery mode for photo `k`: the text fades away and the photo can be zoomed and moved.
+    func openGallery(_ k: Int) {
+        guard let s = story, phase == .open, !swiping, gallery == nil, s.imgs.indices.contains(k) else { return }
+        pauseID += 1
+        pausedAt = nil
+        galleryZoom = 1
+        galleryPan = .zero
+        withAnimation(.easeInOut(duration: 0.25)) {
+            gallery = k
+        }
+    }
+
+    /// The X: the photo goes back to its framing and the text comes back; scrolling and swipes work again.
+    func closeGallery() {
+        guard gallery != nil else { return }
+        withAnimation(.easeInOut(duration: 0.25)) {
+            galleryZoom = 1
+            galleryPan = .zero
+            gallery = nil
+        }
+    }
+
+    /// Two fingers on the story: at a photo's stop, gallery mode, the pinch zooming the photo from there.
+    func pinchedStory(_ magnification: Double) {
+        if gallery == nil {
+            guard let k = stopHere else { return }
+            openGallery(k)
+        }
+        guard gallery != nil else { return }
+        galleryZoom = Self.clampZoom(magnification)
+    }
+
+    static func clampZoom(_ z: Double) -> Double {
+        min(Motion.galleryZoomMax, max(Motion.galleryZoomMin, z))
+    }
+
+    /// Keeps the zoomed photo's middle part on screen: it can't be moved further than half its size.
+    func settleGallery() {
+        let z: Double = galleryZoom
+        let maxX: Double = screen.width * z / 2
+        let maxY: Double = screen.height * z / 2
+        let x: Double = min(maxX, max(-maxX, Double(galleryPan.width)))
+        let y: Double = min(maxY, max(-maxY, Double(galleryPan.height)))
+        if x != Double(galleryPan.width) || y != Double(galleryPan.height) {
+            withAnimation(.easeOut(duration: 0.2)) {
+                galleryPan = CGSize(width: x, height: y)
+            }
+        }
+    }
+
+    /// A photo stop the reader went back up past can catch them again.
+    private func rearmStops(_ y: Double) {
+        guard !usedStops.isEmpty else { return }
+        let stops = photoStops
+        for k in usedStops {
+            if let at = stops[k], y < at - screen.height / 2 { usedStops.remove(k) }
+        }
+    }
+
+    /// Forgets the photo stops and gallery mode (a new story, or none).
+    private func resetPhotoStops() {
+        pauseID += 1
+        pausedAt = nil
+        gallery = nil
+        galleryZoom = 1
+        galleryPan = .zero
+        scrollFrom = nil
+        landingAt = nil
+        usedStops = []
     }
 
     /// Read past the end of a story: on the edition at the next story (or its end), fading in from black. From
@@ -745,11 +986,15 @@ final class EditionMotion {
 struct StoryLayout: Equatable {
     enum Part: Equatable {
         case card(Int)
+        case gap(Int)
         case end
     }
 
     /// The story's text cards, by passage.
     var cards: [Int: CGRect] = [:]
+    /// The photos' gaps (gap k shows photo k), and their captions' heights.
+    var gaps: [Int: CGRect] = [:]
+    var captions: [Int: Double] = [:]
     /// The Rabbit Hole.
     var end: CGRect?
 

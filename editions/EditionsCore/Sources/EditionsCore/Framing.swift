@@ -29,10 +29,10 @@ public struct FrameLayout: Hashable, Sendable {
         self.windowTop = windowTop
     }
 
-    /// The edition: its card (300 tall, with the summary) 40 above the bottom of the screen; the blur
-    /// starts at the card's top. The final design, round 26.
+    /// The edition: its card 40 above the bottom of the screen; the blur starts at the card's top. The final
+    /// design (round 26), with the app's bigger card (Dec. 5, 2026).
     public static func edition(_ screen: ScreenSize) -> FrameLayout {
-        FrameLayout(cardTop: screen.height - 40 - 300, cardHeight: 300, blurAtMiddle: false)
+        FrameLayout(cardTop: Motion.cardTop(screen), cardHeight: Motion.cardHeight, blurAtMiddle: false)
     }
 
     /// A story: the window above its lower third (the card's top at 548 of 844 in the mockup).

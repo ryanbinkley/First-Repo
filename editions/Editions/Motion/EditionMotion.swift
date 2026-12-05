@@ -432,6 +432,9 @@ final class EditionMotion {
             self.phase = .open
             self.op = 1
             self.sy = self.lead
+            // Open at its first card: from here, scrolling up past the top goes back to the edition. (The
+            // column is usually there already, so no scroll may come to say so.)
+            self.backReady = true
             self.position.scrollTo(y: self.lead)
         })
     }
@@ -484,6 +487,8 @@ final class EditionMotion {
         if needTop {
             if abs(y - lead) < 1 {
                 needTop = false
+                // At its first card, open: scrolling up past the top now goes back to the edition.
+                if phase == .open { backReady = true }
             } else {
                 if contentHeight >= lead + screen.height { position.scrollTo(y: lead) }
                 return

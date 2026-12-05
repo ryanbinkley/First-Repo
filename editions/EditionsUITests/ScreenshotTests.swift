@@ -188,7 +188,7 @@ final class ScreenshotTests: XCTestCase {
         let app = launch()
         let button = app.buttons["Feedback"]
         XCTAssertTrue(button.waitForExistence(timeout: 5), "No feedback button. \(describe(app))")
-        button.tap()
+        tapWhenReady(button)
         let name = app.descendants(matching: .any).matching(identifier: "feedback-name").firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 5), "The feedback sheet didn't open. \(describe(app))")
         XCTAssertFalse(app.buttons["Save"].isEnabled, "A note could be saved without a note or a name.")
@@ -200,10 +200,20 @@ final class ScreenshotTests: XCTestCase {
         snap("15-feedback")
         app.buttons["Save"].tap()
         XCTAssertTrue(waitGone(field, timeout: 5), "Saving didn't close the feedback sheet. \(describe(app))")
-        button.tap()
+        tapWhenReady(button)
         XCTAssertTrue(app.staticTexts["1 saved note"].waitForExistence(timeout: 5),
                       "The note wasn't kept. \(describe(app))")
         app.buttons["Cancel"].tap()
+    }
+
+    /// Taps a button once accessibility says it can be hit (up to 5 seconds), at its middle: one run found the
+    /// feedback button, drawn over everything, "not hittable" for a moment while the edition settled.
+    private func tapWhenReady(_ element: XCUIElement) {
+        let deadline = Date().addingTimeInterval(5)
+        while !element.isHittable && Date() < deadline {
+            usleep(250_000)
+        }
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     /// Taps the part of a side card that shows past the card in the middle (it covers most of it).

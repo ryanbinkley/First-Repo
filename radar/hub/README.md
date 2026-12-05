@@ -34,6 +34,7 @@ hub              ──write─►  hub_add_report(...)        (append-only repo
 | `suggestion_history` | Suggestions applied or set aside, with reasons |
 | `analyst_reports` | Previous reports from the hub |
 | `week_summary`, `forecast_publications`, `change_history` | Supporting detail (bank transactions are deliberately not available: their descriptions can name private individuals) |
+| `bank_balances`, `bank_feed` | Daily bank balances by account (last four digits), and the bank feed's logbook: each file received, its status and any problem |
 
 Line categories: **flow** = recurring business cash (what history can predict), **decision** = amounts management
 sets (tax payments, owner distributions, owner transfers in), **transfer** = one-off movements. Don't forecast decisions.
@@ -56,3 +57,8 @@ select public.hub_add_question('Did the October advertiser cancellation affect N
   use figures exactly as computed (`$105,546` or `$106k`).
 
 See `SKILL.md` for the analysis procedure.
+
+## The bank feed
+
+Delivering the bank's daily files uses a separate login, `bank_courier`, that can only drop files into Radar's
+inbox. Setup is in `BANK_FEED.md`.

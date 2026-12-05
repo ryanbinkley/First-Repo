@@ -1465,7 +1465,7 @@ function applyImport() {
   pendingImport = null; activeTab = "lastweek";
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === "lastweek"));
   commit();
-  if (CLOUD && canEdit()) cloudImport(pi, lw.weekEnding);
+  if (CLOUD && canEdit()) pi.fromFeed ? cloudSortFeed(pi) : cloudImport(pi, lw.weekEnding);
 }
 function lineOptions(sel, withIgnore) {
   return (withIgnore ? `<option value="ignore"${sel === "ignore" ? " selected" : ""}>Ignore – transfer between our accounts</option>` : "")
@@ -1476,6 +1476,7 @@ function panelImport(p) {
   const lw = state.lastWeek;
   let html = "";
   if (!pendingImport) {
+    html += feedBox(lw);
     html += `<p class="help">Add the bank activity for the week ending <b>${fmtDate(lw.weekEnding, { year: "numeric" })}</b>: the Northrim
       account-activity CSV (all accounts in one file), or the bank's daily BAI2 files (select several at once). You'll see every transaction
       and where it's going before anything changes. Radar reads the week from the file's dates and offers to move forward if it's a later week.</p>
@@ -1497,10 +1498,10 @@ function panelImport(p) {
     let weekNote = "";
     if (ahead > 0 && ahead <= 8) {
       const skipped = []; for (let i = lw.imported ? 1 : 0; i < ahead; i++) skipped.push(fmtDate(addDays(lw.weekEnding, 7 * i)));
-      weekNote = `<div class="banner weekmove"><b>This file is for the week ending ${fmtDate(fw, { year: "numeric" })}.</b> Radar is still on the week ending
+      weekNote = `<div class="banner weekmove"><b>${pi.fromFeed ? "This bank activity is" : "This file is"} for the week ending ${fmtDate(fw, { year: "numeric" })}.</b> Radar is still on the week ending
         ${fmtDate(lw.weekEnding)}${lw.imported ? " (already imported)" : ""}.
         ${skipped.length ? ` The week${skipped.length > 1 ? "s" : ""} ending ${skipped.length > 1 ? skipped.slice(0, -1).join(", ") + " and " + skipped.slice(-1) : skipped[0]} ${skipped.length > 1 ? "have" : "has"} no bank activity yet: if you have ${skipped.length > 1 ? "those files" : "that file"}, cancel and import ${skipped.length > 1 ? "them first, in order" : "it first"}.` : ""}
-        <div style="margin-top:8px"><button id="imp-advance" class="primary">Start the week ending ${fmtDate(fw)} and use this file</button></div></div>`;
+        <div style="margin-top:8px"><button id="imp-advance" class="primary">Start the week ending ${fmtDate(fw)} and use ${pi.fromFeed ? "it" : "this file"}</button></div></div>`;
     } else if (ahead > 8) {
       weekNote = `<div class="banner"><b>This file is for the week ending ${fmtDate(fw, { year: "numeric" })}</b>, more than 8 weeks after Radar's current week (${fmtDate(lw.weekEnding)}). Check the file, or set the week in Settings.</div>`;
     } else if (ahead < 0) {
@@ -1575,6 +1576,7 @@ function panelImport(p) {
     </tbody></table></div>
     <div style="margin-top:10px"><button id="add-rule">+ Add a rule</button></div>`;
   p.innerHTML = html;
+  if ($("feed-load")) $("feed-load").onclick = e => loadFeedWeek(e.target.dataset.week);
 
   const file = $("file"), drop = $("drop");
   const read = list => { const fs = [...(list || [])]; if (!fs.length) return;
@@ -1881,6 +1883,63 @@ function cloudImportFile(file, fileTxns, weekEnding) {
       lastDate: dates[dates.length - 1], weekEnding, format: file.format, balances: file.balances }, p_txns: txns });
     if (r.error) throw r.error;
     toast(`${file.name}: ${r.data.newTransactions} new transactions${r.data.alreadyKnown ? `, ${r.data.alreadyKnown} already on file` : ""}${r.data.skippedOverlap ? `, ${r.data.skippedOverlap} skipped (those days are already on file from another format)` : ""}`);
+  });
+}
+// ---- The bank feed (cloud): the bank's daily BAI2 files reach the database's inbox on their own ----
+// The database reads and stores them; closing a week loads that week's stored activity instead of a file.
+let feed = null, feedAt = 0;
+function loadFeed() {
+  if (!CLOUD || !sb || Date.now() - feedAt < 60000) return; feedAt = Date.now();
+  sb.rpc("bank_feed_status").then(r => {
+    if (r.error) { console.warn("bank_feed_status", r.error.message); return; }   // not installed yet: no feed box
+    feed = r.data; if (activeTab === "import" && !pendingImport) render();
+  }, () => {});
+}
+function feedBox(lw) {
+  loadFeed();
+  if (!feed || !feed.files || !feed.files.length) return "";   // appears once the bank's files start arriving
+  const week = lw.imported ? addDays(lw.weekEnding, 7) : lw.weekEnding, last = feed.files[0];
+  const when = iso => new Date(iso).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const problems = feed.files.filter(f => f.status === "error" || f.status === "needs_attention").slice(0, 3);
+  const behind = !feed.through || feed.through < week;
+  return `<div class="settings" style="grid-template-columns:1fr;margin-bottom:16px"><div class="box"><h3>Bank feed</h3>
+    <p class="help" style="margin-top:0">The bank's daily files arrive here on their own. Activity through
+      <b>${feed.through ? fmtDate(feed.through, { weekday: "short" }) : "–"}</b> · last file ${esc(when(last.receivedAt))}
+      (${esc(last.fileName)}${last.newTransactions != null ? `, ${last.newTransactions} new transaction${last.newTransactions === 1 ? "" : "s"}` : ""})</p>
+    ${problems.map(f => `<div class="banner" style="margin-bottom:10px"><span><b>${esc(f.fileName)}</b> (${esc(when(f.receivedAt))})
+      ${f.status === "error" ? "couldn't be read, so nothing from it was stored" : "was stored but needs a look"}: ${esc(String(f.message || "").split("\n")[0])}</span></div>`).join("")}
+    ${canEdit() ? `<button id="feed-load" class="primary" data-week="${week}">Close the week ending ${fmtDate(week)} from the bank feed</button>
+      ${behind ? `<span class="help" style="margin-left:8px">the bank hasn't sent the whole week yet</span>` : ""}` : ""}
+  </div></div>`;
+}
+// Load a week's stored bank activity (whichever way it arrived) into the same preview a dropped file gets.
+async function loadFeedWeek(week) {
+  const r = await sb.rpc("bank_activity", { p_from: addDays(week, -6), p_to: week });
+  if (r.error) return alert("Couldn't load the bank feed: " + r.error.message);
+  const d = r.data || {}, ids = new Set(state.lines.map(l => l.id)), known = id => id === "ignore" || ids.has(id);
+  const num = v => v == null ? undefined : Number(v);
+  const txns = (d.txns || []).map((t, n) => ({ n, file: 0, fp: t.fp, acct: t.acct, acctName: t.acctName || "", date: t.date,
+    amount: Number(t.amount), desc: t.desc || "", ref: t.ref || "", ref2: t.ref2 || "", text: t.text || "", type: t.type || "", trc: t.trc || "",
+    manual: !!t.manual && known(t.line), lineId: known(t.line) ? t.line : "", ruleId: t.rule || null }));
+  if (!txns.length) return alert(`The bank feed has no activity for the week ending ${fmtDate(week, { year: "numeric" })} yet.`);
+  const balances = (d.balances || []).map(b => {
+    const o = { acct: b.acct, date: b.date, openingLedger: num(b.openingLedger), closingLedger: num(b.closingLedger),
+                credits: Number(b.credits) || 0, debits: Number(b.debits) || 0, ties: b.ties == null ? undefined : b.ties };
+    if (o.openingLedger != null && o.closingLedger != null) o.gap = Math.round((o.openingLedger + o.credits - o.debits - o.closingLedger) * 100) / 100;
+    return o; });
+  const issues = balances.filter(b => b.ties === false).map(b => `Account …${b.acct} on ${fmtDate(b.date)}: opening ${fmt(b.openingLedger)} + credits − debits doesn't reach the closing balance ${fmt(b.closingLedger)} (off by $${b.gap.toFixed(2)}).`);
+  if (!d.through || d.through < week) issues.unshift(`The bank has sent activity through ${d.through ? fmtDate(d.through, { weekday: "short" }) : "–"}, and the week runs to ${fmtDate(week, { weekday: "short" })}: the rest may not have arrived yet.`);
+  const lw = state.lastWeek, apLine = state.lines.find(l => l.id === "ap") || state.lines.filter(l => l.kind === "out").slice(-1)[0];
+  pendingImport = { files: [], fromFeed: true, fileName: "Bank feed", txns, balances, issues,
+    osStart: lw.osStart != null ? lw.osStart : 0, osEnd: state.osChecks != null ? state.osChecks : 0, osLine: apLine ? apLine.id : "" };
+  categorize(pendingImport); render();
+}
+// The categories chosen in the preview, saved onto the stored transactions.
+function cloudSortFeed(pi) {
+  queueCloud(async () => {
+    const r = await sb.rpc("sort_bank_transactions", { p_items: pi.txns.map(t => ({ fp: t.fp, line: t.lineId || "", manual: !!t.manual, rule: t.ruleId || "" })) });
+    if (r.error) throw r.error;
+    toast(`Bank feed: categories saved for ${pi.txns.length} transactions`);
   });
 }
 async function accessBox(box) {

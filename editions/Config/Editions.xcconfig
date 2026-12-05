@@ -5,3 +5,10 @@ EDITIONS_BUNDLE_ID = com.ryanbinkley.adneditions
 // The provisioning profile for manual signing. Empty means Xcode picks one (automatic signing); CI's
 // TestFlight build sets it to the App Store profile it creates.
 EDITIONS_PROFILE =
+
+// Where the Feedback button sends notes: the private feedback repo and a key that can write to it. Empty here,
+// so builds keep notes on the phone. CI's TestFlight build writes Secrets.xcconfig (never committed) from the
+// FEEDBACK_TOKEN secret.
+FEEDBACK_TOKEN =
+FEEDBACK_REPO =
+#include? "Secrets.xcconfig"

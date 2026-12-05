@@ -16,7 +16,7 @@ struct EditionsApp: App {
         if demo, let clean = UserDefaults(suiteName: "demo-run") {
             clean.removePersistentDomain(forName: "demo-run")
             defaults = clean
-            FeedbackStore.shared.deleteAll()
+            FeedbackStore.shared.resetForDemo()
         } else {
             defaults = .standard
         }
@@ -32,11 +32,14 @@ struct EditionsApp: App {
                 .environment(motion)
                 .preferredColorScheme(.dark)
                 .task { await store.loadLive() }
+                // Feedback notes that couldn't be sent before (no connection) go now.
+                .task { await FeedbackStore.shared.sendPending() }
         }
         .onChange(of: scenePhase) { _, phase in
             // Back to the app after a while: a new edition if the stories are more than an hour old.
             if phase == .active {
                 Task { await store.refresh(olderThan: 3600) }
+                Task { await FeedbackStore.shared.sendPending() }
             }
         }
     }

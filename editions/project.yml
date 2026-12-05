@@ -37,6 +37,10 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         # Keep the approved look when built with the iOS 26 SDK (no Liquid Glass for now).
         UIDesignRequiresCompatibility: true
+        # Where the Feedback button sends notes (for testing): set only in TestFlight builds, from CI's
+        # FEEDBACK_TOKEN secret (Config/Editions.xcconfig). Empty elsewhere: notes stay on the phone.
+        FeedbackToken: $(FEEDBACK_TOKEN)
+        FeedbackRepo: $(FEEDBACK_REPO)
         # adn.com's fonts (Editions/Fonts, SIL Open Font License).
         UIAppFonts:
           - PTSerif-Regular.ttf

@@ -133,7 +133,7 @@ final class EditionMotion {
     private func newPose(_ i: Int, _ k: Int) -> Motion.Pose? {
         guard stories.indices.contains(i), stories[i].imgs.indices.contains(k) else { return nil }
         let s = stories[i]
-        let frame = Framing.frame(s.imgs[k], on: screen)
+        let frame = Framing.frame(PhotoLab.shared.photo(s.imgs[k]), on: screen)
         return Motion.drift(quiet: s.isQuiet, from: nil, frame: frame, using: &rng)
     }
 
@@ -149,7 +149,8 @@ final class EditionMotion {
         let s = stories[idx], k = photo
         guard s.imgs.indices.contains(k) else { return }
         let from = driftNow(k)
-        let next = Motion.drift(quiet: s.isQuiet, from: poses[k], frame: Framing.frame(s.imgs[k], on: screen), using: &rng)
+        let next = Motion.drift(quiet: s.isQuiet, from: poses[k], frame: Framing.frame(PhotoLab.shared.photo(s.imgs[k]), on: screen),
+                                using: &rng)
         poses[k] = next
         leg = (k: k, from: from ?? next, to: next, at: Date())
     }
@@ -470,6 +471,10 @@ final class EditionMotion {
         animator.cancel("scroll")
         blackSnap = false
         black = 1
+        // Its photos are analyzed first, during the fade.
+        Task { @MainActor in
+            PhotoLab.shared.want(next.imgs, first: true)
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.blackFadeSeconds) { [weak self] in
             guard let self, self.story != nil else { return }
             self.story = next
@@ -601,12 +606,8 @@ final class EditionMotion {
     /// part of it shows, the scroll, and gallery mode's zoom. Enough to find the case again and see why the
     /// photo was framed as it was.
     func feedbackContext() -> [FeedbackItem.Line] {
+        // Who, when and which app are the note's own (FeedbackItem); these lines say where the app was.
         var lines: [FeedbackItem.Line] = []
-        let info = Bundle.main.infoDictionary
-        let version: String = info?["CFBundleShortVersionString"] as? String ?? "?"
-        let build: String = info?["CFBundleVersion"] as? String ?? "?"
-        lines.append(.init(key: "App", value: "\(version) (\(build))"))
-        lines.append(.init(key: "Taken", value: Date().formatted(date: .abbreviated, time: .standard)))
         lines.append(.init(key: "Screen", value: "\(Int(screen.width)) x \(Int(screen.height)) points"))
         lines.append(.init(key: "Edition", value: store.title))
         if let s = story {
@@ -641,13 +642,20 @@ final class EditionMotion {
 
     /// A photo's part of a feedback note: which it is, the region the framing keeps in view, the framing, and
     /// the part of the photo on screen (as fractions of it, so it can be compared with the region).
-    private func photoLines(_ p: Photo, number k: Int, of n: Int, pose: Motion.Pose, zoom: Double,
+    private func photoLines(_ photo: Photo, number k: Int, of n: Int, pose: Motion.Pose, zoom: Double,
                             pan: CGSize) -> [FeedbackItem.Line] {
+        let p: Photo = PhotoLab.shared.photo(photo)
         let f = Framing.frame(p, on: screen)
         let r = p.region
         var out: [FeedbackItem.Line] = []
         out.append(.init(key: "Photo", value: "\(k + 1) of \(n), \(Int(p.width)) x \(Int(p.height)), \(p.kind)"))
         out.append(.init(key: "Photo source", value: p.src))
+        // Why it's framed as it is: what the analysis found and decided, then the framing's own choices.
+        let analysis: String = p.why.isEmpty ? (p.src.hasPrefix("http") ? "not analyzed yet: framed on its middle"
+                                                                         : "made-up photo: its region is set by hand")
+                                             : p.why.joined(separator: "; ")
+        out.append(.init(key: "Analysis", value: analysis))
+        out.append(.init(key: "Framing reasons", value: Framing.reasons(p, on: screen).joined(separator: "; ")))
         let region: String = "x \(Self.f2(r.x0))-\(Self.f2(r.x1)), y \(Self.f2(r.y0))-\(Self.f2(r.y1))"
         out.append(.init(key: "Region kept in view", value: region))
         if let ax = p.anchorX, let ay = p.anchorY {

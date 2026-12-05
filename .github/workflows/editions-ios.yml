@@ -17,9 +17,10 @@ on:
         default: false
 
 concurrency:
-  group: editions-ios-${{ github.ref }}
-  # A newer push replaces a build in progress, but never cuts off a TestFlight upload.
-  cancel-in-progress: ${{ !contains(github.event.head_commit.message, '[testflight]') }}
+  # A newer push replaces a build in progress, but never cuts off a TestFlight upload: those runs (a
+  # [testflight] commit, or a manual run with "Upload to TestFlight") have a group of their own.
+  group: editions-ios-${{ github.ref }}-${{ (contains(github.event.head_commit.message, '[testflight]') || inputs.testflight) && 'testflight' || 'build' }}
+  cancel-in-progress: ${{ !contains(github.event.head_commit.message, '[testflight]') && !inputs.testflight }}
 
 defaults:
   run:
@@ -151,6 +152,8 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      # Optional: a key that can write to the private feedback repo; the Feedback button sends notes with it.
+      FEEDBACK_TOKEN: ${{ secrets.FEEDBACK_TOKEN }}
     steps:
       - name: Check the Apple secrets are set
         id: secrets
@@ -317,6 +320,23 @@ jobs:
           xcodegen generate
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$CLEAN_KEY_ID" -authenticationKeyIssuerID "$CLEAN_ISSUER_ID")
           BUILD_NUMBER=$(( 100 + ${{ github.run_number }} ))
+          # The Feedback button's upload key, in a settings file that's never committed (Config/Editions.xcconfig).
+          # Checked with GitHub first; never printed.
+          FEEDBACK_REPO="${{ github.repository_owner }}/editions-feedback"
+          TOKEN=$(printf %s "${FEEDBACK_TOKEN:-}" | tr -d '[:space:]')
+          if [ -n "$TOKEN" ]; then
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TOKEN" \
+              -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$FEEDBACK_REPO" || true)
+            if [ "$CODE" = "200" ]; then
+              printf 'FEEDBACK_TOKEN = %s\nFEEDBACK_REPO = %s\n' "$TOKEN" "$FEEDBACK_REPO" > Config/Secrets.xcconfig
+              echo "::notice::Feedback notes from build $BUILD_NUMBER go to the private feedback repo."
+            else
+              echo "::warning::The FEEDBACK_TOKEN secret can't reach the feedback repo (GitHub answered $CODE): this build keeps notes on the phone. The key may have expired, or not include that repo."
+            fi
+          else
+            echo "::notice::No FEEDBACK_TOKEN secret: build $BUILD_NUMBER keeps feedback notes on the phone (they can be shared from the sheet)."
+          fi
+          unset TOKEN
           xcodebuild archive \
             -project Editions.xcodeproj -scheme Editions -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/Editions.xcarchive \
@@ -357,3 +377,6 @@ jobs:
         if: always() && env.KEYCHAIN != ''
         run: security delete-keychain "$KEYCHAIN" || true
         working-directory: .
+      - name: Remove the feedback key file
+        if: always()
+        run: rm -f Config/Secrets.xcconfig

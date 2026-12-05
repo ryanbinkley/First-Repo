@@ -131,11 +131,14 @@ public struct Photo: Codable, Hashable, Sendable {
     public var credit: String
     /// The paragraph this photo sits after on adn.com.
     public var at: Int
+    /// Why the photo is framed as it is: what the analysis found and decided (`PhotoAnalysis`), for feedback.
+    public var why: [String]
 
     public init(src: String, width: Double = 1600, height: Double = 1067, kind: Kind = .scene,
                 roi: [Double] = [0.15, 0.15, 0.85, 0.85], fill: Bool = false,
                 anchorX: Double? = nil, anchorY: Double? = nil, mainX: Double? = nil, mainY: Double? = nil,
-                groupWidth: Double = 0, solo: Bool = false, caption: String = "", credit: String = "", at: Int = 0) {
+                groupWidth: Double = 0, solo: Bool = false, caption: String = "", credit: String = "", at: Int = 0,
+                why: [String] = []) {
         self.src = src
         self.width = width
         self.height = height
@@ -151,6 +154,7 @@ public struct Photo: Codable, Hashable, Sendable {
         self.caption = caption
         self.credit = credit
         self.at = at
+        self.why = why
     }
 
     /// The region of interest, or the middle 70% of the photo when there isn't a usable one.
@@ -160,7 +164,7 @@ public struct Photo: Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case src, width = "w", height = "h", kind, roi, fill, anchorX = "ax", anchorY = "ay",
-             mainX = "mx", mainY = "my", groupWidth = "gw", solo, caption = "cap", credit, at
+             mainX = "mx", mainY = "my", groupWidth = "gw", solo, caption = "cap", credit, at, why
     }
 
     public init(from decoder: Decoder) throws {
@@ -180,6 +184,7 @@ public struct Photo: Codable, Hashable, Sendable {
         caption = try c.decodeIfPresent(String.self, forKey: .caption) ?? ""
         credit = try c.decodeIfPresent(String.self, forKey: .credit) ?? ""
         at = try c.decodeIfPresent(Int.self, forKey: .at) ?? 0
+        why = try c.decodeIfPresent([String].self, forKey: .why) ?? []
     }
 }
 

@@ -8,8 +8,9 @@ import FoundationXML
 /// subheads, embeds left out, up to three photos with their captions and credits, where the photos' gaps go,
 /// the author card, the tone, the kicker and The Rabbit Hole.
 ///
-/// What the engine adds that the phone doesn't have yet: photo analysis (photos are framed on their middle
-/// for now), staff headshots and bios, and stories from the archive for The Rabbit Hole.
+/// Photos are analyzed on the phone as they download (the app's PhotoLab, with `PhotoAnalysis`). What the
+/// engine adds that the phone doesn't have yet: staff headshots and bios, and stories from the archive for
+/// The Rabbit Hole.
 public enum ADNFeed {
     public static let url = URL(string: "https://www.adn.com/arc/outboundfeeds/rss/?outputType=xml")!
 

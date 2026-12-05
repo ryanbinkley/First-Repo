@@ -5,8 +5,9 @@ import UIKit
 /// For testing (the owner, Dec. 5, 2026; to come out before the app ships): a small button always in the
 /// bottom-right corner. Tapping it takes a picture of the screen (without the button), notes where the app is
 /// (the story, the photo and how it's framed, the scroll, gallery mode's zoom) and asks what should change.
-/// Notes collect on the phone until they're sent: each as one picture, the screenshot with the note and the
-/// details under it, plus all of them in feedback.json. Nothing leaves the phone unless the tester sends it.
+/// Each note says who (the name given the first time, and the phone's ID) and when (the tester's clock and
+/// time zone). TestFlight builds send notes to the owner's private feedback repo as they're saved; notes from
+/// testers other than the owner wait there for the owner's review. Notes can also be shared as pictures.
 enum Feedback {
     /// Set to false to take the button out.
     static let enabled = true
@@ -27,25 +28,205 @@ enum Feedback {
     }
 }
 
-/// One note: what the tester wrote, when, and where the app was.
+/// One note: what the tester wrote, who they are, when, on what, and where the app was.
 struct FeedbackItem: Codable, Identifiable {
     struct Line: Codable, Hashable {
         let key: String
         let value: String
     }
 
+    /// When (in UTC) and from which phone: "2026-12-05-233012-ab12cd34". Also the note's folder name.
     let id: String
     let date: Date
+    /// The tester's own clock: "Dec 5, 2026 at 2:30:12 PM AKST", and the time zone's name.
+    let local: String
+    let timeZone: String
+    /// The name the tester gave, and their phone's ID (the same for every note from that phone).
+    let from: String
+    let phone: String
+    /// The iPhone model ("iPhone17,1"), the iOS version and the app's version and build.
+    let device: String
+    let system: String
+    let app: String
     var note: String
     var context: [Line]
+    /// The issue it became in the feedback repo, once sent.
+    var issue: Int?
+
+    static func encoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }
+
+    /// Who, when and on what, as lines (for the shared pictures).
+    var header: [Line] {
+        [Line(key: "From", value: "\(from) (phone \(phone))"),
+         Line(key: "When", value: local),
+         Line(key: "App", value: "\(app) on \(device), iOS \(system)")]
+    }
+
+    /// The issue's text: the note, who, when and on what, the screenshot, and where the app was.
+    func issueBody(repo: String, folder: String, hasScreenshot: Bool) -> String {
+        var md = ""
+        for line in note.split(separator: "\n", omittingEmptySubsequences: false) {
+            md += "> \(line)\n"
+        }
+        let utc: String = ISO8601DateFormatter().string(from: date)
+        md += "\n**From:** \(from) (phone `\(phone)`)  \n"
+        md += "**When:** \(local) (\(utc))  \n"
+        md += "**App:** \(app) on \(device), iOS \(system)\n\n"
+        if hasScreenshot {
+            md += "<img src=\"https://github.com/\(repo)/blob/main/\(folder)/screen.jpg?raw=true\" width=\"320\">\n\n"
+        }
+        md += "<details><summary>Where the app was</summary>\n\n| | |\n|---|---|\n"
+        for line in context {
+            md += "| \(Self.cell(line.key)) | \(Self.cell(line.value)) |\n"
+        }
+        md += "\n</details>\n\nFiles: [\(folder)](https://github.com/\(repo)/tree/main/\(folder))\n"
+        return md
+    }
+
+    /// The issue's title: who, and the note's first words.
+    var issueTitle: String {
+        let first: String = note.split(separator: "\n").first.map(String.init) ?? note
+        let short: String = first.count > 70 ? String(first.prefix(69)) + "…" : first
+        return "\(from): \(short)"
+    }
+
+    private static func cell(_ s: String) -> String {
+        s.replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\n", with: " ")
+    }
 }
 
-/// The notes on the phone, in Documents/Feedback/<id>/ (feedback.json and screen.png).
+/// Who is testing: the name they give the first time (kept on the phone), and an ID made up once for the
+/// phone, so notes from the same phone can be told apart even if the name changes.
+enum Tester {
+    private static let nameKey = "feedbackName"
+    private static let phoneKey = "feedbackPhone"
+
+    static var name: String {
+        get { UserDefaults.standard.string(forKey: nameKey) ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: nameKey) }
+    }
+
+    static var phone: String {
+        if let id = UserDefaults.standard.string(forKey: phoneKey) { return id }
+        let id: String = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)).lowercased()
+        UserDefaults.standard.set(id, forKey: phoneKey)
+        return id
+    }
+
+    static func forgetName() {
+        UserDefaults.standard.removeObject(forKey: nameKey)
+    }
+
+    /// The model, as Apple names it inside ("iPhone17,1"; the simulator says which iPhone it plays).
+    static var device: String {
+        if let sim = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return sim + " (simulator)" }
+        var u = utsname()
+        uname(&u)
+        let id: String = withUnsafeBytes(of: u.machine) { raw in
+            String(decoding: raw.prefix(while: { $0 != 0 }), as: UTF8.self)
+        }
+        return id
+    }
+
+    static var system: String {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
+    }
+
+    static var app: String {
+        let info = Bundle.main.infoDictionary
+        let version: String = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build: String = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
+    }
+}
+
+/// Where notes go: the private feedback repo on GitHub, with the upload key CI puts into TestFlight builds
+/// (FEEDBACK_TOKEN; see Config/Editions.xcconfig). Builds without it keep notes on the phone, to share.
+/// Each note: its screenshot and details as files in notes/<id>/, then an issue labeled "new".
+struct FeedbackUpload {
+    let token: String
+    let repo: String
+
+    static let configured: FeedbackUpload? = {
+        let info = Bundle.main.infoDictionary
+        let token: String = (info?["FeedbackToken"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        let repo: String = (info?["FeedbackRepo"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        guard !token.isEmpty, repo.contains("/") else { return nil }
+        return FeedbackUpload(token: token, repo: repo)
+    }()
+
+    struct Refused: LocalizedError {
+        let code: Int
+        let what: String
+        var errorDescription: String? {
+            switch code {
+            case 401: return "the upload key was refused; it may have expired"
+            case 403, 404: return "the upload key can't write to the feedback repo"
+            case 0: return "no answer from GitHub"
+            default: return "GitHub answered \(code) for \(what)"
+            }
+        }
+    }
+
+    /// Sends one note and returns its issue's number.
+    func send(_ item: FeedbackItem, screenshot: Data?) async throws -> Int {
+        let folder = "notes/\(item.id)"
+        if let screenshot {
+            try await put("\(folder)/screen.jpg", screenshot, message: "Screenshot for \(item.id)")
+        }
+        var saved = item
+        saved.issue = nil
+        let json: Data = try FeedbackItem.encoder().encode(saved)
+        try await put("\(folder)/feedback.json", json, message: "Note \(item.id) from \(item.from)")
+        let body: [String: Any] = ["title": item.issueTitle,
+                                   "body": item.issueBody(repo: repo, folder: folder, hasScreenshot: screenshot != nil),
+                                   "labels": ["new"]]
+        let (data, code) = try await call("issues", method: "POST", body: body)
+        let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard code == 201, let number = answer?["number"] as? Int else { throw Refused(code: code, what: "the issue") }
+        return number
+    }
+
+    private func put(_ path: String, _ data: Data, message: String) async throws {
+        let body: [String: Any] = ["message": message, "content": data.base64EncodedString()]
+        let (_, code) = try await call("contents/\(path)", method: "PUT", body: body)
+        // 422: the file is already there, from an earlier try that got this far.
+        guard code == 200 || code == 201 || code == 422 else { throw Refused(code: code, what: path) }
+    }
+
+    private func call(_ path: String, method: String, body: [String: Any]) async throws -> (Data, Int) {
+        guard let url = URL(string: "https://api.github.com/repos/\(repo)/\(path)") else { throw Refused(code: 0, what: path) }
+        var request = URLRequest(url: url, timeoutInterval: 60)
+        request.httpMethod = method
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let code: Int = (response as? HTTPURLResponse)?.statusCode ?? 0
+        return (data, code)
+    }
+}
+
+/// The notes on the phone, in Documents/Feedback/<id>/ (feedback.json and screen.png), until deleted. Each is
+/// sent to the feedback repo as soon as it can be; ones that couldn't be sent go next time the app opens.
 @Observable
 final class FeedbackStore {
     static let shared = FeedbackStore()
 
     private(set) var items: [FeedbackItem] = []
+    private(set) var sending = false
+    /// Why the last try to send didn't work, if it didn't.
+    private(set) var problem: String?
+
+    var waiting: Int { items.filter { $0.issue == nil }.count }
 
     private var folder: URL {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -76,17 +257,51 @@ final class FeedbackStore {
 
     func add(note: String, context: [FeedbackItem.Line], screenshot: UIImage?) {
         let date = Date()
-        let id = Self.stamp(date)
-        let item = FeedbackItem(id: id, date: date, note: note, context: context)
-        let dir = folder.appendingPathComponent(id, isDirectory: true)
+        let phone: String = Tester.phone
+        let local = DateFormatter()
+        local.dateStyle = .medium
+        local.timeStyle = .long
+        let item = FeedbackItem(id: Self.stamp(date) + "-" + phone, date: date, local: local.string(from: date),
+                                timeZone: TimeZone.current.identifier, from: Tester.name, phone: phone,
+                                device: Tester.device, system: Tester.system, app: Tester.app,
+                                note: note, context: context, issue: nil)
+        let dir = folder.appendingPathComponent(item.id, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if let png = screenshot?.pngData() {
             try? png.write(to: dir.appendingPathComponent("screen.png"))
         }
-        if let data = try? Self.encoder().encode(item) {
+        save(item)
+        items.append(item)
+    }
+
+    private func save(_ item: FeedbackItem) {
+        let dir = folder.appendingPathComponent(item.id, isDirectory: true)
+        if let data = try? FeedbackItem.encoder().encode(item) {
             try? data.write(to: dir.appendingPathComponent("feedback.json"))
         }
-        items.append(item)
+    }
+
+    /// Sends the notes not sent yet, oldest first; stops at the first that fails (to try again later).
+    @MainActor
+    func sendPending() async {
+        guard let upload = FeedbackUpload.configured, !sending else { return }
+        sending = true
+        defer { sending = false }
+        for item in items where item.issue == nil {
+            // A smaller picture to send: the screenshot as a JPEG.
+            let jpeg: Data? = screenshot(item)?.jpegData(compressionQuality: 0.7)
+            do {
+                let number = try await upload.send(item, screenshot: jpeg)
+                if let k = items.firstIndex(where: { $0.id == item.id }) {
+                    items[k].issue = number
+                    save(items[k])
+                }
+                problem = nil
+            } catch {
+                problem = error.localizedDescription
+                return
+            }
+        }
     }
 
     func screenshot(_ item: FeedbackItem) -> UIImage? {
@@ -94,12 +309,19 @@ final class FeedbackStore {
         return UIImage(contentsOfFile: file.path)
     }
 
+    /// Deletes the notes from the phone (sent ones stay in the feedback repo).
     func deleteAll() {
         try? FileManager.default.removeItem(at: folder)
         items = []
     }
 
-    /// The files to send: each note as one picture, and all of them in feedback.json.
+    /// The UI test's clean slate: no notes, and no name yet.
+    func resetForDemo() {
+        deleteAll()
+        Tester.forgetName()
+    }
+
+    /// The files to share: each note as one picture, and all of them in feedback.json.
     func exportFiles() -> [URL] {
         let manager = FileManager.default
         let out = manager.temporaryDirectory.appendingPathComponent("ADN Editions feedback", isDirectory: true)
@@ -114,13 +336,13 @@ final class FeedbackStore {
             }
         }
         let json = out.appendingPathComponent("feedback.json")
-        if let data = try? Self.encoder().encode(items), (try? data.write(to: json)) != nil {
+        if let data = try? FeedbackItem.encoder().encode(items), (try? data.write(to: json)) != nil {
             urls.append(json)
         }
         return urls
     }
 
-    /// A note as one picture: the screenshot, then the note in bold and the details in small type.
+    /// A note as one picture: the screenshot, then the note in bold and who, when and the details in small type.
     static func picture(of item: FeedbackItem, screenshot: UIImage?) -> UIImage {
         let width: CGFloat = 600
         var shotHeight: CGFloat = 0
@@ -133,7 +355,7 @@ final class FeedbackStore {
         let small: [NSAttributedString.Key: Any] = [.font: UIFont.monospacedSystemFont(ofSize: 14, weight: .regular),
                                                     .foregroundColor: UIColor.darkGray]
         text.append(NSAttributedString(string: item.note + "\n\n", attributes: bold))
-        for line in item.context {
+        for line in item.header + item.context {
             text.append(NSAttributedString(string: "\(line.key): \(line.value)\n", attributes: small))
         }
         let inner: CGFloat = width - 48
@@ -153,17 +375,11 @@ final class FeedbackStore {
         }
     }
 
-    private static func encoder() -> JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return encoder
-    }
-
-    /// "2026-12-05-070123": when the note was taken, which also orders them.
+    /// "2026-12-05-233012" in UTC: when the note was taken, which also orders notes from different testers.
     private static func stamp(_ date: Date) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
         f.dateFormat = "yyyy-MM-dd-HHmmss"
         return f.string(from: date)
     }
@@ -218,20 +434,39 @@ struct FeedbackButton: View {
     }
 }
 
-/// What should change: a note on the screenshot, saved with the rest; and the notes saved so far, to send.
+/// What should change: a note on the screenshot, saved with who, when and where; and the notes saved so far.
 struct FeedbackSheet: View {
+    private enum Field { case name, note }
+
     let draft: FeedbackDraft
     @Environment(\.dismiss) private var dismiss
     @State private var note = ""
-    @State private var sending: [URL]?
+    @State private var name = Tester.name
+    @State private var sharing: [URL]?
     @State private var confirmDelete = false
-    @FocusState private var typing: Bool
+    @FocusState private var field: Field?
     private let feedback = FeedbackStore.shared
+
+    private var ready: Bool {
+        let n: String = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let w: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !n.isEmpty && !w.isEmpty
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 8) {
+                        Text("From")
+                            .foregroundStyle(.secondary)
+                        TextField("Your name", text: $name)
+                            .textContentType(.name)
+                            .submitLabel(.next)
+                            .focused($field, equals: .name)
+                            .onSubmit { field = .note }
+                            .accessibilityIdentifier("feedback-name")
+                    }
                     HStack(alignment: .top, spacing: 12) {
                         if let shot = draft.screenshot {
                             Image(uiImage: shot)
@@ -243,7 +478,7 @@ struct FeedbackSheet: View {
                         }
                         TextField("What should change?", text: $note, axis: .vertical)
                             .lineLimit(5...12)
-                            .focused($typing)
+                            .focused($field, equals: .note)
                             .accessibilityIdentifier("feedback-note")
                     }
                     VStack(alignment: .leading, spacing: 2) {
@@ -265,42 +500,78 @@ struct FeedbackSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        feedback.add(note: note, context: draft.context, screenshot: draft.screenshot)
-                        dismiss()
-                    }
-                    .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Save") { save() }
+                        .disabled(!ready)
                 }
             }
         }
-        .onAppear { typing = true }
-        .sheet(isPresented: Binding(get: { sending != nil }, set: { if !$0 { sending = nil } })) {
-            ActivityView(items: sending ?? [])
+        .onAppear { field = name.isEmpty ? Field.name : Field.note }
+        .sheet(isPresented: Binding(get: { sharing != nil }, set: { if !$0 { sharing = nil } })) {
+            ActivityView(items: sharing ?? [])
         }
     }
 
-    /// The notes saved so far: send them all (each as a picture, plus feedback.json), or delete them.
+    private func save() {
+        Tester.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        feedback.add(note: note, context: draft.context, screenshot: draft.screenshot)
+        dismiss()
+        Task { @MainActor in
+            await FeedbackStore.shared.sendPending()
+        }
+    }
+
+    /// Where the saved notes are: sent, waiting, or kept on the phone (builds without the upload key).
+    private var status: String {
+        let waiting: Int = feedback.waiting
+        if FeedbackUpload.configured == nil {
+            return "This build keeps notes on the phone. Share them to send them."
+        }
+        if feedback.sending { return "Sending…" }
+        if waiting == 0 { return "All sent." }
+        let count: String = waiting == 1 ? "1 note" : "\(waiting) notes"
+        if let problem = feedback.problem {
+            return "\(count) not sent yet (\(problem)). The app tries again each time it opens."
+        }
+        return "\(count) waiting to send."
+    }
+
+    /// The notes saved so far: where they are, share them (each as a picture, plus feedback.json), or delete
+    /// them from the phone.
     @ViewBuilder
     private var saved: some View {
         let n: Int = feedback.items.count
         if n == 0 {
-            Text("Saved notes stay on the phone until you send them.")
+            Text(FeedbackUpload.configured == nil ? "Saved notes stay on the phone until you share them."
+                                                  : "Saved notes are sent to the app's team right away.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         } else {
             Text(n == 1 ? "1 saved note" : "\(n) saved notes")
                 .font(.subheadline.weight(.semibold))
+            Text(status)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            if FeedbackUpload.configured != nil, feedback.waiting > 0, !feedback.sending {
+                Button {
+                    Task { @MainActor in
+                        await FeedbackStore.shared.sendPending()
+                    }
+                } label: {
+                    Label("Try sending again", systemImage: "arrow.clockwise")
+                }
+            }
             Button {
-                sending = feedback.exportFiles()
+                sharing = feedback.exportFiles()
             } label: {
-                Label("Send them", systemImage: "square.and.arrow.up")
+                Label("Share them", systemImage: "square.and.arrow.up")
             }
             Button(role: .destructive) {
                 confirmDelete = true
             } label: {
-                Label("Delete the saved notes", systemImage: "trash")
+                Label("Delete them from this phone", systemImage: "trash")
             }
-            .confirmationDialog("Delete all \(n) saved notes?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            .confirmationDialog("Delete all \(n) saved notes from this phone?", isPresented: $confirmDelete,
+                                titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { feedback.deleteAll() }
             }
         }

@@ -115,6 +115,10 @@ final class EditionStore {
             guard !fresh.morning.isEmpty else { throw URLError(.cannotParseResponse) }
             try? data.write(to: Self.feedFile, options: .atomic)
             offline = false
+            // The edition's first photos are analyzed before it shows, so they appear framed (PhotoLab); a
+            // slow connection doesn't hold it up for more than a couple of seconds.
+            let leads: [Photo] = fresh.morning.prefix(3).compactMap { $0.imgs.first }
+            await PhotoLab.shared.prepare(leads, within: 2.5)
             use(fresh, from: .live(Date()))
         } catch {
             // Keep what's on screen.
@@ -192,6 +196,12 @@ final class EditionStore {
         stories = list
         page = 0
         edition += 1
+        // The photos, analyzed in the order they'll be seen: each story's first photo, then the rest.
+        let leads: [Photo] = list.compactMap { $0.imgs.first }
+        let others: [Photo] = list.flatMap { $0.imgs.dropFirst() }
+        Task { @MainActor in
+            PhotoLab.shared.want(leads + others)
+        }
     }
 
     private func persist() {

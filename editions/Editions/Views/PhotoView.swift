@@ -16,7 +16,8 @@ struct PhotoView: View {
         ZStack(alignment: .topLeading) {
             Color.black
             if let photo {
-                let frame = Framing.frame(photo, on: screen)
+                // With what the phone's analysis found, once it's done (PhotoLab).
+                let frame = Framing.frame(PhotoLab.shared.photo(photo), on: screen)
                 if !frame.fillsScreen {
                     Picture(photo: photo, fill: true)
                         .frame(width: screen.width, height: screen.height)
@@ -37,6 +38,8 @@ struct PhotoView: View {
                     .scaleEffect(pose.s)
                     .offset(x: frame.x + pose.x, y: frame.y + pose.y)
                     .animation(drifting ? .linear(duration: Motion.driftSeconds) : nil, value: pose)
+                    // A photo whose analysis lands while it's on screen moves gently into its framing.
+                    .animation(.easeInOut(duration: 0.6), value: frame)
             }
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)

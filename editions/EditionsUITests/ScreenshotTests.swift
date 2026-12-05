@@ -189,8 +189,12 @@ final class ScreenshotTests: XCTestCase {
         let button = app.buttons["Feedback"]
         XCTAssertTrue(button.waitForExistence(timeout: 5), "No feedback button. \(describe(app))")
         button.tap()
+        let name = app.descendants(matching: .any).matching(identifier: "feedback-name").firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5), "The feedback sheet didn't open. \(describe(app))")
+        XCTAssertFalse(app.buttons["Save"].isEnabled, "A note could be saved without a note or a name.")
+        name.tap()
+        name.typeText("Test Tester")
         let field = app.descendants(matching: .any).matching(identifier: "feedback-note").firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "The feedback sheet didn't open. \(describe(app))")
         field.tap()
         field.typeText("A test note: the photo is cut off.")
         snap("15-feedback")

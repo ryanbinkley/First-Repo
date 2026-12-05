@@ -3,6 +3,12 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 5, 2026 (feedback sent, photos analyzed)**: the Feedback button asks for your name the first
+  time, and each note records who, when (your clock and time zone), the app, the iPhone and iOS. With the
+  upload key set (docs/FEEDBACK.md), notes go straight to the private feedback repo; otherwise they stay on
+  the phone to share. Photos from adn.com are analyzed on the phone as they download: faces (and which are in
+  focus), where the eye goes, the caption's "left" or "right" for who a photo is about. The first photos of
+  an edition are analyzed before it shows. Feedback notes carry the analysis's reasons and the framing's.
 - **0.1, Dec. 5, 2026 (cards, gallery, feedback)**: from the notes on build 129. The masthead's "Editions"
   no longer wraps a letter to a line. Edition cards are bigger (30% wider, 20% taller) and cleaner: no
   section, reading time or Read button; the headline and summary fill the card around Save and Clip, two

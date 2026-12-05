@@ -71,7 +71,33 @@ public enum Framing {
         return b.scale > a.scale ? b : a
     }
 
+    /// Why the photo is framed as it is on this screen: which layout's framing is used, whether it fills the
+    /// screen, and what it's centered on. With the analysis's reasons (`photo.why`), for feedback notes.
+    public static func reasons(_ photo: Photo, on screen: ScreenSize) -> [String] {
+        var a: [String] = [], b: [String] = []
+        let edition = frame(photo, on: screen, layout: .edition(screen), why: &a)
+        let story = frame(photo, on: screen, layout: .story(screen), why: &b)
+        if story.scale > edition.scale {
+            return ["the story's framing (it zooms in more than the edition's, so opening the story never zooms)"] + b
+        }
+        return ["the edition's framing (it zooms in at least as much as the story's)"] + a
+    }
+
     public static func frame(_ photo: Photo, on screen: ScreenSize, layout: FrameLayout) -> PhotoFrame {
+        var none: [String]? = nil
+        return frame(photo, on: screen, layout: layout, explaining: &none)
+    }
+
+    static func frame(_ photo: Photo, on screen: ScreenSize, layout: FrameLayout, why: inout [String]) -> PhotoFrame {
+        var lines: [String]? = []
+        let f = frame(photo, on: screen, layout: layout, explaining: &lines)
+        why = lines ?? []
+        return f
+    }
+
+    /// The framing, and with `why` not nil, the reasons for it.
+    static func frame(_ photo: Photo, on screen: ScreenSize, layout: FrameLayout,
+                      explaining why: inout [String]?) -> PhotoFrame {
         let W = screen.width, H = screen.height
         let w = photo.width > 0 ? photo.width : 1600, h = photo.height > 0 ? photo.height : 1067
         let r = photo.region
@@ -85,6 +111,16 @@ public enum Framing {
         // Judgement: textures fill the screen; so does any photo that would only lose a sliver by filling.
         // Everything else keeps its region of interest in view.
         let s = (photo.fill || sFit >= sCover * 0.85) ? sCover : max(sFit, sFloor)
+        if why != nil {
+            let share = Int((sFit / sCover * 100).rounded())
+            if photo.fill {
+                why?.append("a texture: fills the screen")
+            } else if sFit >= sCover * 0.85 {
+                why?.append("filling the screen keeps the region in view, or loses only a sliver (it fits at \(share)% of the fill zoom; 85% is enough): fills the screen")
+            } else {
+                why?.append("filling the screen would cut the region (it fits only at \(share)% of the fill zoom; 85% is needed): shown whole over a blurred copy")
+            }
+        }
         let dw = w * s, dh = h * s
         let full = dh >= H - 0.5 && dw >= W - 0.5
         // Center the subject, not the box around it: one person's face goes in the middle; a group's middle
@@ -92,6 +128,17 @@ public enum Framing {
         var cx = (r.x0 + r.x1) / 2
         if photo.kind == .subject, let ax = photo.anchorX {
             cx = (photo.solo || photo.groupWidth * dw > W * 0.86) ? (photo.mainX ?? ax) : ax
+            if why != nil {
+                if photo.solo {
+                    why?.append("centered on the person's face")
+                } else if photo.groupWidth * dw > W * 0.86 {
+                    why?.append("the group is too wide for the screen (\(Int(photo.groupWidth * dw)) of \(Int(W)) points): centered on the main person")
+                } else {
+                    why?.append("the group fits on the screen: centered on the group")
+                }
+            }
+        } else if why != nil {
+            why?.append(photo.kind == .subject ? "centered on the region" : "a scene: centered on its region")
         }
         let ox = clamp(W / 2 - cx * dw, W - dw, 0)
         var oy = (wy0 + wy1) / 2 - (r.y0 + r.y1) / 2 * dh

@@ -156,6 +156,37 @@ final class ScreenshotTests: XCTestCase {
     /// and its X brings the text back.
     func testGalleryMode() throws {
         let app = launch()
+        landAtAPhotoStop(app)
+        snap("13-photo-stop")
+        // The photo shows between the card above and its caption, low on the screen.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        let close = app.buttons["Close the photo"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "Tapping the photo didn't open gallery mode. \(describe(app))")
+        sleep(1)
+        snap("14-gallery")
+        close.tap()
+        XCTAssertTrue(waitGone(close, timeout: 5), "The X didn't close gallery mode. \(describe(app))")
+    }
+
+    /// Where a photo's caption has landed and stuck, a pinch opens gallery mode at once and zooms the photo:
+    /// no tap needed (the owner, Dec. 5, 2026).
+    func testPinchAtAPhotoStop() throws {
+        let app = launch()
+        let state = landAtAPhotoStop(app)
+        app.pinch(withScale: 0.6, velocity: -0.8)
+        let close = app.buttons["Close the photo"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5),
+                      "Pinching where the caption stopped didn't open gallery mode. \(describe(app))")
+        sleep(1)
+        XCTAssertTrue(state.label.contains("zoom 0."), "The pinch didn't zoom the photo out. \(describe(app))")
+        snap("15-gallery-pinched")
+        close.tap()
+        XCTAssertTrue(waitGone(close, timeout: 5), "The X didn't close gallery mode. \(describe(app))")
+    }
+
+    /// Opens the first story and reads on until the page lands where a photo's caption stops.
+    @discardableResult
+    private func landAtAPhotoStop(_ app: XCUIApplication) -> XCUIElement {
         sleep(1)
         tapCenter(app.staticTexts["story-title-0"])
         XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 10),
@@ -172,15 +203,7 @@ final class ScreenshotTests: XCTestCase {
             }
         }
         XCTAssertTrue(stopped, "Reading on didn't land at a photo's stop. \(describe(app))")
-        snap("13-photo-stop")
-        // The photo shows between the card above and its caption, low on the screen.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
-        let close = app.buttons["Close the photo"]
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "Tapping the photo didn't open gallery mode. \(describe(app))")
-        sleep(1)
-        snap("14-gallery")
-        close.tap()
-        XCTAssertTrue(waitGone(close, timeout: 5), "The X didn't close gallery mode. \(describe(app))")
+        return state
     }
 
     /// The feedback button takes a note with a screenshot and keeps it.

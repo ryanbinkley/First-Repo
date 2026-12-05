@@ -3,6 +3,9 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 5, 2026 (pinch into gallery mode)**: where a photo's caption lands and sticks, pinch the
+  photo: gallery mode opens and the photo zooms with your fingers, no tap needed. Scrolled past, tap the
+  photo to open it. In gallery mode a pinch only zooms (it no longer also moves the photo).
 - **0.1, Dec. 5, 2026 (framing rules, fuller cards)**: from the first feedback notes. Edition cards: the
   headline and summary are as big as they can be with all of both showing (up to 1.4 times adn.com's size).
   Gallery mode: pinch out to see the whole photo, and move it as far as its edges. Framing: the phone now

@@ -710,7 +710,7 @@ final class EditionMotion {
         let shown: String = gallery.map { String($0) } ?? "-"
         let first: String = "phase \(ph), story \(at), sy \(String(format: "%.2f", sy)), lead \(String(format: "%.2f", lead)), "
         let second: String = "waiting for the first card \(needTop), idle \(isIdle), page \(idx), "
-        let third: String = "photo stop \(stop), gallery \(shown)"
+        let third: String = "photo stop \(stop), gallery \(shown), zoom \(String(format: "%.2f", galleryZoom))"
         return first + second + third
     }
     #endif
@@ -834,14 +834,31 @@ final class EditionMotion {
         }
     }
 
-    /// Two fingers on the story: at a photo's stop, gallery mode, the pinch zooming the photo from there.
-    func pinchedStory(_ magnification: Double) {
+    /// Two fingers on the story (`StoryPinch`, over the text and gallery mode alike, so one pinch carries on
+    /// from one to the other). Where a photo's caption has landed and stuck, a pinch opens gallery mode and
+    /// zooms the photo at once, no tap needed; scrolled past it, a tap on the photo opens it (the owner,
+    /// Dec. 5, 2026). In gallery mode a pinch zooms.
+    private(set) var pinching = false
+    @ObservationIgnored private var pinchBase: Double = 1
+
+    func pinchBegan() {
+        pinching = true
+        pinchBase = gallery != nil ? galleryZoom : 1
+    }
+
+    func pinchChanged(_ scale: Double) {
         if gallery == nil {
             guard let k = stopHere else { return }
             openGallery(k)
+            guard gallery != nil else { return }
+            pinchBase = 1
         }
-        guard gallery != nil else { return }
-        galleryZoom = clampedZoom(magnification)
+        galleryZoom = clampedZoom(pinchBase * scale)
+    }
+
+    func pinchEnded() {
+        pinching = false
+        if gallery != nil { settleGallery() }
     }
 
     /// The photo in gallery mode as it's framed (before the zoom and move): its frame and drift pose.

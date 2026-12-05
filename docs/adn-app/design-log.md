@@ -134,6 +134,7 @@ A running record of the owner's reactions and observations, so the pieces can be
   - On a photo of a vehicle in a landscape: "The truck needs to be the focal point. It's just showing the scenery." Read as: with no people or animals, an object that stands out is the focus, kept whole.
   - "Framing needs to be more to the right. Show inside the plane and the people." Read as: a scene is centered where the eye goes, not on the middle of the box around it.
   - Gallery mode: "It needs to be the full photo so the user can adjust the framing if they want." Done: zooming out shows the whole photo.
+  - Then, on build 137: "I also want there to be a moment where you don't have to tap to enter gallery mode, where you can just pinch out, it should be when the caption lands and sticks. If you scroll past it, then you need the tap to enter gallery mode." Done: while the page is at a photo's stop (its caption landed), a pinch opens gallery mode and zooms the photo in the same movement; anywhere else, a tap on the photo opens it. In build 137 the pinch was caught by the story's text, which goes away as gallery mode opens, so it stopped there; it's now caught over the whole story.
   - Edition cards: "we need to use the extra real estate with bigger text. Fill the card up … Size the font based on what you need to fill it up." Done: the text is the biggest that shows the whole headline and summary, up to 1.4 times adn.com's size, so a short summary isn't huge; only a very long one is cut.
 
 ## What the owner liked

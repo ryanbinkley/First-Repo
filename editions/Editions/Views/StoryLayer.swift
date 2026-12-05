@@ -33,6 +33,10 @@ struct StoryLayer: View {
                 GalleryLayer(screen: screen, safeTop: safeTop)
             }
             .frame(width: screen.width, height: screen.height, alignment: .topLeading)
+            // Here, over both the text and gallery mode, so a pinch that opens gallery mode goes on zooming.
+            .gesture(StoryPinch(began: { motion.pinchBegan() },
+                                changed: { scale in motion.pinchChanged(scale) },
+                                ended: { motion.pinchEnded() }))
             .opacity(handoff ? 0 : 1)
             .animation(.easeInOut(duration: Motion.handoffSeconds), value: handoff)
             .allowsHitTesting(!handoff)
@@ -147,7 +151,7 @@ private struct StoryScroll: View {
         let open = motion.phase == .open
         // In gallery mode the text is gone and the photo takes the touches.
         let reading = open && motion.gallery == nil
-        let held = motion.resting || motion.swiping || motion.pausedAt != nil
+        let held = motion.resting || motion.swiping || motion.pausedAt != nil || motion.gallery != nil
         ScrollView {
             StoryColumn(story: story, screen: screen, leadSpace: motion.leadSpace)
                 .equatable()
@@ -169,9 +173,6 @@ private struct StoryScroll: View {
         }
         .gesture(SidewaysPan(changed: { tx in motion.storyPanChanged(tx) },
                              ended: { vx in motion.storyPanEnded(velocity: vx) }))
-        .simultaneousGesture(MagnifyGesture().onChanged { value in
-            motion.pinchedStory(Double(value.magnification))
-        })
         .padding(.top, safeTop)
         .padding(.bottom, safeBottom)
         .frame(width: screen.width, height: screen.height)
@@ -228,21 +229,23 @@ struct PhotoStops: ScrollTargetBehavior {
     }
 }
 
-/// Gallery mode: over the photo, two fingers zoom it and one moves it; a small X in the top corner brings the
-/// story's text back. The photo itself is drawn by StoryBackground, with `galleryZoom` and `galleryPan`.
+/// Gallery mode: over the photo, one finger moves it (two zoom it: `StoryPinch`, on the whole story); a small X
+/// in the top corner brings the story's text back. The photo itself is drawn by StoryBackground, with
+/// `galleryZoom` and `galleryPan`.
 private struct GalleryLayer: View {
     @Environment(EditionMotion.self) private var motion
     let screen: ScreenSize
     let safeTop: Double
-    @State private var baseZoom: Double = 1
     @State private var basePan: CGSize = .zero
+    /// How far the finger had moved while a pinch was on: a pinch zooms, it doesn't move the photo.
+    @State private var skipped: CGSize = .zero
 
     var body: some View {
         if motion.gallery != nil {
             ZStack(alignment: .topTrailing) {
                 Color.clear
                     .contentShape(Rectangle())
-                    .gesture(zoomAndMove)
+                    .gesture(move)
                     .accessibilityHidden(true)
                 Button {
                     motion.closeGallery()
@@ -264,33 +267,70 @@ private struct GalleryLayer: View {
             .frame(width: screen.width, height: screen.height)
             .transition(.opacity)
             .onAppear {
-                baseZoom = motion.galleryZoom
+                basePan = motion.galleryPan
+            }
+            .onChange(of: motion.pinching) {
                 basePan = motion.galleryPan
             }
         }
     }
 
-    private var zoomAndMove: some Gesture {
-        let pinch = MagnifyGesture()
+    private var move: some Gesture {
+        DragGesture(minimumDistance: 0)
             .onChanged { value in
-                motion.galleryZoom = motion.clampedZoom(baseZoom * Double(value.magnification))
-            }
-            .onEnded { _ in
-                baseZoom = motion.galleryZoom
-                motion.settleGallery()
-                basePan = motion.galleryPan
-            }
-        let move = DragGesture(minimumDistance: 0)
-            .onChanged { value in
-                let x: Double = Double(basePan.width + value.translation.width)
-                let y: Double = Double(basePan.height + value.translation.height)
+                if motion.pinching {
+                    skipped = value.translation
+                    return
+                }
+                let x: Double = Double(basePan.width + value.translation.width - skipped.width)
+                let y: Double = Double(basePan.height + value.translation.height - skipped.height)
                 motion.galleryPan = CGSize(width: x, height: y)
             }
             .onEnded { _ in
                 motion.settleGallery()
                 basePan = motion.galleryPan
+                skipped = .zero
             }
-        return SimultaneousGesture(pinch, move)
+    }
+}
+
+/// Two fingers on a story, alongside its scrolling and gallery mode's moves: the pinch's scale from 1.
+struct StoryPinch: UIGestureRecognizerRepresentable {
+    let began: () -> Void
+    let changed: (Double) -> Void
+    let ended: () -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPinchGestureRecognizer {
+        let pinch = UIPinchGestureRecognizer()
+        pinch.delegate = context.coordinator
+        // A pinch away from a photo's stop does nothing, and mustn't stop what else the fingers do.
+        pinch.cancelsTouchesInView = false
+        return pinch
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPinchGestureRecognizer, context: Context) {
+        switch recognizer.state {
+        case .began:
+            began()
+            changed(Double(recognizer.scale))
+        case .changed:
+            changed(Double(recognizer.scale))
+        case .ended, .cancelled, .failed:
+            ended()
+        default:
+            break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            true
+        }
     }
 }
 

@@ -95,4 +95,47 @@ final class FramingRulesTests: XCTestCase {
         let middle = Framing.frame(Photo(src: "demo:t", width: 1760, height: 1174), on: phone)
         XCTAssertGreaterThan(middle.x + 0.74 * middle.width, phone.width)
     }
+
+    /// #9: a group too wide for the screen, centered on its main person: the next person's head isn't cut
+    /// in half by the side of the screen, and the drift doesn't cut it either.
+    func testNoHeadIsCutInHalf() {
+        let photo = Photo(src: "demo:group", width: 1650, height: 1100, kind: .subject, roi: [0.2, 0.1, 0.75, 0.6],
+                          anchorX: 0.45, anchorY: 0.3, mainX: 0.3, mainY: 0.3, groupWidth: 0.5,
+                          heads: [0.24, 0.36, 0.45, 0.6])
+        let f = Framing.frame(photo, on: phone)
+        let drifts: [Double] = [f.driftXMin, 0, f.driftXMax]
+        for d in drifts {
+            for h in photo.headSpans {
+                let a: Double = f.x + d + h.x0 * f.width, b: Double = f.x + d + h.x1 * f.width
+                let cut: Bool = (a < -0.5 && b > 0.5) || (a < phone.width - 0.5 && b > phone.width + 0.5)
+                XCTAssertFalse(cut, "head \(h) at drift \(d): \(a)–\(b)")
+            }
+        }
+        // The main person is still on the screen.
+        XCTAssertGreaterThan(f.x + 0.24 * f.width, 0)
+        XCTAssertLessThan(f.x + 0.36 * f.width, phone.width)
+        let why = Framing.reasons(photo, on: phone)
+        XCTAssertTrue(why.contains("moved so no one's head is cut by the side of the screen"), why.joined(separator: " | "))
+    }
+
+    /// #14 and #18: in a story, a photo too small to reach from above the window to below the card is
+    /// centered on the screen; on the edition it stays above the card. A photo that fills the screen is where
+    /// it was.
+    func testASmallPhotoIsCenteredInAStory() {
+        let map = Photo(src: "demo:map", width: 1760, height: 990, kind: .scene, whole: true)
+        let f = Framing.frame(map, on: phone)
+        XCTAssertEqual(f.storyY, (phone.height - f.height) / 2, accuracy: 1e-9)
+        XCTAssertEqual(f.placed(storyShare: 0).y, f.y)
+        XCTAssertEqual(f.placed(storyShare: 1).y, f.storyY, accuracy: 1e-9)
+        XCTAssertEqual(f.placed(storyShare: 0.5).y, (f.y + f.storyY) / 2, accuracy: 1e-9)
+        XCTAssertLessThan(f.y + f.height, Motion.cardTop(phone), "on the edition, above the card")
+
+        let cover = Photo(src: "demo:cover", width: 600, height: 933, kind: .scene, whole: true)
+        let c = Framing.frame(cover, on: phone)
+        XCTAssertEqual(c.storyY, (phone.height - c.height) / 2, accuracy: 1e-9)
+
+        let fills = Framing.frame(Photo(src: "demo:fill", width: 1600, height: 1067, kind: .scene, fill: true), on: phone)
+        XCTAssertTrue(fills.fillsScreen)
+        XCTAssertEqual(fills.storyY, fills.y)
+    }
 }

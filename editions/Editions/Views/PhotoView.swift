@@ -17,13 +17,16 @@ struct PhotoView: View {
     var zoom: Double = 1
     var pan: CGSize = .zero
     var gallery = false
+    /// From where it is on the edition (0) to where it is in a story, at its break (1): a small photo is
+    /// centered on the screen there.
+    var storyShare: Double = 0
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.black
             if let photo {
                 // With what the phone's analysis found, once it's done (PhotoLab).
-                let frame = Framing.frame(PhotoLab.shared.photo(photo), on: screen)
+                let frame = Framing.frame(PhotoLab.shared.photo(photo), on: screen).placed(storyShare: storyShare)
                 if !frame.fillsScreen {
                     Picture(photo: photo, fill: true)
                         .frame(width: screen.width, height: screen.height)

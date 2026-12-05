@@ -20,6 +20,9 @@ final class PhotoLab {
 
     /// Photos with what the analysis found, by address.
     private(set) var analyzed: [String: Photo] = [:]
+    /// The same photos, read without being watched: for a story's layout, decided once as it opens, which
+    /// mustn't be laid out again each time another photo's analysis lands.
+    @ObservationIgnored private(set) var settled: [String: Photo] = [:]
     /// What Vision found in each, for feedback notes (to replay the analysis exactly).
     @ObservationIgnored private(set) var found: [String: Detections] = [:]
     @ObservationIgnored private var queue: [Photo] = []
@@ -32,6 +35,11 @@ final class PhotoLab {
     /// The photo with what the analysis found, or as it came until the analysis is done.
     func photo(_ p: Photo) -> Photo {
         analyzed[p.src] ?? p
+    }
+
+    /// The same, without a view that reads it being drawn again when an analysis lands.
+    func photoNow(_ p: Photo) -> Photo {
+        settled[p.src] ?? p
     }
 
     /// Analyze these photos, in this order, after the ones already waiting (or before them, `first`).
@@ -72,7 +80,9 @@ final class PhotoLab {
             let p = queue.removeFirst()
             if let detections = await Self.detections(for: p) {
                 found[p.src] = detections
-                analyzed[p.src] = PhotoAnalysis.analyze(p, detections)
+                let photo = PhotoAnalysis.analyze(p, detections)
+                settled[p.src] = photo
+                analyzed[p.src] = photo
             }
             queued.remove(p.src)
         }

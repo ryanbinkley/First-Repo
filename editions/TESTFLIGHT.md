@@ -3,6 +3,11 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 5, 2026 (more framing rules)**: from the notes on build 137. Headshots put together in a grid
+  are shown whole, and the screen's sides never cut a head in half. With no one in focus, a caption that
+  places its subject ("…, right, spoke to…") frames on that person. In a story, a small photo (a map shown
+  whole, a photo made smaller to keep people whole) is centered on the screen at its break. Book covers and
+  posters (large type) are shown whole. A stock image with nothing in it (an abstract) gets no photo break.
 - **0.1, Dec. 5, 2026 (pinch into gallery mode)**: where a photo's caption lands and sticks, pinch the
   photo: gallery mode opens and the photo zooms with your fingers, no tap needed. Scrolled past, tap the
   photo to open it. In gallery mode a pinch only zooms (it no longer also moves the photo).

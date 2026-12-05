@@ -146,6 +146,16 @@ public struct AnalysisSettings: Hashable, Sendable {
     /// `graphicSpread` of the image's ninths; or a caption that says so (`PhotoAnalysis.captionGraphic`).
     public var graphicText = 4
     public var graphicSpread = 3
+    /// Large type across it (a book cover, a poster), with no one in focus: also shown whole. A line of text
+    /// at least `typeWidth` of the width, or text over at least `typeArea` of the image.
+    public var typeWidth = 0.6
+    public var typeArea = 0.12
+    /// A grid of portraits (headshots put together, the owner: "we need all of the photo"): at least
+    /// `gridFaces` faces, each at least `gridFace` of the width, in two rows or more. Shown whole.
+    public var gridFaces = 4
+    public var gridFace = 0.12
+    /// Heads the screen's sides mustn't cut: faces at least `headShare` as wide as the main one.
+    public var headShare = 0.5
 
     public static let standard = AnalysisSettings()
 
@@ -177,7 +187,26 @@ public enum PhotoAnalysis {
             keep = living.box
             label = living.label
         }
-        if keep == nil, pick == nil, let o = mainObject(d, settings: s) {
+        let place: String? = pick == nil ? captionPlace(photo.caption) : nil
+        if let place {
+            // No one in focus, but the caption says where its subject is ("Andrew Gray, right, spoke to…"):
+            // the person there is the subject (feedback #12).
+            let x: Double = place.hasSuffix("left") ? 0 : place.hasSuffix("right") ? 1 : 0.5
+            out.anchorX = x
+            out.mainX = x
+            if let person = placed(place, d.bodies, settings: s) {
+                out.anchorX = person.midX
+                out.mainX = person.midX
+                out.anchorY = person.midY
+                out.mainY = person.midY
+                keep = union(keep, (person.x, person.y, person.x + person.w, person.y + person.h))
+                if label.isEmpty { label = "the person the caption names" }
+                why.append("the caption puts its subject at \(place): framed on the person there (x \(f2(person.x))–"
+                           + "\(f2(person.x + person.w))), kept whole")
+            } else {
+                why.append("the caption puts its subject at \(place): framed toward that side")
+            }
+        } else if keep == nil, pick == nil, d.bodies.isEmpty, d.animals.isEmpty, let o = mainObject(d, settings: s) {
             keep = (o.x, o.y, o.x + o.w, o.y + o.h)
             label = "the main object"
             out.anchorX = o.midX
@@ -191,9 +220,76 @@ public enum PhotoAnalysis {
             out.keep = [max(0, k.x0), max(0, k.y0), min(1, k.x1), min(1, k.y1)]
             out.keepLabel = label
         }
-        out.whole = graphic(out, d, settings: s, why: &why)
+        if let pick {
+            out.heads = heads(d.faces, main: pick.main, settings: s)
+        }
+        out.whole = grid(out, d.faces, settings: s, why: &why) || graphic(out, d, subject: pick != nil, settings: s, why: &why)
+        out.abstract = abstract(out, d, settings: s, why: &why)
         out.why = why
         return out
+    }
+
+    // MARK: - Heads, the caption's subject, grids of portraits, stock abstracts
+
+    /// The heads not to cut: the faces near the main one's size, a little wider than the face itself.
+    static func heads(_ faces: [Face], main: Face, settings s: AnalysisSettings) -> [Double] {
+        var out: [Double] = []
+        let sorted: [Face] = faces.sorted { $0.x < $1.x }
+        for f in sorted where f.w >= s.headShare * main.w && f.midY <= s.lowFace {
+            out.append(max(0, f.x - 0.15 * f.w))
+            out.append(min(1, f.x + 1.15 * f.w))
+        }
+        return out
+    }
+
+    /// The person where the caption says its subject is: the farthest left or right of those near the
+    /// tallest's size, or the one in the middle.
+    static func placed(_ place: String, _ bodies: [Detections.Thing], settings s: AnalysisSettings) -> Detections.Thing? {
+        guard let tallest = bodies.map({ $0.h }).max() else { return nil }
+        let near: [Detections.Thing] = bodies.filter { $0.h >= s.livingShare * tallest }.sorted { $0.midX < $1.midX }
+        guard let first = near.first, let last = near.last else { return nil }
+        if place.hasSuffix("left") { return first }
+        if place.hasSuffix("right") { return last }
+        var best: Detections.Thing = first
+        for b in near where abs(b.midX - 0.5) < abs(best.midX - 0.5) {
+            best = b
+        }
+        return best
+    }
+
+    private static let rowWords = Pattern(#"\b(top row|bottom row|middle row|front row|back row|clockwise)\b"#,
+                                          [.caseInsensitive])
+
+    /// Portraits put together in a grid (or a caption that reads them out by rows): shown whole.
+    static func grid(_ p: Photo, _ faces: [Face], settings s: AnalysisSettings, why: inout [String]) -> Bool {
+        if faces.count >= 2, let m = rowWords.firstMatch(p.caption) {
+            let words: String = (p.caption as NSString).substring(with: m.range)
+            why.append("the caption reads its people out by rows (\"\(words)\"): shown whole")
+            return true
+        }
+        let big: [Face] = faces.filter { $0.w >= s.gridFace }.sorted { $0.midY < $1.midY }
+        guard big.count >= s.gridFaces else { return false }
+        var rows = 1
+        for (a, b) in zip(big, big.dropFirst()) where b.midY - a.midY > max(a.h, b.h) {
+            rows += 1
+        }
+        guard rows >= 2 else { return false }
+        why.append("\(big.count) big faces in \(rows) rows: portraits put together, shown whole")
+        return true
+    }
+
+    private static let stockWords = Pattern(
+        #"\b(istock|istockphoto|shutterstock|getty images|adobe stock|stock (photo|image|illustration))\b"#,
+        [.caseInsensitive])
+
+    /// A stock image with nothing to frame in it (no people, animals, compact objects or text): no photo break.
+    static func abstract(_ p: Photo, _ d: Detections, settings s: AnalysisSettings, why: inout [String]) -> Bool {
+        let credit: String = p.caption + " " + p.credit
+        guard stockWords.firstMatch(credit) != nil else { return false }
+        let empty: Bool = d.faces.isEmpty && d.bodies.isEmpty && d.animals.isEmpty && d.text.isEmpty
+        guard empty, mainObject(d, settings: s) == nil else { return false }
+        why.append("a stock image with nothing in it to frame: no photo break in the story")
+        return true
     }
 
     // MARK: - Keeping things whole
@@ -276,7 +372,7 @@ public enum PhotoAnalysis {
     // MARK: - Maps, charts and diagrams
 
     private static let graphicWords = Pattern(
-        #"\b(map|chart|graph|graphics?|diagram|illustration|infographic|rendering|screenshot)\b|\bshown in (red|blue|green|yellow|orange|purple|pink|gr[ae]y|black|white)\b"#,
+        #"\b(map|chart|graph|graphics?|diagram|illustration|infographic|rendering|screenshot|book cover|cover art|poster|flyer|collage)\b|\bshown in (red|blue|green|yellow|orange|purple|pink|gr[ae]y|black|white)\b"#,
         [.caseInsensitive])
 
     /// The word in a caption that says the image is a map, chart or diagram, if any. Nouns only: "charts a
@@ -286,13 +382,23 @@ public enum PhotoAnalysis {
         return (caption as NSString).substring(with: m.range)
     }
 
-    /// A map, chart or diagram: the caption says so, or there's text all over the image (and no faces).
-    static func graphic(_ p: Photo, _ d: Detections, settings s: AnalysisSettings, why: inout [String]) -> Bool {
-        guard d.faces.isEmpty else { return false }
+    /// A map, chart, diagram or cover: the caption says so, there's large type across it, or there's text all
+    /// over it (and no faces). Never with a person in focus (`subject`): a sign behind them isn't a map.
+    static func graphic(_ p: Photo, _ d: Detections, subject: Bool, settings s: AnalysisSettings,
+                        why: inout [String]) -> Bool {
+        guard !subject else { return false }
         if let word = captionGraphic(p.caption) {
-            why.append("the caption says \"\(word)\": a map, chart or diagram, shown whole")
+            why.append("the caption says \"\(word)\": a map, chart, diagram or cover, shown whole")
             return true
         }
+        let widest: Double = d.text.map { $0.w }.max() ?? 0
+        let area: Double = d.text.map { $0.w * $0.h }.reduce(0, +)
+        if widest >= s.typeWidth || area >= s.typeArea {
+            why.append("large type across it (a line \(percent(widest)) of the width, text over \(percent(area)) of it): "
+                       + "a cover, poster or graphic, shown whole")
+            return true
+        }
+        guard d.faces.isEmpty else { return false }
         let pieces = d.text.filter { $0.h < 0.25 }
         guard pieces.count >= s.graphicText else { return false }
         var ninths = Set<Int>()

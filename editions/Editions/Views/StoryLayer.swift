@@ -57,6 +57,7 @@ private struct StoryBackground: View {
         let lead: Motion.Pose = motion.leadPose ?? .still
         let zoom: Double = motion.galleryZoom
         let pan: CGSize = motion.galleryPan
+        let leadShare: Double = motion.leadPhotoShare
         ZStack {
             Color.black
             ZStack {
@@ -65,7 +66,8 @@ private struct StoryBackground: View {
                     // Gallery mode: zoomed about the middle of the screen, then moved, inside the photo's view, so
                     // zooming out shows the whole photo.
                     PhotoView(photo: story.imgs[k], screen: screen, pose: k == 0 ? lead : .still,
-                              zoom: zoomed ? zoom : 1, pan: zoomed ? pan : .zero, gallery: zoomed)
+                              zoom: zoomed ? zoom : 1, pan: zoomed ? pan : .zero, gallery: zoomed,
+                              storyShare: k == 0 ? leadShare : 1)
                         .opacity(k == shown ? 1 : 0)
                         .animation(.easeInOut(duration: 1.2), value: shown)
                 }

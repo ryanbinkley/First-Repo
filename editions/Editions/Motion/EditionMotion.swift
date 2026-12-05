@@ -634,7 +634,9 @@ final class EditionMotion {
                 let pose: Motion.Pose = (k == 0 ? leadPose : nil) ?? .still
                 let zoom: Double = gallery == k ? galleryZoom : 1
                 let pan: CGSize = gallery == k ? galleryPan : .zero
-                lines += photoLines(s.imgs[k], number: k, of: s.imgs.count, pose: pose, zoom: zoom, pan: pan)
+                let share: Double = k == 0 ? leadPhotoShare : 1
+                lines += photoLines(s.imgs[k], number: k, of: s.imgs.count, pose: pose, zoom: zoom, pan: pan,
+                                    storyShare: share)
             }
         } else if stories.indices.contains(idx) {
             let s = stories[idx]
@@ -644,7 +646,8 @@ final class EditionMotion {
             if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
             if s.imgs.indices.contains(photo) {
                 let pose: Motion.Pose = driftNow(photo) ?? .still
-                lines += photoLines(s.imgs[photo], number: photo, of: s.imgs.count, pose: pose, zoom: 1, pan: .zero)
+                lines += photoLines(s.imgs[photo], number: photo, of: s.imgs.count, pose: pose, zoom: 1, pan: .zero,
+                                    storyShare: 0)
             }
         } else {
             lines.append(.init(key: "Where", value: "the end of the edition"))
@@ -655,9 +658,9 @@ final class EditionMotion {
     /// A photo's part of a feedback note: which it is, the region the framing keeps in view, the framing, and
     /// the part of the photo on screen (as fractions of it, so it can be compared with the region).
     private func photoLines(_ photo: Photo, number k: Int, of n: Int, pose: Motion.Pose, zoom: Double,
-                            pan: CGSize) -> [FeedbackItem.Line] {
+                            pan: CGSize, storyShare: Double) -> [FeedbackItem.Line] {
         let p: Photo = PhotoLab.shared.photo(photo)
-        let f = Framing.frame(p, on: screen)
+        let f = Framing.frame(p, on: screen).placed(storyShare: storyShare)
         let r = p.region
         var out: [FeedbackItem.Line] = []
         out.append(.init(key: "Photo", value: "\(k + 1) of \(n), \(Int(p.width)) x \(Int(p.height)), \(p.kind)"))
@@ -861,10 +864,21 @@ final class EditionMotion {
         if gallery != nil { settleGallery() }
     }
 
+    /// How far the lead photo has gone from where it was on the edition to where it is at its break in the
+    /// story, following the scroll from the story's top to the photo's stop: a small photo glides down to the
+    /// middle of the screen, mostly behind the first card (feedback #14, #18).
+    var leadPhotoShare: Double {
+        guard story != nil, phase == .open, let stop = photoStops[0] else { return 0 }
+        let span: Double = stop - lead
+        guard span > 1 else { return 1 }
+        return min(1, max(0, (sy - lead) / span))
+    }
+
     /// The photo in gallery mode as it's framed (before the zoom and move): its frame and drift pose.
     private func galleryPhoto() -> (frame: PhotoFrame, pose: Motion.Pose)? {
         guard let s = story, let k = gallery, s.imgs.indices.contains(k) else { return nil }
-        let f = Framing.frame(PhotoLab.shared.photo(s.imgs[k]), on: screen)
+        let share: Double = k == 0 ? leadPhotoShare : 1
+        let f = Framing.frame(PhotoLab.shared.photo(s.imgs[k]), on: screen).placed(storyShare: share)
         let pose: Motion.Pose = (k == 0 ? leadPose : nil) ?? .still
         return (f, pose)
     }

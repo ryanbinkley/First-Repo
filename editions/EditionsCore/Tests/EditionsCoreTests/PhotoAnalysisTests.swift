@@ -229,4 +229,83 @@ final class PhotoAnalysisTests: XCTestCase {
         let back = try JSONDecoder().decode(Detections.self, from: JSONEncoder().encode(full))
         XCTAssertEqual(back, full)
     }
+
+    // MARK: - The owner's notes on build 137 (feedback #9, #12, #13, #15, #16, #17)
+
+    /// #12: no one in focus, but the caption says its subject is at right: the person farthest right.
+    func testTheCaptionPutsASceneSubjectAtItsSide() {
+        let bodies: [Thing] = [Thing(x: 0.03, y: 0.5, w: 0.1, h: 0.33), Thing(x: 0.17, y: 0.45, w: 0.07, h: 0.25),
+                               Thing(x: 0.55, y: 0.5, w: 0.1, h: 0.36), Thing(x: 0.7, y: 0.5, w: 0.1, h: 0.35),
+                               Thing(x: 0.8, y: 0.5, w: 0.08, h: 0.3), Thing(x: 0.88, y: 0.5, w: 0.08, h: 0.27)]
+        let sign = Thing(x: 0.35, y: 0.3, w: 0.12, h: 0.4, confidence: 0.4)
+        let caption = "State Sen. Jane Doe, right, spoke to people gathered at the rally on Monday."
+        let p = PhotoAnalysis.analyze(photo(caption), Detections(bodies: bodies, objects: [sign]))
+        XCTAssertEqual(p.kind, .scene)
+        XCTAssertEqual(p.anchorX!, 0.92, accuracy: 1e-9)
+        let expected: [Double] = [0.88, 0.5, 0.96, 0.77]
+        for (a, b) in zip(p.keep, expected) { XCTAssertEqual(a, b, accuracy: 1e-9) }
+        XCTAssertTrue(p.why.contains { $0.hasPrefix("the caption puts its subject at right") }, p.why.joined(separator: " | "))
+        // Not "no people": the object rule is only for photos without them.
+        XCTAssertFalse(p.why.contains { $0.contains("an object stands out") })
+        // No one found at all: toward that side.
+        let empty = PhotoAnalysis.analyze(photo("A moose, left, crosses the road."), Detections())
+        XCTAssertEqual(empty.anchorX!, 0, accuracy: 1e-9)
+    }
+
+    /// #9: headshots put together in two rows are shown whole; so is a photo whose caption reads its people
+    /// out by rows.
+    func testAGridOfPortraitsIsShownWhole() {
+        let grid: [Face] = [Face(x: 0.1, y: 0.1, w: 0.22, h: 0.33), Face(x: 0.6, y: 0.12, w: 0.2, h: 0.31),
+                            Face(x: 0.05, y: 0.6, w: 0.21, h: 0.32), Face(x: 0.4, y: 0.62, w: 0.22, h: 0.33),
+                            Face(x: 0.7, y: 0.6, w: 0.21, h: 0.32)]
+        let p = PhotoAnalysis.analyze(photo(), Detections(faces: grid))
+        XCTAssertTrue(p.whole)
+        XCTAssertTrue(p.why.contains { $0.contains("in 2 rows") }, p.why.joined(separator: " | "))
+        let rows = PhotoAnalysis.analyze(photo("Pictured top row, from left, are Jane Doe and John Roe."),
+                                         Detections(faces: Array(grid.prefix(2))))
+        XCTAssertTrue(rows.whole)
+        // Two people side by side aren't a grid.
+        let pair = PhotoAnalysis.analyze(photo(), Detections(faces: [Face(x: 0.2, y: 0.2, w: 0.14, h: 0.2),
+                                                                     Face(x: 0.6, y: 0.22, w: 0.13, h: 0.2)]))
+        XCTAssertFalse(pair.whole)
+    }
+
+    /// #17: large type across the image, and no one in focus (a book cover): shown whole. Not with a person in
+    /// focus (#13: a sign behind someone speaking), and not a building's sign (#16).
+    func testLargeTypeIsShownWhole() {
+        let crowd: [Face] = (0..<5).map { Face(x: 0.1 + Double($0) * 0.16, y: 0.15, w: 0.1, h: 0.07) }
+        let title = Thing(x: 0.02, y: 0.66, w: 0.9, h: 0.1)
+        let cover = PhotoAnalysis.analyze(photo(), Detections(faces: crowd, text: [title]))
+        XCTAssertTrue(cover.whole)
+        XCTAssertTrue(cover.why.contains { $0.hasPrefix("large type across it") }, cover.why.joined(separator: " | "))
+
+        let speaker = Face(x: 0.3, y: 0.22, w: 0.14, h: 0.2)
+        let banner: [Thing] = [Thing(x: 0.62, y: 0.05, w: 0.28, h: 0.22), Thing(x: 0.55, y: 0.18, w: 0.32, h: 0.27)]
+        XCTAssertFalse(PhotoAnalysis.analyze(photo(), Detections(faces: [speaker], text: banner)).whole)
+
+        let sign: [Thing] = (0..<5).map { Thing(x: 0.3, y: 0.6 + Double($0) * 0.07, w: 0.26, h: 0.05) }
+        XCTAssertFalse(PhotoAnalysis.analyze(photo(), Detections(text: sign)).whole)
+
+        XCTAssertTrue(PhotoAnalysis.analyze(photo("The book cover."), Detections()).whole)
+    }
+
+    func testTheHeadsNotToCut() {
+        let main = Face(x: 0.4, y: 0.2, w: 0.1, h: 0.15, sharpness: 100)
+        let near = Face(x: 0.7, y: 0.22, w: 0.08, h: 0.12, sharpness: 90)
+        let small = Face(x: 0.1, y: 0.3, w: 0.03, h: 0.04, sharpness: 90)
+        let p = PhotoAnalysis.analyze(photo(), Detections(faces: [near, small, main]))
+        let expected: [Double] = [0.385, 0.515, 0.688, 0.792]
+        XCTAssertEqual(p.heads.count, 4)
+        for (a, b) in zip(p.heads, expected) { XCTAssertEqual(a, b, accuracy: 1e-9) }
+    }
+
+    /// #15: a stock image with nothing in it: no photo break. Not a stock photo of something, nor an image
+    /// that isn't stock.
+    func testAStockAbstractHasNoPhotoBreak() {
+        let stock = Photo(src: "https://example.com/s.jpg", caption: "iStock", credit: "Getty Images/iStockphoto")
+        XCTAssertTrue(PhotoAnalysis.analyze(stock, Detections(edges: [Double](repeating: 0.02, count: 24))).abstract)
+        let car = Thing(x: 0.3, y: 0.4, w: 0.3, h: 0.25)
+        XCTAssertFalse(PhotoAnalysis.analyze(stock, Detections(objects: [car])).abstract)
+        XCTAssertFalse(PhotoAnalysis.analyze(photo("Northern lights over the inlet."), Detections()).abstract)
+    }
 }

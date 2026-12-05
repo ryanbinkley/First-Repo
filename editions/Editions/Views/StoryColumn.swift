@@ -42,9 +42,14 @@ struct StoryColumn: View, Equatable {
                 .zIndex(1)
                 if k < passages.count - 1 {
                     // Each photo has its gap: the lead photo's comes after the opening, so it shows again
-                    // there, whole.
-                    PhotoGap(index: k, photo: story.imgs.indices.contains(k) ? story.imgs[k] : nil, screen: screen,
-                             height: geometry.gapTotal)
+                    // there, whole. Not a stock abstract (the owner, Dec. 5, 2026, feedback #15): the text
+                    // goes straight on.
+                    let photo: Photo? = story.imgs.indices.contains(k) ? story.imgs[k] : nil
+                    if let photo, PhotoLab.shared.photoNow(photo).abstract {
+                        Color.clear.frame(height: 16)
+                    } else {
+                        PhotoGap(index: k, photo: photo, screen: screen, height: geometry.gapTotal)
+                    }
                 }
             }
             if let author = story.author, !author.people.isEmpty {

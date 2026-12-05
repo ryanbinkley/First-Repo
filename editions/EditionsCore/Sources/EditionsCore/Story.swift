@@ -139,12 +139,18 @@ public struct Photo: Codable, Hashable, Sendable {
     /// empty if none), and what they are ("the people", "the dog"…), for the reasons.
     public var keep: [Double]
     public var keepLabel: String
+    /// The people's heads, which the screen's sides mustn't cut in half (the owner, Dec. 5, 2026): each from
+    /// left to right, as fractions of the width, one after the other ([x0, x1, x0, x1, …]).
+    public var heads: [Double]
+    /// A stock image with nothing in it to frame (an abstract, a texture): no photo break in the story for it.
+    public var abstract: Bool
 
     public init(src: String, width: Double = 1600, height: Double = 1067, kind: Kind = .scene,
                 roi: [Double] = [0.15, 0.15, 0.85, 0.85], fill: Bool = false,
                 anchorX: Double? = nil, anchorY: Double? = nil, mainX: Double? = nil, mainY: Double? = nil,
                 groupWidth: Double = 0, solo: Bool = false, caption: String = "", credit: String = "", at: Int = 0,
-                why: [String] = [], whole: Bool = false, keep: [Double] = [], keepLabel: String = "") {
+                why: [String] = [], whole: Bool = false, keep: [Double] = [], keepLabel: String = "",
+                heads: [Double] = [], abstract: Bool = false) {
         self.src = src
         self.width = width
         self.height = height
@@ -164,6 +170,8 @@ public struct Photo: Codable, Hashable, Sendable {
         self.whole = whole
         self.keep = keep
         self.keepLabel = keepLabel
+        self.heads = heads
+        self.abstract = abstract
     }
 
     /// What to keep whole, if there's anything.
@@ -173,6 +181,11 @@ public struct Photo: Codable, Hashable, Sendable {
 
     public var keepWhat: String { keepLabel.isEmpty ? "the subject" : keepLabel }
 
+    /// The heads, as left and right edges.
+    public var headSpans: [(x0: Double, x1: Double)] {
+        stride(from: 0, to: heads.count - 1, by: 2).map { (heads[$0], heads[$0 + 1]) }
+    }
+
     /// The region of interest, or the middle 70% of the photo when there isn't a usable one.
     public var region: (x0: Double, y0: Double, x1: Double, y1: Double) {
         roi.count == 4 ? (roi[0], roi[1], roi[2], roi[3]) : (0.15, 0.15, 0.85, 0.85)
@@ -181,7 +194,7 @@ public struct Photo: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case src, width = "w", height = "h", kind, roi, fill, anchorX = "ax", anchorY = "ay",
              mainX = "mx", mainY = "my", groupWidth = "gw", solo, caption = "cap", credit, at, why, whole, keep,
-             keepLabel
+             keepLabel, heads, abstract
     }
 
     public init(from decoder: Decoder) throws {
@@ -205,6 +218,8 @@ public struct Photo: Codable, Hashable, Sendable {
         whole = try c.decodeIfPresent(Bool.self, forKey: .whole) ?? false
         keep = try c.decodeIfPresent([Double].self, forKey: .keep) ?? []
         keepLabel = try c.decodeIfPresent(String.self, forKey: .keepLabel) ?? ""
+        heads = try c.decodeIfPresent([Double].self, forKey: .heads) ?? []
+        abstract = try c.decodeIfPresent(Bool.self, forKey: .abstract) ?? false
     }
 }
 

@@ -56,6 +56,17 @@ public struct PhotoFrame: Hashable, Sendable {
     public var driftXMax: Double
     public var driftYMin: Double
     public var driftYMax: Double
+    /// Where its top is in a story, at the photo's own break: the same as `y`, except for a photo too small to
+    /// reach from above the window to below the card (a map shown whole, a photo made smaller to keep people
+    /// whole), which is centered on the screen there (the owner, Dec. 5, 2026, feedback #14 and #18).
+    public var storyY: Double
+
+    /// The frame `share` of the way from where it is on the edition (0) to where it is in a story (1).
+    public func placed(storyShare share: Double) -> PhotoFrame {
+        var f = self
+        f.y = y + (storyY - y) * share
+        return f
+    }
 }
 
 /// Automatic framing (rounds 6–10 and 28). Each photo carries a region of interest found by the analysis
@@ -144,6 +155,7 @@ public enum Framing {
         }
         let dw = w * s, dh = h * s
         let full = dh >= H - 0.5 && dw >= W - 0.5
+        let heads = photo.headSpans
         // Center the subject, not the box around it: one person's face goes in the middle; a group's middle
         // if the group fits on the screen, else its main person. Scenes center where the eye goes.
         var cx = (r.x0 + r.x1) / 2
@@ -184,6 +196,30 @@ public enum Framing {
             if abs(moved - ox) > 0.5 { why?.append("moved to keep \(photo.keepWhat) on the screen") }
             ox = moved
         }
+        // No one's head cut in half by the screen's sides (the owner, Dec. 5, 2026, feedback #9): each head is
+        // on the screen or off it. If one is cut, the nearest place where none is and the head it's centered
+        // on is still on the screen.
+        if dw > W, !heads.isEmpty, cutsHead(ox, heads, dw, W) {
+            let centered = heads.first { $0.x0 <= cx && cx <= $0.x1 }
+            var best: Double?
+            for h in heads {
+                for o in [-h.x0 * dw, W - h.x1 * dw, -h.x1 * dw, W - h.x0 * dw] {
+                    let inside: Bool = o >= W - dw - 1e-9 && o <= 1e-9 && o >= keepLo - 0.5 && o <= keepHi + 0.5
+                    var seen = true
+                    if let c = centered {
+                        seen = o + c.x0 * dw >= -0.5 && o + c.x1 * dw <= W + 0.5
+                    }
+                    guard inside, seen, !cutsHead(o, heads, dw, W) else { continue }
+                    if best == nil || abs(o - ox) < abs(best! - ox) { best = o }
+                }
+            }
+            if let b = best {
+                why?.append("moved so no one's head is cut by the side of the screen")
+                ox = b
+            } else {
+                why?.append("a head is cut by the side of the screen wherever the photo goes")
+            }
+        }
         var oy = (wy0 + wy1) / 2 - (r.y0 + r.y1) / 2 * dh
         if photo.whole {
             // In the middle of the window if it fits there; otherwise as high as it needs to be to show it all.
@@ -207,11 +243,40 @@ public enum Framing {
             xMin = max(xMin, min(0, keepLo - ox))
             xMax = min(xMax, max(0, keepHi - ox))
         }
+        // ...nor cut a head: each stays on the screen, or off it, as it is.
+        if dw > W {
+            for h in heads {
+                let a: Double = ox + h.x0 * dw, b: Double = ox + h.x1 * dw
+                if a >= -0.5 && b <= W + 0.5 {
+                    xMin = max(xMin, min(0, -a))
+                    xMax = min(xMax, max(0, W - b))
+                } else if b <= 0.5 {
+                    xMax = min(xMax, max(0, -b))
+                } else if a >= W - 0.5 {
+                    xMin = max(xMin, min(0, W - a))
+                }
+            }
+        }
+        // In a story, a photo too small to reach from above the window to below the card is centered on the
+        // screen.
+        let story = FrameLayout.story(screen)
+        let storySpan: Double = (story.cardTop + story.cardHeight / 2 + 45) - (story.windowTop - 20)
+        let storyY: Double = !full && dh < storySpan - 0.5 ? (H - dh) / 2 : oy
         return PhotoFrame(
             scale: s, x: ox, y: oy, width: dw, height: dh, fillsScreen: full, isScene: scene,
             driftXMin: xMin, driftXMax: xMax,
             driftYMin: full ? max(H - dh - oy, -slackY) : (photo.whole ? 0 : -slackY),
-            driftYMax: full ? min(-oy, slackY) : (photo.whole ? 0 : slackY))
+            driftYMax: full ? min(-oy, slackY) : (photo.whole ? 0 : slackY),
+            storyY: storyY)
+    }
+
+    /// Whether the screen's sides cut a head, with the photo's left edge at `ox`.
+    static func cutsHead(_ ox: Double, _ heads: [(x0: Double, x1: Double)], _ dw: Double, _ W: Double) -> Bool {
+        for h in heads {
+            let a: Double = ox + h.x0 * dw, b: Double = ox + h.x1 * dw
+            if (a < -0.5 && b > 0.5) || (a < W - 0.5 && b > W + 0.5) { return true }
+        }
+        return false
     }
 
     /// The mockup's clamp: at least `lo`, and no more than `hi` unless `lo` is more.

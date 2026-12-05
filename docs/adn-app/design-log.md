@@ -136,6 +136,12 @@ A running record of the owner's reactions and observations, so the pieces can be
   - Gallery mode: "It needs to be the full photo so the user can adjust the framing if they want." Done: zooming out shows the whole photo.
   - Then, on build 137: "I also want there to be a moment where you don't have to tap to enter gallery mode, where you can just pinch out, it should be when the caption lands and sticks. If you scroll past it, then you need the tap to enter gallery mode." Done: while the page is at a photo's stop (its caption landed), a pinch opens gallery mode and zooms the photo in the same movement; anywhere else, a tap on the photo opens it. In build 137 the pinch was caught by the story's text, which goes away as gallery mode opens, so it stopped there; it's now caught over the whole story.
   - Edition cards: "we need to use the extra real estate with bigger text. Fill the card up … Size the font based on what you need to fill it up." Done: the text is the biggest that shows the whole headline and summary, up to 1.4 times adn.com's size, so a short summary isn't huge; only a very long one is cut.
+- **More framing rules** (Dec. 5, 2026, feedback #9–#18 on build 137):
+  - On headshots put together in a grid: "This is an example of where we need all of the photo for the story view. A zoomed in version (it would have to be one person only, don't cut ppls heads in half) could work for the edition view but not the story." Done: a grid of portraits (big faces in two rows or more, or a caption that reads people out by rows) is shown whole, on the edition too for now, since a photo zooming out as its story opens was ruled out in round 28. And generally: the screen's sides never cut a head in half; each is on the screen or off it.
+  - "The caption mentions [its subject] but the photo doesn't show him. It should be framed all the way to the right. If the audience is cut off a bit, that's ok." Done: with no one in focus, a caption that places its subject ("…, right, spoke to…") frames on the person there, kept whole, or toward that side.
+  - "The photo should be lower, centered on the screen." and "This needs to be lower, too high in the screen". Done: in a story, a photo too small to reach from above the window to below the card (a map shown whole, a photo made smaller to keep people whole) is centered on the screen at its break. On the edition it stays above the card; the lead photo glides between the two as the reader scrolls to its break.
+  - "For a framing like this, it should be the same as a chart or graphic or map, should show the whole thing." (a book cover). Done: large type across an image with no one in focus (a cover, a poster), or a caption that says "book cover", "poster", "flyer" or "collage", is shown whole.
+  - "For stock images that are just a texture, not a photo, don't include a photo break. Just go to the end of the story." Done: a stock image (credited to iStock, Getty Images, Shutterstock…) with nothing in it to frame (no people, animals, objects or text) gets no break in the story; the text goes straight on.
 
 ## What the owner liked
 
@@ -150,6 +156,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Story mode's scrolling** (round 9): cards, photo gaps, caption cards and the photo dissolves worked as described.
 - **The folding** (round 16): "I love the folding," though the animation is a bit much.
 - A photo framed with the main animal in the middle, where the eye goes (Dec. 5, 2026, feedback #7): "Great framing here." Kept as a test.
+- Framings on build 137 (feedback #10, #13, #16): a portrait kept whole between the screen's sides ("Great framing here"), a close-up centered on the speaker's face ("Good framing here"), and a building made the focus and kept whole ("Great framing"). Kept as tests.
 
 ## What the owner rejected, and why
 

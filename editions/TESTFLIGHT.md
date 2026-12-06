@@ -3,6 +3,12 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 6, 2026 (reading depth; the top three first)**: a story counts as read only when two-thirds
+  of its text has been on screen long enough to read (at most 900 words a minute). A fast fling down to The
+  Rabbit Hole no longer counts it as read, or takes it out of the Saved Edition. A feedback note says how far
+  into the story you got and how much you read. Each edition starts with the homepage's top three stories you
+  haven't read, ahead of saved stories. Stories you've read aren't put in an edition again; the edition fills
+  from further down the homepage.
 - **0.1, Dec. 6, 2026 (notes on build 153)**: from notes #37–#50. A story the homepage feed gives no photo
   takes its lead art from its page on adn.com (a file photo too); one with no photo either way stays out of
   the editions and can still be opened from The Rabbit Hole. A card with no subhead shows the story's first

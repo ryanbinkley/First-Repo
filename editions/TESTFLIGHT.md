@@ -3,6 +3,11 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 6, 2026 (reframe a photo in a feedback note)**: the feedback sheet has Reframe the photo. It
+  opens the photo full screen, framed as the app shows it, with the story's card (or, in a story, the caption)
+  where it covers the photo. One finger moves the photo, two zoom it; Reset goes back to the app's framing; Done
+  goes back to the note, which can then be saved without a word. The note carries a before-and-after picture
+  and both framings, and the phone shows that photo your way from then on.
 - **0.1, Dec. 6, 2026 (framing learned from the art bank)**: the framing follows what the owner's own
   framings of the art bank showed. A photo fills the screen only when what it's about fits in the space above
   the card with room around it; otherwise it's zoomed out (to at most 85% of the full-screen size) so more of

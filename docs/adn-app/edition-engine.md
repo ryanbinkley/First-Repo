@@ -18,6 +18,9 @@ where to keep it, and how to turn it into each reader's editions.
 - **The order of an edition:**
   1. **The homepage's top three stories the reader hasn't read**, whatever else is saved or scored. Big news
      comes first, even when it's three stories on one event. *(Built.)*
+     - A top-three story the reader swiped past on the edition (never opened) can lead one more edition; after
+       that it doesn't come back. One they opened doesn't come back as a top story. *(To be built with the
+       Early and Late editions.)* To revisit with tester data: see below.
   2. **Saved stories** from the last edition. A saved story gets one turn in an edition. If it isn't read
      there, it leaves the editions and stays in the Saved Edition. *(Built.)*
   3. **The mix** of three sources, each reader's own:
@@ -33,6 +36,9 @@ where to keep it, and how to turn it into each reader's editions.
   - Letters to the editor are gathered on one page; see Opinion and letters below.
 - **Accounts** come when the app goes live: subscribers sign in through the paywall, and the data goes to a
   customer data platform (CDP), ADN's current one or one built in-house.
+- **Our own light CDP for testing first** (hundreds of testers), plugged into ADN's CDP later. Public release
+  may need something sturdier; see Our own CDP below.
+- **A bank of stock art** for stories that come without real art; see `art-bank.md`.
 
 ## The main measure: engagement
 
@@ -172,6 +178,36 @@ data set.
   - ADN's content API carries sections and tags.
   - Places (Anchorage neighborhoods, Mat-Su, Kenai, Bush Alaska…) may need a list of our own.
 
+## Our own CDP (for testing, then release)
+
+A light service of our own, for hundreds of testers, built so it can grow or hand its data to ADN's CDP.
+
+- **What it does:**
+  - takes in events from the phones, in batches, whenever they're online;
+  - keeps each reader's identity: an install ID now, joined to their subscriber ID once they sign in;
+  - keeps every edition each reader got, with each story's reasons ("Why this story");
+  - answers questions about the data: by reader, by story, by edition, by version of onboarding;
+  - deletes a reader's data on request;
+  - later, sends the same events on to ADN's CDP.
+- **How:** a small web service in front of a Postgres database, on a managed host.
+  - Tables: readers, events, editions (with each story's reasons), and story tags.
+  - Hundreds of testers send a few hundred events a day each, tens of megabytes a day: small for Postgres.
+  - At public release (tens of thousands of readers), the same design holds with the events table split by
+    month. Past that, raw events would go to a data warehouse or to ADN's CDP, in the same shape.
+- **The phone** keeps its own log, sends it in batches, and keeps anything not yet sent until it is.
+
+## Revisit with tester data
+
+Rules set by judgment, to check once testers' data comes in:
+
+- **A top-three story shown again after being swiped past.** How often is it swiped past the second time too?
+  If often, change the rule (for example, show it only once).
+- **Reading:** the fastest pace counted as reading (900 words a minute), and how much of a part must be read
+  (85%).
+- **Engagement:** the weights in thoroughness and promptness, and the line for "engaged".
+- **Edition size:** the rule for adding a story after More taps.
+- **Onboarding:** how many stories to rate, which ones, and how long the rating period runs.
+
 ## Why this story
 
 Every story put in an edition carries its reasons, kept with its "shown" event:
@@ -244,15 +280,12 @@ note for that story, as a "Why this story" line beside the photo's framing reaso
 
    The reader chooses in onboarding, and can change it from the masthead.
 3. **The event log on the phone,** with "Why this story" and the edition measures in feedback notes.
-4. **Opinion:** the Opinion label, and the Letters page.
+4. **Opinion and art:** the Opinion label, the Letters page, and the art bank.
 5. **Onboarding:** the first-launch ratings, the ratings at the end of stories, and versions.
 6. **The engine:** scores and rules, each reader's mix learned, edition size from More taps.
-7. **The server:** events sent, and readers joined to accounts.
+7. **Our CDP:** events sent, readers joined to accounts, and the questions above answerable from it.
 
 ## Open questions
 
-- Before the CDP is chosen, where should events go? A small collection service ADN runs would put testers'
-  data in the data set from the start.
-- The Letters page's card: letters have no photos, and the edition is photo-first. What goes on its card?
-- In the Late Edition, a top-three story the reader saw on the Early Edition's card and skipped is still
-  unread. Show it again, or take skipping it as "I know this one"?
+- Where our CDP runs, and whose account it's in.
+- The art bank's questions, in `art-bank.md`.

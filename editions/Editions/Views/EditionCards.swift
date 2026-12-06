@@ -294,7 +294,7 @@ struct EndCardContent {
                                   primary: "Back to today’s edition", doPrimary: today,
                                   secondary: "Back to the first story", doSecondary: restart)
         case .morning:
-            let more = store.feed.moreOfToday.count
+            let more = store.moreOfTodayCount
             if more > 0 {
                 let moreOfToday: () -> Void = { if motion.canUseEdition { store.showMoreOfToday() } }
                 return EndCardContent(kicker: "End of this edition", title: "You’re caught up.",

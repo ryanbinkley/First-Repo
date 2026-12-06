@@ -450,6 +450,7 @@ final class EditionMotion {
     }
 
     private func closeStory() {
+        store.leaveStory()
         resetPhotoStops()
         story = nil
         storyIndex = nil
@@ -516,9 +517,10 @@ final class EditionMotion {
         guard phase == .open, !swiping else { return }
         op = Motion.clamp(y / lead, 0, 1)
         if let first = layout.cards[0], let last = layout.textBottom {
+            // The text on screen, as fractions of it: how far in the reader is, and what they could be reading.
             let top = Double(first.minY)
-            let progress: Double = (y + screen.height / 2 - top) / max(1, last - top)
-            store.readProgress(s, progress)
+            let length: Double = max(1, last - top)
+            store.look(s, top: (y - top) / length, bottom: (y + screen.height - top) / length)
         }
         if let end = layout.end, Motion.pastTheEnd(scroll: y, endTop: Double(end.minY), endHeight: Double(end.height)) {
             nextFromStory()
@@ -629,6 +631,7 @@ final class EditionMotion {
             lines.append(.init(key: "Story id", value: s.id))
             if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
             lines.append(.init(key: "Scroll", value: "\(Int(sy)) (first card at \(Int(lead)))"))
+            if let r = store.readingSummary(s) { lines.append(.init(key: "Reading", value: r)) }
             if let stop = stopHere { lines.append(.init(key: "At the stop of photo", value: "\(stop + 1)")) }
             if s.imgs.indices.contains(k) {
                 let pose: Motion.Pose = (k == 0 ? leadPose : nil) ?? .still
@@ -643,6 +646,7 @@ final class EditionMotion {
             lines.append(.init(key: "Where", value: "the edition, story \(idx + 1) of \(count)"))
             lines.append(.init(key: "Story", value: s.title))
             lines.append(.init(key: "Story id", value: s.id))
+            if let r = store.readingSummary(s) { lines.append(.init(key: "Reading", value: r)) }
             if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
             if s.imgs.indices.contains(photo) {
                 let pose: Motion.Pose = driftNow(photo) ?? .still

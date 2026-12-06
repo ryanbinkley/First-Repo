@@ -1,16 +1,21 @@
 import Foundation
 
 /// What the reader has saved, clipped, read and seen, and the rules that turn it into editions
-/// (the owner, rounds 16, 23 and 25):
-/// - Each edition starts with the reader's saved stories, then new stories, `editionSize` in all.
-/// - A saved story leads one edition only. If it isn't read there, it waits in the Saved Edition.
-///   Saving it again (after taking it out) lets it lead again.
-/// - Reading past `readAt` of a story's text counts as reading it, and takes it out of the Saved
-///   Edition, quietly (no note since round 30). A read story doesn't lead an edition.
+/// (the owner, rounds 16, 23 and 25, and Dec. 6, 2026):
+/// - Each edition starts with the homepage's top `topStories` stories the reader hasn't read (big news comes
+///   first, ahead of anything saved), then the reader's saved stories, then the other new stories,
+///   `editionSize` in all.
+/// - A saved story has its turn in one edition only. If it isn't read there, it waits in the Saved Edition.
+///   Saving it again (after taking it out) gives it another turn.
+/// - Reading `readAt` of a story's text (`Reading`: on screen long enough to be read, so a fast fling past it
+///   doesn't count) counts as reading it, and takes it out of the Saved Edition, quietly (no note since round
+///   30). A read story isn't put in an edition again.
 /// - The Clippings Edition keeps a story for good, read or not, until the reader takes it out.
 public struct Reader: Codable, Hashable, Sendable {
     public static let editionSize = 8
     public static let readAt = 2.0 / 3.0
+    /// The homepage's top stories that lead every edition, read ones left out.
+    public static let topStories = 3
 
     /// Saved and clipped stories, numbered in the order the reader saved or clipped them.
     public private(set) var saved: [String: Int] = [:]
@@ -56,11 +61,10 @@ public struct Reader: Codable, Hashable, Sendable {
         led.insert(id)
     }
 
-    /// Reading on: `progress` is how far the middle of the screen is through the story's text (0–1).
-    /// Returns true the moment the story counts as read.
+    /// The story counts as read (its `Reading` says so). Returns true the first time.
     @discardableResult
-    public mutating func readProgress(_ id: String, _ progress: Double) -> Bool {
-        guard !read.contains(id), progress >= Reader.readAt else { return false }
+    public mutating func markRead(_ id: String) -> Bool {
+        guard !read.contains(id) else { return false }
         read.insert(id)
         saved[id] = nil
         return true
@@ -73,19 +77,29 @@ public struct Reader: Codable, Hashable, Sendable {
             .sorted { (saved[$0.id] ?? 0) < (saved[$1.id] ?? 0) }
     }
 
-    /// The next edition: saved stories first, then new ones (from `fresh`, in the order they're
-    /// recommended, skipping any already shown), `editionSize` in all.
-    public func nextEdition(all: [Story], fresh: [Story]) -> (saved: [Story], fresh: [Story], list: [Story]) {
-        let c = Array(carry(from: all).prefix(Reader.editionSize))
-        let ids = Set(c.map(\.id))
-        let f = Array(fresh.filter { !shown.contains($0.id) && !ids.contains($0.id) }
-            .prefix(Reader.editionSize - c.count))
-        return (c, f, c + f)
+    /// The next edition, `size` stories: the first `top` new ones (the homepage's top stories, when `fresh` is
+    /// in the homepage's order), then saved stories, then the other new ones. New stories come from `fresh`, in
+    /// the order they're recommended, leaving out any already shown or read. `saved` is every saved story in
+    /// the edition (each has had its turn), `fresh` the rest.
+    public func nextEdition(all: [Story], fresh: [Story], top: Int = Reader.topStories,
+                            size: Int = Reader.editionSize) -> (saved: [Story], fresh: [Story], list: [Story]) {
+        let new: [Story] = fresh.filter { !shown.contains($0.id) && !read.contains($0.id) }
+        let lead: [Story] = Array(new.prefix(min(top, size)))
+        var ids = Set(lead.map(\.id))
+        let c: [Story] = Array(carry(from: all).filter { !ids.contains($0.id) }.prefix(size - lead.count))
+        ids.formUnion(c.map(\.id))
+        let rest: [Story] = Array(new.filter { !ids.contains($0.id) }.prefix(size - lead.count - c.count))
+        let list: [Story] = lead + c + rest
+        let savedHere: [Story] = list.filter { saved[$0.id] != nil }
+        return (savedHere, list.filter { saved[$0.id] == nil }, list)
     }
 
     /// Moving on to an edition: its saved stories have had their turn, and its new ones have been shown.
     public mutating func begin(saved leading: [Story], fresh: [Story]) {
-        for s in leading { led.insert(s.id) }
+        for s in leading {
+            led.insert(s.id)
+            shown.insert(s.id)
+        }
         for s in fresh { shown.insert(s.id) }
     }
 

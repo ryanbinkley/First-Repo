@@ -40,6 +40,9 @@ struct EditionsApp: App {
             if phase == .active {
                 Task { await store.refresh(olderThan: 3600) }
                 Task { await FeedbackStore.shared.sendPending() }
+            } else {
+                // Time away from the app isn't time reading.
+                store.leaveStory()
             }
         }
     }

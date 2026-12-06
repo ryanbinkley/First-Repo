@@ -52,11 +52,17 @@ final class EditionStore {
     private(set) var edition = 0
     /// Saved and clipped stories, whatever feed they came from.
     private var kept: [Story] = []
+    /// How far into each story the reader got, and how much they read (`Reading`). Kept out of observation:
+    /// it changes as the reader scrolls, and only the moment a story counts as read touches what's drawn.
+    @ObservationIgnored private var readings: [String: Reading] = [:]
+    /// The story the reader is in now.
+    @ObservationIgnored private var readingNow: String?
 
     private let defaults: UserDefaults
     private let live: Bool
     private static let readerKey = "reader.v1"
     private static let keptKey = "kept.v1"
+    private static let readingsKey = "readings.v1"
     private static let orderKey = "feed.order"
     /// adn.com's feed as last fetched, so the app opens on real stories even before it's online.
     private static var feedFile: URL {
@@ -77,6 +83,10 @@ final class EditionStore {
         if let data = defaults.data(forKey: Self.keptKey),
            let saved = try? JSONDecoder().decode([Story].self, from: data) {
             kept = saved
+        }
+        if let data = defaults.data(forKey: Self.readingsKey),
+           let saved = try? JSONDecoder().decode([String: Reading].self, from: data) {
+            readings = saved
         }
         if live, let saved = Self.savedFeed(defaults) {
             self.feed = saved.feed
@@ -156,6 +166,9 @@ final class EditionStore {
     private func use(_ fresh: Feed, from: FeedSource) {
         feed = fresh
         source = from
+        // Readings of stories the app no longer has go (until there's a log of them to keep: edition-engine.md).
+        let ids = Set(library.map(\.id))
+        readings = readings.filter { ids.contains($0.key) }
         startMorning()
     }
 
@@ -171,13 +184,17 @@ final class EditionStore {
 
     // MARK: - Editions
 
-    /// The morning edition: saved stories that haven't had their turn, then the morning's stories.
+    /// The morning edition: the homepage's top three stories the reader hasn't read, then saved stories that
+    /// haven't had their turn, then the homepage's other stories, leaving out any read.
     func startMorning() {
         reader.resetShown()
-        show(.morning, fresh: feed.morning)
+        show(.morning, fresh: feed.morning + feed.moreOfToday, top: Reader.topStories)
     }
 
-    func showMoreOfToday() { show(.moreOfToday, fresh: feed.moreOfToday) }
+    func showMoreOfToday() { show(.moreOfToday, fresh: feed.moreOfToday, top: 0) }
+
+    /// The stories More of today would bring.
+    var moreOfTodayCount: Int { reader.nextEdition(all: library, fresh: feed.moreOfToday, top: 0).list.count }
 
     func showSaved() {
         present(.saved, reader.savedEdition(from: library))
@@ -197,16 +214,45 @@ final class EditionStore {
         persist()
     }
 
-    /// How far the reader is through a story's text (0–1). Only touches the state when the story first
-    /// counts as read, so scrolling doesn't redraw every view that reads it.
-    func readProgress(_ story: Story, _ progress: Double) {
-        guard !reader.isRead(story.id), progress >= Reader.readAt else { return }
-        reader.readProgress(story.id, progress)
+    /// The screen shows a story's text from `top` to `bottom` (fractions of the text; either can be past its
+    /// ends). Only touches the state when the story first counts as read, so scrolling doesn't redraw every
+    /// view that reads it.
+    func look(_ story: Story, top: Double, bottom: Double) {
+        let now: Double = Date().timeIntervalSinceReferenceDate
+        if let id = readingNow, id != story.id { leave(id, at: now) }
+        readingNow = story.id
+        var r: Reading = readings[story.id] ?? Reading(words: story.wordCount)
+        r.look(top: top, bottom: bottom, at: now)
+        readings[story.id] = r
+        countIfRead(story.id)
+    }
+
+    /// The reader has left the story they were in (back to the edition, on to another story, or out of the app).
+    func leaveStory() {
+        guard let id = readingNow else { return }
+        leave(id, at: Date().timeIntervalSinceReferenceDate)
+        readingNow = nil
+    }
+
+    /// How far into a story the reader got and how much they read, for feedback notes.
+    func readingSummary(_ story: Story) -> String? { readings[story.id]?.summary }
+
+    private func leave(_ id: String, at time: Double) {
+        readings[id]?.leave(at: time)
+        countIfRead(id)
+        if let data = try? JSONEncoder().encode(readings) {
+            defaults.set(data, forKey: Self.readingsKey)
+        }
+    }
+
+    private func countIfRead(_ id: String) {
+        guard let r = readings[id], r.isRead, !reader.isRead(id) else { return }
+        reader.markRead(id)
         persist()
     }
 
-    private func show(_ kind: EditionKind, fresh: [Story]) {
-        let next = reader.nextEdition(all: library, fresh: fresh)
+    private func show(_ kind: EditionKind, fresh: [Story], top: Int) {
+        let next = reader.nextEdition(all: library, fresh: fresh, top: top)
         reader.begin(saved: next.saved, fresh: next.fresh)
         present(kind, next.list)
         persist()

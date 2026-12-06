@@ -3,6 +3,11 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 6, 2026 (writers' bios)**: the author card at a story's end shows a staff writer's bio and
+  headshot (in a circle beside the name) and links to their author page. The feeds have only the names, so the
+  phone reads the story's page on adn.com the first time it sees a writer, keeps what it finds, and checks
+  each writer again after a month (a new writer shows from their first story). Contributors keep the feed's
+  tagline; wire stories keep their news organization.
 - **0.1, Dec. 6, 2026 (cropping)**: from notes #9 and #11. A grid of portraits shows only the main
   person's own picture on the edition, cut from the grid and larger; as the story's first card comes up over
   it, it fades to the whole grid, which is there by the photo's break (and in gallery mode). Plain bars that

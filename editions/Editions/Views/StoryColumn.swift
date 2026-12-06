@@ -52,11 +52,7 @@ struct StoryColumn: View, Equatable {
                     }
                 }
             }
-            if let author = story.author, !author.people.isEmpty {
-                AuthorCardView(card: author)
-                    .padding(.top, 16)
-                    .zIndex(1)
-            }
+            StoryAuthor(story: story)
             Color.clear.frame(height: geometry.endGap)
             RabbitHoleSlot(story: story, screen: screen)
             Color.clear.frame(height: screen.height + 40)
@@ -348,8 +344,26 @@ private struct CaptionCard: View {
     }
 }
 
+/// The story's author card, with the bios and headshots the phone has learned from adn.com (`Authors`): a writer
+/// it doesn't know yet is looked up as the story opens, and the card fills in when the page has been read, well
+/// before the reader gets to it. A view of its own, so only the card changes then, not the whole column.
+private struct StoryAuthor: View {
+    let story: Story
+
+    var body: some View {
+        Group {
+            if let card = Authors.shared.card(for: story), !card.people.isEmpty {
+                AuthorCardView(card: card)
+                    .padding(.top, 16)
+                    .zIndex(1)
+            }
+        }
+        .task(id: story.id) { Authors.shared.learn(story) }
+    }
+}
+
 /// Who wrote the story, after its last card: adn.com's author block (the name in PT Serif bold in its link
-/// color, the bio in PT Serif).
+/// color, the bio in PT Serif), with a staff writer's headshot in a circle beside their name, as in the mockup.
 private struct AuthorCardView: View {
     @Environment(\.openURL) private var openURL
     let card: AuthorCard
@@ -360,8 +374,14 @@ private struct AuthorCardView: View {
             ForEach(card.people.indices, id: \.self) { k in
                 let person = card.people[k]
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(person.name)
-                        .textStyle(.authorName, color: Theme.link)
+                    HStack(spacing: 12) {
+                        if let img = URL(string: person.img), !person.img.isEmpty {
+                            Headshot(url: img)
+                        }
+                        Text(person.name)
+                            .textStyle(.authorName, color: Theme.link)
+                    }
+                    .padding(.bottom, person.img.isEmpty ? 0 : 4)
                     if !person.bio.isEmpty {
                         Text(person.bio)
                             .textStyle(.authorBio, color: Theme.black)
@@ -385,6 +405,37 @@ private struct AuthorCardView: View {
             }
         }
         .paperCard(padding: EdgeInsets(top: 20, leading: 22, bottom: 22, trailing: 22))
+    }
+}
+
+/// A writer's headshot: a 52-point circle, light grey until the picture arrives.
+private struct Headshot: View {
+    let url: URL
+    @State private var image: UIImage?
+
+    init(url: URL) {
+        self.url = url
+        _image = State(initialValue: PhotoMemory.image(url))
+    }
+
+    var body: some View {
+        ZStack {
+            Theme.rule
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .transition(.opacity)
+            }
+        }
+        .frame(width: 52, height: 52)
+        .clipShape(Circle())
+        .animation(.easeOut(duration: 0.25), value: image != nil)
+        .accessibilityHidden(true)
+        .task(id: url) {
+            guard image == nil else { return }
+            image = await ImageLoader.shared.image(url)
+        }
     }
 }
 

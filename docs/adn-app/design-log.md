@@ -151,6 +151,8 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **The editors' order** (Dec. 6, 2026): ADN set up feeds for the app: the homepage's stories in the editors' order (refreshed every 3 minutes), a feed per section going back about a month, and read-only access to the content API. Asked whether the morning edition should follow the homepage, the owner: "This is an interesting question and the answer is more complex. We will probably need an onboarding engine and ask users their preferences. We'll also gather data on their usage and use that to tune it as well. We'll also layer in editors preference based on the home page. We'll have to build that as a v2 feature. For now for testing let's use the editors order."
   - Done: the morning edition is the homepage's first 8 stories with a photo, in the editors' order; More of Today is the rest of the homepage, in the same order. When the homepage feed doesn't answer, the app reads adn.com's latest stories, Anchorage first, as before.
   - v2: the order for each reader comes from onboarding (their preferences), what they read (tuned over time) and the editors' homepage choices, layered together.
+- **Writers' bios** (Dec. 6, 2026): asked how the mockup had bios, the owner: "Bios don't change often, we only have them for our own staff. Could the we just get them from the website or somewhere else and just keep track of them if they change (if we hire a new writer?)"
+  - Done: the feeds give only the byline's names, but each story's page on adn.com carries its writers' bios, headshots and author pages. The first time the phone sees a staff writer it doesn't know, it reads that story's page once and keeps what it finds; each writer is checked again after a month, so a changed bio shows within a month and a new hire from their first story. Writers with no bio there (contributors) are remembered too, so they aren't looked up again and again. Wire stories, which name their news organization, aren't looked up. The author card shows the headshot in a circle beside the name, as in the mockup.
 
 ## What the owner liked
 
@@ -340,6 +342,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 5, from the owner's first eight feedback notes (build 135): people and animals aren't cut by the screen's sides; maps and diagrams are shown whole; with no people, an object that stands out is the focus; scenes are centered where the eye goes; gallery mode zooms out to the whole photo; edition card text is sized to fill the card. The phone now also finds people's whole bodies, cats and dogs, objects that stand out and text.
 - Dec. 6: the editions follow adn.com's homepage, in the editors' order (for testing; v2 orders them for each reader).
 - Dec. 6, cropping: a grid of portraits shows the main person's own picture on the edition and fades to the whole grid in the story; plain bars in a photo's file are left out (feedback #9, #11).
+- Dec. 6: staff writers' bios and headshots on the author card, learned from adn.com's story pages and rechecked monthly.
 
 ## Open questions
 

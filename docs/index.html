@@ -82,6 +82,14 @@ button.icon { padding: 3px 8px; }
 :root:not([data-theme="light"]) .kpi .value { text-shadow: 0 0 6px currentColor; }
 .kpi .note { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
 .kpi .note.vs { margin-top: 3px; }
+.kpis.has-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.5fr) minmax(0, 1fr); }
+.kpi .halves { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.kpi .half .who { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-top: 8px; }
+.kpi.split .value { font-size: 38px; margin-top: 4px; }
+.kpi .half.radar { border-left: 1px solid var(--border); padding-left: 12px; }
+.kpi .half.radar .who, .kpi .half.radar .value, .kpi .half.radar .note:not(.neg) { color: var(--machine); }
+@media (max-width: 600px) { .kpi .halves { grid-template-columns: 1fr; gap: 6px; }
+  .kpi .half.radar { border-left: 0; padding-left: 0; border-top: 1px dashed var(--border); padding-top: 4px; } .kpi.split .value { font-size: 30px; } }
 .vs-line { font-size: 13px; color: var(--muted); margin: 8px 0 0; } .vs-line .lbl { color: var(--text); }
 .lg-prev { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--text); vertical-align: middle; margin: 0 5px 0 10px; opacity: .8; }
 .kpi.alert { border-color: var(--bar-low); background: var(--neg-soft); }
@@ -275,7 +283,7 @@ table.tx tr.ignored td { opacity: .45; }
 table.tx tr.unassigned td { background: var(--warn-soft); }
 code { font-family: var(--f-num); }
 @media (max-width: 900px) {
-  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpis, .kpis.has-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .row2 { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 480px) {
@@ -510,17 +518,28 @@ function lastWeekTotals() {
    At every roll-forward Radar keeps a copy of the forecast as it stood (a snapshot, from that week's starting cash).
    Comparing it with today's forecast shows how the outlook moved, and why: last week's actual landing above or below
    its forecast (which carries into every later week), and changes made to future weeks. */
-function prevProjection() {
-  const asOf = addDays(state.asOf, -7), lw = state.lastWeek;
+let projSnap = null, projSnapAsOf = null;
+function loadProjSnap() {   // last week's saved projections, yours and Radar's (cloud)
+  if (!CLOUD || !sb || projSnapAsOf === state.asOf) return;
+  const asOf = projSnapAsOf = state.asOf;
+  saveChain.then(() => sb.rpc("projection_snapshot", { p_as_of: addDays(asOf, -7) })).then(r => {
+    if (asOf !== state.asOf) return;
+    if (r.error) { console.warn("projection_snapshot", r.error.message); return; }   // not installed yet: yours from the history bundle, no Radar comparison
+    projSnap = { asOf, data: r.data || {} }; const F = compute(); renderKpis(F); renderChart(F);
+  }, () => {});
+}
+function prevProjection(kind = "plan") {
+  const asOf = addDays(state.asOf, -7), lw = state.lastWeek, snap = projSnap && projSnap.asOf === state.asOf && projSnap.data[kind];
   let start, byLine, kindOf = {};
-  const own = state.prevProjection;   // kept in the file (offline), or set by a roll-forward in this session
-  if (own && own.asOf === asOf) { start = own.startCash; byLine = own.lines; }
-  else if (CLOUD && bundle && lw.weekEnding === state.asOf) {
+  const own = state.prevProjection, mine = own && own.asOf === asOf && (kind === "plan" ? own.lines : own.machine);   // kept in the file (offline), or set by a roll-forward in this session
+  if (mine) { start = own.startCash; byLine = mine; }
+  else if (snap) { start = Number(snap.startingCash); byLine = {}; for (const [w, k, a] of snap.rows) (byLine[k] = byLine[k] || {})[w] = Number(a); }
+  else if (kind === "plan" && CLOUD && bundle && lw.weekEnding === state.asOf) {
     const s = (bundle.snapshots || []).find(x => x.asOf === asOf); if (!s || !s.rows.length) return null;
     start = Number(lw.startCash); byLine = {};
     for (const [w, k, a] of s.rows) (byLine[k] = byLine[k] || {})[w] = Number(a);
-    for (const l of bundle.lines || []) kindOf[l.key] = l.kind;
   } else return null;
+  if (bundle) for (const l of bundle.lines || []) kindOf[l.key] = l.kind;
   for (const l of state.lines) kindOf[l.id] = l.kind;
   const sign = k => kindOf[k] === "in" ? 1 : kindOf[k] === "out" ? -1 : 0;
   const weeks = [...new Set(Object.values(byLine).flatMap(o => Object.keys(o)))].sort(), ends = {};
@@ -545,6 +564,15 @@ function vsLast(F) {
   return { P, cmp, same: cmp === last, change: endOf(cmp) - P.ends[cmp], was: P.ends[cmp], surprise, editTotal: edits.reduce((s, x) => s + x.v, 0), edits,
     low: { was: P.ends[lowW], week: lowW } };
 }
+// Radar's own projection (the blue bars): lowest point and 13-week figure, and the same vs. last week.
+function radarVs() {
+  if (!MF || !showMachine || !MF.cols || !MF.cols.length) return null;
+  const cols = MF.cols, low = cols.reduce((m, c) => c.end < m.end ? c : m, cols[0]), last = cols[cols.length - 1], P = prevProjection("machine");
+  if (!P) return { low, last };
+  const p13 = P.weeks.slice(0, 13), lowW = p13.reduce((m, w) => P.ends[w] < P.ends[m] ? w : m, p13[0]);
+  const c = [...cols].reverse().find(x => P.ends[x.week] != null);
+  return { low, last, lowWas: P.ends[lowW], lowWeek: lowW, cmp: c && c.week, same: !!c && c.week === last.week, was: c && P.ends[c.week], change: c ? c.end - P.ends[c.week] : null };
+}
 // One sentence: how the outlook moved since last week's projection, and why.
 function vsLastSentence(V, html) {
   const k = v => (v >= 0 ? "+" : "−") + fmtK(Math.abs(v)), b = v => html ? cashFx(Math.round(v)) : k(v), r = v => Math.abs(v) < 500;
@@ -559,18 +587,30 @@ function renderKpis(F) {
   const low = F.cols.reduce((m, c) => c.end < m.end ? c : m, F.cols[0]);
   const last = F.cols[F.cols.length - 1];
   const below = F.cols.find(c => c.end < state.minCash);
-  const lw = lastWeekTotals(), varc = lw.aEnd - lw.fEnd, V = vsLast(F);
-  const delta = v => Math.abs(v) < 500 ? `<span>no change</span>` : `<span class="${v >= 0 ? "pos" : "neg"}">${v >= 0 ? "+" : "−"}${fmtK(Math.abs(v))}</span>`;
+  loadProjSnap();
+  const lw = lastWeekTotals(), varc = lw.aEnd - lw.fEnd, V = vsLast(F), R = radarVs();
+  const delta = (v, plain) => Math.abs(v) < 500 ? `<span>no change</span>` : `<span class="${plain ? "" : v >= 0 ? "pos" : "neg"}">${v >= 0 ? "+" : "−"}${fmtK(Math.abs(v))}</span>`;
+  const lowVs = (now, was, wasW, nowW, plain) => `<div class="note vs">${delta(now - was, plain)} vs. ${fmtK(was)} last week${wasW !== nowW ? ` (${fmtDate(wasW)})` : ""}</div>`;
+  const endVs = (same, change, was, cmp, plain) => `<div class="note vs">${same ? `${delta(change, plain)} vs. ${fmtK(was)} last week` : `For ${fmtDate(cmp)}: ${delta(change, plain)} vs. last week${R ? "" : "'s projection"}`}</div>`;
+  // with Radar's view on, the two middle boxes show yours (left) and Radar's (right, blue) side by side
+  const half = (who, value, cls, notes) => `<div class="half${who === "Radar" ? " radar" : ""}"><div class="who">${who}</div><div class="value ${cls}">${value}</div>${notes}</div>`;
+  const lowBox = R ? `<div class="card kpi split ${low.end < state.minCash ? "alert" : ""}"><div class="label">Lowest point</div><div class="halves">
+      ${half("Your forecast", fmtK(low.end), low.end < state.minCash ? "neg" : "", `<div class="note">Week ending ${fmtDate(low.week)}</div>${below ? `<div class="note neg">below ${fmtK(state.minCash)} cushion</div>` : ""}${V ? lowVs(low.end, V.low.was, V.low.week, low.week) : ""}`)}
+      ${half("Radar", fmtK(R.low.end), "", `<div class="note">Week ending ${fmtDate(R.low.week)}</div>${R.low.end < state.minCash ? `<div class="note neg">below ${fmtK(state.minCash)} cushion</div>` : ""}${R.lowWas != null ? lowVs(R.low.end, R.lowWas, R.lowWeek, R.low.week, true) : ""}`)}</div></div>` : null;
+  const endBox = R ? `<div class="card kpi split"><div class="label">In 13 weeks</div><div class="halves">
+      ${half("Your forecast", fmtK(last.end), "", `<div class="note">Week ending ${fmtDate(last.week)}</div>${V ? endVs(V.same, V.change, V.was, V.cmp) : ""}`)}
+      ${half("Radar", fmtK(R.last.end), "", `<div class="note">Week ending ${fmtDate(R.last.week)}</div>${R.cmp ? endVs(R.same, R.change, R.was, R.cmp, true) : ""}`)}</div></div>` : null;
+  $("kpis").classList.toggle("has-split", !!R);
   $("kpis").innerHTML = `
     <div class="card kpi"><div class="label">Cash today</div><div class="value">${fmtK(state.startingCash)}</div>
       <div class="note">Net of reserve, as of ${fmtDate(state.asOf)}</div></div>
-    <div class="card kpi ${low.end < state.minCash ? "alert" : ""}"><div class="label">Lowest point</div><div class="value ${low.end < state.minCash ? "neg" : ""}">${fmtK(low.end)}</div>
+    ${lowBox || `<div class="card kpi ${low.end < state.minCash ? "alert" : ""}"><div class="label">Lowest point</div><div class="value ${low.end < state.minCash ? "neg" : ""}">${fmtK(low.end)}</div>
       <div class="note">Week ending ${fmtDate(low.week)}${below ? ` · <span class="neg">below ${fmtK(state.minCash)} cushion from ${fmtDate(below.week)}</span>` : V ? "" : ` · stays above ${fmtK(state.minCash)} cushion`}</div>
-      ${V ? `<div class="note vs">${delta(low.end - V.low.was)} vs. ${fmtK(V.low.was)} last week${V.low.week !== low.week ? ` (${fmtDate(V.low.week)})` : ""}</div>` : ""}</div>
-    <div class="card kpi"><div class="label">In 13 weeks</div><div class="value">${fmtK(last.end)}</div>
+      ${V ? lowVs(low.end, V.low.was, V.low.week, low.week) : ""}</div>`}
+    ${endBox || `<div class="card kpi"><div class="label">In 13 weeks</div><div class="value">${fmtK(last.end)}</div>
       ${V ? `<div class="note">Week ending ${fmtDate(last.week)}</div>
-        <div class="note vs">${V.same ? `${delta(V.change)} vs. ${fmtK(V.was)} last week` : `For ${fmtDate(V.cmp)}: ${delta(V.change)} vs. last week's projection`}</div>`
-      : `<div class="note"><span class="${last.end - state.startingCash >= 0 ? "pos" : "neg"}">${last.end - state.startingCash >= 0 ? "+" : ""}${fmtK(last.end - state.startingCash)}</span> vs. today</div>`}</div>
+        ${endVs(V.same, V.change, V.was, V.cmp)}`
+      : `<div class="note"><span class="${last.end - state.startingCash >= 0 ? "pos" : "neg"}">${last.end - state.startingCash >= 0 ? "+" : ""}${fmtK(last.end - state.startingCash)}</span> vs. today</div>`}</div>`}
     <div class="card kpi"><div class="label">Last week vs. forecast</div>
       <div class="value ${lw.hasActual ? (varc >= 0 ? "pos" : "neg") : ""}">${lw.hasActual ? (varc >= 0 ? "+" : "") + fmtK(varc) : "—"}</div>
       <div class="note">${lw.hasActual ? `Ended ${fmtK(lw.aEnd)} vs. ${fmtK(lw.fEnd)} forecast` : "Enter actuals in the Last week tab"}</div></div>`;
@@ -636,7 +676,7 @@ function renderChart(F) {
   $("chart").innerHTML = s + "</svg>" + (V ? `<p class="vs-line"><span class="lbl">Since last week:</span> ${vsLastSentence(V, true)}</p>` : "") + `<div id="chart-detail" class="chart-detail"></div>`;
   $("chart-hint").innerHTML = (P.length ? '<i class="lg-act"></i>actual · past weeks show the 7-day forecast ' : "") + (CLOUD && MF && showMachine ? '<i class="lg-plan"></i>your forecast <i class="lg-mach"></i>Radar' : P.length ? '<i class="lg-plan"></i>forecast' : "") + (V ? '<i class="lg-prev"></i>last week\'s projection' : "") + (P.length || V || (CLOUD && MF && showMachine) ? " · tap a week for details" : "tap a bar for details");
   const tg = $("mf-toggle"); if (tg) { tg.hidden = !(CLOUD && MF); tg.textContent = showMachine ? "Hide Radar's view" : "Show Radar's view";
-    tg.onclick = () => { showMachine = !showMachine; try { localStorage.setItem("radar-machine", showMachine ? "on" : "off"); } catch (e) {} renderChart(compute()); }; }
+    tg.onclick = () => { showMachine = !showMachine; try { localStorage.setItem("radar-machine", showMachine ? "on" : "off"); } catch (e) {} const F = compute(); renderKpis(F); renderChart(F); }; }
   $("chart").querySelectorAll("rect.hit").forEach(r => r.onclick = () => { chartSel = chartSel === r.dataset.week ? null : r.dataset.week; renderChart(compute()); });
   const t = P.find(x => x.week === chartSel);
   if (t) {
@@ -1827,11 +1867,14 @@ function rollForward(F) {
     // one week longer than the forecast, so next week's "in 13 weeks" can be compared with the same date
     const n = state.weeks; state.weeks = n + 1; let FX; try { FX = compute(); } finally { state.weeks = n; }
     const keep = {}; for (const l of state.lines) for (const wk of FX.weeks) { const a = Math.round(FX.cells[l.id][wk].total * 100) / 100; if (a) (keep[l.id] = keep[l.id] || {})[wk] = a; }
-    state.prevProjection = { asOf: state.asOf, startCash: state.startingCash, lines: keep };
+    let MX = null; if (MF && bundle) { try { MX = ENGINE.run(FX, bundle, { dismissed: feedback.map(f => f.suggestion) }); } catch (e) { console.warn(e); } }
+    const mv = MF ? (MX ? machineValues(FX, MX) : machineValues()) : null, mkeep = mv ? {} : null;
+    if (mv) for (const [k, ws] of Object.entries(mv)) for (const [wk, a0] of Object.entries(ws)) { const a = Math.round(a0 * 100) / 100; if (a) (mkeep[k] = mkeep[k] || {})[wk] = a; }
+    state.prevProjection = { asOf: state.asOf, startCash: state.startingCash, lines: keep, machine: mkeep };
     const rows = {}; for (const l of state.lines) { const c = F.cells[l.id][w]; if (c.total) rows[l.id] = { forecast: c.total, actual: null }; }
     if (CLOUD) extraOps.push({ t: "snapshot", asOf: state.asOf, startingCash: state.startingCash,
       values: state.lines.flatMap(l => FX.weeks.map(wk => ({ key: l.id, week: wk, amount: Math.round(FX.cells[l.id][wk].total * 100) / 100 }))) });
-    if (CLOUD && MF) { const mv = machineValues();
+    if (CLOUD && mv) {
       extraOps.push({ t: "snapshot", kind: "machine", reason: "Radar's forecast at roll-forward", asOf: state.asOf, startingCash: state.startingCash,
         values: Object.entries(mv).flatMap(([k, ws]) => Object.entries(ws).map(([wk, a]) => ({ key: k, week: wk, amount: Math.round(a * 100) / 100 }))) }); }
     state.lastWeek = { weekEnding: w, startCash: state.startingCash, rows, osStart: state.osChecks || 0 };
@@ -2321,15 +2364,16 @@ function runMachine() {
   if (!bundle || !bundle.actuals.length) { MF = null; return renderMachine(); }
   try { MF = ENGINE.run(compute(), bundle, { dismissed: feedback.map(f => f.suggestion) }); }
   catch (e) { console.error(e); MF = null; }
-  renderChart(compute()); renderMachine(); saveMachineRun(); askEngineQuestions();
+  const F = compute(); renderKpis(F); renderChart(F); renderMachine(); saveMachineRun(); askEngineQuestions();
 }
 function scheduleMachine() { clearTimeout(mfTimer); mfTimer = setTimeout(runMachine, 300); }
 const ENGINE_VERSION = "1";
 let lastRunHash = null, runSaveTimer = null;
-function machineValues() {   // Radar's forecast per line and week (plan + active suggestions)
-  const F = compute(), vals = {};
+function machineValues(F = compute(), M = MF) {   // Radar's forecast per line and week (plan + active suggestions)
+  const vals = {};
   for (const l of state.lines) for (const w of F.weeks) (vals[l.id] = vals[l.id] || {})[w] = F.cells[l.id][w].total;
-  for (const s of MF.suggestions) if (!s.dismissed) for (const w of F.weeks) { vals[s.key] = vals[s.key] || {}; vals[s.key][w] = (vals[s.key][w] || 0) + (s.vals[w] - s.base[w]); }
+  for (const s of M.suggestions) if (!s.dismissed) for (const w of F.weeks) { if (s.vals[w] == null || s.base[w] == null) continue;
+    vals[s.key] = vals[s.key] || {}; vals[s.key][w] = (vals[s.key][w] || 0) + (s.vals[w] - s.base[w]); }
   return vals;
 }
 function saveMachineRun() {

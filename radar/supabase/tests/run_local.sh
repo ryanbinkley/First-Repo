@@ -27,3 +27,4 @@ if command -v node >/dev/null; then
   EXPECTED="$DIR/expected.json"
 fi
 "${PSQL[@]}" -v bai2="$HERE/sample.bai2" -v expected="$EXPECTED" -f "$HERE/test_bank_inbox.sql" >&2
+"${PSQL[@]}" -f "$HERE/test_projection.sql" >&2

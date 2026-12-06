@@ -33,6 +33,12 @@ The owner, Dec. 6, 2026:
 - **Each bank photo's framing is set once and kept:** how far it's zoomed and which point of the photo sits
   in the middle of the open space above the card. The owner reviews them on a framing page, where each photo
   can be moved and zoomed on a phone-sized preview, marked right, or rejected as not for use.
+- **In a story, the framing moves down** (the owner, Dec. 6, 2026): the point set in the middle of the open space
+  above the edition's card goes to the middle of the open space in the story, between the top of the screen and
+  the caption, as far as the photo allows. The zoom stays the same. The owner: "The subject should stay more or
+  less in the middle of the open space."
+- **What the owner's framings taught the automatic framing:** zoom out rather than fill the screen, with the
+  subject whole and above the card and some setting around it (`design-log.md`, Dec. 6).
 - **A photo can stand in for several subjects.** Each has its main subject (police, courts, wildlife,
   winter...) and any number of other subjects or keywords, so one photo of a snowy road can serve both
   winter weather and traffic stories.

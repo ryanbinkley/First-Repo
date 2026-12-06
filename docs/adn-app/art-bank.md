@@ -64,9 +64,14 @@ The owner, Dec. 6, 2026:
 
 ## Where the list lives
 
-The bank's list (photo references, framings, subjects) is kept in our own database, not in the app or this
-repo, so it can change without a new build. The photos stay on adn.com and load like any story photo. The
-first set was pulled from the archive for the owner's review (not kept here).
+The bank's list (photo references, framings, subjects) is kept in our own database, not in the app or this repo, so
+it can change without a new build. The photos stay on adn.com and load like any story photo. The first set was
+pulled from the archive for the owner's review (not kept here). Loaded Dec. 6, 2026: 58 approved (every photo the
+owner adjusted, and the ones left as suggested, which the owner "thought were ok as-is") and 3 rejected, each with
+the owner's framing, its subjects (the extra ones the owner added, spelling fixed), a general "File photo" caption
+with the photographer's credit, and the owner's notes as rules: a city police car only for that city's stories, a
+state trooper's car never for a story about local police, and the ferry, rail and port photos each for its own
+subject only.
 
 - **Advice columns keep their columnist's logo or headshot,** for now: it's what readers are used to (the
   owner, Dec. 6, 2026).

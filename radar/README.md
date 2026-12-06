@@ -11,9 +11,11 @@ the Northrim → Forecast tab workflow with:
   click a line name to edit its schedule. Undo with the button or Ctrl/Cmd+Z.
 - **Significant future outflows** – one-time, hand-adjusted, and monthly/quarterly/yearly
   outflows over a threshold (default $10k) in the next 13 weeks.
-- **Last week vs. forecast** – enter actuals from the Cash Report.
-- **Settings & new week** – starting cash, cushion, and a "Start next week" button that
-  rolls everything forward.
+- **Bank import** – close each week: drop the bank file, enter outstanding checks, check the figures, one button.
+- **Last week vs. forecast** – the closed week's actuals against its forecast, plus *Corrections* for a late
+  or corrected Cash Report figure (outstanding checks, circulation).
+- **Settings & new week** – starting cash, cushion, the bank sorting rules, and a "Start next week" button
+  for moving on without a bank file.
 
 Edits are kept in the browser automatically; **Save a copy** downloads a new HTML file
 with all changes baked in. Open that file next time.
@@ -47,13 +49,21 @@ The sweep animation stops when the viewer's system asks for reduced motion.
 
 ## Weekly bank import
 
-1. **Settings & new week → Start next week** (rolls the forecast forward).
-2. Download the Northrim *Account Activity* CSV for that week, all accounts in one file.
-3. **Bank import** tab → drop the file in. Each transaction is sorted by the *sorting rules*
-   (first match wins; internal ZBA sweeps are ignored).
-4. Enter end-of-week **outstanding checks** from the Cash Report. The bank file only shows what
-   cleared, so the change in outstanding checks is added to the AP line to keep cash "net of O/S checks".
-5. Review, fix any category, click **Use these as last week's actuals**, then **Use as starting cash**.
+The **Bank import** tab asks for the week after the last closed one, in two steps (either order):
+
+1. **Bank file** – the Northrim *Account Activity* CSV for that week (all accounts in one file), Excel, or BAI2.
+   Each transaction is sorted by the *sorting rules* in Settings (first match wins; transfers between
+   our own accounts are ignored).
+2. **Outstanding checks** – end of week, from the Cash Report (O/S Checks & Wires). Blank means unchanged.
+   The bank file only shows what cleared, so the change goes to the AP line to keep cash "net of O/S checks".
+
+Radar then shows the ending cash against the forecast. **Close the week** moves Radar to that week, saves the
+actuals and sets Cash today to the actual ending cash. If any transaction has no category, Radar says so
+and the list opens so you can pick one.
+
+- A file for a week that's already closed offers **Redo** (replaces that week's actuals).
+- A file for a later week offers to skip the weeks in between (they keep their forecast).
+- A late or corrected Cash Report figure for a closed week goes in **Last week vs. forecast → Corrections**.
 
 ## Hosted version (Supabase)
 

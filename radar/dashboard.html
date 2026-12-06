@@ -193,7 +193,7 @@ body.gated .kpis, body.gated .chartcard, body.gated .tabs, body.gated #panel, bo
 .gatecard h2 { margin-bottom: 10px; }
 .gatecard form { display: flex; gap: 8px; flex-wrap: wrap; }
 .gatecard input { flex: 1; min-width: 200px; font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 3px; padding: 7px 9px; }
-body.readonly #btn-add, body.readonly #btn-undo, body.readonly .addcell, body.readonly #imp-apply, body.readonly #imp-advance, body.readonly #s-roll, body.readonly #add-rule { display: none; }
+body.readonly #btn-add, body.readonly #btn-undo, body.readonly .addcell, body.readonly #imp-close, body.readonly #imp-skip, body.readonly #s-roll, body.readonly #add-rule { display: none; }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--surface-2); color: var(--text);
   border: 1px solid var(--accent); border-radius: 4px; padding: 9px 14px; z-index: 60; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
 .a-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; padding: 3px 0; }
@@ -242,7 +242,19 @@ body.readonly #btn-add, body.readonly #btn-undo, body.readonly .addcell, body.re
 #acc-chart text { fill: var(--muted); font-family: var(--f-crt); font-size: 15px; }
 #acc-win { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 3px; padding: 5px 8px; }
 #published { font-size: 12px; }
-.imp-start { grid-template-columns: 2fr 1fr; align-items: stretch; } .imp-start label.dropzone { display: flex; font-size: inherit; margin: 0; } @media (max-width: 700px) { .imp-start { grid-template-columns: 1fr; } }
+.imp-done { margin: 0 0 16px; }
+.imp-title { font-family: var(--f-8bit); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); margin: 0 0 6px; line-height: 1.6; }
+.imp-steps { grid-template-columns: 3fr 2fr; align-items: stretch; margin-bottom: 16px; }
+.imp-step { display: flex; flex-direction: column; }
+.imp-step h3 { display: flex; align-items: center; }
+.imp-steps label.dropzone { display: flex; flex: 1; font-size: inherit; color: inherit; margin: 0; }
+.dz-step { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; margin-right: 10px;
+  background: var(--accent); color: var(--accent-ink); font-family: var(--f-body); font-size: 12px; font-weight: 700; letter-spacing: 0; }
+.imp-review { grid-template-columns: 2fr 3fr; align-items: start; margin: 4px 0 12px; }
+.imp-go { display: flex; justify-content: flex-end; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 20px; }
+.imp-feed { border-top: 1px solid var(--border); padding-top: 12px; }
+.lw-fix { margin-top: 22px; } .lw-fix .settings { max-width: 640px; }
+@media (max-width: 700px) { .imp-steps, .imp-review { grid-template-columns: 1fr; } }
 .dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 34px 16px;
   border: 1px dashed var(--accent); border-radius: 4px; cursor: pointer; background: var(--surface-2); text-align: center; }
 .dropzone.over, .dropzone:hover { background: var(--accent-soft); }
@@ -1185,6 +1197,7 @@ document.addEventListener("keydown", e => {
 });
 
 
+let lwFixOpen = false;   // keep "Corrections" open while figures are being changed
 function panelLastWeek(p) {
   const lw = state.lastWeek, t = lastWeekTotals();
   const row = l => { const r = lw.rows[l.id] || {}; const f = Number(r.forecast || 0), a = r.actual == null || r.actual === "" ? null : Number(r.actual);
@@ -1199,7 +1212,7 @@ function panelLastWeek(p) {
     <td style="padding:6px 10px"><b>${fmt(a)}</b></td><td style="padding:6px 10px" class="${good ? "pos" : "neg"}"><b>${v > 0 ? "+" : ""}${fmt(v)}</b></td></tr>`; };
   p.innerHTML = `
     <p class="help">Week ending <b>${fmtDate(lw.weekEnding, { year: "numeric" })}</b>. Variance = actual − forecast; <span class="pos">green</span> is good for cash
-      (more came in, or less went out, than planned). Import the Northrim file in <b>Bank import</b>, or type actuals here.
+      (more came in, or less went out, than planned). Actuals come from closing the week in <b>Bank import</b>; to fix one, type over it here.
       ${lw.imported ? `<br>Imported from ${esc(lw.imported.fileName)} (${lw.imported.count} transactions).` : ""}</p>
     <div class="scroll edit-table"><table><thead><tr><th class="txt">Line item</th><th>Forecast</th><th>Actual</th><th>Variance</th></tr></thead><tbody>
       <tr><td class="txt" style="padding:6px 10px">Starting cash</td><td style="padding:6px 10px">${fmt(lw.startCash)}</td><td style="padding:6px 10px">${fmt(lw.startCash)}</td><td></td></tr>
@@ -1214,7 +1227,19 @@ function panelLastWeek(p) {
     ${others.length ? `<div style="margin-top:12px" class="help">Add an actual for another line:
       <select id="lw-add"><option value="">Choose…</option>${others.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join("")}</select></div>` : ""}
     ${Math.abs(t.aEnd - state.startingCash) > 1 && t.hasActual ? `<div class="banner" style="margin-top:12px">Actual ending cash (${fmt(t.aEnd)}) differs from the starting cash used in the forecast (${fmt(state.startingCash)}).
-      <button id="lw-use" class="link">Use ${fmt(t.aEnd)} as starting cash</button></div>` : ""}`;
+      <button id="lw-use" class="link">Use ${fmt(t.aEnd)} as starting cash</button></div>` : ""}
+    ${t.hasActual ? `<details class="txlist lw-fix"${lwFixOpen ? " open" : ""}><summary class="subhead">Corrections <span class="help">only if a Cash Report figure for this week changes after it was closed</span></summary>
+      <div class="settings">
+        <div class="box"><h3>Outstanding checks</h3>
+          <p class="help">O/S Checks &amp; Wires from the Cash Report. A change here moves ${esc((state.lines.find(l => l.id === (lw.osLine || apLineId())) || {}).name || "accounts payable")} and Cash today.</p>
+          <label>Start of week</label><input class="money" id="os0-start" value="${fmtNum(lw.osStart || 0)}">
+          <div style="height:8px"></div>
+          <label>End of week</label><input class="money" id="os0-end" value="${fmtNum(state.osChecks || 0)}">
+        </div>
+        ${CIRC_PLUG() ? `<div class="box"><h3>Circulation</h3>${circField("circ0")}</div>` : ""}
+      </div></details>` : ""}`;
+  wireOsEdit("os0-start", "start"); wireOsEdit("os0-end", "end"); wireCircEdit("circ0");
+  const fix = p.querySelector(".lw-fix"); if (fix) fix.ontoggle = () => { lwFixOpen = fix.open; };
   p.querySelectorAll("input[data-line]").forEach(el => el.addEventListener("change", () => {
     const v = parseMoney(el.value); if (Number.isNaN(v)) { alert("Please enter a number"); return render(); }
     const synced = Math.abs(lastWeekTotals().aEnd - state.startingCash) < 0.5;   // starting cash was following the actuals: keep it in step
@@ -1406,66 +1431,96 @@ function startImport(files) {
   let n = 0; const txns = [];
   parsed.forEach((p, i) => p.txns.forEach(t => { t.n = n++; t.file = i; txns.push(t); }));
   if (!txns.length) { alert("No transactions found in that file."); return; }
-  const lw = state.lastWeek, apLine = state.lines.find(l => l.id === "ap") || state.lines.filter(l => l.kind === "out").slice(-1)[0];
   pendingImport = { files: parsed, fileName: parsed.map(p => p.name).join(", "), txns,
-    balances: parsed.flatMap(p => p.balances), issues: parsed.flatMap(p => p.issues.map(x => `${p.name}: ${x}`)),
-    osStart: lw.osStart != null ? lw.osStart : 0, osEnd: state.osChecks != null ? state.osChecks : 0, osLine: apLine ? apLine.id : "" };
+    balances: parsed.flatMap(p => p.balances), issues: parsed.flatMap(p => p.issues.map(x => `${p.name}: ${x}`)) };
+  pendingImport.osEnd = osDraftFor(fileWeekOf(pendingImport));
   categorize(pendingImport); render();
 }
-function importSummary(pi) {
+// The week Bank import is waiting for: the current week, or the one after it once the current week is closed.
+// A week is closed once it has actuals (from a bank file, or typed in on Last week vs. forecast).
+const weekClosed = () => !!state.lastWeek.imported || lastWeekTotals().hasActual;
+const nextWeekToClose = () => weekClosed() ? addDays(state.lastWeek.weekEnding, 7) : state.lastWeek.weekEnding;
+// A change in outstanding checks always goes to accounts payable: checks written but not yet cleared.
+const apLineId = () => { const l = state.lines.find(x => x.id === "ap") || state.lines.filter(x => x.kind === "out").slice(-1)[0]; return l ? l.id : ""; };
+// End-of-week outstanding checks typed before (or without) the file, kept until that week is closed.
+let osDraft = null;
+const osDraftFor = week => osDraft && osDraft.week === week ? osDraft.value : null;
+// The figures for the week a file closes, before anything moves: the current week, or (once that's closed) the next one.
+function weekCtx(pi) {
+  const lw = state.lastWeek, fw = fileWeekOf(pi);
+  if (weekClosed() && fw === addDays(lw.weekEnding, 7)) {
+    const F = compute(), w = F.weeks[0];
+    if (w === fw) {
+      const rows = {}; for (const l of state.lines) { const c = F.cells[l.id][w]; if (c && c.total) rows[l.id] = { forecast: c.total, actual: null }; }
+      return { weekEnding: w, startCash: state.startingCash, rows, fEnd: F.cols[0].end, osStart: state.osChecks || 0, osEnd: state.osChecks || 0, next: true };
+    }
+  }
+  return { weekEnding: lw.weekEnding, startCash: lw.startCash, rows: lw.rows, fEnd: lastWeekTotals().fEnd,
+    osStart: lw.osStart || 0, osEnd: state.osChecks != null ? state.osChecks : (lw.osStart || 0), circReported: lw.circReported };
+}
+function importSummary(pi, ctx = weekCtx(pi)) {
   const sums = {}, lineById = Object.fromEntries(state.lines.map(l => [l.id, l]));
-  let ignoredNet = 0, ignored = 0, unassigned = 0, bankNet = 0;
-  const lw = state.lastWeek, from = addDays(lw.weekEnding, -6);
-  const outside = pi.txns.filter(t => t.date < from || t.date > lw.weekEnding).length;
+  let ignoredNet = 0, ignored = 0, unassigned = 0, unassignedNet = 0, bankNet = 0;
+  const from = addDays(ctx.weekEnding, -6);
+  const outside = pi.txns.filter(t => t.date < from || t.date > ctx.weekEnding).length;
   for (const t of pi.txns) {
     bankNet += t.amount;
     if (t.lineId === "ignore") { ignored++; ignoredNet += t.amount; continue; }
-    const l = lineById[t.lineId]; if (!l) { unassigned++; continue; }
+    const l = lineById[t.lineId]; if (!l) { unassigned++; unassignedNet += t.amount; continue; }
     sums[l.id] = (sums[l.id] || 0) + (l.kind === "in" ? t.amount : -t.amount);
   }
-  const osChange = (Number(pi.osEnd) || 0) - (Number(pi.osStart) || 0), bankOnly = Object.assign({}, sums);
-  const cr = state.lastWeek.circReported, C = CIRC_PLUG();
+  // a blank end-of-week figure means unchanged
+  const osEnd = pi.osEnd == null ? ctx.osEnd : Number(pi.osEnd) || 0, osChange = osEnd - ctx.osStart, bankOnly = Object.assign({}, sums);
+  const cr = ctx.circReported, C = CIRC_PLUG();
   if (cr != null && C) { const d = cr - (sums[C.circ] || 0); sums[C.circ] = cr; sums[C.other] = (sums[C.other] || 0) - d; }
-  if (osChange && lineById[pi.osLine]) sums[pi.osLine] = (sums[pi.osLine] || 0) + (lineById[pi.osLine].kind === "out" ? osChange : -osChange);
+  const ap = apLineId();
+  if (osChange && lineById[ap]) sums[ap] = (sums[ap] || 0) + (lineById[ap].kind === "out" ? osChange : -osChange);
   let tin = 0, tout = 0; for (const [id, v] of Object.entries(sums)) lineById[id].kind === "in" ? tin += v : tout += v;
-  return { sums, bankOnly, ignored, ignoredNet, unassigned, outside, bankNet, osChange, tin, tout, end: lw.startCash + tin - tout };
+  return { sums, bankOnly, ignored, ignoredNet, unassigned, unassignedNet, outside, bankNet, osStart: ctx.osStart, osEnd, osChange,
+    tin, tout, end: ctx.startCash + tin - tout, fEnd: ctx.fEnd };
 }
 // Circulation can be set from the circulation system's weekly cash report; the bank file then only decides the rest.
 const CIRC_PLUG = () => { const c = state.lines.find(l => l.id === "circ"), o = state.lines.find(l => l.id === "other_in");
   return c && o ? { circ: c.id, other: o.id, circName: c.name, otherName: o.name } : null; };
 const circField = id => { const C = CIRC_PLUG(); if (!C) return "";
   const v = state.lastWeek.circReported;
-  return `<div style="height:8px"></div><label>${esc(C.circName)} per the circulation system's weekly cash report</label>
-    <input class="money" id="${id}" value="${v != null ? fmtNum(v) : ""}" placeholder="optional · sorts from the bank file if blank">
+  return `<label>${esc(C.circName)} per the circulation system's weekly cash report</label>
+    <input class="money" id="${id}" value="${v != null ? fmtNum(v) : ""}" placeholder="optional">
     <div class="help" style="margin-top:4px">The difference goes to ${esc(C.otherName)}.</div>`; };
 // Which week the file is for: the week (ending on Radar's week day) holding most of its transactions.
 function fileWeekOf(pi) {
   const n = {}; for (const t of pi.txns) { const w = weekEndingOf(t.date); n[w] = (n[w] || 0) + 1; }
   return Object.keys(n).sort((a, b) => n[b] - n[a] || (a < b ? 1 : -1))[0];
 }
-// The file is for a later week: start each week in between (freezing its forecast), then keep the same preview.
-function advanceTo(week) {
+// Start each week up to the file's week (freezing its forecast for the comparison).
+function advanceTo(week, quiet) {
   if (CLOUD && !canEdit()) return toast("You have view-only access");
   let guard = 0;
   while (state.lastWeek.weekEnding < week && guard++ < 8) { rollForward(compute()); commit(); }
-  const pi = pendingImport;
-  // the new week starts from the last week's ending figure; an end-of-week figure already typed for this file is kept
-  if (pi) { pi.osStart = state.lastWeek.osStart != null ? state.lastWeek.osStart : 0; if (!pi.osEndTyped) pi.osEnd = state.osChecks != null ? state.osChecks : 0; }
-  toast(`Radar moved to the week ending ${fmtDate(state.lastWeek.weekEnding, { year: "numeric" })}`); render();
+  if (!quiet) { toast(`Radar moved to the week ending ${fmtDate(state.lastWeek.weekEnding, { year: "numeric" })}`); render(); }
+}
+// The one button on the review screen: move to the file's week if it's the next one, then use the file as its actuals.
+function closeWeek() {
+  const pi = pendingImport; if (!pi) return;
+  if (CLOUD && !canEdit()) return toast("You have view-only access");
+  const s = importSummary(pi);
+  if (s.unassigned && !confirm(`${s.unassigned} transaction${s.unassigned > 1 ? "s have" : " has"} no category and will be left out of the actuals. Close the week anyway?`)) return;
+  const fw = fileWeekOf(pi);
+  if (fw > state.lastWeek.weekEnding) advanceTo(fw, true);
+  applyImport();
 }
 function applyImport() {
-  const pi = pendingImport, s = importSummary(pi), lw = state.lastWeek;
-  if (s.unassigned && !confirm(`${s.unassigned} transaction(s) have no category and will be left out. Continue?`)) return;
+  const pi = pendingImport, lw = state.lastWeek, s = importSummary(pi, weekCtx(pi));
   for (const l of state.lines) {
     if (s.sums[l.id] != null) { const r = lw.rows[l.id] = lw.rows[l.id] || { forecast: 0 }; r.actual = Math.round(s.sums[l.id] * 100) / 100; }
     else if (lw.rows[l.id]) lw.rows[l.id].actual = 0;
   }
-  lw.osStart = Number(pi.osStart) || 0; state.osChecks = Number(pi.osEnd) || 0; lw.osLine = pi.osLine;
+  state.osChecks = Math.round(s.osEnd * 100) / 100; lw.osLine = apLineId();
   state.startingCash = Math.round(s.end * 100) / 100;   // the forecast now starts from where cash actually ended
   lw.imported = { fileName: pi.fileName, count: pi.txns.length, at: new Date().toISOString() };
-  pendingImport = null; activeTab = "lastweek";
-  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === "lastweek"));
+  pendingImport = null; osDraft = null;
   commit();
+  toast(`The week ending ${fmtDate(lw.weekEnding)} is closed · Cash today ${fmt(state.startingCash)}`);
   if (CLOUD && canEdit()) pi.fromFeed ? cloudSortFeed(pi) : cloudImport(pi, lw.weekEnding);
 }
 function lineOptions(sel, withIgnore) {
@@ -1474,114 +1529,107 @@ function lineOptions(sel, withIgnore) {
     + state.lines.map(l => `<option value="${l.id}"${l.id === sel ? " selected" : ""}>${esc(l.name)} (${l.kind})</option>`).join("");
 }
 function panelImport(p) {
-  const lw = state.lastWeek;
+  const lw = state.lastWeek, edit = canEdit(), Y = { year: "numeric" };
   let html = "";
   if (!pendingImport) {
-    html += feedBox(lw);
-    // once a week is imported, say so plainly and point at the next one
-    const nextWeek = lw.imported ? addDays(lw.weekEnding, 7) : lw.weekEnding;
-    if (lw.imported) html += `<p style="margin:0 0 8px"><span class="pos">✓</span> <b>The week ending ${fmtDate(lw.weekEnding, { year: "numeric" })} is done.</b>
-      <span class="help">${esc(lw.imported.fileName)} · ${lw.imported.count} transactions · ${esc(new Date(lw.imported.at).toLocaleString())}</span></p>`;
-    html += `<p class="help">${lw.imported ? "Next: add" : "Add"} the bank activity for the week ending <b>${fmtDate(nextWeek, { year: "numeric" })}</b>: the Northrim
-      account-activity CSV (all accounts in one file), or the bank's daily BAI2 files (select several at once). You'll see every transaction
-      and where it's going before anything changes. Radar reads the week from the file's dates and offers to move forward if it's a later week.</p>
-      <div class="settings imp-start">
-      <label class="dropzone" id="drop"><input type="file" id="file" accept=".csv,.txt,.bai,.bai2,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>
-        <span class="dz-title">Drop bank files here</span><span class="help" style="margin:0">CSV, Excel or BAI2 · or click to choose</span></label>
-      <div class="box"><h3>Monday reports</h3>
-        <p class="help">Outstanding checks from the Cash Report (O/S Checks &amp; Wires), for the week ending ${fmtDate(lw.weekEnding)}${lw.imported ? ", the week just done. A change here updates its actuals and Cash today straight away" : ". Enter it before or after the bank file"}.</p>
-        <label>Start of week</label><input class="money" id="os0-start" value="${fmtNum(lw.osStart || 0)}">
-        <div style="height:8px"></div>
-        <label>End of week</label><input class="money" id="os0-end" value="${fmtNum(state.osChecks || 0)}">
-        ${circField("circ0")}
-      </div></div>
-`;
+    // the weekly flow is two things: the bank file and the outstanding checks figure
+    const target = nextWeekToClose(), osStart = weekClosed() ? (state.osChecks || 0) : (lw.osStart || 0), osKeep = state.osChecks || 0, draft = osDraftFor(target);
+    if (weekClosed()) html += `<p class="imp-done"><span class="pos">✓</span> The week ending <b>${fmtDate(lw.weekEnding, Y)}</b> is closed
+      <span class="help">· ${lw.imported ? `${esc(lw.imported.fileName)} · ${lw.imported.count} transactions` : "actuals typed in"} · <button class="link" id="imp-see">see it against the forecast</button></span></p>`;
+    html += `<h2 class="imp-title">Close the week ending ${fmtDate(target, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</h2>
+      <p class="help">Bank activity for ${fmtDate(addDays(target, -6))}–${fmtDate(target)}. Do the two steps in either order; you'll see the figures before anything changes.</p>
+      <div class="settings imp-steps">
+        <div class="box imp-step"><h3><span class="dz-step">1</span>Bank file</h3>
+          <label class="dropzone" id="drop"><input type="file" id="file" accept=".csv,.txt,.bai,.bai2,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>
+            <span class="dz-title">Drop the bank file here</span><span class="help" style="margin:0">Northrim CSV, Excel or BAI2 · or tap to choose</span></label></div>
+        <div class="box imp-step"><h3><span class="dz-step">2</span>Outstanding checks</h3>
+          <label for="os-draft">End of week (Cash Report: O/S Checks &amp; Wires)</label>
+          <input class="money" id="os-draft" inputmode="decimal" value="${draft != null ? fmtNum(draft) : ""}" placeholder="${fmtNum(osKeep)}">
+          <p class="help" style="margin:8px 0 0">Start of week: ${fmt(osStart)}. Leave blank if unchanged.</p></div>
+      </div>
+      ${edit ? "" : `<p class="help">You have view-only access: you can look at a file here, but an editor closes the week.</p>`}
+      ${feedBox(lw)}`;
   } else {
-    const pi = pendingImport, s = importSummary(pi), lineById = Object.fromEntries(state.lines.map(l => [l.id, l]));
+    const pi = pendingImport, fw = fileWeekOf(pi), target = nextWeekToClose(), ctx = weekCtx(pi), s = importSummary(pi, ctx);
+    const lineById = Object.fromEntries(state.lines.map(l => [l.id, l])), what = pi.fromFeed ? "bank activity" : "file";
     const dates = pi.txns.map(t => t.date).sort(), accts = [...new Set(pi.txns.map(t => (t.acctName ? t.acctName + " " : "") + "…" + t.acct))];
-    const warn = pi.issues.slice(), fw = fileWeekOf(pi), ahead = Math.round(daysBetween(lw.weekEnding, fw) / 7);
-    let weekNote = "";
-    if (ahead > 0 && ahead <= 8) {
-      const skipped = []; for (let i = lw.imported ? 1 : 0; i < ahead; i++) skipped.push(fmtDate(addDays(lw.weekEnding, 7 * i)));
-      weekNote = `<div class="banner weekmove"><b>${pi.fromFeed ? "This bank activity is" : "This file is"} for the week ending ${fmtDate(fw, { year: "numeric" })}.</b> Radar is still on the week ending
-        ${fmtDate(lw.weekEnding)}${lw.imported ? " (already imported)" : ""}.
-        ${skipped.length ? ` The week${skipped.length > 1 ? "s" : ""} ending ${skipped.length > 1 ? skipped.slice(0, -1).join(", ") + " and " + skipped.slice(-1) : skipped[0]} ${skipped.length > 1 ? "have" : "has"} no bank activity yet: if you have ${skipped.length > 1 ? "those files" : "that file"}, cancel and import ${skipped.length > 1 ? "them first, in order" : "it first"}.` : ""}
-        <div style="margin-top:8px"><button id="imp-advance" class="primary">Start the week ending ${fmtDate(fw)} and use ${pi.fromFeed ? "it" : "this file"}</button></div></div>`;
-    } else if (ahead > 8) {
-      weekNote = `<div class="banner"><b>This file is for the week ending ${fmtDate(fw, { year: "numeric" })}</b>, more than 8 weeks after Radar's current week (${fmtDate(lw.weekEnding)}). Check the file, or set the week in Settings.</div>`;
-    } else if (ahead < 0) {
-      weekNote = `<div class="banner"><b>This file is for the week ending ${fmtDate(fw, { year: "numeric" })}</b>, an earlier week Radar has already moved past
-        (it's on the week ending ${fmtDate(lw.weekEnding)}). Check you picked the right file.</div>`;
-    }
-    if (s.outside && !ahead) warn.push(`${s.outside} transaction(s) are dated outside the week ${fmtDate(addDays(lw.weekEnding, -6))}–${fmtDate(lw.weekEnding)}. Check you downloaded the right week, or start the new week first (Settings).`);
-    if (s.unassigned) warn.push(`${s.unassigned} transaction(s) need a category – pick one below, or add a rule.`);
+    // ok: the file is for the week Radar is waiting for (or the closed week, to redo it)
+    const ok = fw === ctx.weekEnding, redo = ok && weekClosed() && fw === lw.weekEnding;
+    const ahead = Math.round(daysBetween(target, fw) / 7), skip = !ok && ahead > 0 && ahead <= 8;
+    let note = "";
+    if (redo) note = `<div class="banner"><span><b>The week ending ${fmtDate(fw, Y)} is already closed.</b> Closing it again replaces its actuals with this ${what}.</span></div>`;
+    else if (skip) {
+      const missing = []; for (let i = 0; i < ahead; i++) missing.push(fmtDate(addDays(target, 7 * i)));
+      const list = missing.length > 1 ? missing.slice(0, -1).join(", ") + " and " + missing.slice(-1) : missing[0], many = missing.length > 1;
+      note = `<div class="banner"><span><b>This ${what} is for the week ending ${fmtDate(fw, Y)}</b>, but Radar is waiting for the week ending ${fmtDate(target)}.
+        If you have the file${many ? "s" : ""} for the week${many ? "s" : ""} ending ${list}, cancel and close ${many ? "those first, in order" : "that week first"}.
+        Otherwise skip ${many ? "them" : "it"}: Radar uses the forecast for ${many ? "those weeks" : "that week"}, so Cash today may be off by ${many ? "their" : "its"} difference.</span>
+        ${edit ? `<button id="imp-skip">Skip to the week ending ${fmtDate(fw)}</button>` : ""}</div>`;
+    } else if (!ok) note = `<div class="banner"><span><b>This ${what} is for the week ending ${fmtDate(fw, Y)}</b>, ${fw < target ? "a week that's already closed" : "more than 8 weeks ahead"}.
+        Radar is waiting for the week ending ${fmtDate(target, Y)}. Check you picked the right file.</span></div>`;
+    const warn = pi.issues.slice();
+    if (ok && s.outside) warn.push(`${s.outside} transaction${s.outside > 1 ? "s are" : " is"} dated outside ${fmtDate(addDays(fw, -6))}–${fmtDate(fw)} and will count in this week. Check the file covers just this week.`);
     if (Math.abs(s.ignoredNet) > 0.5) warn.push(`Transfers marked "ignore" don't net to zero (${fmt(s.ignoredNet)}). Some money may have moved to an account that isn't in this file.`);
-    const rowsIds = state.lines.filter(l => s.sums[l.id] != null || (lw.rows[l.id] && lw.rows[l.id].forecast));
-    const sumRow = l => { const f = lw.rows[l.id] ? Number(lw.rows[l.id].forecast || 0) : 0, b = s.bankOnly[l.id] || 0, a = s.sums[l.id] || 0;
+    const rowsIds = state.lines.filter(l => s.sums[l.id] != null || (ctx.rows[l.id] && ctx.rows[l.id].forecast));
+    const sumRow = l => { const f = ctx.rows[l.id] ? Number(ctx.rows[l.id].forecast || 0) : 0, b = s.bankOnly[l.id] || 0, a = s.sums[l.id] || 0;
       return `<tr><td class="txt">${esc(l.name)}</td><td>${fmt(f)}</td><td>${fmt(b)}</td><td>${a !== b ? (a - b > 0 ? "+" : "") + fmt(a - b) : ""}</td><td><b>${fmt(a)}</b></td></tr>`; };
     const txs = pi.txns.slice().sort((a, b) => a.acct < b.acct ? -1 : a.acct > b.acct ? 1 : a.date < b.date ? -1 : a.date > b.date ? 1 : a.n - b.n);
+    const diff = s.end - s.fEnd, verb = redo ? "Redo" : "Close";
+    const open = (k, d) => (pi.open && k in pi.open ? pi.open[k] : d) ? ` data-keep="${k}" open` : ` data-keep="${k}"`;   // sections stay as the user left them
     html += `
-      <div class="toolbar"><div><b>${esc(pi.fileName)}</b> · ${pi.txns.length} transactions · ${fmtDate(dates[0])}–${fmtDate(dates[dates.length - 1])}
-        <div class="help" style="margin:2px 0 0">${accts.map(esc).join(" · ")}</div></div>
-        <div class="actions"><button id="imp-cancel">Cancel</button>${ahead ? "" : `<button id="imp-apply" class="primary">Use these as last week's actuals</button>`}</div></div>
-      ${weekNote}${warn.map(w => `<div class="banner">${esc(w)}</div>`).join("")}
-      ${pi.balances.length ? `<details class="txlist"${pi.balances.some(b => b.ties === false) ? " open" : ""}><summary class="subhead">Bank balances (${pi.balances.length})
-          <span class="help">${pi.balances.every(b => b.ties !== false) ? "every account and day ties: opening + credits − debits = closing" : "some days don't tie: see below"}</span></summary>
-        <div class="scroll" style="margin-bottom:14px"><table class="mini"><thead><tr><th class="txt">Account</th><th class="txt">Date</th><th>Opening</th><th>Credits</th><th>Debits</th><th>Closing</th><th class="txt">Ties</th></tr></thead><tbody>
-        ${pi.balances.map(b => `<tr><td class="txt">…${esc(b.acct)}</td><td class="txt">${fmtDate(b.date)}</td><td>${b.openingLedger != null ? fmt(b.openingLedger) : "–"}</td>
-          <td>${fmt(b.credits)}</td><td>${fmt(b.debits)}</td><td>${b.closingLedger != null ? fmt(b.closingLedger) : "–"}</td>
-          <td class="txt">${b.ties == null ? "–" : b.ties ? '<span class="pos">✓</span>' : `<span class="neg">off by $${b.gap.toFixed(2)}</span>`}</td></tr>`).join("")}
-        </tbody></table></div></details>` : ""}
-      <div class="settings" style="margin-bottom:14px">
+      <div class="toolbar"><div><h2 class="imp-title" style="margin:0">${ok ? `${verb} the week ending ${fmtDate(fw, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}` : "Check this " + what}</h2>
+        <div class="help" style="margin:4px 0 0">${esc(pi.fileName)} · ${pi.txns.length} transactions · ${fmtDate(dates[0])}–${fmtDate(dates[dates.length - 1])} · ${accts.map(esc).join(" · ")}</div></div>
+        <div class="actions"><button id="imp-cancel">Cancel</button></div></div>
+      ${note}${warn.map(w => `<div class="banner"><span>${esc(w)}</span></div>`).join("")}
+      ${ok && s.unassigned ? `<div class="banner"><span><b>${s.unassigned} transaction${s.unassigned > 1 ? "s need" : " needs"} a category.</b>
+        Pick one in the list below. To sort it automatically every week, add a rule in Settings.</span></div>` : ""}
+      ${ok ? `<div class="settings imp-review">
         <div class="box"><h3>Outstanding checks</h3>
-          <p class="help">Checks written but not yet cleared the bank. The bank file only shows what cleared; this keeps the forecast on the same
-            "net of outstanding checks" basis as the Cash Report.</p>
-          <label>Start of week</label><input class="money" id="os-start" value="${fmtNum(pi.osStart || 0)}">
-          <div style="height:8px"></div>
-          <label>End of week (Cash Report: O/S Checks &amp; Wires)</label><input class="money" id="os-end" value="${fmtNum(pi.osEnd || 0)}">
-          <div style="height:8px"></div>
-          <label>Count the change as</label><select id="os-line" style="width:100%">${lineOptions(pi.osLine)}</select>
-          ${circField("circ1")}
+          <label for="os-end">End of week (Cash Report: O/S Checks &amp; Wires)</label>
+          <input class="money" id="os-end" inputmode="decimal" value="${pi.osEnd != null ? fmtNum(pi.osEnd) : ""}" placeholder="${fmtNum(ctx.osEnd)}">
+          <p class="help" style="margin:8px 0 0">Start of week: ${fmt(ctx.osStart)}. ${pi.osEnd != null ? "" : `Blank keeps ${fmt(ctx.osEnd)}${ctx.osEnd === ctx.osStart ? " (no change)" : ""}.`}</p>
         </div>
-        <div class="box"><h3>Check figures</h3>
+        <div class="box"><h3>Ending cash</h3>
           <table class="mini"><tbody>
-            <tr><td class="txt">Starting cash</td><td>${fmt(lw.startCash)}</td></tr>
-            <tr><td class="txt">Net change per bank file</td><td>${fmt(s.bankNet - s.ignoredNet)}</td></tr>
-            <tr><td class="txt">Less increase in outstanding checks</td><td>${fmt(-s.osChange)}</td></tr>
+            <tr><td class="txt">Starting cash</td><td>${fmt(ctx.startCash)}</td></tr>
+            <tr><td class="txt">Net change per bank ${pi.fromFeed ? "feed" : "file"}</td><td>${fmt(s.bankNet - s.ignoredNet)}</td></tr>
+            ${s.unassigned ? `<tr><td class="txt">Left out: no category (${s.unassigned})</td><td>${fmt(-s.unassignedNet)}</td></tr>` : ""}
+            ${s.osChange ? `<tr><td class="txt">Less increase in outstanding checks</td><td>${fmt(-s.osChange)}</td></tr>` : ""}
             <tr class="total"><td class="txt"><b>Actual ending cash</b></td><td><b>${fmt(s.end)}</b></td></tr>
-            <tr><td class="txt">Forecast had</td><td>${fmt(lastWeekTotals().fEnd)}</td></tr>
-            <tr><td class="txt">Transfers between accounts (ignored)</td><td>${s.ignored} · net ${fmt(s.ignoredNet)}</td></tr>
+            <tr><td class="txt">Forecast had</td><td>${fmt(s.fEnd)}</td></tr>
+            <tr><td class="txt">Difference</td><td class="${diff >= 0 ? "pos" : "neg"}">${diff > 0 ? "+" : ""}${fmt(diff)}</td></tr>
           </tbody></table>
         </div>
       </div>
-      <div class="scroll" style="margin-bottom:14px"><table class="mini"><thead><tr><th class="txt">Line item</th><th>Forecast</th><th>From bank file</th><th>Adjusted</th><th>Actual</th></tr></thead>
+      ${edit ? `<div class="imp-go"><span class="help" style="margin:0">Cash today becomes <b>${fmt(s.end)}</b></span>
+        <button id="imp-close" class="primary">${verb} the week ending ${fmtDate(fw)}</button></div>`
+        : `<p class="help">You have view-only access: an editor closes the week.</p>`}` : ""}
+      ${ok ? `<details class="txlist"${open("lines", false)}><summary class="subhead">Line items <span class="help">forecast vs. this ${what}</span></summary>
+      <div class="scroll" style="margin-bottom:14px"><table class="mini"><thead><tr><th class="txt">Line item</th><th>Forecast</th><th>From bank ${pi.fromFeed ? "feed" : "file"}</th><th>Adjusted</th><th>Actual</th></tr></thead>
         <tbody>${rowsIds.map(sumRow).join("")}
         <tr class="total"><td class="txt"><b>Total cash in</b></td><td></td><td></td><td></td><td><b>${fmt(s.tin)}</b></td></tr>
-        <tr class="total"><td class="txt"><b>Total cash out</b></td><td></td><td></td><td></td><td><b>${fmt(s.tout)}</b></td></tr></tbody></table></div>
-      <details class="txlist" ${s.unassigned ? "open" : ""}><summary class="subhead">Transactions (${pi.txns.length}) <span class="help">click to ${s.unassigned ? "hide" : "review"} · change a category here for this import only, or add a rule below to do it every week</span></summary>
-      <div class="scroll"><table class="mini tx"><thead><tr><th class="txt">Date</th><th class="txt">Account</th><th class="txt">Description</th><th>Amount</th><th class="txt">Goes to</th></tr></thead><tbody>
+        <tr class="total"><td class="txt"><b>Total cash out</b></td><td></td><td></td><td></td><td><b>${fmt(s.tout)}</b></td></tr></tbody></table>
+        <p class="help">Adjusted: the change in outstanding checks goes to ${esc((lineById[apLineId()] || {}).name || "accounts payable")}${ctx.circReported != null && CIRC_PLUG() ? `; ${esc(CIRC_PLUG().circName)} is set from the circulation report` : ""}.</p></div></details>` : ""}
+      <details class="txlist"${open("tx", ok && s.unassigned > 0)}><summary class="subhead">Transactions (${pi.txns.length}) <span class="help">${s.ignored ? `${s.ignored} transfers between our accounts ignored · ` : ""}change a category here for this week only</span></summary>
+      <div class="scroll" style="margin-bottom:14px"><table class="mini tx"><thead><tr><th class="txt">Date</th><th class="txt">Account</th><th class="txt">Description</th><th>Amount</th><th class="txt">Goes to</th></tr></thead><tbody>
       ${txs.map(t => { const r = state.importRules.find(x => x.id === t.ruleId);
         return `<tr class="${t.lineId === "ignore" ? "ignored" : !t.lineId ? "unassigned" : ""}"><td class="txt">${fmtDate(t.date)}</td><td class="txt">…${esc(t.acct)}</td>
         <td class="txt desc" title="${esc(t.text)}">${esc(t.desc)}<br><span class="help">${esc((t.text || t.ref).replace(/\s+/g, " ").slice(0, 70))}</span></td>
         <td class="${t.amount >= 0 ? "pos" : ""}">${fmt(t.amount)}</td>
         <td class="txt"><select data-tx="${t.n}">${lineOptions(t.lineId, true)}</select>
           <div class="help" style="margin:2px 0 0">${t.manual ? "changed by hand" : t.internal ? `between our accounts (…${esc((([t.ref, t.desc, t.text].join(" ")).toUpperCase().match(/X{4,}(\d{4})\b/) || [])[1] || "")} is in this file too)` : r ? "rule: " + esc(r.match || "(anything)") + (r.account ? " · …" + esc(r.account) : "") : "no rule matched"}</div></td></tr>`; }).join("")}
-      </tbody></table></div></details>`;
+      </tbody></table></div></details>
+      ${pi.balances.length ? `<details class="txlist"${open("bal", pi.balances.some(b => b.ties === false))}><summary class="subhead">Bank balances (${pi.balances.length})
+          <span class="help">${pi.balances.every(b => b.ties !== false) ? "every account and day ties: opening + credits − debits = closing" : "some days don't tie: see below"}</span></summary>
+        <div class="scroll" style="margin-bottom:14px"><table class="mini"><thead><tr><th class="txt">Account</th><th class="txt">Date</th><th>Opening</th><th>Credits</th><th>Debits</th><th>Closing</th><th class="txt">Ties</th></tr></thead><tbody>
+        ${pi.balances.map(b => `<tr><td class="txt">…${esc(b.acct)}</td><td class="txt">${fmtDate(b.date)}</td><td>${b.openingLedger != null ? fmt(b.openingLedger) : "–"}</td>
+          <td>${fmt(b.credits)}</td><td>${fmt(b.debits)}</td><td>${b.closingLedger != null ? fmt(b.closingLedger) : "–"}</td>
+          <td class="txt">${b.ties == null ? "–" : b.ties ? '<span class="pos">✓</span>' : `<span class="neg">off by $${b.gap.toFixed(2)}</span>`}</td></tr>`).join("")}
+        </tbody></table></div></details>` : ""}`;
   }
-  html += `<h3 class="subhead" style="margin-top:22px">Sorting rules <span class="help">checked top to bottom – the first match wins</span></h3>
-    <div class="scroll"><table class="edit-table"><thead><tr><th>If the description contains</th><th>Money</th><th>Account ends in</th><th>At least</th><th>Put it in</th><th></th></tr></thead><tbody>
-    ${state.importRules.map((r, i) => `<tr>
-      <td><input class="name" data-r="${i}" data-rf="match" value="${esc(r.match)}" placeholder="(anything)"></td>
-      <td><select data-r="${i}" data-rf="dir">${[["any", "In or out"], ["in", "Money in"], ["out", "Money out"]].map(([k, v]) => `<option value="${k}"${r.dir === k ? " selected" : ""}>${v}</option>`).join("")}</select></td>
-      <td><input data-r="${i}" data-rf="account" value="${esc(r.account || "")}" placeholder="any" style="width:70px"></td>
-      <td><input class="money" data-r="${i}" data-rf="min" value="${r.min ? fmtNum(r.min) : ""}" placeholder="any $" style="width:90px"></td>
-      <td><select data-r="${i}" data-rf="lineId">${lineOptions(r.lineId, true)}</select></td>
-      <td style="white-space:nowrap"><button class="icon" data-move="${i}:-1" title="Move up">↑</button><button class="icon" data-move="${i}:1" title="Move down">↓</button>
-        <button class="icon danger" data-rdel="${i}" title="Delete rule">✕</button></td></tr>`).join("")}
-    </tbody></table></div>
-    <div style="margin-top:10px"><button id="add-rule">+ Add a rule</button></div>`;
   p.innerHTML = html;
   if ($("feed-load")) $("feed-load").onclick = e => loadFeedWeek(e.target.dataset.week);
+  if ($("imp-see")) $("imp-see").onclick = () => goTab("lastweek");
 
   const file = $("file"), drop = $("drop");
   const read = list => { const fs = [...(list || [])]; if (!fs.length) return;
@@ -1599,40 +1647,44 @@ function panelImport(p) {
         : [...(dt.items || [])].filter(i => i.kind === "file").map(i => i.getAsFile()).filter(Boolean);
       if (!fs.length) return alert("Radar didn't receive a file from that drag. Tap the box instead and choose the file.");
       read(fs); }; }
-  // outstanding checks without a file: an increase counts as money out (written, not yet cleared), so last week's actuals move with it
-  const osEdit = (id, which) => { const el = $(id); if (!el) return; el.onchange = () => {
-    const v = parseMoney(el.value); if (v == null || Number.isNaN(v)) { alert("Please enter a number"); return render(); }
-    const lw = state.lastWeek, old = which === "end" ? (state.osChecks || 0) : (lw.osStart || 0), delta = (which === "end" ? 1 : -1) * (v - old);
-    const synced = Math.abs(lastWeekTotals().aEnd - state.startingCash) < 0.5;
-    if (which === "end") state.osChecks = v; else lw.osStart = v;
-    const line = state.lines.find(l => l.id === (lw.osLine || "ap")) || state.lines.find(l => l.kind === "out");
-    const has = Object.values(lw.rows || {}).some(r => r.actual != null);
-    if (has && line && delta) { const r = lw.rows[line.id] = lw.rows[line.id] || { forecast: 0, actual: 0 };
-      r.actual = Math.round(((Number(r.actual) || 0) + (line.kind === "out" ? delta : -delta)) * 100) / 100;
-      if (synced) state.startingCash = Math.round(lastWeekTotals().aEnd * 100) / 100; }
-    commit(); if (has && delta) toast(`Outstanding checks updated · Cash today ${fmt(state.startingCash)}`); }; };
-  osEdit("os0-start", "start"); osEdit("os0-end", "end");
-  // circulation from the circulation system: before the file it shapes the preview; after, it moves money between the two lines
-  const circEdit = id => { const el = $(id), C = CIRC_PLUG(); if (!el || !C) return; el.onchange = () => {
-    const v = el.value.trim() === "" ? null : parseMoney(el.value); if (Number.isNaN(v)) { alert("Please enter a number"); return render(); }
-    const lw = state.lastWeek, rc = lw.rows[C.circ], ro = lw.rows[C.other];
-    if (!pendingImport && v != null && rc && rc.actual != null) {
-      const d = v - Number(rc.actual); rc.actual = v; const o = lw.rows[C.other] = ro || { forecast: 0, actual: 0 };
-      o.actual = Math.round(((Number(o.actual) || 0) - d) * 100) / 100;
-      if (d) toast(`${C.circName} set to ${fmt(v)} · ${fmt(-d)} moved to ${C.otherName}`); }
-    lw.circReported = v == null ? null : Math.round(v * 100) / 100; commit(); }; };
-  circEdit("circ0"); circEdit("circ1");
-  if (pendingImport) {
+  // outstanding checks: blank means unchanged; a figure typed before the file waits for it
+  const osInput = (id, week, set) => { const el = $(id); if (!el) return; el.onchange = () => {
+    const t = el.value.trim(), v = t === "" ? null : parseMoney(t);
+    if (Number.isNaN(v)) { alert("Please enter a number"); return render(); }
+    osDraft = v == null ? null : { week, value: v }; set(v); render(); }; };
+  if (!pendingImport) osInput("os-draft", nextWeekToClose(), () => {});
+  else {
+    const fw = fileWeekOf(pendingImport);
+    osInput("os-end", fw, v => { pendingImport.osEnd = v; });
     $("imp-cancel").onclick = () => { pendingImport = null; render(); };
-    if ($("imp-apply")) $("imp-apply").onclick = applyImport;
-    if ($("imp-advance")) $("imp-advance").onclick = () => advanceTo(fileWeekOf(pendingImport));
-    const osNum = (id, key) => $(id).onchange = e => { const v = parseMoney(e.target.value); if (Number.isNaN(v)) return alert("Please enter a number");
-      pendingImport[key] = v || 0; if (key === "osEnd") pendingImport.osEndTyped = true; render(); };
-    osNum("os-start", "osStart"); osNum("os-end", "osEnd");
-    $("os-line").onchange = e => { pendingImport.osLine = e.target.value; render(); };
+    if ($("imp-close")) $("imp-close").onclick = closeWeek;
+    if ($("imp-skip")) $("imp-skip").onclick = () => {
+      if (!confirm(`Skip ahead to the week ending ${fmtDate(fw, { year: "numeric" })}? The weeks in between keep their forecast as the actuals.`)) return;
+      advanceTo(fw); };
+    p.querySelectorAll("details[data-keep]").forEach(d => d.ontoggle = () => { if (pendingImport) (pendingImport.open = pendingImport.open || {})[d.dataset.keep] = d.open; });
     p.querySelectorAll("select[data-tx]").forEach(sel => sel.onchange = () => {
       const t = pendingImport.txns.find(x => x.n === Number(sel.dataset.tx)); t.lineId = sel.value; t.manual = true; render(); });
   }
+}
+function goTab(tab) {
+  activeTab = tab; document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === tab)); render();
+}
+// Sorting rules: how bank transactions find their line item. Lives in Settings; the weekly import just uses them.
+function rulesHTML() {
+  return `<h3 class="subhead" style="margin-top:22px">Bank sorting rules <span class="help">checked top to bottom – the first match wins · used for every bank file</span></h3>
+    <div class="scroll"><table class="edit-table"><thead><tr><th>If the description contains</th><th>Money</th><th>Account ends in</th><th>At least</th><th>Put it in</th><th></th></tr></thead><tbody>
+    ${state.importRules.map((r, i) => `<tr>
+      <td><input class="name" data-r="${i}" data-rf="match" value="${esc(r.match)}" placeholder="(anything)"></td>
+      <td><select data-r="${i}" data-rf="dir">${[["any", "In or out"], ["in", "Money in"], ["out", "Money out"]].map(([k, v]) => `<option value="${k}"${r.dir === k ? " selected" : ""}>${v}</option>`).join("")}</select></td>
+      <td><input data-r="${i}" data-rf="account" value="${esc(r.account || "")}" placeholder="any" style="width:70px"></td>
+      <td><input class="money" data-r="${i}" data-rf="min" value="${r.min ? fmtNum(r.min) : ""}" placeholder="any $" style="width:90px"></td>
+      <td><select data-r="${i}" data-rf="lineId">${lineOptions(r.lineId, true)}</select></td>
+      <td style="white-space:nowrap"><button class="icon" data-move="${i}:-1" title="Move up">↑</button><button class="icon" data-move="${i}:1" title="Move down">↓</button>
+        <button class="icon danger" data-rdel="${i}" title="Delete rule">✕</button></td></tr>`).join("")}
+    </tbody></table></div>
+    <div style="margin-top:10px"><button id="add-rule">+ Add a rule</button></div>`;
+}
+function wireRules(p) {
   const recat = () => { if (pendingImport) categorize(pendingImport); commit(); };
   p.querySelectorAll("[data-rf]").forEach(el => el.onchange = () => {
     let v = el.value.trim ? el.value.trim() : el.value;
@@ -1643,6 +1695,29 @@ function panelImport(p) {
   p.querySelectorAll("[data-rdel]").forEach(b => b.onclick = () => { state.importRules.splice(Number(b.dataset.rdel), 1); recat(); });
   $("add-rule").onclick = () => { if (state.importRules[0] && !state.importRules[0].lineId) return toast("Finish the new rule at the top first: pick where it goes"); state.importRules.unshift({ id: newId(), match: "", dir: "any", account: "", lineId: "" }); recat(); };
 }
+// Corrections to a closed week (Last week vs. forecast): a late or corrected Cash Report figure.
+// Outstanding checks: an increase counts as money out (written, not yet cleared), so the week's actuals and Cash today move with it.
+function wireOsEdit(id, which) { const el = $(id); if (!el) return; el.onchange = () => {
+  const v = parseMoney(el.value); if (v == null || Number.isNaN(v)) { alert("Please enter a number"); return render(); }
+  const lw = state.lastWeek, old = which === "end" ? (state.osChecks || 0) : (lw.osStart || 0), delta = (which === "end" ? 1 : -1) * (v - old);
+  const synced = Math.abs(lastWeekTotals().aEnd - state.startingCash) < 0.5;
+  if (which === "end") state.osChecks = v; else lw.osStart = v;
+  const line = state.lines.find(l => l.id === (lw.osLine || apLineId())) || state.lines.find(l => l.kind === "out");
+  const has = Object.values(lw.rows || {}).some(r => r.actual != null);
+  if (has && line && delta) { const r = lw.rows[line.id] = lw.rows[line.id] || { forecast: 0, actual: 0 };
+    r.actual = Math.round(((Number(r.actual) || 0) + (line.kind === "out" ? delta : -delta)) * 100) / 100;
+    if (synced) state.startingCash = Math.round(lastWeekTotals().aEnd * 100) / 100; }
+  commit(); if (has && delta) toast(`Outstanding checks updated · Cash today ${fmt(state.startingCash)}`); }; }
+// Circulation from the circulation system's report: moves money between circulation and the catch-all line.
+function wireCircEdit(id) { const el = $(id), C = CIRC_PLUG(); if (!el || !C) return; el.onchange = () => {
+  const v = el.value.trim() === "" ? null : parseMoney(el.value); if (Number.isNaN(v)) { alert("Please enter a number"); return render(); }
+  const lw = state.lastWeek, has = Object.values(lw.rows || {}).some(r => r.actual != null);
+  if (v != null && has) {
+    const rc = lw.rows[C.circ] = lw.rows[C.circ] || { forecast: 0, actual: 0 }, d = v - (Number(rc.actual) || 0); rc.actual = v;
+    const o = lw.rows[C.other] = lw.rows[C.other] || { forecast: 0, actual: 0 };
+    o.actual = Math.round(((Number(o.actual) || 0) - d) * 100) / 100;
+    if (d) toast(`${C.circName} set to ${fmt(v)} · ${fmt(-d)} moved to ${C.otherName}`); }
+  lw.circReported = v == null ? null : Math.round(v * 100) / 100; commit(); }; }
 
 function panelSettings(p, F) {
   p.innerHTML = `<div class="settings">
@@ -1657,21 +1732,21 @@ function panelSettings(p, F) {
       <div style="height:10px"></div>
       <label>Flag future outflows of at least</label><input id="s-flag" value="${fmtNum(state.flagMin != null ? state.flagMin : 10000)}">
     </div>
-    <div class="box"><h3>Start next week</h3>
-      <p class="help">Do this once a week. It moves the forecast forward one week:</p>
+    <div class="box"><h3>Start next week without a file</h3>
+      <p class="help">Closing a week in <b>Bank import</b> moves Radar forward on its own. Use this only to move on without a bank file:</p>
       <ol class="help" style="padding-left:18px">
         <li>The week ending ${fmtDate(F.weeks[0])} becomes "last week", using its forecast for comparison.</li>
-        <li>Starting cash is set to that week's forecasted ending cash (${fmt(F.cols[0].end)}).</li>
-        <li>Then import that week's Northrim file in <b>Bank import</b> and click <b>Use as starting cash</b> in Last week vs. forecast.</li>
+        <li>Cash today is set to that week's forecast ending cash (${fmt(F.cols[0].end)}).</li>
       </ol>
-      <button id="s-roll" class="primary">Start week ending ${fmtDate(F.weeks[0])} →</button>
+      <button id="s-roll">Start week ending ${fmtDate(F.weeks[0])} →</button>
     </div>
     ${CLOUD && myRole === "admin" ? `<div class="box" id="s-history"></div>` : ""}
     ${CLOUD ? `<div class="box" id="s-access"></div>` : `<div class="box"><h3>Saving your work</h3>
       <p class="help">Your edits are kept in this browser automatically, but to keep them for good (or send them to someone), click
       <b>Save a copy</b> at the top. It downloads a new version of this file with everything in it. Open that file next time.</p>
       <p class="help">Tip: name the files by week, e.g. <code>radar-${addDays(state.asOf, 7)}.html</code>.</p>
-    </div>`}</div>`;
+    </div>`}</div>${rulesHTML()}`;
+  wireRules(p);
   if (CLOUD) accessBox($("s-access"));
   if (CLOUD && myRole === "admin") historyBox($("s-history"));
   const num = (id, key) => $(id).addEventListener("change", e => { const v = parseMoney(e.target.value);
@@ -1908,19 +1983,16 @@ function loadFeed() {
 function feedBox(lw) {
   loadFeed();
   if (!feed || !feed.files || !feed.files.length) return "";   // appears once the bank's files start arriving
-  const week = lw.imported ? addDays(lw.weekEnding, 7) : lw.weekEnding, last = feed.files[0];
+  const week = nextWeekToClose(), last = feed.files[0];
   const when = iso => new Date(iso).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const problems = feed.files.filter(f => f.status === "error" || f.status === "needs_attention").slice(0, 3);
   const behind = !feed.through || feed.through < week;
-  return `<div class="settings" style="grid-template-columns:1fr;margin-bottom:16px"><div class="box"><h3>Bank feed</h3>
-    <p class="help" style="margin-top:0">The bank's daily files arrive here on their own. Activity through
-      <b>${feed.through ? fmtDate(feed.through, { weekday: "short" }) : "–"}</b> · last file ${esc(when(last.receivedAt))}
-      (${esc(last.fileName)}${last.newTransactions != null ? `, ${last.newTransactions} new transaction${last.newTransactions === 1 ? "" : "s"}` : ""})</p>
-    ${problems.map(f => `<div class="banner" style="margin-bottom:10px"><span><b>${esc(f.fileName)}</b> (${esc(when(f.receivedAt))})
+  return `<div class="imp-feed"><p class="help" style="margin:0">Or skip step 1: the bank feed has activity through
+      <b>${feed.through ? fmtDate(feed.through, { weekday: "short" }) : "–"}</b>${behind ? " (not the whole week yet)" : ""} · last file ${esc(when(last.receivedAt))}.
+      ${canEdit() ? `<button id="feed-load" class="link" data-week="${week}">Use the bank feed for the week ending ${fmtDate(week)}</button>` : ""}</p>
+    ${problems.map(f => `<div class="banner" style="margin:10px 0 0"><span><b>${esc(f.fileName)}</b> (${esc(when(f.receivedAt))})
       ${f.status === "error" ? "couldn't be read, so nothing from it was stored" : "was stored but needs a look"}: ${esc(String(f.message || "").split("\n")[0])}</span></div>`).join("")}
-    ${canEdit() ? `<button id="feed-load" class="primary" data-week="${week}">Close the week ending ${fmtDate(week)} from the bank feed</button>
-      ${behind ? `<span class="help" style="margin-left:8px">the bank hasn't sent the whole week yet</span>` : ""}` : ""}
-  </div></div>`;
+  </div>`;
 }
 // Load a week's stored bank activity (whichever way it arrived) into the same preview a dropped file gets.
 async function loadFeedWeek(week) {
@@ -1939,9 +2011,7 @@ async function loadFeedWeek(week) {
     return o; });
   const issues = balances.filter(b => b.ties === false).map(b => `Account …${b.acct} on ${fmtDate(b.date)}: opening ${fmt(b.openingLedger)} + credits − debits doesn't reach the closing balance ${fmt(b.closingLedger)} (off by $${b.gap.toFixed(2)}).`);
   if (!d.through || d.through < week) issues.unshift(`The bank has sent activity through ${d.through ? fmtDate(d.through, { weekday: "short" }) : "–"}, and the week runs to ${fmtDate(week, { weekday: "short" })}: the rest may not have arrived yet.`);
-  const lw = state.lastWeek, apLine = state.lines.find(l => l.id === "ap") || state.lines.filter(l => l.kind === "out").slice(-1)[0];
-  pendingImport = { files: [], fromFeed: true, fileName: "Bank feed", txns, balances, issues,
-    osStart: lw.osStart != null ? lw.osStart : 0, osEnd: state.osChecks != null ? state.osChecks : 0, osLine: apLine ? apLine.id : "" };
+  pendingImport = { files: [], fromFeed: true, fileName: "Bank feed", txns, balances, issues, osEnd: osDraftFor(week) };
   categorize(pendingImport); render();
 }
 // The categories chosen in the preview, saved onto the stored transactions.

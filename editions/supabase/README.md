@@ -22,8 +22,9 @@ organization as Radar and Flight Plan, kept apart from them). The plan behind it
 - **editions** and **edition_stories:** each edition a reader got, and each story in it with its reasons
   ("Why this story").
 - **art_bank:** ADN photos that stand in for missing art, with their framing, subjects, a general "File photo"
-  caption, the places a photo may be used for (`places`; none: anywhere) and the subjects it must never stand in
-  for (`not_for`). Phones read every photo that isn't rejected; only we change it. The first set, loaded Dec. 6,
+  caption, the places a photo may be used for (`places`; none: any Alaska story), what ties it to them
+  (`markings`: a name on a vehicle, uniform or sign, or a landmark), what a story must name to use it
+  (`must_mention`) and the subjects it must never stand in for (`not_for`). Phones read every photo that isn't rejected; only we change it. The first set, loaded Dec. 6,
   2026, has the owner's own framings and notes.
 
 ## What the phone records

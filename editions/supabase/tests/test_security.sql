@@ -91,6 +91,7 @@ do $$ begin
   if (select count(*) from public.art_bank) <> 2 then raise exception 'FAIL: reader sees % bank photos, not 2', (select count(*) from public.art_bank); end if;
   if exists (select 1 from public.art_bank where status = 'rejected') then raise exception 'FAIL: rejected photo visible'; end if;
   if exists (select 1 from public.art_bank where places <> '{}' or not_for <> '{}') then raise exception 'FAIL: places and not_for not empty by default'; end if;
+  if exists (select 1 from public.art_bank where markings <> '' or must_mention <> '{}') then raise exception 'FAIL: markings and must_mention not empty by default'; end if;
   begin update public.art_bank set zoom = 2; raise exception 'FAIL: reader changed the art bank';
   exception when insufficient_privilege then null; end;
   begin insert into public.art_bank (photo_id, subject, use, url, width, height, caption) values ('P9', 'x', 'news', 'u', 1, 1, 'c');

@@ -54,6 +54,12 @@ The owner, Dec. 6, 2026:
   grows to cover the subjects letters are about. The same photo isn't used on two days running.
 - **Labeling:** bank art is captioned as a file photo with a general description, so it isn't taken for the
   scene of the story.
+- **A photo tied to a place is only for stories about that place** (the owner, Dec. 6, 2026): "we have to be
+  careful about using photos that are specific, like a car that says Anchorage on it, for stories about other
+  cities. Becuase we cover the whole state. So yes, any vehicles (or uniforms, or signs or any other generic
+  photos with specific markings) can't be used for stories about diffferent locales." A landmark ties a photo to
+  its place the same way. A statewide agency's markings (troopers, the state seal, the Alaska Railroad, the
+  ferries) don't tie a photo to a place, only to its subject.
 - **One-off cases will come up.** When a story in the feed has no art and it isn't clear what to use, ask the
   owner rather than guess.
 
@@ -63,6 +69,15 @@ The owner, Dec. 6, 2026:
   collision, pedestrian, highway closed, fire, plane), against each photo's subjects and keywords.
 - For letters, the first letter's subject, from its headline.
 - Among photos that match, the least recently shown.
+- **Places.** A photo tied to places (`places`) is used only when the story is about one of them: its dateline,
+  or the place named in its headline or summary, with no other Alaska community as its dateline. A place
+  includes the communities it's known for covering (Mat-Su: Wasilla, Palmer and the rest of the borough). When
+  the story's place isn't clear, only photos tied to no place are used. A photo whose markings name an
+  organization (a hospital, a campus) also needs the story to name it (`must_mention`). What ties each photo to
+  its place is written down with it (`markings`), from a look at every photo.
+- **Captions.** A photo tied to no place gets a caption without a place ("File photo: Firefighters at a house
+  fire."), so it reads right on a story from anywhere. A photo tied to a place keeps its place in the caption.
+- **No bank art for stories set outside Alaska.**
 
 ## Where the list lives
 

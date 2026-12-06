@@ -267,4 +267,24 @@ final class FramingRulesTests: XCTestCase {
             XCTAssertLessThanOrEqual(f.x + d + 0.99 * f.width, phone.width + 1e-6, "drift \(d)")
         }
     }
+
+    // MARK: - The owner's notes on build 144 (feedback #30)
+
+    /// #30 (the owner liked it): a wide scene with no one in it, its region widened to keep its breadth. The
+    /// story's framing, which zooms in more than the edition's; not filling the screen, over a blurred copy; and
+    /// centered where the eye goes.
+    func testAWideSceneKeepsItsBreadthAndIsCenteredWhereTheEyeGoes() {
+        let scene = Photo(src: "demo:road", width: 5400, height: 3600, kind: .scene, roi: [0.11, 0.15, 0.87, 0.71],
+                          anchorX: 0.56, anchorY: 0.44, mainX: 0.56, mainY: 0.44)
+        let f = Framing.frame(scene, on: phone)
+        let story = Framing.frame(scene, on: phone, layout: .story(phone))
+        XCTAssertEqual(f.scale, story.scale, accuracy: 1e-9)
+        XCTAssertGreaterThan(f.scale, Framing.frame(scene, on: phone, layout: .edition(phone)).scale)
+        XCTAssertFalse(f.fillsScreen)
+        XCTAssertFalse(f.whole)
+        XCTAssertEqual(f.x + 0.56 * f.width, phone.width / 2, accuracy: 1e-6)
+        let why = Framing.reasons(scene, on: phone)
+        XCTAssertTrue(why.contains { $0.hasPrefix("the story's framing") }, why.joined(separator: " | "))
+        XCTAssertTrue(why.contains("a scene: centered where the eye goes (x 0.56)"), why.joined(separator: " | "))
+    }
 }

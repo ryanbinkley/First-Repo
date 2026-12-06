@@ -159,6 +159,12 @@ A running record of the owner's reactions and observations, so the pieces can be
   - #26 and #27: framings the owner liked. Kept as tests.
 - **Writers' bios** (Dec. 6, 2026): asked how the mockup had bios, the owner: "Bios don't change often, we only have them for our own staff. Could the we just get them from the website or somewhere else and just keep track of them if they change (if we hire a new writer?)"
   - Done: the feeds give only the byline's names, but each story's page on adn.com carries its writers' bios, headshots and author pages. The first time the phone sees a staff writer it doesn't know, it reads that story's page once and keeps what it finds; each writer is checked again after a month, so a changed bio shows within a month and a new hire from their first story. Writers with no bio there (contributors) are remembered too, so they aren't looked up again and again. Wire stories, which name their news organization, aren't looked up. The author card shows the headshot in a circle beside the name, as in the mockup.
+- **Notes on build 144** (Dec. 6, 2026, feedback #30–#35):
+  - #33 and #34: reading on stopped at each photo's caption, and the second's pause got in the way of reading. Done: the page no longer lands or pauses there. The story scrolls on, momentum and all, while the caption holds at its stop near the bottom of the screen; while it holds, a pinch opens gallery mode, and a tap on the photo opens it anywhere.
+  - #35: a new swipe waited for the last card to finish moving. Done: a sideways drag that starts while a swipe is still playing finishes that swipe at once and carries on from there, so the reader can swipe through the edition without waiting.
+  - #32: a plaque of small portraits in two level rows was cropped like a group photo. Done: several faces in focus, of much the same size, in level rows of two or more (portraits put together, or people posed in rows) are shown whole, on the edition too, since there's no one main person to crop to.
+  - #31: links in The Rabbit Hole to older adn.com stories had no title: their addresses put the date after the headline's words, where the app didn't look. Done: the headline's words are found wherever they are in the address; failing that, the link's own words (three or more) are its title.
+  - #30: a framing the owner liked (a wide scene kept broad, centered where the eye goes). Kept as a test.
 
 ## What the owner liked
 
@@ -197,6 +203,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 | Close button (X) over the story | "I don't like this X slapped over the story" (round 18). | Scroll back up past the headline: the story folds back into its card on the edition. |
 | Disclaimer under The Rabbit Hole | Remove (round 18). | The story ends with the author card and The Rabbit Hole. |
 | The next story opening inside story mode | Replaced (round 18): the reader wanted to swipe from there. | Between stories the reader is on the edition, at the next story, free to swipe or scroll on. |
+| Reading on landing at each photo's caption stop and pausing a second (Dec. 5) | Got in the way of reading (feedback #33, #34, build 144). | The story scrolls on; the caption holds at its stop, and a tap or pinch opens the photo. |
 
 ## Constraints and practical notes
 
@@ -350,6 +357,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 6, cropping: a grid of portraits shows the main person's own picture on the edition and fades to the whole grid in the story; plain bars in a photo's file are left out (feedback #9, #11).
 - Dec. 6: staff writers' bios and headshots on the author card, learned from adn.com's story pages and rechecked monthly.
 - Dec. 6, notes on build 140: graphics shown whole on black; big lettering not cut mid-word; on the edition, the subject above the card (feedback #24, #28, #29).
+- Dec. 6, notes on build 144: reading on no longer stops at photos (the caption holds as the story scrolls on); swipes can follow one another without waiting; small portraits in rows shown whole; older Rabbit Hole links titled (feedback #31–#35).
 
 ## Open questions
 

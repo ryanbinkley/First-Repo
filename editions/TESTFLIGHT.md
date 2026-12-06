@@ -3,6 +3,14 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 6, 2026 (notes on build 144)**: from notes #31–#35. Reading on no longer lands and pauses at
+  each photo: the story keeps scrolling, momentum and all, while the photo's caption holds near the bottom of
+  the screen; a tap on the photo, or a pinch while the caption holds, still opens gallery mode. A swipe to the
+  next or previous story can start while the last one is still moving, so you can swipe through the edition
+  without waiting. A group of small portraits arranged in level rows (a plaque, a wall of photos, people
+  posed in rows) is shown whole. Links in The Rabbit Hole to older adn.com stories, whose addresses put the
+  date after the headline, are titled from the address again, or from the link's own words. Note #30's
+  framing is kept as a test.
 - **0.1, Dec. 6, 2026 (notes on build 140)**: from notes #24, #28 and #29. Maps, charts, diagrams and grids
   shown whole are on black, with no blurred copy around them and their edges as they are. Big lettering isn't
   cut in the middle of a word by the screen's sides: each line is all on the screen or all off it, and if it

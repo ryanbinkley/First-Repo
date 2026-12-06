@@ -182,6 +182,14 @@ final class ADNFeedTests: XCTestCase {
         XCTAssertEqual(ADNFeed.dateOf("https://www.adn.com/politics/2025/05/09/x/", year: 2026), "May 9, 2025")
         XCTAssertEqual(ADNFeed.slugTitle("https://www.adn.com/alaska-news/2025/05/09/heres-what-uaa-plans-for-anchorage"),
                        "Here's what UAA plans for Anchorage")
+        // The old site put the slug before the date (feedback #31: the title was the day, "14").
+        XCTAssertEqual(ADNFeed.slugTitle("https://www.adn.com/education/article/made-up-board-meets-again/2013/03/14"),
+                       "Made up board meets again")
+        XCTAssertEqual(ADNFeed.slugTitle("https://www.adn.com/education/2013/03/14"), "")
+        XCTAssertEqual(ADNFeed.slugTitle("https://www.adn.com/alaska-news/2013/03/14/"), "")
+        XCTAssertEqual(ADNFeed.slugTitle("/alaska-news/article/a-made-up-old-story/2013/03/14/"), "A made up old story")
+        XCTAssertEqual(ADNFeed.linkWords(" a made-up earlier story, "), "A made-up earlier story")
+        XCTAssertEqual(ADNFeed.linkWords("settled"), "")
     }
 
     func testHTMLEntities() {

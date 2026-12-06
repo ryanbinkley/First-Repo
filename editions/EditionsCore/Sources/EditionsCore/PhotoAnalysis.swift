@@ -174,6 +174,9 @@ public struct AnalysisSettings: Hashable, Sendable {
     /// `gridFaces` faces, each at least `gridFace` of the width, in two rows or more. Shown whole.
     public var gridFaces = 4
     public var gridFace = 0.12
+    /// Smaller portraits put together, or people posed in rows (`PhotoAnalysis.wall`): faces at least this
+    /// share of the widest one's width.
+    public var wallSize = 0.65
     /// Heads the screen's sides mustn't cut: faces at least `headShare` as wide as the main one.
     public var headShare = 0.5
     /// A grid's portrait shown alone on the edition: its picture at most `cellMax` of the photo's area and at
@@ -325,9 +328,43 @@ public enum PhotoAnalysis {
         for (a, b) in zip(big, big.dropFirst()) where b.midY - a.midY > max(a.h, b.h) {
             rows += 1
         }
-        guard rows >= 2 else { return false }
-        why.append("\(big.count) big faces in \(rows) rows: portraits put together, shown whole")
-        return true
+        if rows >= 2 {
+            why.append("\(big.count) big faces in \(rows) rows: portraits put together, shown whole")
+            return true
+        }
+        if let w = wall(faces, settings: s) {
+            why.append("\(w.count) faces in focus, of much the same size, in \(w.rows) level rows: portraits put together "
+                       + "or people posed in rows, shown whole")
+            return true
+        }
+        return false
+    }
+
+    /// Small portraits put together (a plaque, a wall of photos) or people posed in rows, which mustn't be
+    /// left out either (the owner, Dec. 6, 2026, feedback #32): at least `gridFaces` faces in focus, each at
+    /// least `wallSize` as wide as the widest, in two rows or more of two faces or more, each row level (its
+    /// faces' middles within half a face's height). Nil otherwise.
+    static func wall(_ faces: [Face], settings s: AnalysisSettings) -> (count: Int, rows: Int)? {
+        let sharp: [Face] = faces.filter { $0.sharpness >= s.blurredFace && $0.w >= s.smallFace * 0.9 }
+        guard let widest = sharp.map({ $0.w }).max() else { return nil }
+        let similar: [Face] = sharp.filter { $0.w >= s.wallSize * widest }.sorted { $0.midY < $1.midY }
+        guard similar.count >= s.gridFaces, let first = similar.first else { return nil }
+        var rows: [[Face]] = [[first]]
+        for f in similar.dropFirst() {
+            let last: Face = rows[rows.count - 1][rows[rows.count - 1].count - 1]
+            if f.midY - last.midY > max(f.h, last.h) {
+                rows.append([f])
+            } else {
+                rows[rows.count - 1].append(f)
+            }
+        }
+        guard rows.count >= 2, rows.allSatisfy({ $0.count >= 2 }) else { return nil }
+        for row in rows {
+            let ys: [Double] = row.map { $0.midY }
+            let least: Double = row.map { $0.h }.min() ?? 0
+            guard (ys.max() ?? 0) - (ys.min() ?? 0) <= 0.5 * least else { return nil }
+        }
+        return (similar.count, rows.count)
     }
 
     /// The main person's own picture in a grid, and their head and shoulders in it; nil if the phone found no

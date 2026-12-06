@@ -197,6 +197,12 @@ final class EditionMotion {
     func editionDragChanged(_ translation: CGSize) {
         let tx = Double(translation.width), ty = Double(translation.height)
         if axis == nil {
+            // A sideways swipe while the last one is still landing: that one ends where it was going at once, and
+            // this one carries on from there, so the reader can swipe through the edition without waiting (the
+            // owner, Dec. 6, 2026, feedback #35).
+            if abs(tx) >= abs(ty), animator.isRunning("swipe"), story == nil, black == 0 {
+                animator.finish("swipe")
+            }
             let busy = animator.isRunning("swipe") || animator.isRunning("open") || black > 0
                 || (story != nil && phase != .drag)
             if busy {
@@ -507,7 +513,6 @@ final class EditionMotion {
         guard phase == .open || phase == .handoff else { return }
         if phase == .open { y = rest(y) }
         sy = y
-        rearmStops(y)
         guard phase == .open, !swiping else { return }
         op = Motion.clamp(y / lead, 0, 1)
         if let first = layout.cards[0], let last = layout.textBottom {
@@ -528,11 +533,6 @@ final class EditionMotion {
     func scrollStopped() {
         guard story != nil, phase == .open, !swiping else { return }
         let y = sy
-        scrollFrom = nil
-        if let k = landingAt {
-            landingAt = nil
-            if let at = photoStops[k], abs(y - at) < 2 { pause(at: k) }
-        }
         if y > 0 && y < lead {
             let target = Motion.settle(y, lead: lead)
             animator.run("scroll", duration: Motion.settleDuration(from: y, to: target, lead: lead), step: { [weak self] k in
@@ -548,7 +548,6 @@ final class EditionMotion {
     func touchedStory() {
         animator.cancel("scroll")
         if phase == .open { backReady = true }
-        scrollFrom = sy
     }
 
     private func backToEdition() {
@@ -769,21 +768,15 @@ final class EditionMotion {
 
     // MARK: - Photo stops and gallery mode (the owner, Dec. 5, 2026)
 
-    /// Reading on, the page's momentum lands where each photo's caption stops and pauses there for a second
-    /// (`pausedAt`). There, a pinch, or a tap on the photo anywhere, opens gallery mode (`gallery`): the text
-    /// goes, the photo can be zoomed and moved, and a small X brings the text back.
-    private(set) var pausedAt: Int?
+    /// Reading on, each photo's caption stops near the bottom of the screen and holds there while the story
+    /// keeps scrolling up past it, momentum and all (the owner, Dec. 6, 2026, feedback #33 and #34: before, the
+    /// page landed there and paused a second). While it holds, a pinch, or a tap on the photo anywhere, opens
+    /// gallery mode (`gallery`): the text goes, the photo can be zoomed and moved, and a small X brings the
+    /// text back.
     private(set) var gallery: Int?
     /// The photo in gallery mode: zoomed about the middle of the screen, then moved.
     var galleryZoom: Double = 1
     var galleryPan: CGSize = .zero
-    /// Where the reader's scroll started, the stop it's landing on, and the stops already rested at (until the
-    /// reader goes back up past them).
-    @ObservationIgnored private var scrollFrom: Double?
-    @ObservationIgnored private var landingAt: Int?
-    @ObservationIgnored private var usedStops: Set<Int> = []
-    @ObservationIgnored private var pauseID = 0
-
     /// Each photo's stop: the scroll position at which its caption lands.
     var photoStops: [Int: Double] {
         var out: [Int: Double] = [:]
@@ -794,49 +787,22 @@ final class EditionMotion {
         return out
     }
 
-    /// The photo whose stop the page is at (or near), if any.
+    /// The photo whose caption is held at its stop, if any: from a little before the page reaches the stop until
+    /// the next card comes up to the caption.
     var stopHere: Int? {
         guard story != nil, phase == .open else { return nil }
-        if let k = pausedAt { return k }
-        for (k, y) in photoStops where abs(sy - y) < 40 {
-            return k
+        for (k, y) in photoStops {
+            let gap: Double = layout.gaps[k].map { Double($0.height) } ?? 0
+            let caption: Double = layout.captions[k] ?? 80
+            let held: Double = max(40, gap - caption - Motion.captionFollow)
+            if sy > y - 40 && sy < y + held { return k }
         }
         return nil
-    }
-
-    /// Where a scroll the reader let go of should end (`target`, where its momentum would take it): at the
-    /// first photo stop it would carry the page onto or past, reading on. Nil: where it was going.
-    func landing(_ target: Double) -> Double? {
-        guard story != nil, phase == .open, !swiping, gallery == nil, let from = scrollFrom else { return nil }
-        guard target > from + 1 else { return nil }
-        var best: Int?
-        var bestY: Double = .infinity
-        for (k, y) in photoStops where y > from + 1 && y <= target + 0.5 && !usedStops.contains(k) && y < bestY {
-            best = k
-            bestY = y
-        }
-        guard let best else { return nil }
-        landingAt = best
-        return bestY
-    }
-
-    /// The page has come to rest at photo `k`'s stop: it holds there for a moment.
-    private func pause(at k: Int) {
-        usedStops.insert(k)
-        pauseID += 1
-        let id = pauseID
-        pausedAt = k
-        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.photoPauseSeconds) { [weak self] in
-            guard let self, self.pauseID == id else { return }
-            self.pausedAt = nil
-        }
     }
 
     /// Gallery mode for photo `k`: the text fades away and the photo can be zoomed and moved.
     func openGallery(_ k: Int) {
         guard let s = story, phase == .open, !swiping, gallery == nil, s.imgs.indices.contains(k) else { return }
-        pauseID += 1
-        pausedAt = nil
         galleryZoom = 1
         galleryPan = .zero
         withAnimation(.easeInOut(duration: 0.25)) {
@@ -855,7 +821,7 @@ final class EditionMotion {
     }
 
     /// Two fingers on the story (`StoryPinch`, over the text and gallery mode alike, so one pinch carries on
-    /// from one to the other). Where a photo's caption has landed and stuck, a pinch opens gallery mode and
+    /// from one to the other). Where a photo's caption is held at its stop, a pinch opens gallery mode and
     /// zooms the photo at once, no tap needed; scrolled past it, a tap on the photo opens it (the owner,
     /// Dec. 5, 2026). In gallery mode a pinch zooms.
     private(set) var pinching = false
@@ -945,25 +911,11 @@ final class EditionMotion {
         return min(hi, max(lo, move))
     }
 
-    /// A photo stop the reader went back up past can catch them again.
-    private func rearmStops(_ y: Double) {
-        guard !usedStops.isEmpty else { return }
-        let stops = photoStops
-        for k in usedStops {
-            if let at = stops[k], y < at - screen.height / 2 { usedStops.remove(k) }
-        }
-    }
-
     /// Forgets the photo stops and gallery mode (a new story, or none).
     private func resetPhotoStops() {
-        pauseID += 1
-        pausedAt = nil
         gallery = nil
         galleryZoom = 1
         galleryPan = .zero
-        scrollFrom = nil
-        landingAt = nil
-        usedStops = []
     }
 
     /// Read past the end of a story: on the edition at the next story (or its end), fading in from black. From

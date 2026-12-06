@@ -230,6 +230,28 @@ final class PhotoAnalysisTests: XCTestCase {
         XCTAssertEqual(back, full)
     }
 
+    // MARK: - The owner's notes on build 144 (feedback #32)
+
+    /// #32: small portraits put together in two level rows, too small for the grid rule: shown whole too. Not
+    /// faces of mixed sizes at different heights, as in a crowd.
+    func testSmallPortraitsInRowsAreShownWhole() {
+        let wall: [Face] = [Face(x: 0.18, y: 0.3, w: 0.045, h: 0.065, sharpness: 220),
+                            Face(x: 0.7, y: 0.29, w: 0.05, h: 0.07, sharpness: 230),
+                            Face(x: 0.12, y: 0.55, w: 0.038, h: 0.056, sharpness: 150),
+                            Face(x: 0.31, y: 0.54, w: 0.042, h: 0.06, sharpness: 205),
+                            Face(x: 0.83, y: 0.545, w: 0.043, h: 0.062, sharpness: 210)]
+        let p = PhotoAnalysis.analyze(photo(), Detections(faces: wall))
+        XCTAssertTrue(p.whole, p.why.joined(separator: " | "))
+        XCTAssertTrue(p.why.contains { $0.hasPrefix("5 faces in focus, of much the same size, in 2 level rows") },
+                      p.why.joined(separator: " | "))
+        let crowd: [Face] = [Face(x: 0.1, y: 0.3, w: 0.05, h: 0.07, sharpness: 220),
+                             Face(x: 0.3, y: 0.36, w: 0.045, h: 0.065, sharpness: 210),
+                             Face(x: 0.5, y: 0.6, w: 0.02, h: 0.03, sharpness: 200),
+                             Face(x: 0.7, y: 0.52, w: 0.048, h: 0.07, sharpness: 200),
+                             Face(x: 0.85, y: 0.62, w: 0.044, h: 0.064, sharpness: 215)]
+        XCTAssertFalse(PhotoAnalysis.analyze(photo(), Detections(faces: crowd)).whole)
+    }
+
     // MARK: - The owner's notes on build 140 (feedback #28)
 
     /// #28: big lettering in a photo with no one in it, from the text finder and the text reader: each line's

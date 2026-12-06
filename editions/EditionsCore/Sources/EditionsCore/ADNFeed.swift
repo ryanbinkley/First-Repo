@@ -329,7 +329,11 @@ public enum ADNFeed {
                 seen.insert(h)
                 let hit = all.first { trimmed($0.item.link) == h }
                 let (sec, sub) = sections(h + "/")
-                let title = hit.map { HTML.unescape($0.item.title) } ?? slugTitle(h)
+                // Not in today's feed: a title from its address, or else the link's own words in the story
+                // (feedback #31); with neither, it's left out.
+                var title: String = hit.map { HTML.unescape($0.item.title) } ?? slugTitle(h)
+                if title.isEmpty { title = linkWords(r.text) }
+                guard !title.isEmpty else { continue }
                 let date = Pattern.date.firstMatch(h + "/").flatMap { ((h + "/") as NSString).group($0, 1) } ?? ""
                 linked.append((Related.Item(title: title, meta: meta(h + "/"), href: hit?.item.link ?? h + "/", why: "link",
                                             id: hit?.item.link ?? ""),
@@ -383,15 +387,27 @@ public enum ADNFeed {
     static let contractions = ["heres": "here's", "whats": "what's", "dont": "don't", "cant": "can't", "wont": "won't",
                                "isnt": "isn't", "doesnt": "doesn't", "theyre": "they're", "youre": "you're"]
 
-    /// A readable title from a story's address, for links to stories the app doesn't have.
+    /// A readable title from a story's address, for links to stories the app doesn't have: its slug, which
+    /// follows the date on today's adn.com (/section/2026/12/03/the-slug/) and comes before it on the old site
+    /// (/section/article/the-slug/2013/03/14/, feedback #31). The section (the path's first part, which can have
+    /// a hyphen too) is never the slug. Empty if the address has no slug.
     static func slugTitle(_ url: String) -> String {
-        let slug = url.split(separator: "/").last.map(String.init) ?? ""
+        let path: String = URL(string: url)?.path ?? url
+        let parts: [String] = path.split(separator: "/").dropFirst().map(String.init)
+        guard let slug = parts.last(where: { $0.contains("-") && $0.contains(where: \.isLetter) }) else { return "" }
         return slug.split(separator: "-").enumerated().map { (i, part) -> String in
             let w = contractions[String(part)] ?? String(part)
             if acronyms.contains(w) { return w.uppercased() }
             if proper.contains(w) || i == 0 { return w.prefix(1).uppercased() + w.dropFirst() }
             return w
         }.joined(separator: " ")
+    }
+
+    /// A link's words in the story, as a title: three words or more, the first capitalized; else empty.
+    static func linkWords(_ text: String) -> String {
+        let t: String = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        guard t.split(separator: " ").count >= 3 else { return "" }
+        return t.prefix(1).uppercased() + t.dropFirst()
     }
 
     // MARK: - Runs

@@ -152,8 +152,8 @@ final class ScreenshotTests: XCTestCase {
         snap("12-more-of-today")
     }
 
-    /// Reading on, the page lands where a photo's caption stops; a tap on the photo there opens gallery mode,
-    /// and its X brings the text back.
+    /// Reading on to where a photo's caption is held, a tap on the photo opens gallery mode, and its X brings
+    /// the text back.
     func testGalleryMode() throws {
         let app = launch()
         landAtAPhotoStop(app)
@@ -168,7 +168,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(waitGone(close, timeout: 5), "The X didn't close gallery mode. \(describe(app))")
     }
 
-    /// Where a photo's caption has landed and stuck, a pinch opens gallery mode at once and zooms the photo:
+    /// Where a photo's caption is held at its stop, a pinch opens gallery mode at once and zooms the photo:
     /// no tap needed (the owner, Dec. 5, 2026).
     func testPinchAtAPhotoStop() throws {
         let app = launch()
@@ -184,7 +184,9 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(waitGone(close, timeout: 5), "The X didn't close gallery mode. \(describe(app))")
     }
 
-    /// Opens the first story and reads on until the page lands where a photo's caption stops.
+    /// Opens the first story and reads on, a little at a time, until a photo's caption is held at its stop near
+    /// the bottom of the screen. The page no longer lands there (feedback #33, #34), so each drag holds still
+    /// before letting go, which leaves no momentum, and is shorter than the stretch the caption holds for.
     @discardableResult
     private func landAtAPhotoStop(_ app: XCUIApplication) -> XCUIElement {
         sleep(1)
@@ -194,15 +196,17 @@ final class ScreenshotTests: XCTestCase {
         sleep(1)
         let state = app.staticTexts["motion-state"]
         var stopped = false
-        for _ in 0..<6 {
-            app.swipeUp(velocity: .fast)
-            sleep(2)
+        for _ in 0..<40 {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.54))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
+            usleep(400_000)
             if state.exists, !state.label.contains("photo stop -") {
                 stopped = true
                 break
             }
         }
-        XCTAssertTrue(stopped, "Reading on didn't land at a photo's stop. \(describe(app))")
+        XCTAssertTrue(stopped, "Reading on didn't reach a photo's stop. \(describe(app))")
         return state
     }
 

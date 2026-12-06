@@ -182,15 +182,13 @@ public enum Motion {
     public static let captionStopAbove: Double = 110
     /// The caption starts to fade as the next card comes within this of it.
     public static let captionFadeFrom: Double = 22
-    /// How long reading on pauses where a photo's caption stops: the moment to open the photo (gallery mode).
-    public static let photoPauseSeconds: Double = 1.0
     /// How far the photo can be zoomed out (to see all of it) and in, in gallery mode.
     public static let galleryZoomMin: Double = 0.4
     public static let galleryZoomMax: Double = 5
 
     /// The scroll position at which a photo's caption lands in its spot: rising `captionFollow` behind the
-    /// card above, its bottom reaches `captionStopAbove` over the bottom of the screen. Reading on, the page's
-    /// momentum lands here and pauses. `gapTop` is the photo's gap in the column, as the cards are reported.
+    /// card above, its bottom reaches `captionStopAbove` over the bottom of the screen, and holds there as the
+    /// story scrolls on (feedback #33, #34). `gapTop` is the photo's gap in the column, as the cards are reported.
     public static func photoStop(gapTop: Double, captionHeight: Double, on screen: ScreenSize) -> Double {
         gapTop - (screen.height - captionStopAbove - captionHeight - captionFollow)
     }

@@ -153,13 +153,12 @@ private struct StoryScroll: View {
         let open = motion.phase == .open
         // In gallery mode the text is gone and the photo takes the touches.
         let reading = open && motion.gallery == nil
-        let held = motion.resting || motion.swiping || motion.pausedAt != nil || motion.gallery != nil
+        let held = motion.resting || motion.swiping || motion.gallery != nil
         ScrollView {
             StoryColumn(story: story, screen: screen, leadSpace: motion.leadSpace)
                 .equatable()
         }
         .scrollPosition($motion.position)
-        .scrollTargetBehavior(PhotoStops(motion: motion))
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
         .scrollDisabled(held)
@@ -215,18 +214,6 @@ private struct StoryWindow: View {
             .offset(x: w.x, y: w.y)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-        }
-    }
-}
-
-/// Reading on, a scroll the reader lets go of lands where the next photo's caption stops, rather than running
-/// on past it (the owner, Dec. 5, 2026): the momentum comes to rest there, and the page pauses a second.
-struct PhotoStops: ScrollTargetBehavior {
-    let motion: EditionMotion
-
-    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        if let y = motion.landing(Double(target.rect.minY)) {
-            target.rect.origin.y = CGFloat(y)
         }
     }
 }

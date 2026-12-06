@@ -34,6 +34,14 @@ final class Animator: NSObject {
 
     func isRunning(_ key: String) -> Bool { moves[key] != nil }
 
+    /// Ends the move under `key` at once where it was going (its last step, then its `done`), if one is running.
+    func finish(_ key: String) {
+        guard let move = moves[key] else { return }
+        moves[key] = nil
+        move.step(1)
+        move.done?()
+    }
+
     @objc private func tick(_ link: CADisplayLink) {
         let now = link.timestamp
         for key in Array(moves.keys) {

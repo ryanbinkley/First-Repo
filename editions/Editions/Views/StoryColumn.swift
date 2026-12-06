@@ -247,8 +247,8 @@ private struct Passage: View {
 /// A photo's gap: the photo shows on its own, its caption on a dark glass card. The caption rises with the card
 /// above, `Motion.captionFollow` points behind it, then stops with its bottom `Motion.captionStopAbove` points
 /// above the bottom of the screen. It starts to fade as the next card's top comes within `fadeFrom` points of
-/// it, and is gone once that card covers two-thirds of it (rounds 20 and 27). Reading on, the page lands where
-/// the caption stops and pauses there; a tap on the photo opens gallery mode (the owner, Dec. 5, 2026).
+/// it, and is gone once that card covers two-thirds of it (rounds 20 and 27). The story scrolls on while the
+/// caption holds (feedback #33, #34); a tap on the photo opens gallery mode (the owner, Dec. 5, 2026).
 private struct PhotoGap: View {
     @Environment(EditionMotion.self) private var motion
     let index: Int

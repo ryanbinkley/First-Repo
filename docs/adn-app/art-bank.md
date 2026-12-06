@@ -39,6 +39,8 @@ The owner, Dec. 6, 2026:
   less in the middle of the open space."
 - **What the owner's framings taught the automatic framing:** zoom out rather than fill the screen, with the
   subject whole and above the card and some setting around it (`design-log.md`, Dec. 6).
+- **The same framing can be set by hand anywhere:** in a feedback note now, by editors as stories are published
+  later (`framing-by-hand.md`).
 - **A photo can stand in for several subjects.** Each has its main subject (police, courts, wildlife,
   winter...) and any number of other subjects or keywords, so one photo of a snowy road can serve both
   winter weather and traffic stories.

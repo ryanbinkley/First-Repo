@@ -37,6 +37,11 @@ struct StoryLayer: View {
             .gesture(StoryPinch(began: { motion.pinchBegan() },
                                 changed: { scale in motion.pinchChanged(scale) },
                                 ended: { motion.pinchEnded() }))
+            // Fading away over the edition after a sideways swipe, the layer fades as one picture. Without the
+            // group each part faded on its own: halfway, the story's dark layers showed through the incoming
+            // card, greying it, and the last story's photo through the incoming one, a blink (the owner,
+            // Dec. 6, 2026). The edition under it already shows the same photo and card.
+            .compositingGroup()
             .opacity(handoff ? 0 : 1)
             .animation(.easeInOut(duration: Motion.handoffSeconds), value: handoff)
             .allowsHitTesting(!handoff)

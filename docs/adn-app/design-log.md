@@ -165,6 +165,7 @@ A running record of the owner's reactions and observations, so the pieces can be
   - #32: a plaque of small portraits in two level rows was cropped like a group photo. Done: several faces in focus, of much the same size, in level rows of two or more (portraits put together, or people posed in rows) are shown whole, on the edition too, since there's no one main person to crop to.
   - #31: links in The Rabbit Hole to older adn.com stories had no title: their addresses put the date after the headline's words, where the app didn't look. Done: the headline's words are found wherever they are in the address; failing that, the link's own words (three or more) are its title.
   - #30: a framing the owner liked (a wide scene kept broad, centered where the eye goes). Kept as a test.
+- **The blink after a swipe** (Dec. 6, 2026, a screen recording on build 146): swiping from a story to the next, the picture blinked as the reader landed on the edition. Frame by frame: the story layer, fading away over the edition, faded each of its parts on its own, so halfway its dark layers greyed the incoming card and the last story's photo showed through the new one. Done: the story layer fades as one picture, over an edition that already shows the same photo and card. The recording also showed reading on pausing at a caption's stop; that's the landing and pause taken out for feedback #33 and #34 (build 149).
 
 ## What the owner liked
 

@@ -3,6 +3,9 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 6, 2026 (no blink after a swipe)**: swiping from a story to the next one, the story fades
+  away over the edition as one picture. Before, each of its parts faded on its own, so halfway the incoming
+  card greyed and the last story's photo showed through the new one for a moment.
 - **0.1, Dec. 6, 2026 (notes on build 144)**: from notes #31–#35. Reading on no longer lands and pauses at
   each photo: the story keeps scrolling, momentum and all, while the photo's caption holds near the bottom of
   the screen; a tap on the photo, or a pinch while the caption holds, still opens gallery mode. A swipe to the

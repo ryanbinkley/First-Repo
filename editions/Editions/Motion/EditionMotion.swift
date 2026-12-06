@@ -683,7 +683,7 @@ final class EditionMotion {
         if let ax = p.anchorX, let ay = p.anchorY {
             out.append(.init(key: "Subject at", value: "x \(Self.f2(ax)), y \(Self.f2(ay)), solo \(p.solo)"))
         }
-        let how: String = f.fillsScreen ? "fills the screen" : "over a blurred copy"
+        let how: String = f.fillsScreen ? "fills the screen" : f.whole ? "on black" : "over a blurred copy"
         let framing: String = "scale \(Self.f3(f.scale)), at \(Int(f.x)), \(Int(f.y)), \(Int(f.width)) x \(Int(f.height)), \(how)"
         out.append(.init(key: "Framing", value: framing))
         // The photo on screen: its frame, scaled about its middle and moved by the drift, then gallery mode's

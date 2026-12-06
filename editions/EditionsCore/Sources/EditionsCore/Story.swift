@@ -142,6 +142,9 @@ public struct Photo: Codable, Hashable, Sendable {
     /// The people's heads, which the screen's sides mustn't cut in half (the owner, Dec. 5, 2026): each from
     /// left to right, as fractions of the width, one after the other ([x0, x1, x0, x1, …]).
     public var heads: [Double]
+    /// Big lettering, which the screen's sides mustn't cut in the middle of a word (feedback #28): each line
+    /// from left to right, as fractions of the width ([x0, x1, x0, x1, …]).
+    public var letters: [Double]
     /// No photo break in the story for it: a stock image (iStock and the like), or one with nothing in it to frame.
     public var abstract: Bool
     /// The picture inside plain bars that are part of the file (a photo padded to another shape, feedback
@@ -159,7 +162,7 @@ public struct Photo: Codable, Hashable, Sendable {
                 groupWidth: Double = 0, solo: Bool = false, caption: String = "", credit: String = "", at: Int = 0,
                 why: [String] = [], whole: Bool = false, keep: [Double] = [], keepLabel: String = "",
                 heads: [Double] = [], abstract: Bool = false, content: [Double] = [], cell: [Double] = [],
-                cellRegion: [Double] = []) {
+                cellRegion: [Double] = [], letters: [Double] = []) {
         self.src = src
         self.width = width
         self.height = height
@@ -184,6 +187,7 @@ public struct Photo: Codable, Hashable, Sendable {
         self.content = content
         self.cell = cell
         self.cellRegion = cellRegion
+        self.letters = letters
     }
 
     /// What to keep whole, if there's anything.
@@ -206,8 +210,13 @@ public struct Photo: Codable, Hashable, Sendable {
     public var keepWhat: String { keepLabel.isEmpty ? "the subject" : keepLabel }
 
     /// The heads, as left and right edges.
-    public var headSpans: [(x0: Double, x1: Double)] {
-        stride(from: 0, to: heads.count - 1, by: 2).map { (heads[$0], heads[$0 + 1]) }
+    public var headSpans: [(x0: Double, x1: Double)] { Photo.spans(heads) }
+
+    /// The lines of big lettering, as left and right edges.
+    public var letterSpans: [(x0: Double, x1: Double)] { Photo.spans(letters) }
+
+    static func spans(_ a: [Double]) -> [(x0: Double, x1: Double)] {
+        stride(from: 0, to: a.count - 1, by: 2).map { (a[$0], a[$0 + 1]) }
     }
 
     /// The region of interest, or the middle 70% of the photo when there isn't a usable one.
@@ -218,7 +227,7 @@ public struct Photo: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case src, width = "w", height = "h", kind, roi, fill, anchorX = "ax", anchorY = "ay",
              mainX = "mx", mainY = "my", groupWidth = "gw", solo, caption = "cap", credit, at, why, whole, keep,
-             keepLabel, heads, abstract, content, cell, cellRegion
+             keepLabel, heads, abstract, content, cell, cellRegion, letters
     }
 
     public init(from decoder: Decoder) throws {
@@ -247,6 +256,7 @@ public struct Photo: Codable, Hashable, Sendable {
         content = try c.decodeIfPresent([Double].self, forKey: .content) ?? []
         cell = try c.decodeIfPresent([Double].self, forKey: .cell) ?? []
         cellRegion = try c.decodeIfPresent([Double].self, forKey: .cellRegion) ?? []
+        letters = try c.decodeIfPresent([Double].self, forKey: .letters) ?? []
     }
 }
 

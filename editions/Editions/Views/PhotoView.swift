@@ -53,7 +53,8 @@ struct PhotoView: View {
         .accessibilityHidden(photo?.caption.isEmpty ?? true)
     }
 
-    /// The photo in one framing: over a blurred, darkened copy of itself when it doesn't fill the screen.
+    /// The photo in one framing: over a blurred, darkened copy of itself when it doesn't fill the screen. A map,
+    /// chart, diagram or grid shown whole is on black instead, its edges as they are (feedback #24).
     private func layer(_ photo: Photo, _ frame: PhotoFrame, pose: Motion.Pose) -> some View {
         let midX: Double = screen.width / 2, midY: Double = screen.height / 2
         let x: Double = midX + (frame.x + frame.width / 2 + pose.x - midX) * zoom + Double(pan.width) - frame.width / 2
@@ -61,7 +62,7 @@ struct PhotoView: View {
         // The blurred copy covers the screen.
         let cover: Double = max(screen.width / max(1, frame.width), screen.height / max(1, frame.height))
         return ZStack(alignment: .topLeading) {
-            if !frame.fillsScreen {
+            if !frame.fillsScreen && !frame.whole {
                 CroppedPicture(photo: photo, crop: frame.crop, width: frame.width * cover, height: frame.height * cover)
                     .frame(width: screen.width, height: screen.height)
                     .clipped()
@@ -71,7 +72,7 @@ struct PhotoView: View {
             CroppedPicture(photo: photo, crop: frame.crop, width: frame.width, height: frame.height)
                 .mask {
                     // In gallery mode the photo's edges show as they are.
-                    if frame.fillsScreen || gallery {
+                    if frame.fillsScreen || gallery || frame.whole {
                         Rectangle()
                     } else {
                         EdgeFade(height: frame.height)

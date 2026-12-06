@@ -30,7 +30,7 @@ final class PhotoLab {
     @ObservationIgnored private var running = false
 
     /// Bump when what Vision is asked changes, so photos are analyzed again.
-    private static let version = 3
+    private static let version = 4
 
     /// The photo with what the analysis found, or as it came until the analysis is done.
     func photo(_ p: Photo) -> Photo {
@@ -183,6 +183,19 @@ final class PhotoLab {
         let text = VNDetectTextRectanglesRequest()
         if (try? handler.perform([text])) != nil {
             out.text = (text.results ?? []).map { thing($0.boundingBox, $0.confidence) }
+        }
+        // With large text, Vision's text reader too: it finds big display type that the text finder can miss,
+        // so the framing doesn't cut it in the middle of a word (feedback #28).
+        // Only then: reading is slower than finding.
+        let big: Double = AnalysisSettings.standard.letterHeight
+        if out.text.contains(where: { $0.h >= big }) {
+            let reader = VNRecognizeTextRequest()
+            reader.recognitionLevel = .accurate
+            reader.usesLanguageCorrection = false
+            reader.minimumTextHeight = Float(big * 0.6)
+            if (try? handler.perform([reader])) != nil {
+                out.lines = (reader.results ?? []).map { thing($0.boundingBox, $0.confidence) }
+            }
         }
         return out
     }

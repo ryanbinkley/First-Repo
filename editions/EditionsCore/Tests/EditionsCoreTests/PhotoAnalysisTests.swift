@@ -230,6 +230,28 @@ final class PhotoAnalysisTests: XCTestCase {
         XCTAssertEqual(back, full)
     }
 
+    // MARK: - The owner's notes on build 140 (feedback #28)
+
+    /// #28: big lettering in a photo with no one in it, from the text finder and the text reader: each line's
+    /// left and right, for the framing not to cut. Not small text, and not in a photo of a person.
+    func testBigLetteringIsFound() {
+        let found = Thing(x: 0.3, y: 0.25, w: 0.47, h: 0.11)
+        let read = Thing(x: 0.35, y: 0.3, w: 0.62, h: 0.28)
+        let small = Thing(x: 0.05, y: 0.6, w: 0.1, h: 0.03)
+        let p = PhotoAnalysis.analyze(photo(), Detections(text: [found, small], lines: [read]))
+        let expected: [Double] = [0.3, 0.77, 0.35, 0.97]
+        XCTAssertEqual(p.letters.count, 4)
+        for (a, b) in zip(p.letters, expected) { XCTAssertEqual(a, b, accuracy: 1e-9) }
+        XCTAssertTrue(p.why.contains { $0.hasPrefix("lettering (2 lines, x 0.30–0.97)") }, p.why.joined(separator: " | "))
+        XCTAssertFalse(p.whole)
+        let face = Face(x: 0.45, y: 0.2, w: 0.1, h: 0.15)
+        let person = PhotoAnalysis.analyze(photo(), Detections(faces: [face], text: [found], lines: [read]))
+        XCTAssertEqual(person.letters, [])
+        // Notes from builds before the text reader still read.
+        let old = try? JSONDecoder().decode(Detections.self, from: Data(#"{"faces":[],"text":[]}"#.utf8))
+        XCTAssertEqual(old?.lines, [])
+    }
+
     // MARK: - The owner's notes on build 137 (feedback #9, #12, #13, #15, #16, #17)
 
     /// #12: no one in focus, but the caption says its subject is at right: the person farthest right.

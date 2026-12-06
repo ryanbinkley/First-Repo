@@ -3,6 +3,13 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 6, 2026 (notes on build 140)**: from notes #24, #28 and #29. Maps, charts, diagrams and grids
+  shown whole are on black, with no blurred copy around them and their edges as they are. Big lettering isn't
+  cut in the middle of a word by the screen's sides: each line is all on the screen or all off it, and if it
+  can't be, the photo is shown smaller so all of it can be read; the phone now also reads lettering with
+  Vision's text reader, which finds display type the text finder can miss. On the edition, a photo shown from
+  above the window to below the card is placed so what it's about is above the card, and it moves to its
+  place in the story as the story opens. Photos analyzed by earlier builds are analyzed again.
 - **0.1, Dec. 6, 2026 (writers' bios)**: the author card at a story's end shows a staff writer's bio and
   headshot (in a circle beside the name) and links to their author page. The feeds have only the names, so the
   phone reads the story's page on adn.com the first time it sees a writer, keeps what it finds, and checks

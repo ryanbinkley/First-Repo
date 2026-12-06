@@ -145,12 +145,18 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **Cropping** (Dec. 6, 2026, feedback #9 and #11): on #11's white bars, asked whether to trim bars that are part of the photo's file, the owner: "Yes in that rare case." On #9's grid of portraits: "What I was envisioning was that the edition photo was cropped, so that only one face was in it, then zoomed up. Then when the story card covers it, it's subtly faded (in the background) to the un-cropped, un-zoomed version."
   - Done: the phone finds plain bars (one flat colour from end to end, the same on both sides, at the left and right or the top and bottom) and, in a photo of pictures put side by side, the picture each face is in (bounded by the seams between them, a gutter left out, or halfway to the next face). A grid's edition photo is the main person's picture alone, framed on their head and shoulders; it fades to the whole grid as the first card scrolls up, done by the photo's break. Bars are left out wherever the photo shows.
 - **More from build 140** (Dec. 6, 2026, feedback #19–#22):
-  - "Here's another example of a stock photo we don't need a break for." and "Another stock image, we don't need a story break for it." Done: an image credited to iStock (Shutterstock, Adobe Stock…) gets no photo break whatever is in it; one credited only to Getty Images, which also sends news photos, loses its break only with nothing in it.
-  - On a hockey photo: "This is a rough one because there are two people celebrating. The caption references the hockey player who's celebrating. He should be the focus." The phone found only a fan behind the glass, badly blurred, not the player; keeping the fan whole pulled the framing off the player. Done: a person whose face is badly blurred is in the background and isn't kept whole, so the framing goes where the eye goes, near the player.
-  - "Good framing here. Could be slightly more to the left, but it's good." The screen's side would have cut a head behind the player; it was pushed off, a little nearer than showing it. Done: showing a cut head is preferred unless it's half as far again.
+  - #19 and #22, stock images that need no photo break. Done: an image credited to iStock (Shutterstock, Adobe Stock…) gets no photo break whatever is in it; one credited only to Getty Images, which also sends news photos, loses its break only with nothing in it.
+  - #21, the caption's subject not the focus: the phone found only a badly blurred person in the background, not the subject, and keeping that person whole pulled the framing away. Done: a person whose face is badly blurred is in the background and isn't kept whole, so the framing goes where the eye goes.
+  - #20, good framing that could sit a little to one side: the screen's side would have cut a head behind the subject; it was pushed off, a little nearer than showing it. Done: showing a cut head is preferred unless it's half as far again.
 - **The editors' order** (Dec. 6, 2026): ADN set up feeds for the app: the homepage's stories in the editors' order (refreshed every 3 minutes), a feed per section going back about a month, and read-only access to the content API. Asked whether the morning edition should follow the homepage, the owner: "This is an interesting question and the answer is more complex. We will probably need an onboarding engine and ask users their preferences. We'll also gather data on their usage and use that to tune it as well. We'll also layer in editors preference based on the home page. We'll have to build that as a v2 feature. For now for testing let's use the editors order."
   - Done: the morning edition is the homepage's first 8 stories with a photo, in the editors' order; More of Today is the rest of the homepage, in the same order. When the homepage feed doesn't answer, the app reads adn.com's latest stories, Anchorage first, as before.
   - v2: the order for each reader comes from onboarding (their preferences), what they read (tuned over time) and the editors' homepage choices, layered together.
+- **Notes on build 140** (Dec. 6, 2026, feedback #24–#29):
+  - #24: a grid shown whole sat over its blurred copy. Done: anything shown whole (maps, charts, diagrams, grids) is on black, its edges as they are.
+  - #25: a sliver of a padding bar showed. The bar trimming from #11 (build 144) finds both bars of that photo and frames the picture inside.
+  - #28: the screen's side cut a word of big lettering in the middle; either leave the lettering out or show all of it. Done: big lettering is all on the screen or all off it; if it can't be, the photo is shown smaller so all of it can be read. The text finder had found only one of two lines, so the phone also reads lettering with Vision's text reader when there's large text.
+  - #29: the subject sat under the edition's card. Done: on the edition, a photo shown from above the window to below the card is placed so what it's about is in the space above the card; it moves to its place in the story as the story opens.
+  - #26 and #27: framings the owner liked. Kept as tests.
 - **Writers' bios** (Dec. 6, 2026): asked how the mockup had bios, the owner: "Bios don't change often, we only have them for our own staff. Could the we just get them from the website or somewhere else and just keep track of them if they change (if we hire a new writer?)"
   - Done: the feeds give only the byline's names, but each story's page on adn.com carries its writers' bios, headshots and author pages. The first time the phone sees a staff writer it doesn't know, it reads that story's page once and keeps what it finds; each writer is checked again after a month, so a changed bio shows within a month and a new hire from their first story. Writers with no bio there (contributors) are remembered too, so they aren't looked up again and again. Wire stories, which name their news organization, aren't looked up. The author card shows the headshot in a circle beside the name, as in the mockup.
 
@@ -166,8 +172,8 @@ A running record of the owner's reactions and observations, so the pieces can be
 - The **folded notes with the blur halfway down the card** (Dec. 3, round 8): "the best version of the folded notes."
 - **Story mode's scrolling** (round 9): cards, photo gaps, caption cards and the photo dissolves worked as described.
 - **The folding** (round 16): "I love the folding," though the animation is a bit much.
-- A photo framed with the main animal in the middle, where the eye goes (Dec. 5, 2026, feedback #7): "Great framing here." Kept as a test.
-- Framings on build 137 (feedback #10, #13, #16): a portrait kept whole between the screen's sides ("Great framing here"), a close-up centered on the speaker's face ("Good framing here"), and a building made the focus and kept whole ("Great framing"). Kept as tests.
+- A photo framed with the main animal in the middle, where the eye goes (Dec. 5, 2026, feedback #7). Kept as a test.
+- Framings on build 137 (feedback #10, #13, #16): a portrait kept whole between the screen's sides, a close-up centered on the speaker's face, and a building made the focus and kept whole. Kept as tests.
 
 ## What the owner rejected, and why
 
@@ -343,6 +349,7 @@ A running record of the owner's reactions and observations, so the pieces can be
 - Dec. 6: the editions follow adn.com's homepage, in the editors' order (for testing; v2 orders them for each reader).
 - Dec. 6, cropping: a grid of portraits shows the main person's own picture on the edition and fades to the whole grid in the story; plain bars in a photo's file are left out (feedback #9, #11).
 - Dec. 6: staff writers' bios and headshots on the author card, learned from adn.com's story pages and rechecked monthly.
+- Dec. 6, notes on build 140: graphics shown whole on black; big lettering not cut mid-word; on the edition, the subject above the card (feedback #24, #28, #29).
 
 ## Open questions
 

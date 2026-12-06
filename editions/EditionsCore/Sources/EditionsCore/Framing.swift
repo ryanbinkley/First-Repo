@@ -64,6 +64,9 @@ public struct PhotoFrame: Hashable, Sendable {
     /// photo; empty for all of it): the picture inside plain bars (feedback #11), or one portrait of a grid on
     /// the edition (feedback #9). The frame's size and position are that part's.
     public var crop: [Double] = []
+    /// Shown whole, a map, chart, diagram or grid: on black, with no blurred copy around it and its edges as
+    /// they are, not faded (the owner, Dec. 6, 2026, feedback #24).
+    public var whole: Bool = false
 
     /// The frame `share` of the way from where it is on the edition (0) to where it is in a story (1).
     public func placed(storyShare share: Double) -> PhotoFrame {
@@ -83,7 +86,20 @@ public enum Framing {
     public static func frame(_ photo: Photo, on screen: ScreenSize) -> PhotoFrame {
         let a = frame(photo, on: screen, layout: .edition(screen))
         let b = frame(photo, on: screen, layout: .story(screen))
-        return b.scale > a.scale ? b : a
+        return b.scale > a.scale ? onEdition(b, photo, on: screen) : a
+    }
+
+    /// The story's framing (it zooms in more) as the edition shows it: placed for the edition's own window, so
+    /// what the photo is about is in the space above the edition's card, not under it (the owner, Dec. 6, 2026,
+    /// feedback #29). As the story opens it moves to its place there. Only for a photo that doesn't fill the screen: one that fills it is where it is in the
+    /// story.
+    static func onEdition(_ b: PhotoFrame, _ photo: Photo, on screen: ScreenSize) -> PhotoFrame {
+        guard !b.fillsScreen else { return b }
+        var none: [String]? = nil
+        let e = frame(photo, on: screen, layout: .edition(screen), scale: b.scale, explaining: &none)
+        var f = b
+        f.y = e.y
+        return f
     }
 
     /// The edition's own framing, for a grid of portraits: the main person's picture alone, cropped from the
@@ -120,6 +136,7 @@ public enum Framing {
         p.keep = []
         p.keepLabel = ""
         p.heads = []
+        p.letters = []
         return p
     }
 
@@ -148,6 +165,11 @@ public enum Framing {
             heads += [x(h.x0), x(h.x1)]
         }
         p.heads = heads
+        var letters: [Double] = []
+        for t in photo.letterSpans where t.x1 > c.x0 && t.x0 < c.x1 {
+            letters += [x(t.x0), x(t.x1)]
+        }
+        p.letters = letters
         p.content = []
         p.cell = []
         p.cellRegion = []
@@ -168,7 +190,13 @@ public enum Framing {
         let edition = frame(photo, on: screen, layout: .edition(screen), why: &a)
         let story = frame(photo, on: screen, layout: .story(screen), why: &b)
         if story.scale > edition.scale {
-            return ["the story's framing (it zooms in more than the edition's, so opening the story never zooms)"] + b
+            var lines: [String] = ["the story's framing (it zooms in more than the edition's, so opening the story never zooms)"] + b
+            let shown = onEdition(story, photo, on: screen)
+            if abs(shown.y - story.y) > 0.5 {
+                lines.append("on the edition, placed so what it's about is above the card (\(Int(shown.y.rounded())) from the top, "
+                             + "\(Int(story.y.rounded())) in the story); it moves there as the story opens")
+            }
+            return lines
         }
         return ["the edition's framing (it zooms in at least as much as the story's)"] + a
     }
@@ -192,13 +220,14 @@ public enum Framing {
         return p
     }
 
-    /// The framing, and with `why` not nil, the reasons for it.
-    static func frame(_ photo: Photo, on screen: ScreenSize, layout: FrameLayout,
+    /// The framing, and with `why` not nil, the reasons for it. With `forced`, at that scale (the story's,
+    /// placed for the edition).
+    static func frame(_ photo: Photo, on screen: ScreenSize, layout: FrameLayout, scale forced: Double? = nil,
                       explaining why: inout [String]?) -> PhotoFrame {
         // Plain bars that are part of the file are left out: the picture inside them is framed as the photo.
         if let c = photo.contentBox {
             why?.append("the plain bars along its sides are left out; the picture inside them is framed")
-            var f = frame(cropped(photo, to: c), on: screen, layout: layout, explaining: &why)
+            var f = frame(cropped(photo, to: c), on: screen, layout: layout, scale: forced, explaining: &why)
             f.crop = photo.content
             return f
         }
@@ -234,7 +263,8 @@ public enum Framing {
         }
         // People and animals are never cut in two by the screen's sides (the owner, Dec. 5, 2026): if they
         // don't fit side by side, the photo is shown smaller, down to its whole width.
-        let keep = photo.keepBox
+        var keep = photo.keepBox
+        var keepWhat: String = photo.keepWhat
         let margin: Double = 8
         if let k = keep, !photo.whole {
             let need = (k.x1 - k.x0) * w
@@ -246,9 +276,26 @@ public enum Framing {
                 }
             }
         }
+        // Big lettering isn't cut in the middle of a word by the screen's sides (the owner, Dec. 6, 2026,
+        // feedback #28): each line is on the screen or off it. If no place does that at this size, the photo is
+        // shown smaller, down to its whole width, so all of the lettering can be read.
+        let letters: [(x0: Double, x1: Double)] = photo.whole || keep != nil ? [] : photo.letterSpans
+        if !letters.isEmpty, w * s > W + 0.5, !uncut(letters, w * s, W) {
+            let x0: Double = letters.map { $0.x0 }.min() ?? 0, x1: Double = letters.map { $0.x1 }.max() ?? 1
+            let fit = max(sWhole, (W - 2 * margin) / max(1, (x1 - x0) * w))
+            if fit < s {
+                why?.append("smaller, so the screen's sides don't cut the lettering (\(Int((fit / s * 100).rounded()))% of the size)")
+                s = fit
+            }
+            keep = (x0: x0, y0: 0, x1: x1, y1: 1)
+            keepWhat = "the lettering"
+        }
+        if let forced { s = forced }
         let dw = w * s, dh = h * s
         let full = dh >= H - 0.5 && dw >= W - 0.5
-        let heads = photo.headSpans
+        let people = photo.headSpans
+        // Heads and lines of lettering: on the screen or off it, never cut by its sides.
+        let heads: [(x0: Double, x1: Double)] = people + letters
         // Center the subject, not the box around it: one person's face goes in the middle; a group's middle
         // if the group fits on the screen, else its main person. Scenes center where the eye goes.
         var cx = (r.x0 + r.x1) / 2
@@ -286,15 +333,15 @@ public enum Framing {
                 keepHi = middle
             }
             let moved = clamp(clamp(ox, keepLo, keepHi), W - dw, 0)
-            if abs(moved - ox) > 0.5 { why?.append("moved to keep \(photo.keepWhat) on the screen") }
+            if abs(moved - ox) > 0.5 { why?.append("moved to keep \(keepWhat) on the screen") }
             ox = moved
         }
         // No one's head cut in half by the screen's sides (the owner, Dec. 5, 2026, feedback #9): each head is
         // on the screen or off it. If one is cut, the nearest place where none is and the head it's centered
         // on is still on the screen; one that shows the cut heads is preferred to one that pushes them off,
-        // unless it's half as far again (feedback #20: "could be slightly more to the left").
+        // unless it's half as far again (feedback #20).
         if dw > W, !heads.isEmpty, cutsHead(ox, heads, dw, W) {
-            let centered = heads.first { $0.x0 <= cx && cx <= $0.x1 }
+            let centered = people.first { $0.x0 <= cx && cx <= $0.x1 }
             let cut: [(x0: Double, x1: Double)] = heads.filter { cutsHead(ox, [$0], dw, W) }
             var best: Double?
             var bestCost: Double = .infinity
@@ -314,11 +361,13 @@ public enum Framing {
                     }
                 }
             }
+            let what: String = cutsHead(ox, people, dw, W) ? "no one's head is" : "the lettering isn't"
             if let b = best {
-                why?.append("moved so no one's head is cut by the side of the screen")
+                why?.append("moved so \(what) cut by the side of the screen")
                 ox = b
             } else {
-                why?.append("a head is cut by the side of the screen wherever the photo goes")
+                why?.append(what == "no one's head is" ? "a head is cut by the side of the screen wherever the photo goes"
+                            : "the lettering is cut by the side of the screen wherever the photo goes")
             }
         }
         var oy = (wy0 + wy1) / 2 - (r.y0 + r.y1) / 2 * dh
@@ -368,7 +417,16 @@ public enum Framing {
             driftXMin: xMin, driftXMax: xMax,
             driftYMin: full ? max(H - dh - oy, -slackY) : (photo.whole ? 0 : -slackY),
             driftYMax: full ? min(-oy, slackY) : (photo.whole ? 0 : slackY),
-            storyY: storyY)
+            storyY: storyY, whole: photo.whole)
+    }
+
+    /// Whether some place for the photo's left edge (from `W - dw` to 0) has every span on the screen or off it.
+    static func uncut(_ spans: [(x0: Double, x1: Double)], _ dw: Double, _ W: Double) -> Bool {
+        var places: [Double] = [0, W - dw]
+        for t in spans {
+            places += [-t.x0 * dw, W - t.x1 * dw, -t.x1 * dw, W - t.x0 * dw]
+        }
+        return places.contains { o in o >= W - dw - 1e-9 && o <= 1e-9 && !cutsHead(o, spans, dw, W) }
     }
 
     /// Whether the screen's sides cut a head, with the photo's left edge at `ox`.

@@ -63,6 +63,9 @@ public struct Detections: Codable, Hashable, Sendable {
     public var animals: [Thing]
     public var objects: [Thing]
     public var text: [Thing]
+    /// Lines of lettering Vision's text reader found, looked for when there's large text: it finds big
+    /// display type that the text finder can miss (feedback #28). Empty if it wasn't looked for.
+    public var lines: [Thing]
     /// The picture inside plain bars along its sides (`PhotoAnalysis.padding`): [left, top, right, bottom]
     /// fractions, or empty if there are none.
     public var padding: [Double]
@@ -73,7 +76,7 @@ public struct Detections: Codable, Hashable, Sendable {
 
     public init(faces: [Face] = [], saliency: [Double] = [], columns: Int = 0, rows: Int = 0, edges: [Double] = [],
                 bodies: [Thing] = [], animals: [Thing] = [], objects: [Thing] = [], text: [Thing] = [],
-                padding: [Double] = [], cells: [Thing] = []) {
+                padding: [Double] = [], cells: [Thing] = [], lines: [Thing] = []) {
         self.faces = faces
         self.saliency = saliency
         self.columns = columns
@@ -85,10 +88,11 @@ public struct Detections: Codable, Hashable, Sendable {
         self.text = text
         self.padding = padding
         self.cells = cells
+        self.lines = lines
     }
 
     private enum CodingKeys: String, CodingKey {
-        case faces, saliency, columns, rows, edges, bodies, animals, objects, text, padding, cells
+        case faces, saliency, columns, rows, edges, bodies, animals, objects, text, padding, cells, lines
     }
 
     public init(from decoder: Decoder) throws {
@@ -104,6 +108,7 @@ public struct Detections: Codable, Hashable, Sendable {
         text = try c.decodeIfPresent([Thing].self, forKey: .text) ?? []
         padding = try c.decodeIfPresent([Double].self, forKey: .padding) ?? []
         cells = try c.decodeIfPresent([Thing].self, forKey: .cells) ?? []
+        lines = try c.decodeIfPresent([Thing].self, forKey: .lines) ?? []
     }
 }
 
@@ -165,7 +170,7 @@ public struct AnalysisSettings: Hashable, Sendable {
     /// at least `typeWidth` of the width, or text over at least `typeArea` of the image.
     public var typeWidth = 0.6
     public var typeArea = 0.12
-    /// A grid of portraits (headshots put together, the owner: "we need all of the photo"): at least
+    /// A grid of portraits (headshots put together; the owner, feedback #9: shown whole): at least
     /// `gridFaces` faces, each at least `gridFace` of the width, in two rows or more. Shown whole.
     public var gridFaces = 4
     public var gridFace = 0.12
@@ -175,6 +180,9 @@ public struct AnalysisSettings: Hashable, Sendable {
     /// least `cellFace` times as wide as the face.
     public var cellMax = 0.6
     public var cellFace = 1.6
+    /// Lettering the screen's sides mustn't cut in the middle of a word (feedback #28): lines of text at least
+    /// `letterHeight` of the photo's height, in a photo with no people or animals.
+    public var letterHeight = 0.05
 
     public static let standard = AnalysisSettings()
 
@@ -241,6 +249,8 @@ public enum PhotoAnalysis {
         }
         if let pick {
             out.heads = heads(d.faces, main: pick.main, settings: s)
+        } else if keep == nil, d.bodies.isEmpty, d.animals.isEmpty {
+            out.letters = letters(d, settings: s, why: &why)
         }
         let isGrid = grid(out, d.faces, settings: s, why: &why)
         out.whole = isGrid || graphic(out, d, subject: pick != nil, settings: s, why: &why)
@@ -261,6 +271,17 @@ public enum PhotoAnalysis {
     }
 
     // MARK: - Heads, the caption's subject, grids of portraits, stock abstracts
+
+    /// The lettering not to cut in the middle of a word (feedback #28): each big line
+    /// of text the text finder or the text reader found, as [x0, x1, x0, x1, …] fractions of the width.
+    static func letters(_ d: Detections, settings s: AnalysisSettings, why: inout [String]) -> [Double] {
+        let big: [Detections.Thing] = (d.text + d.lines).filter { $0.h >= s.letterHeight && $0.w > 0 }
+        guard !big.isEmpty else { return [] }
+        let x0: Double = big.map { $0.x }.min() ?? 0, x1: Double = big.map { $0.x + $0.w }.max() ?? 1
+        why.append("lettering (\(big.count) line\(big.count == 1 ? "" : "s"), x \(f2(x0))–\(f2(x1))): the screen's sides "
+                   + "don't cut it in the middle of a word")
+        return big.flatMap { [max(0, $0.x), min(1, $0.x + $0.w)] }
+    }
 
     /// The heads not to cut: the faces near the main one's size, a little wider than the face itself.
     static func heads(_ faces: [Face], main: Face, settings s: AnalysisSettings) -> [Double] {

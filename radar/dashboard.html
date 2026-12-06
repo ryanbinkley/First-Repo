@@ -208,10 +208,11 @@ dialog.modal.email-modal { width: min(1100px, calc(100vw - 24px)); max-height: c
 .email-modal .em-p .link { margin-left: auto; font-size: 12px; }
 .email-modal .em-add { display: flex; gap: 6px; margin-top: 6px; } .email-modal .em-add input { flex: 1; min-width: 0; }
 .email-modal label.em-chk { display: flex; gap: 8px; align-items: center; color: var(--text); font-size: 13px; margin-top: 12px; }
-.email-modal .em-msg { margin-top: 12px; font-size: 13px; line-height: 1.45; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 4px; color: var(--text); }
+.email-modal .em-msg { flex: 1 1 280px; margin-right: auto; font-size: 13px; line-height: 1.45; padding: 7px 10px; border: 1px solid var(--accent); border-radius: 4px; color: var(--text); }
+.email-modal button, .email-modal input, .email-modal label { touch-action: manipulation; }
 .email-modal .em-msg.bad { border-color: var(--neg); }
 .email-modal .em-prev iframe { display: block; width: 100%; height: min(70vh, 760px); border: 1px solid var(--grid); border-radius: 4px; background: #efede6; margin-top: 4px; }
-.email-modal .mbtns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin: 16px -18px -14px; padding: 10px 18px 14px; position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--grid); }
+.email-modal .mbtns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; margin: 16px -18px -14px; padding: 10px 18px 14px; position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--grid); }
 @media (max-width: 760px) { .email-modal .em-wrap { grid-template-columns: minmax(0, 1fr); } .email-modal .em-prev iframe { height: 60vh; } }
 table.outflows tr.wk td { border-top: 1px solid var(--border); }
 table.outflows td.when { font-family: var(--f-crt); font-size: 17px; color: var(--muted); }
@@ -2913,6 +2914,7 @@ async function publishDialog() {
   let people = [...L.members.filter(e => e !== mine).map(e => ({ email: e, tag: "Radar user", on: true })),
     ...L.extras.filter(x => !L.members.includes(x.email)).map(x => ({ email: x.email, tag: "email only", on: true, extra: true })),
     ...(mine ? [{ email: mine, tag: "you: for a test", on: false }] : [])];
+  if (mine && people.length === 1) people[0].on = true;   // nobody else yet: a test send to yourself
   let sender = ""; try { sender = localStorage.getItem("radar-sender") || ""; } catch (e) {}
   if (!sender) sender = (mine.split("@")[0].split(/[._-]/)[0] || "").replace(/^./, c => c.toUpperCase());
   const d = document.createElement("dialog"); d.className = "modal email-modal";
@@ -2924,9 +2926,9 @@ async function publishDialog() {
       <label for="em-note">Note (optional)</label><textarea id="em-note" rows="3" placeholder="e.g. Moved payroll a week later; added the roof repair on Jan 6"></textarea>
       <label for="em-name">Your name, for the note and sign-off</label><input id="em-name" value="${esc(sender)}">
       ${hasRadar ? `<label class="em-chk"><input type="checkbox" id="em-radar" checked> Include Radar's projection (blue)</label>` : ""}
-      <div id="em-msg" class="em-msg" hidden></div></div>
+</div>
       <div class="em-prev"><div class="help">Preview</div><iframe id="em-frame" title="Email preview"></iframe></div></div>
-    <div class="mbtns"><button type="button" id="em-close">Close</button><button type="button" id="em-eml" title="An email file: open it in Mail on a Mac, then Message → Send Again">Download for Mac Mail</button>
+    <div class="mbtns"><div id="em-msg" class="em-msg" role="status" hidden></div><button type="button" id="em-close">Close</button><button type="button" id="em-eml" title="An email file: open it in Mail on a Mac, then Message → Send Again">Download for Mac Mail</button>
       <button type="button" class="primary" id="em-copy">Copy &amp; open Mail</button></div></div>`;
   document.body.appendChild(d);
   const q = id => d.querySelector("#" + id), ifr = q("em-frame"), noteEl = q("em-note"), nameEl = q("em-name"), radarEl = q("em-radar");
@@ -2975,7 +2977,10 @@ async function publishDialog() {
   q("em-copy").onclick = () => {
     const to = chosen(); if (!to.length) return msg("Pick at least one person to send to.", true);
     if (!ready()) return;
-    const ok = copyRendered(ifr);
+    let ok = copyRendered(ifr);
+    if (!ok && navigator.clipboard && window.ClipboardItem) try {
+      navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([cur.html], { type: "text/html" }), "text/plain": new Blob([cur.text], { type: "text/plain" }) })]).catch(e => console.warn("clipboard", e));
+      ok = true; } catch (e) { console.warn("clipboard", e); }
     window.__openMail(`mailto:${to.map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(cur.subject)}`);
     msg(ok ? `<b>Copied.</b> In the new email that just opened, click in the message, paste (⌘V on a Mac; on iPhone or iPad, tap and choose Paste), check it, and Send.`
       : `Couldn't copy automatically. Click in the preview, press ⌘A then ⌘C, then paste into the new email.`, !ok);
@@ -2992,6 +2997,7 @@ async function publishDialog() {
     msg(`<b>Downloaded.</b> Open the file (it opens in Mail), then choose <b>Message → Send Again</b> (⇧⌘D). That makes it a new email with everyone filled in: check it and Send.`);
     record(to);
   };
+  if (navigator.maxTouchPoints > 0 && /Mac|iPhone|iPad/.test(navigator.userAgent)) q("em-eml").hidden = true;   // iPad / iPhone: the file doesn't open in Mail there
   q("em-close").onclick = () => d.close();
   d.addEventListener("close", () => d.remove());
   drawTo(); d.showModal(); q("em-copy").focus();

@@ -69,7 +69,7 @@ final class EditionStore {
     @ObservationIgnored private var readingNow: String?
     @ObservationIgnored private var openedAt: Double?
     /// The edition on screen as recorded for our CDP (EventRecorder), and why each of its stories is there.
-    @ObservationIgnored private var editionID = UUID()
+    @ObservationIgnored private(set) var editionID = UUID()
     @ObservationIgnored private var why: [String: Why] = [:]
 
     private let defaults: UserDefaults

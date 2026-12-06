@@ -233,6 +233,39 @@ final class ScreenshotTests: XCTestCase {
         app.buttons["Cancel"].tap()
     }
 
+    /// A photo reframed by hand in a feedback note: one finger moves it, two zoom it, Done brings it back to the
+    /// note, which can then be saved without a word written.
+    func testReframeInFeedback() throws {
+        let app = launch()
+        let button = app.buttons["Feedback"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "No feedback button. \(describe(app))")
+        tapWhenReady(button)
+        let name = app.descendants(matching: .any).matching(identifier: "feedback-name").firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5), "The feedback sheet didn't open. \(describe(app))")
+        name.tap()
+        name.typeText("Test Tester")
+        let reframe = app.buttons["feedback-reframe"]
+        XCTAssertTrue(reframe.waitForExistence(timeout: 5), "No button to reframe the photo. \(describe(app))")
+        reframe.tap()
+        let done = app.buttons["reframe-done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "The reframing screen didn't open. \(describe(app))")
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 50, dy: 80)))
+        app.pinch(withScale: 1.5, velocity: 1)
+        snap("16-reframe")
+        done.tap()
+        let kept = app.staticTexts["Reframed. Save to send it and see it this way on this phone."]
+        XCTAssertTrue(kept.waitForExistence(timeout: 5), "The photo reframed didn't come back to the note. \(describe(app))")
+        XCTAssertTrue(app.buttons["Save"].isEnabled, "A reframed photo couldn't be saved without a note.")
+        snap("17-feedback-reframed")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(waitGone(kept, timeout: 5), "Saving didn't close the feedback sheet. \(describe(app))")
+        tapWhenReady(button)
+        XCTAssertTrue(app.staticTexts["1 saved note"].waitForExistence(timeout: 5),
+                      "The reframed photo's note wasn't kept. \(describe(app))")
+        app.buttons["Cancel"].tap()
+    }
+
     /// Taps a button once accessibility says it can be hit (up to 5 seconds), at its middle: one run found the
     /// feedback button, drawn over everything, "not hittable" for a moment while the edition settled.
     private func tapWhenReady(_ element: XCUIElement) {

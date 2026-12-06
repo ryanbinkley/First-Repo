@@ -42,6 +42,7 @@ batches: when the app opens or goes to the background, and every 50 events.
 | `more_tapped` | More of today | `edition_size` |
 | `edition_end` | the reader reaches the edition's end | `size`, `read` |
 | `app_opened`, `app_left` | the app comes to the front, or goes to the background | |
+| `photo_reframed` | a tester reframes a photo by hand in a feedback note | `photo`, `place` (`edition` or `story`), `screen`, `photo_size`, `kind`, `region`; the framing chosen (`zoom`, `focus_x`, `focus_y`, or `back_to_app`) beside the app's own (`app_zoom`, `app_focus_x`, `app_focus_y`, `app_fills`) and its `reasons` |
 
 A card shown and not opened is a story swiped past (for the top-three repeat rule).
 

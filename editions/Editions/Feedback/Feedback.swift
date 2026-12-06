@@ -55,6 +55,8 @@ struct FeedbackItem: Codable, Identifiable {
     /// What Vision found in the photo on screen (adn.com photos only): with the caption, enough to replay the
     /// analysis exactly, whatever phone the note came from.
     var detections: Detections?
+    /// The photo reframed by hand in the note, if it was: the framing chosen and the app's own, to compare.
+    var reframe: FeedbackReframe?
 
     static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
@@ -104,6 +106,15 @@ struct FeedbackItem: Codable, Identifiable {
     private static func cell(_ s: String) -> String {
         s.replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\n", with: " ")
     }
+}
+
+/// A photo reframed by hand in a feedback note: the framing chosen (none: back to the app's own), the app's own
+/// framing of it then, and where it was reframed (in a story, at the photo's break, or on the edition).
+struct FeedbackReframe: Codable {
+    let photo: String
+    let hand: HandFraming?
+    let app: HandFraming
+    let inStory: Bool
 }
 
 /// Who is testing: the name they give the first time (kept on the phone), and an ID made up once for the
@@ -261,7 +272,8 @@ final class FeedbackStore {
         items = out.sorted { $0.date < $1.date }
     }
 
-    func add(note: String, context: [FeedbackItem.Line], screenshot: UIImage?, detections: Detections?) {
+    func add(note: String, context: [FeedbackItem.Line], screenshot: UIImage?, detections: Detections?,
+             reframe: FeedbackReframe? = nil) {
         let date = Date()
         let phone: String = Tester.phone
         let local = DateFormatter()
@@ -270,7 +282,8 @@ final class FeedbackStore {
         let item = FeedbackItem(id: Self.stamp(date) + "-" + phone, date: date, local: local.string(from: date),
                                 timeZone: TimeZone.current.identifier, from: Tester.name, phone: phone,
                                 device: Tester.device, system: Tester.system, app: Tester.app,
-                                note: note, context: context, issue: nil, detections: detections)
+                                note: note, context: context, issue: nil, detections: detections,
+                                reframe: reframe)
         let dir = folder.appendingPathComponent(item.id, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if let png = screenshot?.pngData() {
@@ -397,6 +410,9 @@ struct FeedbackDraft: Identifiable {
     let screenshot: UIImage?
     let context: [FeedbackItem.Line]
     let detections: Detections?
+    let screen: ScreenSize
+    /// The photo on screen, which the note can reframe by hand.
+    let reframe: ReframeTarget?
 }
 
 /// The button, in the bottom-right corner over everything.
@@ -432,12 +448,14 @@ struct FeedbackButton: View {
     private func capture() {
         let context = motion.feedbackContext()
         let found: Detections? = motion.feedbackPhoto().flatMap { PhotoLab.shared.found[$0.src] }
+        let target: ReframeTarget? = motion.feedbackReframe()
         hidden = true
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 80_000_000)
             let shot = Feedback.captureScreen()
             hidden = false
-            draft = FeedbackDraft(screenshot: shot, context: context, detections: found)
+            draft = FeedbackDraft(screenshot: shot, context: context, detections: found, screen: screen,
+                                  reframe: target)
         }
     }
 }
@@ -452,13 +470,17 @@ struct FeedbackSheet: View {
     @State private var name = Tester.name
     @State private var sharing: [URL]?
     @State private var confirmDelete = false
+    /// Reframing the photo by hand, and the framing chosen.
+    @State private var reframing = false
+    @State private var reframed: Reframed?
     @FocusState private var field: Field?
     private let feedback = FeedbackStore.shared
 
     private var ready: Bool {
         let n: String = note.trimmingCharacters(in: .whitespacesAndNewlines)
         let w: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !n.isEmpty && !w.isEmpty
+        // A photo reframed says what should change by itself.
+        return (!n.isEmpty || reframed != nil) && !w.isEmpty
     }
 
     var body: some View {
@@ -476,18 +498,39 @@ struct FeedbackSheet: View {
                             .accessibilityIdentifier("feedback-name")
                     }
                     HStack(alignment: .top, spacing: 12) {
-                        if let shot = draft.screenshot {
-                            Image(uiImage: shot)
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 84)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black.opacity(0.15)))
+                        VStack(spacing: 8) {
+                            if let shot = draft.screenshot {
+                                thumbnail(shot)
+                            }
+                            if let after = reframed?.picture {
+                                Image(systemName: "arrow.down")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                                thumbnail(after)
+                                    .accessibilityIdentifier("feedback-reframed")
+                            }
                         }
-                        TextField("What should change?", text: $note, axis: .vertical)
+                        TextField(reframed == nil ? "What should change?" : "Anything else? (optional)", text: $note,
+                                  axis: .vertical)
                             .lineLimit(5...12)
                             .focused($field, equals: .note)
                             .accessibilityIdentifier("feedback-note")
+                    }
+                    if draft.reframe != nil {
+                        Button {
+                            field = nil
+                            reframing = true
+                        } label: {
+                            Label(reframed == nil ? "Reframe the photo" : "Reframe it again", systemImage: "crop")
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("feedback-reframe")
+                        if let r = reframed {
+                            Text(r.hand == nil ? "Back to the app's own framing. Save to keep it on this phone."
+                                               : "Reframed. Save to send it and see it this way on this phone.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(draft.context, id: \.self) { line in
@@ -517,15 +560,90 @@ struct FeedbackSheet: View {
         .sheet(isPresented: Binding(get: { sharing != nil }, set: { if !$0 { sharing = nil } })) {
             ActivityView(items: sharing ?? [])
         }
+        .fullScreenCover(isPresented: $reframing) {
+            if let t = draft.reframe {
+                ReframeView(target: t, screen: draft.screen, start: reframeStart(t)) { done in
+                    reframed = done
+                }
+            }
+        }
+    }
+
+    private func thumbnail(_ picture: UIImage) -> some View {
+        Image(uiImage: picture)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: 84)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black.opacity(0.15)))
+    }
+
+    /// Reframing starts from the framing on screen, or from the one just chosen.
+    private func reframeStart(_ t: ReframeTarget) -> HandFraming {
+        if let r = reframed {
+            return r.hand ?? ReframeView.appFraming(t, on: draft.screen)
+        }
+        return ReframeView.shownFraming(t, on: draft.screen)
     }
 
     private func save() {
         Tester.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        feedback.add(note: note, context: draft.context, screenshot: draft.screenshot, detections: draft.detections)
+        var text: String = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        var context: [FeedbackItem.Line] = draft.context
+        var shot: UIImage? = draft.screenshot
+        var record: FeedbackReframe?
+        if let r = reframed, let t = draft.reframe {
+            let app: HandFraming = ReframeView.appFraming(t, on: draft.screen)
+            let place: String = t.inStory ? "in the story, at the photo's break" : "on the edition"
+            context.append(.init(key: "Reframed by hand", value: (r.hand?.line ?? "back to the app's own framing")
+                                 + ", " + place))
+            context.append(.init(key: "The app's framing", value: app.line))
+            if text.isEmpty {
+                text = r.hand == nil ? "Back to the app's own framing for this photo." : "Reframed the photo."
+            }
+            shot = Feedback.beforeAfter(draft.screenshot, r.picture,
+                                        afterLabel: r.hand == nil ? "The app's framing" : "Reframed by hand")
+            record = FeedbackReframe(photo: t.photo.src, hand: r.hand, app: app, inStory: t.inStory)
+            PhotoLab.shared.setHand(r.hand, for: t.photo.src)
+            recordReframe(r, t, app: app)
+        }
+        feedback.add(note: text, context: context, screenshot: shot, detections: draft.detections, reframe: record)
         dismiss()
         Task { @MainActor in
             await FeedbackStore.shared.sendPending()
         }
+    }
+
+    /// A photo reframed, for our CDP: the framing chosen beside the app's, with what the app knew of the photo,
+    /// so the framing rules can be compared with what people choose, and improved.
+    private func recordReframe(_ r: Reframed, _ t: ReframeTarget, app: HandFraming) {
+        let screen: ScreenSize = draft.screen
+        let p: Photo = PhotoLab.shared.automatic(t.photo)
+        let auto: PhotoFrame = Framing.frame(p, on: screen)
+        let r0 = p.region
+        let reasons: String = Framing.reasons(p, on: screen).joined(separator: "; ")
+        var data: [String: EventValue] = [
+            "photo": .text(t.photo.src),
+            "place": .text(t.inStory ? "story" : "edition"),
+            "screen": .text("\(Int(screen.width))x\(Int(screen.height))"),
+            "photo_size": .text("\(Int(p.width))x\(Int(p.height))"),
+            "kind": .text("\(p.kind)"),
+            "region": .list([r0.x0, r0.y0, r0.x1, r0.y1].map { String(format: "%.3f", $0) }),
+            "app_zoom": .number(app.zoom),
+            "app_focus_x": .number(app.focusX),
+            "app_focus_y": .number(app.focusY),
+            "app_fills": .flag(auto.fillsScreen),
+            "reasons": .text(String(reasons.prefix(2000))),
+        ]
+        if let h = r.hand {
+            data["zoom"] = .number(h.zoom)
+            data["focus_x"] = .number(h.focusX)
+            data["focus_y"] = .number(h.focusY)
+        } else {
+            data["back_to_app"] = .flag(true)
+        }
+        EventRecorder.shared.record("photo_reframed", story: t.storyID.isEmpty ? nil : t.storyID,
+                                    edition: t.editionID, data)
     }
 
     /// Where the saved notes are: sent, waiting, or kept on the phone (builds without the upload key).

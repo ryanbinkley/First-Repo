@@ -23,6 +23,8 @@ struct PhotoView: View {
     /// From where it is on the edition (0) to where it is in a story, at its break (1): a small photo is
     /// centered on the screen there.
     var storyShare: Double = 0
+    /// A photo whose framing changes while it's on screen moves gently into it; not while it's reframed by hand.
+    var animatesFraming = true
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -82,7 +84,7 @@ struct PhotoView: View {
                 .offset(x: x, y: y)
                 .animation(drifting ? .linear(duration: Motion.driftSeconds) : nil, value: pose)
                 // A photo whose analysis lands while it's on screen moves gently into its framing.
-                .animation(.easeInOut(duration: 0.6), value: frame)
+                .animation(animatesFraming ? .easeInOut(duration: 0.6) : nil, value: frame)
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
     }

@@ -616,6 +616,14 @@ final class EditionMotion {
         return s.imgs.indices.contains(photo) ? s.imgs[photo] : nil
     }
 
+    /// The photo on screen to reframe by hand from a feedback note, and where it is: in a story, at its break,
+    /// or on the edition.
+    func feedbackReframe() -> ReframeTarget? {
+        guard let p = feedbackPhoto() else { return nil }
+        let id: String = story?.id ?? (stories.indices.contains(idx) ? stories[idx].id : "")
+        return ReframeTarget(photo: p, inStory: story != nil, storyID: id, editionID: store.editionID)
+    }
+
     /// Where the app is, for a feedback note: the story and photo on screen, how the photo is framed and what
     /// part of it shows, the scroll, and gallery mode's zoom. Enough to find the case again and see why the
     /// photo was framed as it was.

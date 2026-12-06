@@ -17,6 +17,7 @@ struct EditionsApp: App {
             clean.removePersistentDomain(forName: "demo-run")
             defaults = clean
             FeedbackStore.shared.resetForDemo()
+            PhotoLab.shared.forgetHandsForDemo()
         } else {
             defaults = .standard
             // What the reader does goes to our CDP (not in the UI test).

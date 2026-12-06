@@ -105,7 +105,9 @@ public enum Framing {
 
     /// One framing per photo, on the edition and in the story: the more zoomed in of the two (round 28),
     /// so opening a story never zooms the photo.
+    /// A framing set by hand (`Photo.hand`) is used as it is.
     public static func frame(_ photo: Photo, on screen: ScreenSize) -> PhotoFrame {
+        if let h = photo.hand { return handFrame(photo, h, on: screen) }
         var none: [String]? = nil
         let a = frame(photo, on: screen, layout: .edition(screen))
         let b = storyFrame(photo, on: screen, edition: a, explaining: &none)
@@ -146,7 +148,7 @@ public enum Framing {
     /// grid and larger (the owner, Dec. 5, 2026, feedback #9). Nil for other photos, which are framed the same
     /// on the edition and in the story. As a story opens, its photo fades from this to the whole grid.
     public static func editionFrame(_ photo: Photo, on screen: ScreenSize) -> PhotoFrame? {
-        guard let p = portrait(photo) else { return nil }
+        guard photo.hand == nil, let p = portrait(photo) else { return nil }
         var f = frame(p, on: screen)
         f.crop = photo.cell
         return f
@@ -220,6 +222,7 @@ public enum Framing {
     /// Why the photo is framed as it is on this screen: which layout's framing is used, whether it fills the
     /// screen, and what it's centered on. With the analysis's reasons (`photo.why`), for feedback notes.
     public static func reasons(_ photo: Photo, on screen: ScreenSize) -> [String] {
+        if let h = photo.hand { return ["framed by hand: " + h.line] }
         if let p = portrait(photo) {
             let c = photo.cell.map { String(format: "%.2f", $0) }
             return ["on the edition, the main person's own picture in the grid (x \(c[0])–\(c[2]), y \(c[1])–\(c[3])), "

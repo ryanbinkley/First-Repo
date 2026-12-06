@@ -29,17 +29,67 @@ final class PhotoLab {
     @ObservationIgnored private var queued: Set<String> = []
     @ObservationIgnored private var running = false
 
+    /// Framings set by hand on this phone, in a feedback note (`HandFraming`), by address: shown instead of the
+    /// automatic ones.
+    private(set) var hands: [String: HandFraming] = [:]
+    @ObservationIgnored private var handsNow: [String: HandFraming] = [:]
+    /// Off for the UI test (the demo stories): framings set by hand aren't kept.
+    @ObservationIgnored private var keepsHands = true
+
     /// Bump when what Vision is asked changes, so photos are analyzed again.
     private static let version = 4
 
-    /// The photo with what the analysis found, or as it came until the analysis is done.
+    init() {
+        if let data = try? Data(contentsOf: Self.handsFile),
+           let saved = try? JSONDecoder().decode([String: HandFraming].self, from: data) {
+            hands = saved
+            handsNow = saved
+        }
+    }
+
+    /// The photo with what the analysis found, or as it came until the analysis is done; with its framing set
+    /// by hand, if it has one (its own, or one set on this phone).
     func photo(_ p: Photo) -> Photo {
-        analyzed[p.src] ?? p
+        var out: Photo = analyzed[p.src] ?? p
+        out.hand = p.hand ?? hands[p.src]
+        return out
     }
 
     /// The same, without a view that reads it being drawn again when an analysis lands.
     func photoNow(_ p: Photo) -> Photo {
-        settled[p.src] ?? p
+        var out: Photo = settled[p.src] ?? p
+        out.hand = p.hand ?? handsNow[p.src]
+        return out
+    }
+
+    /// The photo with what the analysis found and its automatic framing: none set by hand.
+    func automatic(_ p: Photo) -> Photo {
+        var out: Photo = analyzed[p.src] ?? p
+        out.hand = nil
+        return out
+    }
+
+    /// Keeps a framing set by hand for this photo on this phone (nil: back to the automatic framing).
+    func setHand(_ hand: HandFraming?, for src: String) {
+        hands[src] = hand
+        handsNow[src] = hand
+        guard keepsHands else { return }
+        if let data = try? JSONEncoder().encode(hands) {
+            try? data.write(to: Self.handsFile, options: .atomic)
+        }
+    }
+
+    /// The UI test starts with none, and keeps none.
+    func forgetHandsForDemo() {
+        keepsHands = false
+        hands = [:]
+        handsNow = [:]
+    }
+
+    private static var handsFile: URL {
+        let dir: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("hand-framings.v1.json")
     }
 
     /// Analyze these photos, in this order, after the ones already waiting (or before them, `first`).

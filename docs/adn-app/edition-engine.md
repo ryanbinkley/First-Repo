@@ -8,7 +8,10 @@ where to keep it, and how to turn it into each reader's editions.
 - **Editions.** The reader chooses:
   - two a day (recommended): the **Early Edition**, at a time they pick between 7 and 11 a.m., and the
     **Late Edition**, between 3 and 7 p.m., 8 stories each;
-  - or one **Daily Edition** in the morning, 16 stories.
+  - or one **Daily Edition**, 16 stories, in the morning (or the afternoon; see the next point).
+- **Suggesting one edition.** A reader of two editions who regularly engages much less with one of them is
+  offered a single Daily Edition at the time of the other: in the morning if the Late Edition is the weak one,
+  in the afternoon if the Early Edition is. A suggestion only; the reader decides.
 - **Edition size follows the reader.** A reader who keeps tapping **More** gets 9, 10, 11 stories, as many as
   their behavior says they want.
 - **The aim:** at the end of the day the reader feels they got a full accounting of the news, as if they'd
@@ -28,6 +31,13 @@ where to keep it, and how to turn it into each reader's editions.
      - what their behavior shows;
      - the editors' judgment, as homepage position.
 - **Read stories never come back** in an edition. *(Built.)*
+- **Lasting content is spread across the day's editions.** Letters, advice columns and the like don't go
+  stale by afternoon, so a reader of two editions gets them in both, not all at once: ten letters in the
+  morning go five in the Early Edition and five in the Late; three advice columns go over the two editions.
+  The aim is that readers see all of what they engage with, spread over the day. A Daily Edition reader gets
+  them all in the one edition.
+- **Advice columns** are included for readers who engage with them (onboarding is the first sign), and left
+  out for those who don't.
 - **Between editions,** the app shows the last edition's unread stories, then fills with More of Today.
 - **Onboarding** (the "ingestion engine") is how readers tell us what they want; see Onboarding below.
 - **Opinion:**
@@ -189,7 +199,10 @@ A light service of our own, for hundreds of testers, built so it can grow or han
   - answers questions about the data: by reader, by story, by edition, by version of onboarding;
   - deletes a reader's data on request;
   - later, sends the same events on to ADN's CDP.
-- **How:** a small web service in front of a Postgres database, on a managed host.
+- **How:** a Postgres database on **Supabase**, which the owner already uses (Radar and Flight Plan run
+  there). Editions gets a project of its own in the same organization, so readers' data stays apart from
+  Radar's. The phones send events straight to it through an insert-only entry, under row-level security, so
+  no server of our own is needed at first.
   - Tables: readers, events, editions (with each story's reasons), and story tags.
   - Hundreds of testers send a few hundred events a day each, tens of megabytes a day: small for Postgres.
   - At public release (tens of thousands of readers), the same design holds with the events table split by
@@ -207,6 +220,7 @@ Rules set by judgment, to check once testers' data comes in:
 - **Engagement:** the weights in thoroughness and promptness, and the line for "engaged".
 - **Edition size:** the rule for adding a story after More taps.
 - **Onboarding:** how many stories to rate, which ones, and how long the rating period runs.
+- **Suggesting one edition:** how much weaker one edition must be, and for how long, before we suggest it.
 
 ## Why this story
 
@@ -258,7 +272,10 @@ note for that story, as a "Why this story" line beside the photo's framing reaso
 
 - **Op-eds** go in the edition's flow like any story, with **Opinion** where the card would show a section.
 - **Letters to the editor:**
-  - All of a day's letters are gathered into one page, one slot in the edition, "Letters to the Editor".
+  - Letters are gathered into one page, one slot in the edition, "Letters to the Editor". With two editions,
+    each edition's page holds its share of the day's letters (see "Lasting content" above).
+  - The page has one photo, from the art bank, matching the subject of its first letter; we choose which
+    letter goes first (see `art-bank.md`).
   - Each letter has its headline, text and signer.
   - A short break separates letters, the same as the break before the author card.
   - Reading is measured letter by letter.
@@ -276,16 +293,19 @@ note for that story, as a "Why this story" line beside the photo's framing reaso
 2. **The editions:**
    - Early and Late, or Daily, with their times and sizes (8 or 16);
    - their names on the masthead and end card;
-   - between editions, the last edition's unread stories, then More of Today.
+   - between editions, the last edition's unread stories, then More of Today;
+   - the top-three repeat rule;
+   - letters and advice columns spread across the day's editions.
 
    The reader chooses in onboarding, and can change it from the masthead.
 3. **The event log on the phone,** with "Why this story" and the edition measures in feedback notes.
 4. **Opinion and art:** the Opinion label, the Letters page, and the art bank.
 5. **Onboarding:** the first-launch ratings, the ratings at the end of stories, and versions.
-6. **The engine:** scores and rules, each reader's mix learned, edition size from More taps.
+6. **The engine:** scores and rules, each reader's mix learned, edition size from More taps, and the
+   suggestion of one edition at the reader's stronger time.
 7. **Our CDP:** events sent, readers joined to accounts, and the questions above answerable from it.
 
 ## Open questions
 
-- Where our CDP runs, and whose account it's in.
+- Our CDP: Supabase (decided); the Editions project is still to be created.
 - The art bank's questions, in `art-bank.md`.

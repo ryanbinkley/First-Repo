@@ -22,26 +22,47 @@ A month of adn.com stories (1,200, Nov. 5 to Dec. 6, 2026), from the content API
 - **About 40 stories used outside stock photos** (credited to iStock / Getty Images), so ADN already has a
   stock license.
 
-## Proposed
+## Decided
 
-- **For news subjects (police, courts, crashes, traffic, fire, aviation, rural Alaska):** ADN's own file
-  photos, the generic ones editors already reuse. They're shot in Alaska, ADN owns them, and the app loads them
-  from adn.com as it does any story photo. A first set of candidates was pulled from the archive for the owner
-  to choose from (not kept here).
-- **For letters:** the archive has few generic pictures of people giving their opinion; most of its photos
-  show named people at particular events, and a real person's face beside letters they didn't write could
-  mislead. Better: about a dozen made for the purpose (hands writing, someone reading the paper, a public
-  comment microphone seen from behind, a sign held up), from a short staff photo assignment or ADN's stock
-  license.
+The owner, Dec. 6, 2026:
+
+- **ADN's own photos first.** Outside stock only when no ADN photo fits the subject.
+- **Vertical photos first.** Bank photos fill the phone's tall screen, so photos shot vertically are preferred.
+  They're rare in the archive (about 1 in 70), so most of the bank is horizontal photos, each with a framing
+  set by hand.
+- **Each bank photo's framing is set once and kept:** how far it's zoomed and which point of the photo sits
+  in the middle of the open space above the card. The owner reviews them on a framing page, where each photo
+  can be moved and zoomed on a phone-sized preview, marked right, or rejected as not for use.
+- **A photo can stand in for several subjects.** Each has its main subject (police, courts, wildlife,
+  winter...) and any number of other subjects or keywords, so one photo of a snowy road can serve both
+  winter weather and traffic stories.
 - **When a story takes bank art:**
   - it has no art at all;
-  - or its only art is an outside stock photo, on a story in one of the bank's subjects;
-  - the Letters page, always, rotating through its set.
+  - or its only art is an outside stock photo, on a crime, crash, fire or aviation story;
+  - the Letters page, always.
   - A story's own news photo is never replaced, and neither is an ADN file photo an editor chose.
-- **Matching:** by section (crime and courts, letters, the partner papers) and by words in the headline
-  (crash, collision, pedestrian, highway closed, fire, plane).
+- **Letters:** one photo per Letters page, matching the subject of the first letter, and we choose which
+  letter goes first. A letter about caribou gets an ADN photo of caribou. ADN photos, not stock, so the bank
+  grows to cover the subjects letters are about. The same photo isn't used on two days running.
 - **Labeling:** bank art is captioned as a file photo with a general description, so it isn't taken for the
   scene of the story.
-- **Where the list lives:** the app keeps the bank's photo references (not the photos); the photos stay on
-  adn.com. Later the list can come from our CDP's server or an ADN folder, so it can change without a new
-  build.
+- **One-off cases will come up.** When a story in the feed has no art and it isn't clear what to use, ask the
+  owner rather than guess.
+
+## How it's matched
+
+- By section (crime and courts, letters, the partner papers) and by words in the headline and summary (crash,
+  collision, pedestrian, highway closed, fire, plane), against each photo's subjects and keywords.
+- For letters, the first letter's subject, from its headline.
+- Among photos that match, the least recently shown.
+
+## Where the list lives
+
+The bank's list (photo references, framings, subjects) is kept in our own database, not in the app or this
+repo, so it can change without a new build. The photos stay on adn.com and load like any story photo. The
+first set was pulled from the archive for the owner's review (not kept here).
+
+## Open
+
+- Advice columns' art: their columnist's logo or headshot makes a poor full-screen photo. Bank art matched to
+  the column's subject, as with letters?

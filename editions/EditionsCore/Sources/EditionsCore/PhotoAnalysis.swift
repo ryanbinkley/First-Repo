@@ -323,14 +323,15 @@ public enum PhotoAnalysis {
             return true
         }
         let big: [Face] = faces.filter { $0.w >= s.gridFace }.sorted { $0.midY < $1.midY }
-        guard big.count >= s.gridFaces else { return false }
-        var rows = 1
-        for (a, b) in zip(big, big.dropFirst()) where b.midY - a.midY > max(a.h, b.h) {
-            rows += 1
-        }
-        if rows >= 2 {
-            why.append("\(big.count) big faces in \(rows) rows: portraits put together, shown whole")
-            return true
+        if big.count >= s.gridFaces {
+            var rows = 1
+            for (a, b) in zip(big, big.dropFirst()) where b.midY - a.midY > max(a.h, b.h) {
+                rows += 1
+            }
+            if rows >= 2 {
+                why.append("\(big.count) big faces in \(rows) rows: portraits put together, shown whole")
+                return true
+            }
         }
         if let w = wall(faces, settings: s) {
             why.append("\(w.count) faces in focus, of much the same size, in \(w.rows) level rows: portraits put together "

@@ -62,7 +62,5 @@ The bank's list (photo references, framings, subjects) is kept in our own databa
 repo, so it can change without a new build. The photos stay on adn.com and load like any story photo. The
 first set was pulled from the archive for the owner's review (not kept here).
 
-## Open
-
-- Advice columns' art: their columnist's logo or headshot makes a poor full-screen photo. Bank art matched to
-  the column's subject, as with letters?
+- **Advice columns keep their columnist's logo or headshot,** for now: it's what readers are used to (the
+  owner, Dec. 6, 2026).

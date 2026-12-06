@@ -1477,20 +1477,24 @@ function panelImport(p) {
   let html = "";
   if (!pendingImport) {
     html += feedBox(lw);
-    html += `<p class="help">Add the bank activity for the week ending <b>${fmtDate(lw.weekEnding, { year: "numeric" })}</b>: the Northrim
+    // once a week is imported, say so plainly and point at the next one
+    const nextWeek = lw.imported ? addDays(lw.weekEnding, 7) : lw.weekEnding;
+    if (lw.imported) html += `<p style="margin:0 0 8px"><span class="pos">✓</span> <b>The week ending ${fmtDate(lw.weekEnding, { year: "numeric" })} is done.</b>
+      <span class="help">${esc(lw.imported.fileName)} · ${lw.imported.count} transactions · ${esc(new Date(lw.imported.at).toLocaleString())}</span></p>`;
+    html += `<p class="help">${lw.imported ? "Next: add" : "Add"} the bank activity for the week ending <b>${fmtDate(nextWeek, { year: "numeric" })}</b>: the Northrim
       account-activity CSV (all accounts in one file), or the bank's daily BAI2 files (select several at once). You'll see every transaction
       and where it's going before anything changes. Radar reads the week from the file's dates and offers to move forward if it's a later week.</p>
       <div class="settings imp-start">
       <label class="dropzone" id="drop"><input type="file" id="file" accept=".csv,.txt,.bai,.bai2,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>
         <span class="dz-title">Drop bank files here</span><span class="help" style="margin:0">CSV, Excel or BAI2 · or click to choose</span></label>
       <div class="box"><h3>Monday reports</h3>
-        <p class="help">Outstanding checks from the Cash Report (O/S Checks &amp; Wires), for the week ending ${fmtDate(lw.weekEnding)}. Enter it before or after the bank file${lw.imported ? ": last week's actuals and Cash today update straight away" : ""}.</p>
+        <p class="help">Outstanding checks from the Cash Report (O/S Checks &amp; Wires), for the week ending ${fmtDate(lw.weekEnding)}${lw.imported ? ", the week just done. A change here updates its actuals and Cash today straight away" : ". Enter it before or after the bank file"}.</p>
         <label>Start of week</label><input class="money" id="os0-start" value="${fmtNum(lw.osStart || 0)}">
         <div style="height:8px"></div>
         <label>End of week</label><input class="money" id="os0-end" value="${fmtNum(state.osChecks || 0)}">
         ${circField("circ0")}
       </div></div>
-      ${lw.imported ? `<p class="help" style="margin-top:10px">Last import: ${esc(lw.imported.fileName)} · ${lw.imported.count} transactions · ${esc(new Date(lw.imported.at).toLocaleString())}</p>` : ""}`;
+`;
   } else {
     const pi = pendingImport, s = importSummary(pi), lineById = Object.fromEntries(state.lines.map(l => [l.id, l]));
     const dates = pi.txns.map(t => t.date).sort(), accts = [...new Set(pi.txns.map(t => (t.acctName ? t.acctName + " " : "") + "…" + t.acct))];

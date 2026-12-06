@@ -211,7 +211,7 @@ final class FramingRulesTests: XCTestCase {
     }
 
     /// #29: a wide photo whose subject is low in it, shown from above the window to below the card. On the edition it's placed so the subject is above the card, not under it; in the
-    /// story it's where it was, and it moves there as the story opens.
+    /// story it's lower, in the open space above the caption (Dec. 6, 2026), and it moves there as the story opens.
     func testOnTheEditionTheSubjectIsAboveTheCard() {
         let low = Photo(src: "demo:low", width: 3300, height: 2200, kind: .scene, roi: [0.12, 0.3, 0.9, 0.9],
                           anchorX: 0.4, anchorY: 0.8, mainX: 0.4, mainY: 0.8, keep: [0.32, 0.73, 0.47, 0.87],
@@ -225,7 +225,11 @@ final class FramingRulesTests: XCTestCase {
         XCTAssertLessThanOrEqual(f.y, edition.windowTop - 20 + 1e-6)
         XCTAssertGreaterThanOrEqual(f.y + f.height, edition.cardTop + 45 - 1e-6)
         XCTAssertEqual(f.placed(storyShare: 1).y, f.storyY, accuracy: 1e-9)
-        XCTAssertEqual(f.storyY, Framing.frame(low, on: phone, layout: .story(phone)).y, accuracy: 1e-9)
+        // In the story it covers the open space, from the top of the screen down to the caption.
+        let open = Framing.storyOpening(phone)
+        XCTAssertLessThanOrEqual(f.storyY, open.top + 1e-6)
+        XCTAssertGreaterThanOrEqual(f.storyY + f.height, open.bottom - 1e-6)
+        XCTAssertGreaterThanOrEqual(f.storyY, Framing.frame(low, on: phone, layout: .story(phone)).y - 1e-6)
         let why = Framing.reasons(low, on: phone)
         XCTAssertTrue(why.contains { $0.hasPrefix("on the edition, placed so what it's about is above the card") },
                       why.joined(separator: " | "))
@@ -346,7 +350,7 @@ final class FramingRulesTests: XCTestCase {
         XCTAssertLessThan(f.y + p.mainY! * f.height, FrameLayout.edition(phone).cardTop)
         var plain = p
         plain.headTop = nil
-        XCTAssertLessThan(Framing.frame(plain, on: phone).storyY + 0.035 * f.height, line - 60, "it was much higher")
+        XCTAssertLessThan(Framing.frame(plain, on: phone).y + 0.035 * f.height, line - 60, "it was much higher")
         let why = Framing.reasons(p, on: phone)
         XCTAssertTrue(why.contains { $0.hasPrefix("moved down") && $0.contains("room above the person's head") },
                       why.joined(separator: " | "))
@@ -362,6 +366,66 @@ final class FramingRulesTests: XCTestCase {
         // With no body found, half a face above the face; a head the photo's own edge already cuts gets none.
         XCTAssertEqual(try XCTUnwrap(PhotoAnalysis.headTop(face, [])), 0.19 - 0.45 * 0.25, accuracy: 1e-9)
         XCTAssertNil(PhotoAnalysis.headTop(Face(x: 0.4, y: 0.02, w: 0.2, h: 0.3), [Thing(x: 0.2, y: 0, w: 0.6, h: 1)]))
+    }
+
+    /// The owner's own framings (Dec. 6, 2026): a small subject low in a wide photo. Filling the screen would put
+    /// it under the card, so the photo is zoomed out to 85% of that and pushed up, with the subject in the window.
+    /// In the story, at its break, it moves down to the open space above the caption.
+    func testASubjectLowInThePhotoIsZoomedOutAndAboveTheCard() {
+        let photo = Photo(src: "demo:low-boat", width: 3000, height: 2000, kind: .scene, roi: [0.4, 0.6, 0.55, 0.8],
+                          anchorX: 0.47, anchorY: 0.7)
+        let f = Framing.frame(photo, on: phone)
+        XCTAssertFalse(f.fillsScreen)
+        let cover: Double = max(phone.width / photo.width, phone.height / photo.height)
+        XCTAssertEqual(f.scale, cover * Framing.band, accuracy: 1e-9)
+        let edition = FrameLayout.edition(phone)
+        XCTAssertGreaterThanOrEqual(f.y + 0.6 * f.height, edition.windowTop - 1e-6, "the subject is in the window")
+        XCTAssertLessThanOrEqual(f.y + 0.8 * f.height, edition.cardTop - 14 + 1e-6)
+        XCTAssertEqual(f.y + f.height, edition.cardTop + 45, accuracy: 1e-6, "pushed up as far as it goes")
+        let why = Framing.reasons(photo, on: phone)
+        XCTAssertTrue(why.contains { $0.hasPrefix("at the size that fills the screen, the region couldn't sit wholly above the card") },
+                      why.joined(separator: " | "))
+        // In the story: lower, still covering the open space, and the subject is in it.
+        let open = Framing.storyOpening(phone)
+        XCTAssertGreaterThan(f.storyY, f.y + 100)
+        XCTAssertLessThanOrEqual(f.storyY, open.top + 1e-6)
+        XCTAssertGreaterThanOrEqual(f.storyY + f.height, open.bottom - 1e-6)
+        XCTAssertLessThan(f.storyY + 0.8 * f.height, open.bottom)
+        XCTAssertTrue(why.contains { $0.hasPrefix("in the story, moved down so what it's about is in the middle of the open space") },
+                      why.joined(separator: " | "))
+    }
+
+    /// The owner, Dec. 6, 2026: their framings put the subject in the middle of the space above the edition's
+    /// card; in a story the open space reaches down to the caption, and the subject moves down to stay in its
+    /// middle. The photo covers the open space; one made smaller than it is wholly in it.
+    func testInAStoryTheSubjectIsInTheMiddleOfTheOpenSpace() {
+        let open = Framing.storyOpening(phone)
+        XCTAssertEqual(open.top, 56)
+        XCTAssertEqual(open.bottom, phone.height - 110 - 90)
+        let middle: Double = (open.top + open.bottom) / 2
+        // A wide scene with what it's about across its middle.
+        let wide = Photo(src: "demo:ridge", width: 4000, height: 2000, kind: .scene, roi: [0.1, 0.3, 0.9, 0.7])
+        let f = Framing.frame(wide, on: phone)
+        XCTAssertFalse(f.fillsScreen)
+        XCTAssertEqual(f.storyY + 0.5 * f.height, middle, accuracy: 1e-6)
+        XCTAssertLessThanOrEqual(f.storyY, open.top)
+        XCTAssertGreaterThanOrEqual(f.storyY + f.height, open.bottom)
+        XCTAssertLessThan(f.y + 0.5 * f.height, middle - 50, "on the edition it's higher, in the window above the card")
+        // A team photo made smaller so no one is cut by the screen's sides: wholly in the open space, the team in
+        // its middle.
+        let team = Photo(src: "demo:team", width: 3000, height: 2000, kind: .subject, roi: [0.1, 0.35, 0.9, 0.65],
+                         anchorX: 0.5, anchorY: 0.45, mainX: 0.5, mainY: 0.45, groupWidth: 0.8,
+                         keep: [0.05, 0.3, 0.95, 0.9], keepLabel: "the team")
+        let g = Framing.frame(team, on: phone)
+        XCTAssertLessThan(g.height, open.bottom - open.top)
+        XCTAssertEqual(g.storyY + 0.5 * g.height, middle, accuracy: 1e-6)
+        XCTAssertGreaterThanOrEqual(g.storyY, open.top)
+        XCTAssertLessThanOrEqual(g.storyY + g.height, open.bottom)
+        // A photo that fills the screen stays where it is.
+        let texture = Photo(src: "demo:crowd", width: 1600, height: 1067, kind: .scene, fill: true)
+        let t = Framing.frame(texture, on: phone)
+        XCTAssertTrue(t.fillsScreen)
+        XCTAssertEqual(t.storyY, t.y)
     }
 
     /// #49 (the owner liked it): one person standing, small in a photo that fills the screen. Centered on their

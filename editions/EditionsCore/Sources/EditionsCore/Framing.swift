@@ -56,9 +56,10 @@ public struct PhotoFrame: Hashable, Sendable {
     public var driftXMax: Double
     public var driftYMin: Double
     public var driftYMax: Double
-    /// Where its top is in a story, at the photo's own break: the same as `y`, except for a photo too small to
-    /// reach from above the window to below the card (a map shown whole, a photo made smaller to keep people
-    /// whole), which is centered on the screen there (the owner, Dec. 5, 2026, feedback #14 and #18).
+    /// Where its top is in a story, at the photo's own break: lower than on the edition, so what it's about is
+    /// in the middle of the open space there, between the top of the screen and the caption (the owner, Dec. 6,
+    /// 2026). A map or chart shown whole that's too small to reach from above the window to below the card is
+    /// centered on the screen (feedback #14 and #18); a photo that fills the screen stays where it is.
     public var storyY: Double
     /// The part of the photo drawn, when it isn't all of it ([left, top, right, bottom] fractions of the whole
     /// photo; empty for all of it): the picture inside plain bars (feedback #11), or one portrait of a grid on
@@ -85,12 +86,45 @@ public enum Framing {
     /// top (119 points on a 912-point screen; feedback #43 and #44).
     public static let headroom: Double = 0.13
 
+    /// The region of interest takes at most this share of the window, so there's some setting around it (the
+    /// owner's own framings of the art bank, Dec. 6, 2026: the subject took 55–75% of the window's width; it was
+    /// 94%).
+    public static let fit: Double = 0.8
+    /// A photo that doesn't fill the screen is shown at no more than this share of the size that would (the
+    /// owner zoomed out from full screen on 40 of their 47 framings; 0.85 is the middle of their zooms).
+    public static let band: Double = 0.85
+    /// A caption's height for the open space in a story, about three lines (the caption is measured only when
+    /// it's drawn).
+    public static let storyCaption: Double = 90
+
+    /// The open space in a story at a photo's break: from where the cards start at the top of the screen down to
+    /// the photo's caption, which stops `Motion.captionStopAbove` over the bottom of the screen.
+    public static func storyOpening(_ screen: ScreenSize) -> (top: Double, bottom: Double) {
+        (StoryGeometry.top, screen.height - Motion.captionStopAbove - storyCaption)
+    }
+
     /// One framing per photo, on the edition and in the story: the more zoomed in of the two (round 28),
     /// so opening a story never zooms the photo.
     public static func frame(_ photo: Photo, on screen: ScreenSize) -> PhotoFrame {
+        var none: [String]? = nil
         let a = frame(photo, on: screen, layout: .edition(screen))
-        let b = frame(photo, on: screen, layout: .story(screen))
+        let b = storyFrame(photo, on: screen, edition: a, explaining: &none)
         return b.scale > a.scale ? onEdition(b, photo, on: screen) : a
+    }
+
+    /// The story's own framing. The story has more room above its card than the edition, so a photo can fill
+    /// the screen there with what it's about under the edition's card. Then it's zoomed out in the story too.
+    static func storyFrame(_ photo: Photo, on screen: ScreenSize, edition: PhotoFrame,
+                           explaining why: inout [String]?) -> PhotoFrame {
+        let b = frame(photo, on: screen, layout: .story(screen), explaining: &why)
+        guard b.fillsScreen, !edition.fillsScreen else { return b }
+        var lines: [String]? = why == nil ? nil : []
+        let z = frame(photo, on: screen, layout: .story(screen), fillable: false, explaining: &lines)
+        if why != nil {
+            why = ["it would fill the screen in the story, but on the edition what it's about couldn't be above the card: "
+                   + "zoomed out in the story too"] + (lines ?? [])
+        }
+        return z
     }
 
     /// The story's framing (it zooms in more) as the edition shows it: placed for the edition's own window, so
@@ -103,6 +137,8 @@ public enum Framing {
         let e = frame(photo, on: screen, layout: .edition(screen), scale: b.scale, explaining: &none)
         var f = b
         f.y = e.y
+        // As the story opens it only moves down.
+        f.storyY = max(b.storyY, e.y)
         return f
     }
 
@@ -191,19 +227,29 @@ public enum Framing {
                     + "; as a story opens it fades to the whole grid, framed as: "
                     + reasons(withoutCell(photo), on: screen).joined(separator: "; ")]
         }
-        var a: [String] = [], b: [String] = []
+        var a: [String] = []
+        var b: [String]? = []
         let edition = frame(photo, on: screen, layout: .edition(screen), why: &a)
-        let story = frame(photo, on: screen, layout: .story(screen), why: &b)
+        let story = storyFrame(photo, on: screen, edition: edition, explaining: &b)
+        var lines: [String]
+        let shown: PhotoFrame
         if story.scale > edition.scale {
-            var lines: [String] = ["the story's framing (it zooms in more than the edition's, so opening the story never zooms)"] + b
-            let shown = onEdition(story, photo, on: screen)
+            lines = ["the story's framing (it zooms in more than the edition's, so opening the story never zooms)"] + (b ?? [])
+            shown = onEdition(story, photo, on: screen)
             if abs(shown.y - story.y) > 0.5 {
                 lines.append("on the edition, placed so what it's about is above the card (\(Int(shown.y.rounded())) from the top, "
-                             + "\(Int(story.y.rounded())) in the story); it moves there as the story opens")
+                             + "\(Int(story.y.rounded())) for the story's own window)")
             }
-            return lines
+        } else {
+            lines = ["the edition's framing (it zooms in at least as much as the story's)"] + a
+            shown = edition
         }
-        return ["the edition's framing (it zooms in at least as much as the story's)"] + a
+        if !shown.fillsScreen, !shown.whole, shown.storyY > shown.y + 0.5 {
+            lines.append("in the story, moved down so what it's about is in the middle of the open space above the caption "
+                         + "(\(Int(shown.storyY.rounded())) from the top, \(Int(shown.y.rounded())) on the edition); it moves there "
+                         + "as the story opens")
+        }
+        return lines
     }
 
     public static func frame(_ photo: Photo, on screen: ScreenSize, layout: FrameLayout) -> PhotoFrame {
@@ -227,12 +273,14 @@ public enum Framing {
 
     /// The framing, and with `why` not nil, the reasons for it. With `forced`, at that scale (the story's,
     /// placed for the edition).
+    /// `fillable` false: zoomed out even if it would fill the screen (`storyFrame`).
     static func frame(_ photo: Photo, on screen: ScreenSize, layout: FrameLayout, scale forced: Double? = nil,
-                      explaining why: inout [String]?) -> PhotoFrame {
+                      fillable: Bool = true, explaining why: inout [String]?) -> PhotoFrame {
         // Plain bars that are part of the file are left out: the picture inside them is framed as the photo.
         if let c = photo.contentBox {
             why?.append("the plain bars along its sides are left out; the picture inside them is framed")
-            var f = frame(cropped(photo, to: c), on: screen, layout: layout, scale: forced, explaining: &why)
+            var f = frame(cropped(photo, to: c), on: screen, layout: layout, scale: forced, fillable: fillable,
+                          explaining: &why)
             f.crop = photo.content
             return f
         }
@@ -244,20 +292,31 @@ public enum Framing {
         let topReq = wy0 - 20, botReq = edge + 45
         let rw = (r.x1 - r.x0) * w, rh = (r.y1 - r.y0) * h
         let sCover = max(W / w, H / h)
-        let sFit = min(W * 0.94 / rw, winH * 0.94 / rh)
+        let sFit = min(W * fit / rw, winH * fit / rh)
         let sFloor = max(W / w, (botReq - topReq) / h)
-        // Judgement: textures fill the screen; so does any photo that would only lose a sliver by filling.
-        // Everything else keeps its region of interest in view.
-        var s = (photo.fill || sFit >= sCover * 0.85) ? sCover : max(sFit, sFloor)
+        // Judgement (the owner's own framings of the art bank, Dec. 6, 2026): textures fill the screen; so does a
+        // photo whose region, at the size that fills the screen, fits in the window with room around it and can
+        // sit wholly in the window, above the card. Everything else is zoomed out, to show more of the photo:
+        // from above the window to below the card, over a blurred copy, at no more than `band` of the fill size.
+        let coverH: Double = h * sCover
+        let roomy: Bool = sFit >= sCover
+        let above: Bool = max(H - coverH, wy0 - r.y0 * coverH) <= min(0, wy1 - r.y1 * coverH) + 0.5
+        let fills: Bool = photo.fill || (fillable && roomy && above)
+        var s = fills ? sCover : max(sFloor, min(sFit, sCover * band))
         if why != nil {
             let share = Int((sFit / sCover * 100).rounded())
+            let zoom = Int((s / sCover * 100).rounded())
             if photo.whole {
             } else if photo.fill {
                 why?.append("a texture: fills the screen")
-            } else if sFit >= sCover * 0.85 {
-                why?.append("filling the screen keeps the region in view, or loses only a sliver (it fits at \(share)% of the fill zoom; 85% is enough): fills the screen")
+            } else if fills {
+                why?.append("at the size that fills the screen, the region fits in the window with room around it (it fits at \(share)% of the fill zoom) and sits above the card: fills the screen")
+            } else if !fillable {
+                why?.append("zoomed out to \(zoom)% of the fill zoom, shown from above the window to below the card, over a blurred copy")
+            } else if roomy {
+                why?.append("at the size that fills the screen, the region couldn't sit wholly above the card: zoomed out to \(zoom)% of the fill zoom, shown from above the window to below the card, over a blurred copy")
             } else {
-                why?.append("filling the screen would cut the region (it fits only at \(share)% of the fill zoom; 85% is needed): shown from above the window to below the card, over a blurred copy")
+                why?.append("filling the screen would leave no room around the region (it fits only at \(share)% of the fill zoom): zoomed out to \(zoom)%, shown from above the window to below the card, over a blurred copy")
             }
         }
         // The whole photo on the screen, however small: maps, charts and diagrams (the owner, Dec. 5, 2026).
@@ -427,11 +486,24 @@ public enum Framing {
                 }
             }
         }
-        // In a story, a photo too small to reach from above the window to below the card is centered on the
-        // screen.
+        // In a story, at the photo's break: what it's about in the middle of the open space there, from the top of
+        // the screen down to the caption, which is lower than the edition's window (the owner, Dec. 6, 2026: their
+        // framings put it in the middle of the space above the edition's card; in the story it moves down with the
+        // space). The photo still covers the open space, or, smaller than that, is wholly in it; and it only
+        // moves down. A map or chart shown whole that's too small to reach from above the window to below the card
+        // is centered on the screen; a photo that fills the screen stays where it is.
         let story = FrameLayout.story(screen)
         let storySpan: Double = (story.cardTop + story.cardHeight / 2 + 45) - (story.windowTop - 20)
-        let storyY: Double = !full && dh < storySpan - 0.5 ? (H - dh) / 2 : oy
+        var storyY: Double = oy
+        if photo.whole {
+            if !full && dh < storySpan - 0.5 { storyY = (H - dh) / 2 }
+        } else if !full {
+            let open = storyOpening(screen)
+            let want: Double = (open.top + open.bottom) / 2 - (r.y0 + r.y1) / 2 * dh
+            let middle: Double = dh >= open.bottom - open.top ? clamp(want, open.bottom - dh, open.top)
+                                                              : clamp(want, open.top, open.bottom - dh)
+            storyY = max(oy, middle)
+        }
         return PhotoFrame(
             scale: s, x: ox, y: oy, width: dw, height: dh, fillsScreen: full, isScene: scene,
             driftXMin: xMin, driftXMax: xMax,

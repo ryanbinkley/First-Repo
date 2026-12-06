@@ -1,12 +1,12 @@
 // Usage: node ios-fixtures.js edition-logic.js > fixtures.json
 // Feeds the iOS app's FramingTests (editions/EditionsCore/Tests): made-up photos only.
-// Expected framings from the mockup's own frameFor, for synthetic photos on several screens (round 30 logic).
+// Expected framings from the mockup's own frameFor, for synthetic photos on several screens (round 30 logic; the owner's framings, Dec. 6, 2026).
 // The edition card is the app's since Dec. 5, 2026: 360 tall (the owner: 20% taller than the mockup's 300).
 // CARD_H=300 gives the mockup's.
 const fs = require('fs');
 const src = fs.readFileSync(process.argv[2], 'utf8');
 const grab = (name) => { const a = src.indexOf('function ' + name + '('); let d = 0, k = src.indexOf('{', a); for (let j = k; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}') { d--; if (!d) return src.slice(a, j + 1); } } };
-const code = 'var WIN_TOP = 84;\n' + grab('clamp') + '\n' + grab('frameFor') + '\nreturn frameFor;';
+const code = 'var WIN_TOP = 84, FIT = 0.8, BAND = 0.85;\n' + grab('clamp') + '\n' + grab('frameFor') + '\nreturn frameFor;';
 const photos = [
   { name: 'scene', im: { w: 1600, h: 1067, kind: 'scene', roi: [0.049, 0.282, 0.97, 0.912], fill: true } },
   { name: 'solo', im: { w: 1600, h: 1067, kind: 'subject', roi: [0.42, 0.18, 0.58, 0.52], ax: 0.5, ay: 0.3, mx: 0.5, my: 0.3, gw: 0, solo: true, fill: false } },

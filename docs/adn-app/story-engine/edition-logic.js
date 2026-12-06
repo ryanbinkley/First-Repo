@@ -138,7 +138,7 @@ function findIdx(list, id) { for (var k = 0; k < list.length; k++) if (list[k].i
 // found by the analysis step. The photo is scaled and placed so that region sits in the open window
 // between the masthead and the story card. If filling the whole screen would crop the region, the photo
 // is shown larger than the window but not full-screen, over a blurred, darkened copy of itself.
-var WIN_TOP = 84;
+var WIN_TOP = 84, FIT = 0.8, BAND = 0.85;
 function frameFor(im, G) {
   var cardTop = G.cardTop;
   var w = im.w || 1600, h = im.h || 1067, r = im.roi || [0.15, 0.15, 0.85, 0.85];
@@ -147,10 +147,15 @@ function frameFor(im, G) {
   var edge = G.blurEdge === 'middle' ? cardTop + G.cardH / 2 : cardTop;
   var topReq = wy0 - 20, botReq = edge + 45;
   var rw = (r[2] - r[0]) * w, rh = (r[3] - r[1]) * h;
-  var sCover = Math.max(W / w, H / h), sFit = Math.min(W * 0.94 / rw, winH * 0.94 / rh), sFloor = Math.max(W / w, (botReq - topReq) / h);
-  // Judgement: textures (a city from the air, a crowd) fill the screen; so does any photo that would
-  // only lose a sliver by filling. Everything else keeps its region of interest in view.
-  var s = (im.fill || sFit >= sCover * 0.85) ? sCover : Math.max(sFit, sFloor);
+  // The region at most 80% of the window, so there's some setting around it (the owner's own framings of the
+  // art bank, Dec. 6, 2026: the subject took 55-75% of the window's width; it was 94%).
+  var sCover = Math.max(W / w, H / h), sFit = Math.min(W * FIT / rw, winH * FIT / rh), sFloor = Math.max(W / w, (botReq - topReq) / h);
+  // Judgement: textures (a city from the air, a crowd) fill the screen; so does a photo whose region, at the
+  // size that fills the screen, fits in the window with room around it and can sit wholly above the card.
+  // Everything else is zoomed out: shown from above the window to below the card, at no more than 85% of the
+  // fill size (the owner zoomed out from full screen on 40 of 47 photos; 0.85 is the middle of their zooms).
+  var cH = h * sCover, fits = sFit >= sCover && Math.max(H - cH, wy0 - r[1] * cH) <= Math.min(0, wy1 - r[3] * cH) + 0.5;
+  var s = (im.fill || fits) ? sCover : Math.max(sFloor, Math.min(sFit, sCover * BAND));
   var dw = w * s, dh = h * s, full = dh >= H - 0.5 && dw >= W - 0.5;
   // Center the subject, not the box around it: one person's face goes in the middle; a group's
   // middle goes in the middle if the group fits on the screen, else its main person (the biggest

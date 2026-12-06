@@ -304,8 +304,31 @@ final class PhotoAnalysisTests: XCTestCase {
     func testAStockAbstractHasNoPhotoBreak() {
         let stock = Photo(src: "https://example.com/s.jpg", caption: "iStock", credit: "Getty Images/iStockphoto")
         XCTAssertTrue(PhotoAnalysis.analyze(stock, Detections(edges: [Double](repeating: 0.02, count: 24))).abstract)
+        // Feedback #19, #22: a stock image gets no break whatever is in it (blurred police lights, a car).
         let car = Thing(x: 0.3, y: 0.4, w: 0.3, h: 0.25)
-        XCTAssertFalse(PhotoAnalysis.analyze(stock, Detections(objects: [car])).abstract)
+        let lights = PhotoAnalysis.analyze(stock, Detections(objects: [car]))
+        XCTAssertTrue(lights.abstract)
+        XCTAssertTrue(lights.why.contains { $0.hasPrefix("a stock image (iStock)") }, lights.why.joined(separator: " | "))
+        let shutter = Photo(src: "https://example.com/t.jpg", caption: "A made-up gavel. (Shutterstock)")
+        XCTAssertTrue(PhotoAnalysis.analyze(shutter, Detections(objects: [car])).abstract)
+        // Getty Images also sends news photos: only one with nothing in it loses its break.
+        let news = Photo(src: "https://example.com/n.jpg", caption: "A made-up race.", credit: "Pat Example/Getty Images")
+        XCTAssertFalse(PhotoAnalysis.analyze(news, Detections(objects: [car])).abstract)
+        XCTAssertTrue(PhotoAnalysis.analyze(news, Detections(edges: [Double](repeating: 0.02, count: 24))).abstract)
         XCTAssertFalse(PhotoAnalysis.analyze(photo("Northern lights over the inlet."), Detections()).abstract)
+    }
+
+    /// Feedback #21: the only person found is a fan behind the glass, badly blurred; the player the caption
+    /// names wasn't found at all. The fan isn't kept whole, so the framing goes where the eye goes.
+    func testABlurredPersonIsNotKeptWhole() {
+        let fan = Thing(x: 0.11, y: 0.24, w: 0.15, h: 0.35)
+        let face = Face(x: 0.16, y: 0.27, w: 0.03, h: 0.05, sharpness: 45)
+        let p = PhotoAnalysis.analyze(photo("A made-up player celebrates a goal."), Detections(faces: [face], bodies: [fan]))
+        XCTAssertEqual(p.keep, [], p.why.joined(separator: " | "))
+        XCTAssertTrue(p.why.contains("1 person out of focus (a badly blurred face): in the background, not kept whole"))
+        // In focus, the same person is kept whole.
+        var sharp = face
+        sharp.sharpness = 400
+        XCTAssertEqual(PhotoAnalysis.analyze(photo(), Detections(faces: [sharp], bodies: [fan])).keep.count, 4)
     }
 }

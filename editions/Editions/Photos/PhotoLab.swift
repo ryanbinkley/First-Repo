@@ -30,7 +30,7 @@ final class PhotoLab {
     @ObservationIgnored private var running = false
 
     /// Bump when what Vision is asked changes, so photos are analyzed again.
-    private static let version = 2
+    private static let version = 3
 
     /// The photo with what the analysis found, or as it came until the analysis is done.
     func photo(_ p: Photo) -> Photo {
@@ -158,6 +158,11 @@ final class PhotoLab {
         let gh = max(3, Int((Double(gw) * H / W).rounded()))
         let edges = PhotoAnalysis.edgeGrid(gray: gray(image, crop: nil, width: gw, height: gh), width: gw, height: gh)
         var out = Detections(faces: list, saliency: map.values, columns: map.columns, rows: map.rows, edges: edges)
+        // Plain bars along its sides, and, if it's pictures put side by side, each big face's picture: on the
+        // photo at 1024 pixels, so a thin gutter between pictures isn't lost.
+        let full: [UInt8] = gray(image, crop: nil, width: image.width, height: image.height)
+        out.padding = PhotoAnalysis.padding(gray: full, width: image.width, height: image.height) ?? []
+        out.cells = PhotoAnalysis.cells(gray: full, width: image.width, height: image.height, faces: list)
 
         let people = VNDetectHumanRectanglesRequest()
         people.upperBodyOnly = false

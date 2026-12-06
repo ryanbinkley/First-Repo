@@ -118,6 +118,27 @@ final class FramingRulesTests: XCTestCase {
         XCTAssertTrue(why.contains("moved so no one's head is cut by the side of the screen"), why.joined(separator: " | "))
     }
 
+    /// #20: centered on the player, the screen's left side cut a head behind him. Pushing it off the screen is
+    /// a little nearer than showing it, but showing it is preferred ("could be slightly more to the left").
+    func testACutHeadIsShownRatherThanPushedOff() {
+        let photo = Photo(src: "demo:rink", width: 5100, height: 3400, kind: .subject, roi: [0.2, 0.18, 0.41, 0.44],
+                          anchorX: 0.305, anchorY: 0.29, mainX: 0.305, mainY: 0.29, solo: true,
+                          heads: [0.115, 0.18, 0.27, 0.35])
+        let f = Framing.frame(photo, on: phone)
+        XCTAssertTrue(f.fillsScreen)
+        XCTAssertGreaterThanOrEqual(f.x + 0.115 * f.width, -0.5, "the head behind is on the screen")
+        XCTAssertLessThanOrEqual(f.x + 0.18 * f.width, phone.width)
+        XCTAssertGreaterThanOrEqual(f.x + 0.27 * f.width, 0, "and so is the player's")
+        XCTAssertLessThanOrEqual(f.x + 0.35 * f.width, phone.width)
+        // Much farther, it's pushed off instead.
+        var far = photo
+        far.anchorX = 0.31
+        far.mainX = 0.31
+        far.heads = [0.11, 0.17, 0.27, 0.35]
+        let g = Framing.frame(far, on: phone)
+        XCTAssertLessThanOrEqual(g.x + 0.17 * g.width, 0.5, "pushed off the screen")
+    }
+
     /// #14 and #18: in a story, a photo too small to reach from above the window to below the card is
     /// centered on the screen; on the edition it stays above the card. A photo that fills the screen is where
     /// it was.

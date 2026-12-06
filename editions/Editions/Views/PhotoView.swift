@@ -9,6 +9,9 @@ import SwiftUI
 ///
 /// Gallery mode (`zoom`, `pan`) zooms the photo about the middle of the screen, then moves it, before the
 /// screen cuts it: zoomed out, the whole photo shows, not just the part its framing showed (feedback #2).
+///
+/// Plain bars in the photo's file are left out (feedback #11). A grid of portraits shows the main person's
+/// picture alone on the edition and fades to the whole grid in the story (feedback #9).
 struct PhotoView: View {
     let photo: Photo?
     let screen: ScreenSize
@@ -26,33 +29,21 @@ struct PhotoView: View {
             Color.black
             if let photo {
                 // With what the phone's analysis found, once it's done (PhotoLab).
-                let frame = Framing.frame(PhotoLab.shared.photo(photo), on: screen).placed(storyShare: storyShare)
-                if !frame.fillsScreen {
-                    Picture(photo: photo, fill: true)
-                        .frame(width: screen.width, height: screen.height)
-                        .clipped()
-                        .blur(radius: 28)
-                        .overlay { Color.black.opacity(0.35) }
-                }
-                let midX: Double = screen.width / 2, midY: Double = screen.height / 2
-                let x: Double = midX + (frame.x + frame.width / 2 + pose.x - midX) * zoom + Double(pan.width) - frame.width / 2
-                let y: Double = midY + (frame.y + frame.height / 2 + pose.y - midY) * zoom + Double(pan.height) - frame.height / 2
-                Picture(photo: photo, fill: false)
-                    .frame(width: frame.width, height: frame.height)
-                    .clipped()
-                    .mask {
-                        // In gallery mode the photo's edges show as they are.
-                        if frame.fillsScreen || gallery {
-                            Rectangle()
-                        } else {
-                            EdgeFade(height: frame.height)
-                        }
+                let p: Photo = PhotoLab.shared.photo(photo)
+                let whole: PhotoFrame = Framing.frame(p, on: screen).placed(storyShare: storyShare)
+                // A grid of portraits: the main person's picture alone on the edition, fading to the whole grid
+                // as the story's card comes over it (feedback #9). The grid holds still; gallery mode shows it.
+                if let edition = Framing.editionFrame(p, on: screen) {
+                    if gallery || storyShare > 0 {
+                        layer(photo, whole, pose: .still)
                     }
-                    .scaleEffect(pose.s * zoom)
-                    .offset(x: x, y: y)
-                    .animation(drifting ? .linear(duration: Motion.driftSeconds) : nil, value: pose)
-                    // A photo whose analysis lands while it's on screen moves gently into its framing.
-                    .animation(.easeInOut(duration: 0.6), value: frame)
+                    if !gallery && storyShare < 1 {
+                        layer(photo, edition, pose: pose)
+                            .opacity(1 - storyShare)
+                    }
+                } else {
+                    layer(photo, whole, pose: pose)
+                }
             }
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
@@ -60,6 +51,63 @@ struct PhotoView: View {
         .accessibilityElement()
         .accessibilityLabel(photo?.caption ?? "")
         .accessibilityHidden(photo?.caption.isEmpty ?? true)
+    }
+
+    /// The photo in one framing: over a blurred, darkened copy of itself when it doesn't fill the screen.
+    private func layer(_ photo: Photo, _ frame: PhotoFrame, pose: Motion.Pose) -> some View {
+        let midX: Double = screen.width / 2, midY: Double = screen.height / 2
+        let x: Double = midX + (frame.x + frame.width / 2 + pose.x - midX) * zoom + Double(pan.width) - frame.width / 2
+        let y: Double = midY + (frame.y + frame.height / 2 + pose.y - midY) * zoom + Double(pan.height) - frame.height / 2
+        // The blurred copy covers the screen.
+        let cover: Double = max(screen.width / max(1, frame.width), screen.height / max(1, frame.height))
+        return ZStack(alignment: .topLeading) {
+            if !frame.fillsScreen {
+                CroppedPicture(photo: photo, crop: frame.crop, width: frame.width * cover, height: frame.height * cover)
+                    .frame(width: screen.width, height: screen.height)
+                    .clipped()
+                    .blur(radius: 28)
+                    .overlay { Color.black.opacity(0.35) }
+            }
+            CroppedPicture(photo: photo, crop: frame.crop, width: frame.width, height: frame.height)
+                .mask {
+                    // In gallery mode the photo's edges show as they are.
+                    if frame.fillsScreen || gallery {
+                        Rectangle()
+                    } else {
+                        EdgeFade(height: frame.height)
+                    }
+                }
+                .scaleEffect(pose.s * zoom)
+                .offset(x: x, y: y)
+                .animation(drifting ? .linear(duration: Motion.driftSeconds) : nil, value: pose)
+                // A photo whose analysis lands while it's on screen moves gently into its framing.
+                .animation(.easeInOut(duration: 0.6), value: frame)
+        }
+        .frame(width: screen.width, height: screen.height, alignment: .topLeading)
+    }
+}
+
+/// The picture, or the part of it that `crop` names ([left, top, right, bottom] fractions; empty for all of it:
+/// the picture inside plain bars, a grid's portrait), drawn at `width` by `height`.
+private struct CroppedPicture: View {
+    let photo: Photo
+    let crop: [Double]
+    let width: Double
+    let height: Double
+
+    var body: some View {
+        if let c = Photo.box(crop) {
+            let fullWidth: Double = width / (c.x1 - c.x0), fullHeight: Double = height / (c.y1 - c.y0)
+            Picture(photo: photo, fill: false)
+                .frame(width: fullWidth, height: fullHeight)
+                .offset(x: -c.x0 * fullWidth, y: -c.y0 * fullHeight)
+                .frame(width: width, height: height, alignment: .topLeading)
+                .clipped()
+        } else {
+            Picture(photo: photo, fill: false)
+                .frame(width: width, height: height)
+                .clipped()
+        }
     }
 }
 

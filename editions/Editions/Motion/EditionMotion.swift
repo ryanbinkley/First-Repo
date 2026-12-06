@@ -133,7 +133,8 @@ final class EditionMotion {
     private func newPose(_ i: Int, _ k: Int) -> Motion.Pose? {
         guard stories.indices.contains(i), stories[i].imgs.indices.contains(k) else { return nil }
         let s = stories[i]
-        let frame = Framing.frame(PhotoLab.shared.photo(s.imgs[k]), on: screen)
+        // As it's shown on the edition (a grid's portrait alone, feedback #9).
+        let frame = Framing.shown(PhotoLab.shared.photo(s.imgs[k]), on: screen)
         return Motion.drift(quiet: s.isQuiet, from: nil, frame: frame, using: &rng)
     }
 
@@ -149,7 +150,7 @@ final class EditionMotion {
         let s = stories[idx], k = photo
         guard s.imgs.indices.contains(k) else { return }
         let from = driftNow(k)
-        let next = Motion.drift(quiet: s.isQuiet, from: poses[k], frame: Framing.frame(PhotoLab.shared.photo(s.imgs[k]), on: screen),
+        let next = Motion.drift(quiet: s.isQuiet, from: poses[k], frame: Framing.shown(PhotoLab.shared.photo(s.imgs[k]), on: screen),
                                 using: &rng)
         poses[k] = next
         leg = (k: k, from: from ?? next, to: next, at: Date())
@@ -636,7 +637,7 @@ final class EditionMotion {
                 let pan: CGSize = gallery == k ? galleryPan : .zero
                 let share: Double = k == 0 ? leadPhotoShare : 1
                 lines += photoLines(s.imgs[k], number: k, of: s.imgs.count, pose: pose, zoom: zoom, pan: pan,
-                                    storyShare: share)
+                                    storyShare: share, gallery: gallery == k)
             }
         } else if stories.indices.contains(idx) {
             let s = stories[idx]
@@ -658,9 +659,15 @@ final class EditionMotion {
     /// A photo's part of a feedback note: which it is, the region the framing keeps in view, the framing, and
     /// the part of the photo on screen (as fractions of it, so it can be compared with the region).
     private func photoLines(_ photo: Photo, number k: Int, of n: Int, pose: Motion.Pose, zoom: Double,
-                            pan: CGSize, storyShare: Double) -> [FeedbackItem.Line] {
+                            pan: CGSize, storyShare: Double, gallery inGallery: Bool = false) -> [FeedbackItem.Line] {
         let p: Photo = PhotoLab.shared.photo(photo)
-        let f = Framing.frame(p, on: screen).placed(storyShare: storyShare)
+        // What's on screen: a grid's portrait alone on the edition, until the story's card is halfway over it
+        // (it fades to the whole grid, which holds still); otherwise the photo's framing.
+        let edition: PhotoFrame? = Framing.editionFrame(p, on: screen)
+        let portrait: Bool = edition != nil && !inGallery && storyShare < 0.5
+        let f: PhotoFrame = portrait ? (edition ?? Framing.frame(p, on: screen))
+                                     : Framing.frame(p, on: screen).placed(storyShare: storyShare)
+        let held: Motion.Pose = edition == nil || portrait ? pose : .still
         let r = p.region
         var out: [FeedbackItem.Line] = []
         out.append(.init(key: "Photo", value: "\(k + 1) of \(n), \(Int(p.width)) x \(Int(p.height)), \(p.kind)"))
@@ -682,16 +689,26 @@ final class EditionMotion {
         // The photo on screen: its frame, scaled about its middle and moved by the drift, then gallery mode's
         // zoom about the middle of the screen and move.
         let W: Double = screen.width, H: Double = screen.height
-        var w: Double = f.width * pose.s
-        var h: Double = f.height * pose.s
-        var x: Double = f.x + f.width / 2 - w / 2 + pose.x
-        var y: Double = f.y + f.height / 2 - h / 2 + pose.y
+        var w: Double = f.width * held.s
+        var h: Double = f.height * held.s
+        var x: Double = f.x + f.width / 2 - w / 2 + held.x
+        var y: Double = f.y + f.height / 2 - h / 2 + held.y
         x = W / 2 + (x - W / 2) * zoom + Double(pan.width)
         y = H / 2 + (y - H / 2) * zoom + Double(pan.height)
         w *= zoom
         h *= zoom
-        let x0: Double = max(0, -x / w), x1: Double = min(1, (W - x) / w)
-        let y0: Double = max(0, -y / h), y1: Double = min(1, (H - y) / h)
+        var x0: Double = max(0, -x / w), x1: Double = min(1, (W - x) / w)
+        var y0: Double = max(0, -y / h), y1: Double = min(1, (H - y) / h)
+        // A crop's part, as fractions of the whole photo.
+        if let c = Photo.box(f.crop) {
+            let what: String = portrait ? "the grid's portrait, on the edition" : "the picture inside plain bars"
+            out.append(.init(key: "Crop", value: "x \(Self.f3(c.x0))-\(Self.f3(c.x1)), y \(Self.f3(c.y0))-\(Self.f3(c.y1)) (\(what))"))
+            let cw: Double = c.x1 - c.x0, ch: Double = c.y1 - c.y0
+            x0 = c.x0 + x0 * cw
+            x1 = c.x0 + x1 * cw
+            y0 = c.y0 + y0 * ch
+            y1 = c.y0 + y1 * ch
+        }
         let shown: String = "x \(Self.f3(x0))-\(Self.f3(x1)), y \(Self.f3(y0))-\(Self.f3(y1))"
         out.append(.init(key: "Part of the photo on screen", value: shown))
         if zoom != 1 || pan != .zero {
@@ -878,9 +895,16 @@ final class EditionMotion {
     private func galleryPhoto() -> (frame: PhotoFrame, pose: Motion.Pose)? {
         guard let s = story, let k = gallery, s.imgs.indices.contains(k) else { return nil }
         let share: Double = k == 0 ? leadPhotoShare : 1
-        let f = Framing.frame(PhotoLab.shared.photo(s.imgs[k]), on: screen).placed(storyShare: share)
-        let pose: Motion.Pose = (k == 0 ? leadPose : nil) ?? .still
-        return (f, pose)
+        let p: Photo = PhotoLab.shared.photo(s.imgs[k])
+        let f = Framing.frame(p, on: screen).placed(storyShare: share)
+        return (f, wholePose(p, k))
+    }
+
+    /// The drift pose of photo `k` of the open story, as framed whole: the lead photo's held pose; still for the
+    /// rest, and for a grid of portraits, whose pose was its edition portrait's (PhotoView).
+    private func wholePose(_ p: Photo, _ k: Int) -> Motion.Pose {
+        guard k == 0, Framing.editionFrame(p, on: screen) == nil else { return .still }
+        return leadPose ?? .still
     }
 
     /// Gallery mode's zoom: out to the whole photo on the screen (feedback #2), in to `galleryZoomMax`.

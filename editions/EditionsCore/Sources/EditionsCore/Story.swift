@@ -142,15 +142,24 @@ public struct Photo: Codable, Hashable, Sendable {
     /// The people's heads, which the screen's sides mustn't cut in half (the owner, Dec. 5, 2026): each from
     /// left to right, as fractions of the width, one after the other ([x0, x1, x0, x1, …]).
     public var heads: [Double]
-    /// A stock image with nothing in it to frame (an abstract, a texture): no photo break in the story for it.
+    /// No photo break in the story for it: a stock image (iStock and the like), or one with nothing in it to frame.
     public var abstract: Bool
+    /// The picture inside plain bars that are part of the file (a photo padded to another shape, feedback
+    /// #11): framed as the photo, the bars left out ([left, top, right, bottom] fractions; empty if none).
+    public var content: [Double]
+    /// A grid of portraits: the main person's own picture in it, which the edition shows alone and larger
+    /// (the owner, Dec. 5, 2026, feedback #9), and the part of it to keep in view, their head and shoulders
+    /// (fractions of the whole photo; empty if none). The story fades to the whole grid.
+    public var cell: [Double]
+    public var cellRegion: [Double]
 
     public init(src: String, width: Double = 1600, height: Double = 1067, kind: Kind = .scene,
                 roi: [Double] = [0.15, 0.15, 0.85, 0.85], fill: Bool = false,
                 anchorX: Double? = nil, anchorY: Double? = nil, mainX: Double? = nil, mainY: Double? = nil,
                 groupWidth: Double = 0, solo: Bool = false, caption: String = "", credit: String = "", at: Int = 0,
                 why: [String] = [], whole: Bool = false, keep: [Double] = [], keepLabel: String = "",
-                heads: [Double] = [], abstract: Bool = false) {
+                heads: [Double] = [], abstract: Bool = false, content: [Double] = [], cell: [Double] = [],
+                cellRegion: [Double] = []) {
         self.src = src
         self.width = width
         self.height = height
@@ -172,11 +181,26 @@ public struct Photo: Codable, Hashable, Sendable {
         self.keepLabel = keepLabel
         self.heads = heads
         self.abstract = abstract
+        self.content = content
+        self.cell = cell
+        self.cellRegion = cellRegion
     }
 
     /// What to keep whole, if there's anything.
     public var keepBox: (x0: Double, y0: Double, x1: Double, y1: Double)? {
         keep.count == 4 && keep[2] > keep[0] ? (keep[0], keep[1], keep[2], keep[3]) : nil
+    }
+
+    /// The picture inside plain bars, if the photo has them.
+    public var contentBox: (x0: Double, y0: Double, x1: Double, y1: Double)? { Photo.box(content) }
+
+    /// The main person's own picture in a grid of portraits, and their head and shoulders in it.
+    public var cellBox: (x0: Double, y0: Double, x1: Double, y1: Double)? { Photo.box(cell) }
+    public var cellRegionBox: (x0: Double, y0: Double, x1: Double, y1: Double)? { Photo.box(cellRegion) }
+
+    /// Four fractions as a box, if they make one.
+    public static func box(_ a: [Double]) -> (x0: Double, y0: Double, x1: Double, y1: Double)? {
+        a.count == 4 && a[2] > a[0] && a[3] > a[1] ? (a[0], a[1], a[2], a[3]) : nil
     }
 
     public var keepWhat: String { keepLabel.isEmpty ? "the subject" : keepLabel }
@@ -194,7 +218,7 @@ public struct Photo: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case src, width = "w", height = "h", kind, roi, fill, anchorX = "ax", anchorY = "ay",
              mainX = "mx", mainY = "my", groupWidth = "gw", solo, caption = "cap", credit, at, why, whole, keep,
-             keepLabel, heads, abstract
+             keepLabel, heads, abstract, content, cell, cellRegion
     }
 
     public init(from decoder: Decoder) throws {
@@ -220,6 +244,9 @@ public struct Photo: Codable, Hashable, Sendable {
         keepLabel = try c.decodeIfPresent(String.self, forKey: .keepLabel) ?? ""
         heads = try c.decodeIfPresent([Double].self, forKey: .heads) ?? []
         abstract = try c.decodeIfPresent(Bool.self, forKey: .abstract) ?? false
+        content = try c.decodeIfPresent([Double].self, forKey: .content) ?? []
+        cell = try c.decodeIfPresent([Double].self, forKey: .cell) ?? []
+        cellRegion = try c.decodeIfPresent([Double].self, forKey: .cellRegion) ?? []
     }
 }
 

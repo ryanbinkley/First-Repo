@@ -63,9 +63,17 @@ public struct Detections: Codable, Hashable, Sendable {
     public var animals: [Thing]
     public var objects: [Thing]
     public var text: [Thing]
+    /// The picture inside plain bars along its sides (`PhotoAnalysis.padding`): [left, top, right, bottom]
+    /// fractions, or empty if there are none.
+    public var padding: [Double]
+    /// Where the photo is pictures put side by side (a grid of portraits): for each big face, the picture it's
+    /// in (`PhotoAnalysis.cells`), labeled with the face's index ("face 2"). Confidence: how clear the
+    /// weakest of its seams was (0 where it's halfway to the next face, with no seam).
+    public var cells: [Thing]
 
     public init(faces: [Face] = [], saliency: [Double] = [], columns: Int = 0, rows: Int = 0, edges: [Double] = [],
-                bodies: [Thing] = [], animals: [Thing] = [], objects: [Thing] = [], text: [Thing] = []) {
+                bodies: [Thing] = [], animals: [Thing] = [], objects: [Thing] = [], text: [Thing] = [],
+                padding: [Double] = [], cells: [Thing] = []) {
         self.faces = faces
         self.saliency = saliency
         self.columns = columns
@@ -75,10 +83,12 @@ public struct Detections: Codable, Hashable, Sendable {
         self.animals = animals
         self.objects = objects
         self.text = text
+        self.padding = padding
+        self.cells = cells
     }
 
     private enum CodingKeys: String, CodingKey {
-        case faces, saliency, columns, rows, edges, bodies, animals, objects, text
+        case faces, saliency, columns, rows, edges, bodies, animals, objects, text, padding, cells
     }
 
     public init(from decoder: Decoder) throws {
@@ -92,6 +102,8 @@ public struct Detections: Codable, Hashable, Sendable {
         animals = try c.decodeIfPresent([Thing].self, forKey: .animals) ?? []
         objects = try c.decodeIfPresent([Thing].self, forKey: .objects) ?? []
         text = try c.decodeIfPresent([Thing].self, forKey: .text) ?? []
+        padding = try c.decodeIfPresent([Double].self, forKey: .padding) ?? []
+        cells = try c.decodeIfPresent([Thing].self, forKey: .cells) ?? []
     }
 }
 
@@ -137,6 +149,9 @@ public struct AnalysisSettings: Hashable, Sendable {
     public var livingCrowd = 6
     public var livingWide = 0.5
     public var livingEdge = 0.01
+    /// A person whose face is badly blurred (its sharpness under `blurredFace`; faces in focus in adn.com's
+    /// photos measure 200 and up) is in the background, behind glass or in motion: not kept whole (feedback #21).
+    public var blurredFace = 90.0
     /// With no people or animals, an object that stands out (a truck on the tundra) is the focus: at most
     /// `objectWidth` of the width and between `objectArea.lowerBound` and `.upperBound` of the photo.
     public var objectWidth = 0.55
@@ -156,6 +171,10 @@ public struct AnalysisSettings: Hashable, Sendable {
     public var gridFace = 0.12
     /// Heads the screen's sides mustn't cut: faces at least `headShare` as wide as the main one.
     public var headShare = 0.5
+    /// A grid's portrait shown alone on the edition: its picture at most `cellMax` of the photo's area and at
+    /// least `cellFace` times as wide as the face.
+    public var cellMax = 0.6
+    public var cellFace = 1.6
 
     public static let standard = AnalysisSettings()
 
@@ -223,7 +242,19 @@ public enum PhotoAnalysis {
         if let pick {
             out.heads = heads(d.faces, main: pick.main, settings: s)
         }
-        out.whole = grid(out, d.faces, settings: s, why: &why) || graphic(out, d, subject: pick != nil, settings: s, why: &why)
+        let isGrid = grid(out, d.faces, settings: s, why: &why)
+        out.whole = isGrid || graphic(out, d, subject: pick != nil, settings: s, why: &why)
+        if isGrid, let pick, let c = cell(pick.main, d, settings: s) {
+            out.cell = c.cell
+            out.cellRegion = c.region
+            why.append("on the edition, only the main person's own picture in the grid (x \(f2(c.cell[0]))–\(f2(c.cell[2])), "
+                       + "y \(f2(c.cell[1]))–\(f2(c.cell[3]))), larger; the story fades to the whole grid")
+        }
+        if let b = Photo.box(d.padding) {
+            out.content = d.padding
+            why.append("plain bars along its sides are part of the file: the picture inside them (x \(f2(b.x0))–\(f2(b.x1)), "
+                       + "y \(f2(b.y0))–\(f2(b.y1))) is framed as the photo")
+        }
         out.abstract = abstract(out, d, settings: s, why: &why)
         out.why = why
         return out
@@ -278,14 +309,36 @@ public enum PhotoAnalysis {
         return true
     }
 
-    private static let stockWords = Pattern(
-        #"\b(istock|istockphoto|shutterstock|getty images|adobe stock|stock (photo|image|illustration))\b"#,
-        [.caseInsensitive])
+    /// The main person's own picture in a grid, and their head and shoulders in it; nil if the phone found no
+    /// picture for them, or it's too big to be one portrait of several.
+    static func cell(_ main: Face, _ d: Detections, settings s: AnalysisSettings) -> (cell: [Double], region: [Double])? {
+        guard let i = d.faces.firstIndex(of: main),
+              let c = d.cells.first(where: { $0.label == "face \(i)" }),
+              c.w * c.h <= s.cellMax, c.w >= s.cellFace * main.w,
+              c.x <= main.x + 1e-9, c.x + c.w >= main.x + main.w - 1e-9 else { return nil }
+        let x0: Double = c.x, y0: Double = c.y, x1: Double = c.x + c.w, y1: Double = c.y + c.h
+        let region: [Double] = [max(x0, main.x - 0.6 * main.w), max(y0, main.y - 0.5 * main.h),
+                                min(x1, main.x + 1.6 * main.w), min(y1, main.y + 2.2 * main.h)]
+        return ([x0, y0, x1, y1], region)
+    }
 
-    /// A stock image with nothing to frame in it (no people, animals, compact objects or text): no photo break.
+    /// Stock agencies' names: their images are generic (police lights, a gavel), never the story's own.
+    private static let stockWords = Pattern(
+        #"(\b|^)(istock|istockphoto|shutterstock|adobe stock|dreamstime|stock (photo|image|illustration))\b"#,
+        [.caseInsensitive])
+    private static let gettyWords = Pattern(#"\bgetty images\b"#, [.caseInsensitive])
+
+    /// No photo break in the story (the owner, Dec. 5, 2026, feedback #15, #19, #22): a stock image (credited
+    /// to iStock, Shutterstock…), whatever is in it; or one credited only to Getty Images, which also sends news
+    /// photos, with nothing in it to frame (no people, animals, compact objects or text).
     static func abstract(_ p: Photo, _ d: Detections, settings s: AnalysisSettings, why: inout [String]) -> Bool {
         let credit: String = p.caption + " " + p.credit
-        guard stockWords.firstMatch(credit) != nil else { return false }
+        if let m = stockWords.firstMatch(credit) {
+            let name: String = (credit as NSString).substring(with: m.range).trimmingCharacters(in: .whitespaces)
+            why.append("a stock image (\(name)): no photo break in the story")
+            return true
+        }
+        guard gettyWords.firstMatch(credit) != nil else { return false }
         let empty: Bool = d.faces.isEmpty && d.bodies.isEmpty && d.animals.isEmpty && d.text.isEmpty
         guard empty, mainObject(d, settings: s) == nil else { return false }
         why.append("a stock image with nothing in it to frame: no photo break in the story")
@@ -306,10 +359,16 @@ public enum PhotoAnalysis {
         }
         var closeUps = 0
         var atEdge = 0
+        var blurred = 0
         var kept: [(thing: Detections.Thing, animal: Bool)] = []
         for t in big {
             let right: Double = t.thing.x + t.thing.w
-            if t.thing.w > s.livingWide {
+            let face: Face? = t.animal ? nil : d.faces.first { f in
+                f.midX >= t.thing.x && f.midX <= right && f.midY >= t.thing.y && f.midY <= t.thing.y + t.thing.h
+            }
+            if let face, face.sharpness < s.blurredFace {
+                blurred += 1
+            } else if t.thing.w > s.livingWide {
                 closeUps += 1
             } else if t.thing.x < s.livingEdge || right > 1 - s.livingEdge {
                 atEdge += 1
@@ -324,6 +383,9 @@ public enum PhotoAnalysis {
         }
         if atEdge > 0 {
             why.append("\(atEdge) already cut by the photo's own edge: not kept whole")
+        }
+        if blurred > 0 {
+            why.append(count(blurred, "person") + " out of focus (a badly blurred face): in the background, not kept whole")
         }
         if big.isEmpty { return nil }
         if big.count >= s.livingCrowd {
@@ -698,6 +760,175 @@ public enum PhotoAnalysis {
             }
         }
         return zip(hits, totals).map { $0.1 > 0 ? $0.0 / $0.1 : 0 }
+    }
+
+    /// The picture inside plain bars that are part of the file (a photo padded to another shape, feedback #11):
+    /// columns at both the left and the right, or rows at both the top and the bottom, that are one flat colour
+    /// from end to end (a standard deviation of at most `tolerance`), the same colour on both sides, each at
+    /// least `minBar` of the width (or height). Nil if there are none, or if the picture inside would be under
+    /// `minContent` of the photo either way. [left, top, right, bottom] fractions, a pixel in from the bars.
+    public static func padding(gray: [UInt8], width w: Int, height h: Int, tolerance: Double = 3.5,
+                               minBar: Double = 0.02, minContent: Double = 0.3) -> [Double]? {
+        guard w >= 8, h >= 8, gray.count >= w * h else { return nil }
+        typealias Line = (mean: Double, sd: Double)
+        func stats(_ values: [Double]) -> Line {
+            let n: Double = Double(max(1, values.count))
+            let mean: Double = values.reduce(0, +) / n
+            let variance: Double = values.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / n
+            return (mean, variance.squareRoot())
+        }
+        func column(_ x: Int, _ y0: Int, _ y1: Int) -> Line { stats((y0..<y1).map { Double(gray[$0 * w + x]) }) }
+        func row(_ y: Int, _ x0: Int, _ x1: Int) -> Line { stats((x0..<x1).map { Double(gray[y * w + $0]) }) }
+        // How many lines from one end are plain and the colour of the first, and that colour.
+        func run(_ order: [Int], _ line: (Int) -> Line) -> (count: Int, color: Double) {
+            guard let first = order.first else { return (0, 0) }
+            let a: Line = line(first)
+            guard a.sd <= tolerance else { return (0, 0) }
+            var n = 0
+            for i in order {
+                let b: Line = line(i)
+                guard b.sd <= tolerance, abs(b.mean - a.mean) <= 2 * tolerance else { break }
+                n += 1
+            }
+            return (n, a.mean)
+        }
+        func paired(_ a: (count: Int, color: Double), _ b: (count: Int, color: Double), _ side: Int) -> Bool {
+            let least: Int = max(1, Int((minBar * Double(side)).rounded(.up)))
+            return a.count >= least && b.count >= least && abs(a.color - b.color) <= 4 * tolerance
+                && a.count + b.count + 4 < side
+        }
+        var x0 = 0, x1 = w, y0 = 0, y1 = h
+        let left = run(Array(0..<w)) { column($0, 0, h) }
+        let right = run(Array((0..<w).reversed())) { column($0, 0, h) }
+        if paired(left, right, w) {
+            x0 = left.count + 1
+            x1 = w - right.count - 1
+        }
+        let top = run(Array(0..<h)) { row($0, x0, x1) }
+        let bottom = run(Array((0..<h).reversed())) { row($0, x0, x1) }
+        if paired(top, bottom, h) {
+            y0 = top.count + 1
+            y1 = h - bottom.count - 1
+        }
+        guard x0 > 0 || y0 > 0 else { return nil }
+        guard Double(x1 - x0) >= minContent * Double(w), Double(y1 - y0) >= minContent * Double(h) else { return nil }
+        let W = Double(w), H = Double(h)
+        return [Double(x0) / W, Double(y0) / H, Double(x1) / W, Double(y1) / H]
+    }
+
+    /// Where a photo is pictures put side by side (a grid of portraits): the picture each big face is in.
+    /// Toward each face beside, above or below it, it ends at the clearest seam between the two faces (a column
+    /// or row where the picture changes by `jump` or more on at least `seamShare` of the lines across; of seams
+    /// nearly as clear, the one nearest the face, so a gutter between pictures is left out), or halfway to that
+    /// face if there's no seam; toward a side with no face, at the photo's edge. Faces narrower than `minFace`
+    /// of the width get none, and so does a photo with fewer than two of them.
+    public static func cells(gray: [UInt8], width w: Int, height h: Int, faces: [Detections.Face],
+                             minFace: Double = 0.08, jump: Double = 24, seamShare: Double = 0.5) -> [Detections.Thing] {
+        guard w >= 8, h >= 8, gray.count >= w * h else { return [] }
+        let big: [Int] = faces.indices.filter { faces[$0].w >= minFace }
+        guard big.count >= 2 else { return [] }
+        let W = Double(w), H = Double(h)
+        func g(_ x: Int, _ y: Int) -> Double { Double(gray[y * w + x]) }
+        func px(_ v: Double, _ n: Int) -> Int { min(n, max(0, Int((v * Double(n)).rounded()))) }
+        // How sharply the picture changes between column x and x + 1 (two pixels each side: a resized photo's
+        // seam is soft), over rows y0..<y1: the share of them where it changes by `jump` or more.
+        func columnSeam(_ x: Int, _ y0: Int, _ y1: Int) -> Double {
+            guard x >= 1, x + 2 < w, y1 > y0 else { return 0 }
+            var hits = 0
+            for y in y0..<y1 {
+                let before: Double = (g(x - 1, y) + g(x, y)) / 2
+                let after: Double = (g(x + 1, y) + g(x + 2, y)) / 2
+                if abs(after - before) >= jump { hits += 1 }
+            }
+            return Double(hits) / Double(y1 - y0)
+        }
+        func rowSeam(_ y: Int, _ x0: Int, _ x1: Int) -> Double {
+            guard y >= 1, y + 2 < h, x1 > x0 else { return 0 }
+            var hits = 0
+            for x in x0..<x1 {
+                let before: Double = (g(x, y - 1) + g(x, y)) / 2
+                let after: Double = (g(x, y + 1) + g(x, y + 2)) / 2
+                if abs(after - before) >= jump { hits += 1 }
+            }
+            return Double(hits) / Double(x1 - x0)
+        }
+        // The seam between lines a..<b, the line after which the picture changes, and how clear it is.
+        func seam(_ a: Int, _ b: Int, toward: Int, _ score: (Int) -> Double) -> (at: Int, score: Double)? {
+            guard b > a else { return nil }
+            let scores: [(at: Int, score: Double)] = (a..<b).map { ($0, score($0)) }
+            let top: Double = scores.map(\.score).max() ?? 0
+            guard top >= seamShare else { return nil }
+            var best: (at: Int, score: Double)?
+            for s in scores where s.score >= 0.9 * top {
+                if let kept = best, abs(kept.at - toward) <= abs(s.at - toward) { continue }
+                best = s
+            }
+            return best
+        }
+        var out: [Detections.Thing] = []
+        for i in big {
+            let f = faces[i]
+            let others: [Detections.Face] = big.filter { $0 != i }.map { faces[$0] }
+            var weakest: Double = 1
+            // Beside it: the faces in its row, over the rows of its head and shoulders.
+            let bandTop: Int = px(f.y - 0.3 * f.h, h), bandBottom: Int = px(f.y + 1.6 * f.h, h)
+            let row: [Detections.Face] = others.filter { $0.y < f.y + f.h && f.y < $0.y + $0.h }
+            var x0 = 0, x1 = w
+            if let l = row.filter({ $0.x + $0.w <= f.x }).max(by: { $0.x + $0.w < $1.x + $1.w }) {
+                let a: Int = px(l.x + l.w, w), b: Int = px(f.x, w)
+                if let s = seam(a, b, toward: b, { columnSeam($0, bandTop, bandBottom) }) {
+                    x0 = s.at + 1
+                    weakest = min(weakest, s.score)
+                } else {
+                    x0 = (a + b) / 2
+                    weakest = 0
+                }
+            }
+            if let r = row.filter({ $0.x >= f.x + f.w }).min(by: { $0.x < $1.x }) {
+                let a: Int = px(f.x + f.w, w), b: Int = px(r.x, w)
+                if let s = seam(a, b, toward: a, { columnSeam($0, bandTop, bandBottom) }) {
+                    x1 = s.at + 1
+                    weakest = min(weakest, s.score)
+                } else {
+                    x1 = (a + b) / 2
+                    weakest = 0
+                }
+            }
+            // Above and below: the faces over its picture's columns. The seam above is over its hair, the one
+            // below under its chin.
+            let colA: Int = min(x1 - 1, x0 + 2), colB: Int = max(colA + 1, x1 - 2)
+            let column: [Detections.Face] = others.filter { Double(x0) / W < $0.x + $0.w && $0.x < Double(x1) / W }
+            var y0 = 0, y1 = h
+            if let u = column.filter({ $0.y + $0.h <= f.y }).max(by: { $0.y + $0.h < $1.y + $1.h }) {
+                let a: Int = px(u.y + u.h, h)
+                let b: Int = max(a + 1, px(f.y - 0.25 * f.h, h))
+                if let s = seam(a, b, toward: b, { rowSeam($0, colA, colB) }) {
+                    y0 = s.at + 1
+                    weakest = min(weakest, s.score)
+                } else {
+                    y0 = (a + b) / 2
+                    weakest = 0
+                }
+            }
+            if let d = column.filter({ $0.y >= f.y + f.h }).min(by: { $0.y < $1.y }) {
+                var a: Int = px(f.y + 1.3 * f.h, h), b: Int = px(d.y - 0.25 * d.h, h)
+                if b <= a {
+                    a = px(f.y + f.h, h)
+                    b = px(d.y, h)
+                }
+                if let s = seam(a, b, toward: a, { rowSeam($0, colA, colB) }) {
+                    y1 = s.at + 1
+                    weakest = min(weakest, s.score)
+                } else {
+                    y1 = (a + b) / 2
+                    weakest = 0
+                }
+            }
+            guard x1 > x0, y1 > y0 else { continue }
+            out.append(Detections.Thing(x: Double(x0) / W, y: Double(y0) / H, w: Double(x1 - x0) / W,
+                                        h: Double(y1 - y0) / H, confidence: weakest, label: "face \(i)"))
+        }
+        return out
     }
 
     // MARK: - Helpers

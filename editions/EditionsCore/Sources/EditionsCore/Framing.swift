@@ -60,6 +60,10 @@ public struct PhotoFrame: Hashable, Sendable {
     /// reach from above the window to below the card (a map shown whole, a photo made smaller to keep people
     /// whole), which is centered on the screen there (the owner, Dec. 5, 2026, feedback #14 and #18).
     public var storyY: Double
+    /// The part of the photo drawn, when it isn't all of it ([left, top, right, bottom] fractions of the whole
+    /// photo; empty for all of it): the picture inside plain bars (feedback #11), or one portrait of a grid on
+    /// the edition (feedback #9). The frame's size and position are that part's.
+    public var crop: [Double] = []
 
     /// The frame `share` of the way from where it is on the edition (0) to where it is in a story (1).
     public func placed(storyShare share: Double) -> PhotoFrame {
@@ -82,9 +86,84 @@ public enum Framing {
         return b.scale > a.scale ? b : a
     }
 
+    /// The edition's own framing, for a grid of portraits: the main person's picture alone, cropped from the
+    /// grid and larger (the owner, Dec. 5, 2026, feedback #9). Nil for other photos, which are framed the same
+    /// on the edition and in the story. As a story opens, its photo fades from this to the whole grid.
+    public static func editionFrame(_ photo: Photo, on screen: ScreenSize) -> PhotoFrame? {
+        guard let p = portrait(photo) else { return nil }
+        var f = frame(p, on: screen)
+        f.crop = photo.cell
+        return f
+    }
+
+    /// The framing on the edition: `editionFrame` for a grid of portraits, `frame` for the rest.
+    public static func shown(_ photo: Photo, on screen: ScreenSize) -> PhotoFrame {
+        editionFrame(photo, on: screen) ?? frame(photo, on: screen)
+    }
+
+    /// A grid's portrait on its own, as a photo: the main person's picture, framed on their head and shoulders.
+    static func portrait(_ photo: Photo) -> Photo? {
+        guard let c = photo.cellBox, let r = photo.cellRegionBox else { return nil }
+        var p = cropped(photo, to: c)
+        let cw: Double = c.x1 - c.x0, ch: Double = c.y1 - c.y0
+        let roi: [Double] = [(r.x0 - c.x0) / cw, (r.y0 - c.y0) / ch, (r.x1 - c.x0) / cw, (r.y1 - c.y0) / ch].map { min(1, max(0, $0)) }
+        p.roi = Photo.box(roi) != nil ? roi : [0, 0, 1, 1]
+        p.kind = .subject
+        p.solo = true
+        p.fill = false
+        p.whole = false
+        p.groupWidth = 0
+        p.anchorX = (p.roi[0] + p.roi[2]) / 2
+        p.anchorY = (p.roi[1] + p.roi[3]) / 2
+        p.mainX = p.anchorX
+        p.mainY = p.anchorY
+        p.keep = []
+        p.keepLabel = ""
+        p.heads = []
+        return p
+    }
+
+    /// The photo cut to `c` (fractions of it): its size, and every position the analysis found, are the cut's.
+    public static func cropped(_ photo: Photo, to c: (x0: Double, y0: Double, x1: Double, y1: Double)) -> Photo {
+        var p = photo
+        let cw: Double = max(1e-6, c.x1 - c.x0), ch: Double = max(1e-6, c.y1 - c.y0)
+        func x(_ v: Double) -> Double { min(1, max(0, (v - c.x0) / cw)) }
+        func y(_ v: Double) -> Double { min(1, max(0, (v - c.y0) / ch)) }
+        p.width = (photo.width > 0 ? photo.width : 1600) * cw
+        p.height = (photo.height > 0 ? photo.height : 1067) * ch
+        let r = photo.region
+        let roi: [Double] = [x(r.x0), y(r.y0), x(r.x1), y(r.y1)]
+        p.roi = Photo.box(roi) != nil ? roi : [0, 0, 1, 1]
+        p.anchorX = photo.anchorX.map(x)
+        p.anchorY = photo.anchorY.map(y)
+        p.mainX = photo.mainX.map(x)
+        p.mainY = photo.mainY.map(y)
+        p.groupWidth = min(1, photo.groupWidth / cw)
+        if let k = photo.keepBox {
+            let keep: [Double] = [x(k.x0), y(k.y0), x(k.x1), y(k.y1)]
+            p.keep = Photo.box(keep) != nil ? keep : []
+        }
+        var heads: [Double] = []
+        for h in photo.headSpans where h.x1 > c.x0 && h.x0 < c.x1 {
+            heads += [x(h.x0), x(h.x1)]
+        }
+        p.heads = heads
+        p.content = []
+        p.cell = []
+        p.cellRegion = []
+        return p
+    }
+
     /// Why the photo is framed as it is on this screen: which layout's framing is used, whether it fills the
     /// screen, and what it's centered on. With the analysis's reasons (`photo.why`), for feedback notes.
     public static func reasons(_ photo: Photo, on screen: ScreenSize) -> [String] {
+        if let p = portrait(photo) {
+            let c = photo.cell.map { String(format: "%.2f", $0) }
+            return ["on the edition, the main person's own picture in the grid (x \(c[0])–\(c[2]), y \(c[1])–\(c[3])), "
+                    + "framed on its own: " + reasons(p, on: screen).joined(separator: "; ")
+                    + "; as a story opens it fades to the whole grid, framed as: "
+                    + reasons(withoutCell(photo), on: screen).joined(separator: "; ")]
+        }
         var a: [String] = [], b: [String] = []
         let edition = frame(photo, on: screen, layout: .edition(screen), why: &a)
         let story = frame(photo, on: screen, layout: .story(screen), why: &b)
@@ -106,9 +185,23 @@ public enum Framing {
         return f
     }
 
+    static func withoutCell(_ photo: Photo) -> Photo {
+        var p = photo
+        p.cell = []
+        p.cellRegion = []
+        return p
+    }
+
     /// The framing, and with `why` not nil, the reasons for it.
     static func frame(_ photo: Photo, on screen: ScreenSize, layout: FrameLayout,
                       explaining why: inout [String]?) -> PhotoFrame {
+        // Plain bars that are part of the file are left out: the picture inside them is framed as the photo.
+        if let c = photo.contentBox {
+            why?.append("the plain bars along its sides are left out; the picture inside them is framed")
+            var f = frame(cropped(photo, to: c), on: screen, layout: layout, explaining: &why)
+            f.crop = photo.content
+            return f
+        }
         let W = screen.width, H = screen.height
         let w = photo.width > 0 ? photo.width : 1600, h = photo.height > 0 ? photo.height : 1067
         let r = photo.region
@@ -198,10 +291,13 @@ public enum Framing {
         }
         // No one's head cut in half by the screen's sides (the owner, Dec. 5, 2026, feedback #9): each head is
         // on the screen or off it. If one is cut, the nearest place where none is and the head it's centered
-        // on is still on the screen.
+        // on is still on the screen; one that shows the cut heads is preferred to one that pushes them off,
+        // unless it's half as far again (feedback #20: "could be slightly more to the left").
         if dw > W, !heads.isEmpty, cutsHead(ox, heads, dw, W) {
             let centered = heads.first { $0.x0 <= cx && cx <= $0.x1 }
+            let cut: [(x0: Double, x1: Double)] = heads.filter { cutsHead(ox, [$0], dw, W) }
             var best: Double?
+            var bestCost: Double = .infinity
             for h in heads {
                 for o in [-h.x0 * dw, W - h.x1 * dw, -h.x1 * dw, W - h.x0 * dw] {
                     let inside: Bool = o >= W - dw - 1e-9 && o <= 1e-9 && o >= keepLo - 0.5 && o <= keepHi + 0.5
@@ -210,7 +306,12 @@ public enum Framing {
                         seen = o + c.x0 * dw >= -0.5 && o + c.x1 * dw <= W + 0.5
                     }
                     guard inside, seen, !cutsHead(o, heads, dw, W) else { continue }
-                    if best == nil || abs(o - ox) < abs(best! - ox) { best = o }
+                    let shows: Bool = cut.allSatisfy { o + $0.x0 * dw >= -0.5 && o + $0.x1 * dw <= W + 0.5 }
+                    let cost: Double = abs(o - ox) * (shows ? 1 : 1.5)
+                    if cost < bestCost {
+                        best = o
+                        bestCost = cost
+                    }
                 }
             }
             if let b = best {

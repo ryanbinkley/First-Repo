@@ -3,6 +3,14 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 6, 2026 (cropping)**: from notes #9 and #11. A grid of portraits shows only the main
+  person's own picture on the edition, cut from the grid and larger; as the story's first card comes up over
+  it, it fades to the whole grid, which is there by the photo's break (and in gallery mode). Plain bars that
+  are part of a photo's file (white or black, on both sides, or top and bottom) are left out: the picture
+  inside them is framed as the photo. Photos analyzed by earlier builds are analyzed again. From notes #19–#22:
+  an image credited to iStock (or Shutterstock, Adobe Stock) gets no photo break, whatever is in it; a person
+  whose face is badly blurred (behind glass, in motion) isn't kept whole, so the framing goes where the eye
+  goes; and when the screen's side would cut a head, showing it is preferred to pushing it off.
 - **0.1, Dec. 6, 2026 (the homepage's stories)**: the editions now come from adn.com's homepage, in the
   editors' order: the morning edition is the homepage's first 8 stories with a photo (the lead story first),
   and More of Today is the rest of the homepage. If the homepage feed doesn't answer, the app reads adn.com's

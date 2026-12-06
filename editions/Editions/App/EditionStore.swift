@@ -132,10 +132,13 @@ final class EditionStore {
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode ?? 200 == 200,
-              let fresh = try? await Task.detached(priority: .userInitiated, operation: {
-                  try ADNFeed.feed(data, order: order)
-              }).value,
-              !fresh.morning.isEmpty else { return nil }
+              let parsed = try? await Task.detached(priority: .userInitiated, operation: {
+                  try ADNFeed.stories(data)
+              }).value else { return nil }
+        // Stories the feed gives no photo: their lead art from adn.com (feedback #41).
+        let stories: [Story] = await LeadArts.shared.filled(parsed)
+        let fresh = ADNFeed.feed(from: stories, order: order)
+        guard !fresh.morning.isEmpty else { return nil }
         try? data.write(to: Self.feedFile, options: .atomic)
         defaults.set(order.rawValue, forKey: Self.orderKey)
         return fresh
@@ -159,8 +162,9 @@ final class EditionStore {
     private static func savedFeed(_ defaults: UserDefaults) -> (feed: Feed, order: ADNFeed.Order, date: Date)? {
         // A feed saved before the homepage feed was the latest stories'.
         let order = defaults.string(forKey: orderKey).flatMap(ADNFeed.Order.init(rawValue:)) ?? .anchorageFirst
-        guard let data = try? Data(contentsOf: feedFile),
-              let feed = try? ADNFeed.feed(data, order: order), !feed.morning.isEmpty else { return nil }
+        guard let data = try? Data(contentsOf: feedFile), let parsed = try? ADNFeed.stories(data) else { return nil }
+        let feed = ADNFeed.feed(from: LeadArts.shared.kept(parsed), order: order)
+        guard !feed.morning.isEmpty else { return nil }
         let date = (try? FileManager.default.attributesOfItem(atPath: feedFile.path)[.modificationDate]) as? Date
         return (feed, order, date ?? Date())
     }

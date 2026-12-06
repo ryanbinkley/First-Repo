@@ -8,12 +8,7 @@ public enum AuthorPage {
     /// The people in the page's byline, with their bio (empty for one who has none), a small square headshot and
     /// their author page; empty if the page has no byline details.
     public static func people(html: String) -> [AuthorCard.Person] {
-        guard let start = html.range(of: "Fusion.globalContent="),
-              let open = html.range(of: "{", range: start.upperBound..<html.endIndex),
-              let end = html.range(of: "};Fusion.", range: open.lowerBound..<html.endIndex) else { return [] }
-        let json = String(html[open.lowerBound..<end.lowerBound]) + "}"
-        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)),
-              let content = object as? [String: Any],
+        guard let content = FusionPage.content(html: html),
               let credits = content["credits"] as? [String: Any],
               let by = credits["by"] as? [[String: Any]] else { return [] }
         return by.compactMap(person)

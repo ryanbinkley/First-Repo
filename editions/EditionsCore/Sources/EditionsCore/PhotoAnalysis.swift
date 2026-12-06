@@ -139,6 +139,8 @@ public struct AnalysisSettings: Hashable, Sendable {
     public var sceneTail = 0.12
     public var sceneWidth = 0.7
     public var sceneHeight = 0.5
+    /// The eye map's hot spots: where it's at least `spotShare` of its hottest, each place on its own.
+    public var spotShare = 0.3
     /// A texture (a city from the air, a crowd) can fill the screen: detail spread evenly over the photo (its
     /// spread between grid cells, standard deviation over mean, at most `textureSpread`) and enough of it (at
     /// least `textureEdges` of the pixels are edges).
@@ -207,17 +209,23 @@ public enum PhotoAnalysis {
         let pick = mainSubject(faces, settings: s, why: &why)
         if let pick {
             subject(&out, main: pick.main, group: pick.group, settings: s, why: &why)
+            showing(&out, main: pick.main, d.bodies, why: &why)
+            out.headTop = headTop(pick.main, d.bodies)
         } else {
             scene(&out, d, settings: s, why: &why)
         }
         // What mustn't be cut by the screen's sides: the people and animals, or else an object that stands out.
         var keep: Box?
         var label = ""
-        if let living = living(d, settings: s, why: &why) {
-            keep = living.box
-            label = living.label
+        let beings = living(d, settings: s, why: &why)
+        if let beings {
+            keep = beings.box
+            label = beings.label
         }
         let place: String? = pick == nil ? captionPlace(photo.caption) : nil
+        if place == nil, let beings, beings.people > 0, !beings.animals.isEmpty {
+            withAnimals(&out, beings.box, beings.animals, d, settings: s, why: &why)
+        }
         if let place {
             // No one in focus, but the caption says where its subject is ("Andrew Gray, right, spoke to…"):
             // the person there is the subject (feedback #12).
@@ -256,7 +264,7 @@ public enum PhotoAnalysis {
             out.letters = letters(d, settings: s, why: &why)
         }
         let isGrid = grid(out, d.faces, settings: s, why: &why)
-        out.whole = isGrid || graphic(out, d, subject: pick != nil, settings: s, why: &why)
+        out.whole = isGrid || graphic(out, d, subject: pick != nil || beings != nil, settings: s, why: &why)
         if isGrid, let pick, let c = cell(pick.main, d, settings: s) {
             out.cell = c.cell
             out.cellRegion = c.region
@@ -406,12 +414,21 @@ public enum PhotoAnalysis {
 
     // MARK: - Keeping things whole
 
-    /// The people and animals to keep whole, and what they are; nil if there are none (or a crowd).
-    static func living(_ d: Detections, settings s: AnalysisSettings, why: inout [String]) -> (box: Box, label: String)? {
+    /// The people and animals to keep whole, what they are, the animals among them and how many people; nil
+    /// if there are none (or a crowd). People are measured against the tallest person and animals against the
+    /// tallest animal: a dog beside someone standing is a fraction of their height, and no less a subject
+    /// (the owner, Dec. 6, 2026, feedback #46 and #47).
+    static func living(_ d: Detections, settings s: AnalysisSettings, why: inout [String])
+        -> (box: Box, label: String, animals: [Detections.Thing], people: Int)? {
         var things: [(thing: Detections.Thing, animal: Bool)] = d.bodies.map { ($0, false) }
         things += d.animals.map { ($0, true) }
-        guard let tallest = things.map({ $0.thing.h }).max() else { return nil }
-        var big = things.filter { $0.thing.h >= s.livingShare * tallest && $0.thing.h >= s.livingMin }
+        guard !things.isEmpty else { return nil }
+        let tallestPerson: Double = d.bodies.map(\.h).max() ?? 0
+        let tallestAnimal: Double = d.animals.map(\.h).max() ?? 0
+        var big = things.filter { t in
+            let tallest: Double = t.animal ? tallestAnimal : tallestPerson
+            return t.thing.h >= s.livingShare * tallest && t.thing.h >= s.livingMin
+        }
         if big.isEmpty {
             why.append("people or animals found, all small in the photo: none kept whole")
             return nil
@@ -468,7 +485,37 @@ public enum PhotoAnalysis {
         guard let b = box else { return nil }
         let how: String = big.count == 1 ? "1 person or animal" : "\(big.count) people or animals"
         why.append("\(how) to keep whole (\(label), x \(f2(b.x0))–\(f2(b.x1)))")
-        return (b, label)
+        return (b, label, big.filter { $0.animal }.map { $0.thing }, people)
+    }
+
+    /// A person with animals: they're all the subject, centered together rather than on the person's face. The
+    /// animal finder misses animals lying down or half hidden, so the eye map's hot spots that touch the
+    /// animals it found count as part of the group, so all of the animals are in view (the owner, Dec. 6, 2026,
+    /// feedback #46).
+    static func withAnimals(_ p: inout Photo, _ kept: Box, _ animals: [Detections.Thing], _ d: Detections,
+                            settings s: AnalysisSettings, why: inout [String]) {
+        var group: Box = kept
+        let c: Int = d.columns, r: Int = d.rows
+        if c > 1, r > 1, d.saliency.count == c * r {
+            let map: [Double] = blur(d.saliency, columns: c, rows: r)
+            for spot in spots(map, columns: c, rows: r, share: s.spotShare) {
+                let b: Box = box(spot, columns: c, rows: r)
+                let touches: Bool = animals.contains { a in
+                    a.x < b.x1 && a.x + a.w > b.x0 && a.y < b.y1 && a.y + a.h > b.y0
+                }
+                if touches { group = union(group, b) }
+            }
+        }
+        let middle: Double = (group.x0 + group.x1) / 2
+        p.anchorX = middle
+        if p.kind == .subject {
+            p.solo = false
+            p.groupWidth = group.x1 - group.x0
+        } else {
+            p.mainX = middle
+        }
+        why.append("a person with animals: centered on them all (x \(f2(group.x0))–\(f2(group.x1)), with where the eye "
+                   + "goes around the animals), not on the person alone")
     }
 
     /// The object that stands out most, if one is compact enough to be a subject.
@@ -490,6 +537,51 @@ public enum PhotoAnalysis {
         return best
     }
 
+    // MARK: - What a person shows, and the room above their head
+
+    private static let showWords = Pattern(
+        #"^(?:(?!\b(?:photos?|images?|pictures?|files?|videos?|screenshots?|maps?|charts?|graphics?|illustrations?)\b).){0,90}?\b(holds|holding|shows|showing|displays|displaying|presents|presenting|carries|carrying)\b"#,
+        [.caseInsensitive])
+
+    /// The word in a caption that says its first-named person is showing or holding something up ("… shows a quilt
+    /// her mother made"), if any. Not "This photo shows …".
+    public static func captionShows(_ caption: String) -> String? {
+        guard let m = showWords.firstMatch(caption), m.numberOfRanges > 1 else { return nil }
+        return (caption as NSString).substring(with: m.range(at: 1)).lowercased()
+    }
+
+    /// One person showing something, the caption says: what they hold is part of the subject, so the photo is
+    /// centered between their face and the middle of all of them, what they hold included (the body finder
+    /// takes it in), and not on their face alone (the owner, Dec. 6, 2026, feedback #50).
+    static func showing(_ p: inout Photo, main: Face, _ bodies: [Detections.Thing], why: inout [String]) {
+        guard p.solo, let word = captionShows(p.caption), let body = around(main, bodies) else { return }
+        let middle: Double = body.x + body.w / 2
+        guard abs(middle - main.midX) > 0.05 else { return }
+        let x: Double = (main.midX + middle) / 2
+        p.anchorX = x
+        p.mainX = x
+        why.append("the caption says the person \(word) something: centered between their face and all of them "
+                   + "(x \(f2(x)), what they hold included)")
+    }
+
+    /// The body the person with this face belongs to: the smallest that holds the face's middle.
+    static func around(_ f: Face, _ bodies: [Detections.Thing]) -> Detections.Thing? {
+        bodies.filter { b in
+            f.midX >= b.x && f.midX <= b.x + b.w && f.midY >= b.y && f.midY <= b.y + b.h
+        }.min { $0.w * $0.h < $1.w * $1.h }
+    }
+
+    /// The top of a person's head: the top of their body (the body finder takes in their hair), not more than
+    /// most of a face above the face; with no body, half a face above it (the face finder's box starts at the
+    /// brow). Nil when it's at the photo's own top edge: a head already cut has no room to give.
+    static func headTop(_ f: Face, _ bodies: [Detections.Thing]) -> Double? {
+        var top: Double = f.y - 0.45 * f.h
+        if let b = around(f, bodies) {
+            top = min(f.y, max(b.y, f.y - 0.8 * f.h))
+        }
+        return top >= 0.01 ? top : nil
+    }
+
     // MARK: - Maps, charts and diagrams
 
     private static let graphicWords = Pattern(
@@ -504,7 +596,8 @@ public enum PhotoAnalysis {
     }
 
     /// A map, chart, diagram or cover: the caption says so, there's large type across it, or there's text all
-    /// over it (and no faces). Never with a person in focus (`subject`): a sign behind them isn't a map.
+    /// over it (and no faces). Never with a person in focus or a person or animal to keep whole (`subject`): a
+    /// sign behind them isn't a map (feedback #48: a dog by a sign).
     static func graphic(_ p: Photo, _ d: Detections, subject: Bool, settings s: AnalysisSettings,
                         why: inout [String]) -> Bool {
         guard !subject else { return false }
@@ -645,6 +738,10 @@ public enum PhotoAnalysis {
         p.solo = false
         p.groupWidth = 0
         if let r = sceneRegion(d, settings: s) {
+            if r.background {
+                why.append("a person out of focus (a badly blurred face) is in the background: where the eye goes is "
+                           + "found without them, on what else stands out (x \(f2(r.fx)))")
+            }
             p.roi = padded(r.box, s.pad)
             p.anchorX = r.fx
             p.anchorY = r.fy
@@ -688,10 +785,33 @@ public enum PhotoAnalysis {
 
     /// Where the eye goes, as a box (from `sceneTail` to 1 - `sceneTail` of the map's weight each way, widened to
     /// the scene's breadth) and its middle (half the weight each way).
-    static func sceneRegion(_ d: Detections, settings s: AnalysisSettings) -> (box: Box, fx: Double, fy: Double)? {
+    static func sceneRegion(_ d: Detections, settings s: AnalysisSettings)
+        -> (box: Box, fx: Double, fy: Double, background: Bool)? {
         let c: Int = d.columns, r: Int = d.rows
         guard c > 1, r > 1, d.saliency.count == c * r else { return nil }
         var map: [Double] = blur(d.saliency, columns: c, rows: r)
+        // A person out of focus is in the background (feedback #21): the hot spot they're in doesn't count, if
+        // something else stands out (the owner, Dec. 6, 2026, feedback #37: the subject in focus, not a blurred
+        // figure behind them). The eye goes to the middle of what's left.
+        var focus: (x: Double, y: Double)?
+        let blurred: [Int] = d.faces.filter { $0.sharpness < s.blurredFace }.map { f in
+            min(r - 1, max(0, Int(f.midY * Double(r)))) * c + min(c - 1, max(0, Int(f.midX * Double(c))))
+        }
+        if !blurred.isEmpty {
+            let all: [[Int]] = spots(map, columns: c, rows: r, share: s.spotShare)
+            let behind: [[Int]] = all.filter { spot in blurred.contains { spot.contains($0) } }
+            let rest: [[Int]] = all.filter { spot in !blurred.contains { spot.contains($0) } }
+            if !behind.isEmpty, !rest.isEmpty {
+                for i in behind.joined() { map[i] = 0 }
+                var total: Double = 0, sx: Double = 0, sy: Double = 0
+                for i in rest.joined() {
+                    total += map[i]
+                    sx += map[i] * (Double(i % c) + 0.5) / Double(c)
+                    sy += map[i] * (Double(i / c) + 0.5) / Double(r)
+                }
+                if total > 0 { focus = (sx / total, sy / total) }
+            }
+        }
         // Only what stands out: the map less its median.
         let median: Double = map.sorted()[map.count / 2]
         map = map.map { max($0 - median, 0) }
@@ -707,7 +827,43 @@ public enum PhotoAnalysis {
         guard let xs = spread(cols, tail: s.sceneTail), let ys = spread(rows, tail: s.sceneTail) else { return nil }
         let (x0, x1) = widen(xs.lo, xs.hi, to: s.sceneWidth)
         let (y0, y1) = widen(ys.lo, ys.hi, to: s.sceneHeight)
-        return ((x0, y0, x1, y1), xs.mid, ys.mid)
+        return ((x0, y0, x1, y1), focus?.x ?? xs.mid, focus?.y ?? ys.mid, focus != nil)
+    }
+
+    /// The map's hot spots: the places where it's at least `share` of its hottest, each as the cells it covers
+    /// (indexes into the map), the hottest first.
+    static func spots(_ map: [Double], columns c: Int, rows r: Int, share: Double) -> [[Int]] {
+        guard let top = map.max(), top > 0, map.count == c * r else { return [] }
+        let floor: Double = share * top
+        var seen = [Bool](repeating: false, count: map.count)
+        var out: [[Int]] = []
+        for start in map.indices.sorted(by: { map[$0] > map[$1] }) {
+            if map[start] < floor { break }
+            if seen[start] { continue }
+            seen[start] = true
+            var cells: [Int] = []
+            var stack: [Int] = [start]
+            while let i = stack.popLast() {
+                cells.append(i)
+                let x: Int = i % c, y: Int = i / c
+                for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] where nx >= 0 && nx < c && ny >= 0 && ny < r {
+                    let j: Int = ny * c + nx
+                    if !seen[j], map[j] >= floor {
+                        seen[j] = true
+                        stack.append(j)
+                    }
+                }
+            }
+            out.append(cells)
+        }
+        return out
+    }
+
+    /// The box around a hot spot's cells, as fractions of the photo.
+    static func box(_ cells: [Int], columns c: Int, rows r: Int) -> Box {
+        let xs: [Int] = cells.map { $0 % c }, ys: [Int] = cells.map { $0 / c }
+        return (Double(xs.min() ?? 0) / Double(c), Double(ys.min() ?? 0) / Double(r),
+                Double((xs.max() ?? 0) + 1) / Double(c), Double((ys.max() ?? 0) + 1) / Double(r))
     }
 
     /// Where a line of weights holds its middle (from `tail` to 1 - `tail` of the total) and its half point,

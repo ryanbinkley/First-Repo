@@ -81,6 +81,10 @@ public struct PhotoFrame: Hashable, Sendable {
 /// the card. If filling the whole screen would crop the region, the photo is shown larger than the window
 /// but not full-screen, over a blurred, darkened copy of itself. A port of the mockup's `frameFor`.
 public enum Framing {
+    /// The least room above the main person's head: its top this share of the screen's height down from the
+    /// top (119 points on a 912-point screen; feedback #43 and #44).
+    public static let headroom: Double = 0.13
+
     /// One framing per photo, on the edition and in the story: the more zoomed in of the two (round 28),
     /// so opening a story never zooms the photo.
     public static func frame(_ photo: Photo, on screen: ScreenSize) -> PhotoFrame {
@@ -155,6 +159,7 @@ public enum Framing {
         p.anchorY = photo.anchorY.map(y)
         p.mainX = photo.mainX.map(x)
         p.mainY = photo.mainY.map(y)
+        p.headTop = photo.headTop.map(y)
         p.groupWidth = min(1, photo.groupWidth / cw)
         if let k = photo.keepBox {
             let keep: [Double] = [x(k.x0), y(k.y0), x(k.x1), y(k.y1)]
@@ -381,6 +386,21 @@ public enum Framing {
             oy = max(0, (wy0 + wy1) / 2 - dh / 2)
         } else {
             oy = clamp(oy, botReq - dh, topReq)
+        }
+        // Room above the main person's head (the owner, Dec. 6, 2026, feedback #43 and #44): its top at least
+        // `headroom` of the screen's height down. The photo moves down for it, over its blurred copy; one that fills the screen only as far as its own top
+        // edge, and none so far that the person's face goes below the window.
+        if !photo.whole, photo.kind == .subject, let top = photo.headTop, top >= 0.01 {
+            let line: Double = headroom * H
+            var moved: Double = line - top * dh
+            if full { moved = min(moved, 0) }
+            if !full { moved = min(moved, max(oy, H - dh)) }
+            if let my = photo.mainY ?? photo.anchorY { moved = min(moved, max(oy, wy1 - my * dh)) }
+            if moved > oy + 0.5 {
+                why?.append("moved down \(Int((moved - oy).rounded())) for room above the person's head (its top at least "
+                            + "\(Int(line.rounded())) from the top of the screen)")
+                oy = moved
+            }
         }
         let scene = photo.kind == .scene
         var slackX: Double = scene ? 70 : 22

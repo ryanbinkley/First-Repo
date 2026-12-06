@@ -64,8 +64,10 @@ public enum ADNFeed {
     }
 
     /// The editions from the feed: the morning edition is `Reader.editionSize` stories with a photo, in the
-    /// `order`; "more of today" is the rest, in the same order. A story with neither text nor a photo (a
-    /// photo gallery the feed leaves empty) is left out.
+    /// `order`; "more of today" is the rest with a photo, in the same order. A story with no photo (once the
+    /// phone has looked for its lead art, `LeadArt`) is in neither, only where The Rabbit Hole can open it (the
+    /// owner, Dec. 6, 2026, feedback #41). A story with neither text nor a photo (a photo gallery the feed
+    /// leaves empty) is left out.
     public static func feed(_ data: Data, order: Order = .editors, year: Int = ADNFeed.currentYear()) throws -> Feed {
         feed(from: try stories(data, year: year), order: order)
     }
@@ -84,9 +86,11 @@ public enum ADNFeed {
                 }
                 .map(\.element)
         }
-        let morning = Array(ranked.filter { !$0.imgs.isEmpty }.prefix(Reader.editionSize))
+        let shown: [Story] = ranked.filter { !$0.imgs.isEmpty }
+        let morning = Array(shown.prefix(Reader.editionSize))
         let ids = Set(morning.map(\.id))
-        return Feed(morning: morning, moreOfToday: ranked.filter { !ids.contains($0.id) })
+        return Feed(morning: morning, moreOfToday: shown.filter { !ids.contains($0.id) },
+                    rabbitHole: ranked.filter { $0.imgs.isEmpty })
     }
 
     /// Where a story goes in an edition: Anchorage (0), the rest of Alaska and the paper's other local

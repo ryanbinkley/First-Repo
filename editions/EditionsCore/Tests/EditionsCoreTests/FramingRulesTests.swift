@@ -287,4 +287,179 @@ final class FramingRulesTests: XCTestCase {
         XCTAssertTrue(why.contains { $0.hasPrefix("the story's framing") }, why.joined(separator: " | "))
         XCTAssertTrue(why.contains("a scene: centered where the eye goes (x 0.56)"), why.joined(separator: " | "))
     }
+
+    // MARK: - The owner's notes on build 153 (feedback #37, #43, #44, #46–#50)
+
+    typealias Face = Detections.Face
+    typealias Thing = Detections.Thing
+
+    /// A made-up eye map, `n` by `n`: a soft spot at each (x, y) of the given width, height and strength.
+    func eyeMap(_ spots: [(x: Double, y: Double, w: Double, h: Double, v: Double)], n: Int = 34) -> [Double] {
+        var map = [Double](repeating: 0, count: n * n)
+        for r in 0..<n {
+            for c in 0..<n {
+                let x: Double = (Double(c) + 0.5) / Double(n), y: Double = (Double(r) + 0.5) / Double(n)
+                for s in spots {
+                    let dx: Double = (x - s.x) / s.w, dy: Double = (y - s.y) / s.h
+                    map[r * n + c] += s.v * exp(-(dx * dx + dy * dy))
+                }
+            }
+        }
+        return map
+    }
+
+    /// #37: no one found in focus; the eye map has two hot spots, one around a badly blurred figure in the
+    /// background. The photo is centered on the other one, where the subject is.
+    func testABlurredFigureBehindDoesntDrawTheEye() {
+        let map = eyeMap([(0.22, 0.29, 0.07, 0.08, 0.6), (0.60, 0.52, 0.07, 0.08, 0.5)])
+        let behind = Face(x: 0.17, y: 0.28, w: 0.033, h: 0.05, sharpness: 40)
+        let body = Thing(x: 0.12, y: 0.25, w: 0.14, h: 0.35)
+        let photo = Photo(src: "demo:rink", width: 5800, height: 3900, caption: "A made-up player celebrates a goal.")
+        let p = PhotoAnalysis.analyze(photo, Detections(faces: [behind], saliency: map, columns: 34, rows: 34, bodies: [body]))
+        XCTAssertEqual(p.kind, .scene)
+        XCTAssertEqual(p.anchorX!, 0.6, accuracy: 0.01)
+        XCTAssertTrue(p.why.contains { $0.hasPrefix("a person out of focus (a badly blurred face) is in the background") },
+                      p.why.joined(separator: " | "))
+        let f = Framing.frame(p, on: phone)
+        XCTAssertEqual(f.x + 0.6 * f.width, phone.width / 2, accuracy: 2, "the subject's hot spot in the middle")
+        // Before, the eye's middle fell between the two, and the subject was off the screen.
+        let sharp = PhotoAnalysis.analyze(photo, Detections(faces: [Face(x: 0.17, y: 0.28, w: 0.033, h: 0.05, sharpness: 300)],
+                                                           saliency: map, columns: 34, rows: 34, bodies: [body]))
+        XCTAssertLessThan(sharp.anchorX!, 0.4)
+    }
+
+    /// #43 and #44: one person, a close-up, the photo shown from above the window to below the card. Their head
+    /// was close to the top of the screen; now the photo moves down so its top is at least `headroom` down,
+    /// in the story and on the edition, and their face is still above the card.
+    func testThereIsRoomAboveTheMainPersonsHead() throws {
+        let face = Face(x: 0.44, y: 0.19, w: 0.17, h: 0.25, sharpness: 850)
+        let body = Thing(x: 0.1, y: 0.035, w: 0.75, h: 0.965)
+        let photo = Photo(src: "demo:speaker", width: 3900, height: 2600, caption: "A made-up senator speaks.")
+        let p = PhotoAnalysis.analyze(photo, Detections(faces: [face], bodies: [body]))
+        XCTAssertEqual(try XCTUnwrap(p.headTop), 0.035, accuracy: 1e-9, "the top of their body, which takes in their hair")
+        let line: Double = Framing.headroom * phone.height
+        let f = Framing.frame(p, on: phone)
+        XCTAssertFalse(f.fillsScreen)
+        XCTAssertEqual(f.storyY + 0.035 * f.height, line, accuracy: 0.5)
+        XCTAssertEqual(f.y + 0.035 * f.height, line, accuracy: 0.5)
+        XCTAssertLessThan(f.storyY + p.mainY! * f.height, FrameLayout.story(phone).cardTop)
+        XCTAssertLessThan(f.y + p.mainY! * f.height, FrameLayout.edition(phone).cardTop)
+        var plain = p
+        plain.headTop = nil
+        XCTAssertLessThan(Framing.frame(plain, on: phone).storyY + 0.035 * f.height, line - 60, "it was much higher")
+        let why = Framing.reasons(p, on: phone)
+        XCTAssertTrue(why.contains { $0.hasPrefix("moved down") && $0.contains("room above the person's head") },
+                      why.joined(separator: " | "))
+
+        // A tad more, where there was some.
+        let other = PhotoAnalysis.analyze(Photo(src: "demo:other", width: 5500, height: 3700),
+                                          Detections(faces: [Face(x: 0.25, y: 0.13, w: 0.16, h: 0.25, sharpness: 900)],
+                                                     bodies: [Thing(x: 0.17, y: 0.09, w: 0.6, h: 0.9)]))
+        XCTAssertEqual(try XCTUnwrap(other.headTop), 0.09, accuracy: 1e-9)
+        let g = Framing.frame(other, on: phone)
+        XCTAssertEqual(g.storyY + 0.09 * g.height, line, accuracy: 0.5)
+
+        // With no body found, half a face above the face; a head the photo's own edge already cuts gets none.
+        XCTAssertEqual(try XCTUnwrap(PhotoAnalysis.headTop(face, [])), 0.19 - 0.45 * 0.25, accuracy: 1e-9)
+        XCTAssertNil(PhotoAnalysis.headTop(Face(x: 0.4, y: 0.02, w: 0.2, h: 0.3), [Thing(x: 0.2, y: 0, w: 0.6, h: 1)]))
+    }
+
+    /// #49 (the owner liked it): one person standing, small in a photo that fills the screen. Centered on their
+    /// face, kept whole, and with room enough above their head: as it was.
+    func testAPersonStandingFillsTheScreenAsBefore() {
+        let face = Face(x: 0.37, y: 0.3, w: 0.04, h: 0.055, sharpness: 130)
+        let body = Thing(x: 0.28, y: 0.27, w: 0.2, h: 0.55)
+        let p = PhotoAnalysis.analyze(Photo(src: "demo:standing", width: 2800, height: 2000,
+                                            caption: "This photo provided by a made-up family shows a made-up soldier."),
+                                      Detections(faces: [face], bodies: [body]))
+        XCTAssertTrue(p.solo)
+        XCTAssertNil(PhotoAnalysis.captionShows(p.caption), "the photo shows them: they show nothing")
+        let f = Framing.frame(p, on: phone)
+        XCTAssertTrue(f.fillsScreen)
+        XCTAssertEqual(f.y, 0, accuracy: 1e-9)
+        XCTAssertEqual(f.x + 0.39 * f.width, phone.width / 2, accuracy: 1e-6)
+        XCTAssertGreaterThanOrEqual(f.x + 0.28 * f.width, 0)
+        XCTAssertLessThanOrEqual(f.x + 0.48 * f.width, phone.width)
+        let why = Framing.reasons(p, on: phone)
+        XCTAssertFalse(why.contains { $0.hasPrefix("moved down") }, why.joined(separator: " | "))
+    }
+
+    /// #46: a person with dogs, only one of which the animal finder found; the eye map shows where the rest
+    /// are. The dog found is kept whole with the person, and the photo is centered on all of them.
+    func testAPersonWithDogsIsCenteredOnThemAll() {
+        let map = eyeMap([(0.41, 0.39, 0.06, 0.07, 0.7), (0.58, 0.66, 0.10, 0.06, 0.7)])
+        let face = Face(x: 0.38, y: 0.37, w: 0.045, h: 0.034, sharpness: 600)
+        let body = Thing(x: 0.28, y: 0.35, w: 0.21, h: 0.45)
+        let dog = Thing(x: 0.34, y: 0.66, w: 0.18, h: 0.15, label: "Dog")
+        let p = PhotoAnalysis.analyze(Photo(src: "demo:dogs", width: 3000, height: 4000),
+                                      Detections(faces: [face], saliency: map, columns: 34, rows: 34, bodies: [body],
+                                                 animals: [dog]))
+        XCTAssertEqual(p.keepLabel, "the person and the dog", "a dog is measured against dogs, not the person's height")
+        XCTAssertFalse(p.solo)
+        XCTAssertEqual(p.anchorX!, 0.493, accuracy: 0.01)
+        XCTAssertTrue(p.why.contains { $0.hasPrefix("a person with animals: centered on them all") }, p.why.joined(separator: " | "))
+        let f = Framing.frame(p, on: phone)
+        XCTAssertTrue(f.fillsScreen)
+        XCTAssertEqual(f.x + p.anchorX! * f.width, phone.width / 2, accuracy: 1e-6)
+        for d in [f.driftXMin, 0, f.driftXMax] {
+            XCTAssertGreaterThanOrEqual(f.x + d + 0.28 * f.width, 0, "drift \(d)")
+            XCTAssertLessThanOrEqual(f.x + d + 0.7 * f.width, phone.width, "drift \(d)")
+        }
+    }
+
+    /// #47: no face found; a person standing and a dog beside them, far shorter. Both are kept whole: the photo
+    /// is shown smaller so the screen's sides cut neither.
+    func testADogBesideAPersonIsKeptWholeToo() {
+        let person = Thing(x: 0.115, y: 0.08, w: 0.2, h: 0.92)
+        let dog = Thing(x: 0.44, y: 0.61, w: 0.21, h: 0.16, label: "Dog")
+        let p = PhotoAnalysis.analyze(Photo(src: "demo:sniff", width: 1000, height: 700),
+                                      Detections(bodies: [person], animals: [dog]))
+        XCTAssertEqual(p.keepLabel, "the person and the dog")
+        XCTAssertEqual(p.keep[2], 0.65, accuracy: 1e-9)
+        let f = Framing.frame(p, on: phone)
+        for d in [f.driftXMin, 0, f.driftXMax] {
+            XCTAssertGreaterThanOrEqual(f.x + d + 0.115 * f.width, -1e-6, "drift \(d)")
+            XCTAssertLessThanOrEqual(f.x + d + 0.65 * f.width, phone.width + 1e-6, "drift \(d)")
+        }
+        let why = Framing.reasons(p, on: phone)
+        XCTAssertTrue(why.contains { $0.hasPrefix("smaller, so the screen's sides don't cut the person and the dog") },
+                      why.joined(separator: " | "))
+    }
+
+    /// #48: a dog by a sign, with bits of lettering here and there. Not a map, chart or diagram: the dog is kept
+    /// whole and the photo framed as a photo.
+    func testADogByASignIsntAMap() {
+        let dog = Thing(x: 0.67, y: 0.67, w: 0.12, h: 0.21, label: "Dog")
+        let spots: [(Double, Double)] = [(0.03, 0.29), (0.08, 0.33), (0.08, 0.35), (0.47, 0.36), (0.47, 0.4)]
+        let words: [Thing] = spots.map { Thing(x: $0.0, y: $0.1, w: 0.1, h: 0.015) }
+        let p = PhotoAnalysis.analyze(Photo(src: "demo:sign", width: 3000, height: 4000), Detections(animals: [dog], text: words))
+        XCTAssertFalse(p.whole)
+        XCTAssertEqual(p.keepLabel, "the dog")
+        XCTAssertFalse(p.why.contains { $0.contains("a map, chart or diagram") }, p.why.joined(separator: " | "))
+        // With no one to keep, the same lettering still makes a map.
+        XCTAssertTrue(PhotoAnalysis.analyze(Photo(src: "demo:sign", width: 3000, height: 4000), Detections(text: words)).whole)
+    }
+
+    /// #50: one person, a close-up, showing something they hold up, the caption says. The photo is centered
+    /// between their face and the middle of all of them, so more of what they hold is on the screen.
+    func testAPersonShowingSomethingShowsItToo() {
+        let face = Face(x: 0.62, y: 0.16, w: 0.13, h: 0.2, sharpness: 120)
+        let body = Thing(x: 0.03, y: 0.05, w: 0.92, h: 0.95)
+        let caption = "Pat Example shows a quilt her mother made, at a made-up home."
+        XCTAssertEqual(PhotoAnalysis.captionShows(caption), "shows")
+        let p = PhotoAnalysis.analyze(Photo(src: "demo:quilt", width: 6000, height: 4000, caption: caption),
+                                      Detections(faces: [face], bodies: [body]))
+        XCTAssertTrue(p.solo)
+        XCTAssertEqual(p.mainX!, (0.685 + 0.49) / 2, accuracy: 1e-9)
+        let f = Framing.frame(p, on: phone)
+        XCTAssertEqual(f.x + p.mainX! * f.width, phone.width / 2, accuracy: 1e-6)
+        XCTAssertGreaterThanOrEqual(f.x + 0.6 * f.width, 0, "their face is still on the screen")
+        XCTAssertLessThanOrEqual(f.x + 0.77 * f.width, phone.width)
+        XCTAssertTrue(p.why.contains { $0.hasPrefix("the caption says the person shows something") }, p.why.joined(separator: " | "))
+        // Not when they're only speaking.
+        let speaking = PhotoAnalysis.analyze(Photo(src: "demo:quilt", width: 6000, height: 4000,
+                                                   caption: "Pat Example speaks at a made-up home."),
+                                             Detections(faces: [face], bodies: [body]))
+        XCTAssertEqual(speaking.mainX!, 0.685, accuracy: 1e-9)
+    }
 }

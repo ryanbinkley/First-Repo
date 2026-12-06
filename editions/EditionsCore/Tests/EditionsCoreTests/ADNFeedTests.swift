@@ -243,8 +243,10 @@ final class ADNFeedTests: XCTestCase {
         XCTAssertEqual(feed.morning.count, Reader.editionSize)
         XCTAssertFalse(feed.morning.contains { $0.imgs.isEmpty })
         XCTAssertEqual(feed.morning.first?.id, stories[0].id)
-        XCTAssertEqual(feed.moreOfToday.map(\.title).first, "Made-up business story without a photo")
-        XCTAssertEqual(feed.morning.count + feed.moreOfToday.count, stories.count)
+        // A story without a photo isn't in either edition, but The Rabbit Hole can still open it.
+        XCTAssertFalse(feed.moreOfToday.contains { $0.imgs.isEmpty })
+        XCTAssertEqual(feed.rabbitHole.map(\.title).first, "Made-up business story without a photo")
+        XCTAssertEqual(feed.morning.count + feed.moreOfToday.count + feed.rabbitHole.count, stories.count)
     }
 
     func testSectionFallback() throws {
@@ -280,7 +282,8 @@ final class ADNFeedTests: XCTestCase {
         XCTAssertEqual(feed.morning.map(\.title), ["A made-up Assembly story", "A made-up game",
                                                    "A made-up national story", "A made-up wire story from Alaska",
                                                    "A made-up column"])
-        XCTAssertEqual(feed.moreOfToday.map(\.title), ["A made-up story without a photo"])
+        XCTAssertEqual(feed.moreOfToday.map(\.title), [])
+        XCTAssertEqual(feed.rabbitHole.map(\.title), ["A made-up story without a photo"])
     }
 
     func testTheEditorsOrder() throws {
@@ -297,11 +300,12 @@ final class ADNFeedTests: XCTestCase {
                       paras: Self.plainParas, imgs: [(0, "Made up.")]),
         ]
         let stories = try ADNFeed.stories(Self.rss(items), year: 2026)
-        // The homepage editors' order, whatever the section; stories without a photo go to "more of today",
-        // and an empty story is left out.
+        // The homepage editors' order, whatever the section; a story without a photo is in neither edition,
+        // only where The Rabbit Hole can open it (feedback #41), and an empty story is left out.
         let feed = ADNFeed.feed(from: stories)
         XCTAssertEqual(feed.morning.map(\.title), ["A made-up column", "A made-up national story", "A made-up Assembly story"])
-        XCTAssertEqual(feed.moreOfToday.map(\.title), ["A made-up story without a photo"])
+        XCTAssertEqual(feed.moreOfToday.map(\.title), [])
+        XCTAssertEqual(feed.rabbitHole.map(\.title), ["A made-up story without a photo"])
         XCTAssertEqual(try ADNFeed.feed(Self.rss(items), year: 2026).morning.map(\.id), feed.morning.map(\.id))
     }
 

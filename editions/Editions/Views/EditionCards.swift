@@ -20,13 +20,13 @@ struct EditionCardFace: View {
     var body: some View {
         let inner = CGSize(width: Motion.cardWidth - 2 * Self.padding, height: Motion.cardHeight - 2 * Self.padding)
         ZStack(alignment: .topTrailing) {
-            CardText(title: story.title, dek: story.dek, size: inner, corner: Self.iconCorner)
+            CardText(title: story.title, dek: story.cardDek, size: inner, corner: Self.iconCorner)
                 .frame(width: inner.width, height: inner.height, alignment: .topLeading)
                 .padding(Self.padding)
                 .allowsHitTesting(false)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(story.title)
-                .accessibilityValue(story.dek)
+                .accessibilityValue(story.cardDek)
                 .accessibilityAddTraits(.isStaticText)
                 .accessibilityIdentifier(live ? "story-title-\(index)" : "")
             CardIcons(story: story, live: live)

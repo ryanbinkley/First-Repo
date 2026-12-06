@@ -256,8 +256,9 @@ private struct StoryWindow: View {
 }
 
 /// Gallery mode: over the photo, one finger moves it (two zoom it: `StoryPinch`, on the whole story); a small X
-/// in the top corner brings the story's text back. The photo itself is drawn by StoryBackground, with
-/// `galleryZoom` and `galleryPan`.
+/// in the top corner brings the story's text back. The photo's caption stays where it holds in the story, at the
+/// bottom of the screen, whatever the photo does behind it (the owner, Dec. 6, 2026, feedback #40). The photo
+/// itself is drawn by StoryBackground, with `galleryZoom` and `galleryPan`.
 private struct GalleryLayer: View {
     @Environment(EditionMotion.self) private var motion
     let screen: ScreenSize
@@ -267,12 +268,22 @@ private struct GalleryLayer: View {
     @State private var skipped: CGSize = .zero
 
     var body: some View {
-        if motion.gallery != nil {
+        if let k = motion.gallery {
             ZStack(alignment: .topTrailing) {
                 Color.clear
                     .contentShape(Rectangle())
                     .gesture(move)
                     .accessibilityHidden(true)
+                if let s = motion.story, s.imgs.indices.contains(k), !s.imgs[k].captionLine.isEmpty {
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        CaptionCard(text: s.imgs[k].captionLine)
+                    }
+                    .padding(.horizontal, Theme.sideMargin)
+                    .padding(.bottom, Motion.captionStopAbove)
+                    .frame(width: screen.width, height: screen.height)
+                    .allowsHitTesting(false)
+                }
                 Button {
                     motion.closeGallery()
                 } label: {

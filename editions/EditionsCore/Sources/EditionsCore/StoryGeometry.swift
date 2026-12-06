@@ -21,8 +21,9 @@ public struct StoryGeometry: Hashable, Sendable {
     public var gapTotal: Double { screen.height - StoryGeometry.nextAt }
 
     /// The space between the author card and The Rabbit Hole, so it comes on screen as the author card's
-    /// bottom reaches three-quarters of the way up (round 29).
-    public var endGap: Double { (screen.height * 3 / 4).rounded() }
+    /// bottom reaches two-thirds of the way up (the owner, Dec. 6, 2026, feedback #48; three-quarters since
+    /// round 29 kept the reader waiting).
+    public var endGap: Double { (screen.height * 2 / 3).rounded() }
 
     /// The Rabbit Hole's top while the page rests: centered on the screen, or `top` if it's taller than
     /// that allows (round 30).

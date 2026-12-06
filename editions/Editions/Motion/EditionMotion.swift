@@ -770,9 +770,10 @@ final class EditionMotion {
 
     /// Reading on, each photo's caption stops near the bottom of the screen and holds there while the story
     /// keeps scrolling up past it, momentum and all (the owner, Dec. 6, 2026, feedback #33 and #34: before, the
-    /// page landed there and paused a second). While it holds, a pinch, or a tap on the photo anywhere, opens
-    /// gallery mode (`gallery`): the text goes, the photo can be zoomed and moved, and a small X brings the
-    /// text back.
+    /// page landed there and paused a second). Wherever a photo has room on the screen, a pinch, or a tap on the
+    /// photo anywhere, opens gallery mode (`gallery`, feedback #38): the text goes, the caption stays at the
+    /// bottom of the screen (feedback #40), the photo can be zoomed and moved, and a small X brings the text
+    /// back.
     private(set) var gallery: Int?
     /// The photo in gallery mode: zoomed about the middle of the screen, then moved.
     var galleryZoom: Double = 1
@@ -800,13 +801,42 @@ final class EditionMotion {
         return nil
     }
 
-    /// Gallery mode for photo `k`: the text fades away and the photo can be zoomed and moved.
-    func openGallery(_ k: Int) {
+    /// The photo with room on the screen for a pinch: the one whose gap shows the most of it, over at least
+    /// `Motion.galleryRoom` points (feedback #38: before, only while its caption held).
+    var photoWithRoom: Int? {
+        guard story != nil, phase == .open else { return nil }
+        var best: (k: Int, room: Double)?
+        for (k, gap) in layout.gaps {
+            let top: Double = max(0, Double(gap.minY) - sy)
+            let bottom: Double = min(screen.height, Double(gap.maxY) - sy)
+            let room: Double = bottom - top
+            if room >= Motion.galleryRoom, room > (best?.room ?? 0) { best = (k, room) }
+        }
+        return best?.k
+    }
+
+    /// Gallery mode for photo `k`: the text fades away and the photo can be zoomed and moved. Opened with a tap
+    /// (`wholeWidth`), a photo wider than the screen then zooms out to the screen's width, in the middle of it,
+    /// to be zoomed and moved from there (the owner, Dec. 6, 2026, feedback #39); a pinch zooms it as it goes.
+    func openGallery(_ k: Int, wholeWidth: Bool = false) {
         guard let s = story, phase == .open, !swiping, gallery == nil, s.imgs.indices.contains(k) else { return }
         galleryZoom = 1
         galleryPan = .zero
         withAnimation(.easeInOut(duration: 0.25)) {
             gallery = k
+        }
+        guard wholeWidth, let g = galleryPhoto() else { return }
+        let W: Double = screen.width, H: Double = screen.height
+        let f = g.frame
+        let w: Double = f.width * g.pose.s
+        guard w > W + 0.5 else { return }
+        let z: Double = clampedZoom(W / w)
+        // The photo's middle, zoomed about the middle of the screen, moved to the middle of the screen.
+        let cx: Double = W / 2 + (f.x + f.width / 2 + g.pose.x - W / 2) * z
+        let cy: Double = H / 2 + (f.y + f.height / 2 + g.pose.y - H / 2) * z
+        withAnimation(.easeInOut(duration: 0.45)) {
+            galleryZoom = z
+            galleryPan = CGSize(width: W / 2 - cx, height: H / 2 - cy)
         }
     }
 
@@ -821,8 +851,8 @@ final class EditionMotion {
     }
 
     /// Two fingers on the story (`StoryPinch`, over the text and gallery mode alike, so one pinch carries on
-    /// from one to the other). Where a photo's caption is held at its stop, a pinch opens gallery mode and
-    /// zooms the photo at once, no tap needed; scrolled past it, a tap on the photo opens it (the owner,
+    /// from one to the other). Where a photo's caption is held at its stop, or a photo has room on the screen
+    /// (feedback #38), a pinch opens gallery mode and zooms the photo at once, no tap needed (the owner,
     /// Dec. 5, 2026). In gallery mode a pinch zooms.
     private(set) var pinching = false
     @ObservationIgnored private var pinchBase: Double = 1
@@ -834,7 +864,7 @@ final class EditionMotion {
 
     func pinchChanged(_ scale: Double) {
         if gallery == nil {
-            guard let k = stopHere else { return }
+            guard let k = stopHere ?? photoWithRoom else { return }
             openGallery(k)
             guard gallery != nil else { return }
             pinchBase = 1

@@ -188,6 +188,9 @@ public enum Motion {
     /// How far the photo can be zoomed out (to see all of it) and in, in gallery mode.
     public static let galleryZoomMin: Double = 0.4
     public static let galleryZoomMax: Double = 5
+    /// A pinch opens gallery mode wherever a photo shows between the cards over at least this many points
+    /// of the screen's height (the owner, Dec. 6, 2026, feedback #38), not only while its caption holds.
+    public static let galleryRoom: Double = 180
 
     /// The scroll position at which a photo's caption lands in its spot: rising `captionFollow` behind the
     /// card above, its bottom reaches `captionStopAbove` over the bottom of the screen, and holds there as the

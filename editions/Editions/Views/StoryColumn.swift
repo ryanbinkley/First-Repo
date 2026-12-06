@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The story's scrolling column: room above the first card (the lead, where the story folds back into its
 /// edition card), the story card (heading and opening paragraphs), the text in passages with gaps for the
-/// photos and their captions, the author card, The Rabbit Hole three-quarters of a screen further on, and a
+/// photos and their captions, the author card, The Rabbit Hole two-thirds of a screen further on, and a
 /// screen and a bit after it to read on into the next story. Each card reports where it is in the column, for
 /// the photo behind, the reading progress and The Rabbit Hole's rest and fold.
 ///
@@ -154,7 +154,8 @@ private struct StoryHeading: View {
     private var meta: String { readingMeta(story) }
 }
 
-/// Save and Clip on the story's heading: round pills, as in the mockup.
+/// Save and Clip on the story's heading: round pills, as in the mockup, each with its word beside its icon (the
+/// owner, Dec. 6, 2026, feedback #45: the paperclip alone didn't say what it does).
 private struct StoryPills: View {
     @Environment(EditionStore.self) private var store
     let story: Story
@@ -175,8 +176,12 @@ private struct StoryPills: View {
                                    ink: saved ? Theme.savedInk : Theme.buttonInk))
             .accessibilityLabel(saved ? "Saved. Take it out of your Saved Edition" : "Save to your Saved Edition")
             Button { store.toggleClip(story) } label: {
-                Image(systemName: "paperclip")
-                    .frame(width: 40, height: 40)
+                HStack(spacing: 5) {
+                    Image(systemName: "paperclip")
+                    Text(clipped ? "Clipped" : "Clip")
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 40)
             }
             .buttonStyle(PillStyle(fill: clipped ? Theme.clipFill : .white,
                                    border: clipped ? Theme.clipInk : Theme.buttonBorder,
@@ -276,8 +281,8 @@ private struct PhotoGap: View {
                 motion.report(.gap(index), frame)
             }
             .overlay(alignment: .top) {
-                if let photo, !caption(photo).isEmpty {
-                    CaptionCard(text: caption(photo))
+                if let photo, !photo.captionLine.isEmpty {
+                    CaptionCard(text: photo.captionLine)
                         .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { h in
                             captionHeight = h
                             motion.reportCaption(index, height: h)
@@ -288,11 +293,11 @@ private struct PhotoGap: View {
             }
             .contentShape(Rectangle())
             .onTapGesture {
-                motion.openGallery(index)
+                motion.openGallery(index, wholeWidth: true)
             }
             .accessibilityElement(children: .contain)
             .accessibilityAction(named: "Open the photo") {
-                motion.openGallery(index)
+                motion.openGallery(index, wholeWidth: true)
             }
     }
 
@@ -311,19 +316,21 @@ private struct PhotoGap: View {
         let t: Double = (d - gone) / (Self.fadeFrom - gone)
         return min(1, max(0, t))
     }
+}
 
+extension Photo {
     /// The caption with its credit in parentheses, as adn.com runs it.
-    private func caption(_ photo: Photo) -> String {
-        let cap = photo.caption.trimmingCharacters(in: .whitespacesAndNewlines)
-        let credit = photo.credit.trimmingCharacters(in: .whitespacesAndNewlines)
-        if credit.isEmpty { return cap }
-        if cap.isEmpty { return credit }
-        return "\(cap) (\(credit))"
+    var captionLine: String {
+        let cap = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        let by = credit.trimmingCharacters(in: .whitespacesAndNewlines)
+        if by.isEmpty { return cap }
+        if cap.isEmpty { return by }
+        return "\(cap) (\(by))"
     }
 }
 
 /// A caption on dark glass (the owner's choice, round 12), in adn.com's caption type.
-private struct CaptionCard: View {
+struct CaptionCard: View {
     let text: String
 
     var body: some View {

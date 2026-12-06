@@ -3,6 +3,16 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 6, 2026 (notes on build 153)**: from notes #37–#50. A story the homepage feed gives no photo
+  takes its lead art from its page on adn.com (a file photo too); one with no photo either way stays out of
+  the editions and can still be opened from The Rabbit Hole. A card with no subhead shows the story's first
+  sentence. Framing: room above the main person's head; a dog beside its person is kept whole with them, and a
+  person with animals is centered on all of them; a blurred figure in the background no longer pulls the
+  framing away from what else stands out; a person showing something is centered so more of it shows; a dog by
+  a sign isn't taken for a map. Gallery mode opens with a pinch wherever a photo has room on the screen; a tap
+  zooms a wide photo out to the screen's width; the caption stays at the bottom while the photo moves. The
+  Rabbit Hole comes up sooner after the author card, and the paperclip is labelled "Clip". Note #49's framing
+  is kept as a test.
 - **0.1, Dec. 6, 2026 (side cards from the start of a swipe)**: swiping sideways in a story, the cards
   either side of the incoming one are at the screen's edges as soon as the swipe starts, with the incoming
   card. Before, they only came once the story had faded away over the edition.

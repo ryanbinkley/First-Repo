@@ -5,10 +5,11 @@ import XCTest
 final class StoryGeometryTests: XCTestCase {
     let g = StoryGeometry(screen: .mockup)
 
-    /// Round 29: The Rabbit Hole comes on screen as the author card's bottom is three-quarters of the way up.
+    /// Feedback #48: The Rabbit Hole comes on screen as the author card's bottom is two-thirds of the way up
+    /// (three-quarters since round 29).
     func testEndGap() {
-        XCTAssertEqual(g.endGap, 633)
-        XCTAssertEqual(g.screen.height - g.endGap, 211)
+        XCTAssertEqual(g.endGap, 563)
+        XCTAssertEqual(g.screen.height - g.endGap, 281)
     }
 
     /// Round 30: it rests centered on the screen; a very tall one rests just below the top.

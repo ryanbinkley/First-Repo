@@ -1449,7 +1449,8 @@ function advanceTo(week) {
   let guard = 0;
   while (state.lastWeek.weekEnding < week && guard++ < 8) { rollForward(compute()); commit(); }
   const pi = pendingImport;
-  if (pi) { pi.osStart = state.lastWeek.osStart != null ? state.lastWeek.osStart : 0; pi.osEnd = state.osChecks != null ? state.osChecks : 0; }
+  // the new week starts from the last week's ending figure; an end-of-week figure already typed for this file is kept
+  if (pi) { pi.osStart = state.lastWeek.osStart != null ? state.lastWeek.osStart : 0; if (!pi.osEndTyped) pi.osEnd = state.osChecks != null ? state.osChecks : 0; }
   toast(`Radar moved to the week ending ${fmtDate(state.lastWeek.weekEnding, { year: "numeric" })}`); render();
 }
 function applyImport() {
@@ -1626,7 +1627,7 @@ function panelImport(p) {
     if ($("imp-apply")) $("imp-apply").onclick = applyImport;
     if ($("imp-advance")) $("imp-advance").onclick = () => advanceTo(fileWeekOf(pendingImport));
     const osNum = (id, key) => $(id).onchange = e => { const v = parseMoney(e.target.value); if (Number.isNaN(v)) return alert("Please enter a number");
-      pendingImport[key] = v || 0; render(); };
+      pendingImport[key] = v || 0; if (key === "osEnd") pendingImport.osEndTyped = true; render(); };
     osNum("os-start", "osStart"); osNum("os-end", "osEnd");
     $("os-line").onchange = e => { pendingImport.osLine = e.target.value; render(); };
     p.querySelectorAll("select[data-tx]").forEach(sel => sel.onchange = () => {

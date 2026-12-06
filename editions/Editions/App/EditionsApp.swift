@@ -19,6 +19,8 @@ struct EditionsApp: App {
             FeedbackStore.shared.resetForDemo()
         } else {
             defaults = .standard
+            // What the reader does goes to our CDP (not in the UI test).
+            EventRecorder.shared.start()
         }
         let store = EditionStore(feed: DemoStories.feed, defaults: defaults, live: !demo)
         _store = State(initialValue: store)
@@ -34,15 +36,23 @@ struct EditionsApp: App {
                 .task { await store.loadLive() }
                 // Feedback notes that couldn't be sent before (no connection) go now.
                 .task { await FeedbackStore.shared.sendPending() }
+                .task { await EventRecorder.shared.send() }
         }
         .onChange(of: scenePhase) { _, phase in
             // Back to the app after a while: a new edition if the stories are more than an hour old.
             if phase == .active {
+                EventRecorder.shared.record("app_opened")
                 Task { await store.refresh(olderThan: 3600) }
                 Task { await FeedbackStore.shared.sendPending() }
+                Task { await EventRecorder.shared.send() }
             } else {
                 // Time away from the app isn't time reading.
                 store.leaveStory()
+                if phase == .background {
+                    EventRecorder.shared.record("app_left")
+                    EventRecorder.shared.save()
+                    Task { await EventRecorder.shared.send() }
+                }
             }
         }
     }

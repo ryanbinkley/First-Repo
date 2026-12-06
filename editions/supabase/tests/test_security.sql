@@ -29,7 +29,8 @@ reset role;
 -- 2. A reader adds their own rows; IDs come from their sign-in ---------
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000a1'); set role authenticated;
 do $$ declare n int; begin
-  insert into public.readers (app_version, device, plan, early_at, late_at) values ('1.0 (160)', 'iPhone', 'two', '07:30', '16:30');
+  insert into public.readers (app_version, device, plan, early_at, late_at, feedback_phone)
+    values ('1.0 (160)', 'iPhone', 'two', '07:30', '16:30', 'ab12cd34');
   insert into public.events (id, at, kind, story_id, data) values
     ('10000000-0000-0000-0000-000000000001', now(), 'story_opened', 'S1', '{"from":"edition"}'),
     ('10000000-0000-0000-0000-000000000002', now(), 'story_left', 'S1', '{"read":0.7}');
@@ -37,7 +38,7 @@ do $$ declare n int; begin
   insert into public.events (id, at, kind, story_id) values ('10000000-0000-0000-0000-000000000001', now(), 'story_opened', 'S1')
     on conflict (id) do nothing;
   if (select count(*) from public.events) <> 2 then raise exception 'FAIL: a resent event was kept twice'; end if;
-  insert into public.editions (id, kind, started_at, size) values ('20000000-0000-0000-0000-000000000001', 'early', now(), 8);
+  insert into public.editions (id, kind, started_at, size) values ('20000000-0000-0000-0000-000000000001', 'morning', now(), 8);
   insert into public.edition_stories (edition_id, position, story_id, reasons) values
     ('20000000-0000-0000-0000-000000000001', 0, 'S1', '{"rule":"top three","rank":1}');
   if (select reader_id from public.events limit 1) <> '00000000-0000-0000-0000-0000000000a1' then

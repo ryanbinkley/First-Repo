@@ -55,7 +55,7 @@ final class EditionMotion {
     /// The story in the middle of the edition, or `count` for its end.
     var idx: Int {
         get { store.page }
-        set { store.page = newValue }
+        set { store.turn(to: newValue) }
     }
 
     /// The story being swiped to, how far (0–1), and where the finger has dragged the cards.
@@ -632,6 +632,7 @@ final class EditionMotion {
             if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
             lines.append(.init(key: "Scroll", value: "\(Int(sy)) (first card at \(Int(lead)))"))
             if let r = store.readingSummary(s) { lines.append(.init(key: "Reading", value: r)) }
+            if let w = store.whyLine(s) { lines.append(.init(key: "Why this story", value: w)) }
             if let stop = stopHere { lines.append(.init(key: "At the stop of photo", value: "\(stop + 1)")) }
             if s.imgs.indices.contains(k) {
                 let pose: Motion.Pose = (k == 0 ? leadPose : nil) ?? .still
@@ -647,6 +648,7 @@ final class EditionMotion {
             lines.append(.init(key: "Story", value: s.title))
             lines.append(.init(key: "Story id", value: s.id))
             if let r = store.readingSummary(s) { lines.append(.init(key: "Reading", value: r)) }
+            if let w = store.whyLine(s) { lines.append(.init(key: "Why this story", value: w)) }
             if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
             if s.imgs.indices.contains(photo) {
                 let pose: Motion.Pose = driftNow(photo) ?? .still

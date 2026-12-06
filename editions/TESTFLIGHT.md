@@ -3,6 +3,12 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 6, 2026 (reading data to our own CDP)**: the app records what the reader does and sends it,
+  in batches, to the Editions database: each edition with why each story is in it, cards seen, stories opened
+  and left (with how much was read), stories counted as read, Save, Clip, More taps, reaching the end, and
+  opening and leaving the app. The phone signs in as a guest the first time (no account); the sign-in stays
+  when the app is deleted. Without a connection it keeps everything until it can send. Feedback notes now say
+  why the story is in the edition. Nothing changes on screen.
 - **0.1, Dec. 6, 2026 (reading depth; the top three first)**: a story counts as read only when two-thirds
   of its text has been on screen long enough to read (at most 900 words a minute). A fast fling down to The
   Rabbit Hole no longer counts it as read, or takes it out of the Saved Edition. A feedback note says how far

@@ -41,6 +41,9 @@ targets:
         # FEEDBACK_TOKEN secret (Config/Editions.xcconfig). Empty elsewhere: notes stay on the phone.
         FeedbackToken: $(FEEDBACK_TOKEN)
         FeedbackRepo: $(FEEDBACK_REPO)
+        # Our own CDP (editions/supabase): where the phone sends what the reader does (Config/Editions.xcconfig).
+        CDPURL: $(CDP_URL)
+        CDPKey: $(CDP_KEY)
         # adn.com's fonts (Editions/Fonts, SIL Open Font License).
         UIAppFonts:
           - PTSerif-Regular.ttf

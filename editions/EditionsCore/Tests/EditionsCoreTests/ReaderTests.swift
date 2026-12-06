@@ -27,6 +27,21 @@ final class ReaderTests: XCTestCase {
         XCTAssertEqual(ids(r.savedEdition(from: stories)), ["s1", "s3"])
     }
 
+    func testEachStoryCarriesWhyItsInTheEdition() {
+        var r = Reader()
+        r.toggleSave("s3")
+        r.toggleSave("s1")
+        let next = r.nextEdition(all: stories, fresh: fresh)
+        XCTAssertEqual(next.why.count, next.list.count)
+        XCTAssertEqual(next.why, [Why(.top, rank: 1), Why(.top, rank: 2), Why(.top, rank: 3), Why(.saved), Why(.saved),
+                                  Why(.feed, rank: 4), Why(.feed, rank: 5), Why(.feed, rank: 6)])
+        XCTAssertEqual(next.why[0].details, ["rule": .text("top"), "rank": .number(1)])
+        XCTAssertEqual(next.why[3].details, ["rule": .text("saved")])
+        XCTAssertEqual(next.why[1].line, "top story 2 on the homepage, not read yet")
+        // More of today: no top stories, so the rest are in the feed's order.
+        XCTAssertEqual(Reader().nextEdition(all: stories, fresh: fresh, top: 0).why.first, Why(.feed, rank: 1))
+    }
+
     func testTheHomepagesTopThreeUnreadStoriesLeadEveryEdition() {
         var r = Reader()
         r.toggleSave("s2")

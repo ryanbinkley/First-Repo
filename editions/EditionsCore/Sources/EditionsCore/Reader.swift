@@ -80,9 +80,10 @@ public struct Reader: Codable, Hashable, Sendable {
     /// The next edition, `size` stories: the first `top` new ones (the homepage's top stories, when `fresh` is
     /// in the homepage's order), then saved stories, then the other new ones. New stories come from `fresh`, in
     /// the order they're recommended, leaving out any already shown or read. `saved` is every saved story in
-    /// the edition (each has had its turn), `fresh` the rest.
+    /// the edition (each has had its turn), `fresh` the rest, `why` why each story in `list` is there.
     public func nextEdition(all: [Story], fresh: [Story], top: Int = Reader.topStories,
-                            size: Int = Reader.editionSize) -> (saved: [Story], fresh: [Story], list: [Story]) {
+                            size: Int = Reader.editionSize)
+        -> (saved: [Story], fresh: [Story], list: [Story], why: [Why]) {
         let new: [Story] = fresh.filter { !shown.contains($0.id) && !read.contains($0.id) }
         let lead: [Story] = Array(new.prefix(min(top, size)))
         var ids = Set(lead.map(\.id))
@@ -91,7 +92,16 @@ public struct Reader: Codable, Hashable, Sendable {
         let rest: [Story] = Array(new.filter { !ids.contains($0.id) }.prefix(size - lead.count - c.count))
         let list: [Story] = lead + c + rest
         let savedHere: [Story] = list.filter { saved[$0.id] != nil }
-        return (savedHere, list.filter { saved[$0.id] == nil }, list)
+        // Each story's place in the feed's order (1 is first).
+        var rank: [String: Int] = [:]
+        for (i, s) in fresh.enumerated() where rank[s.id] == nil { rank[s.id] = i + 1 }
+        let leadIDs = Set(lead.map(\.id)), carried = Set(c.map(\.id))
+        let why: [Why] = list.map { s in
+            if leadIDs.contains(s.id) { return Why(.top, rank: rank[s.id]) }
+            if carried.contains(s.id) { return Why(.saved) }
+            return Why(.feed, rank: rank[s.id])
+        }
+        return (savedHere, list.filter { saved[$0.id] == nil }, list, why)
     }
 
     /// Moving on to an edition: its saved stories have had their turn, and its new ones have been shown.
@@ -113,5 +123,46 @@ public struct Reader: Codable, Hashable, Sendable {
 
     public func clippingsEdition(from stories: [Story]) -> [Story] {
         stories.filter { clipped[$0.id] != nil }.sorted { (clipped[$0.id] ?? 0) > (clipped[$1.id] ?? 0) }
+    }
+}
+
+/// Why a story is in an edition ("Why this story", the owner, Dec. 6, 2026): the rule that placed it, and its
+/// place in the feed. Kept with the edition in our CDP, and shown in feedback notes.
+public struct Why: Codable, Hashable, Sendable {
+    public enum Rule: String, Codable, Sendable {
+        /// One of the homepage's top stories the reader hadn't read.
+        case top
+        /// A saved story having its turn.
+        case saved
+        /// The next new story in the feed's order (the editors' homepage order, or the latest stories').
+        case feed
+        /// One of a list the reader opened: the Saved or Clippings Edition.
+        case list
+    }
+
+    public let rule: Rule
+    /// The story's place in the feed (1 is first), for `top` and `feed`.
+    public let rank: Int?
+
+    public init(_ rule: Rule, rank: Int? = nil) {
+        self.rule = rule
+        self.rank = rank
+    }
+
+    /// For the edition's record: ["rule": "top", "rank": 2].
+    public var details: [String: EventValue] {
+        var d: [String: EventValue] = ["rule": .text(rule.rawValue)]
+        if let r = rank { d["rank"] = .number(Double(r)) }
+        return d
+    }
+
+    /// For feedback notes: "top story 2 on the homepage".
+    public var line: String {
+        switch rule {
+        case .top: return "top story \(rank ?? 0) on the homepage, not read yet"
+        case .saved: return "saved, having its turn"
+        case .feed: return rank.map { "next in the feed's order (number \($0))" } ?? "next in the feed's order"
+        case .list: return "in the list the reader opened"
+        }
     }
 }

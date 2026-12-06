@@ -210,8 +210,12 @@ A light service of our own, for hundreds of testers, built so it can grow or han
 - **The phone** keeps its own log, sends it in batches, and keeps anything not yet sent until it is.
 - **Built (Dec. 6):** the project, its tables (readers, events, editions with each story's reasons, the art
   bank) and access rules, tested locally and against the project: each phone signs in as a guest, adds its
-  own rows and reads only those. See `editions/supabase/README.md`. Next: the app's side (its log, sending
-  in batches, the guest sign-in).
+  own rows and reads only those. See `editions/supabase/README.md`.
+- **The app's side, built (Dec. 6):** the phone keeps its log in a file until it's sent, and sends it in
+  batches (when the app opens or goes to the background, and every 50 events). It records each edition with
+  each story's reasons, cards seen, stories opened and left (how much was read, how long), stories counted
+  as read, Save, Clip, More taps, reaching the end of an edition, and opening and leaving the app. Its row
+  carries the ID its feedback notes carry, so notes and reading data can be put side by side.
 
 ## Revisit with tester data
 
@@ -302,7 +306,7 @@ note for that story, as a "Why this story" line beside the photo's framing reaso
    - letters and advice columns spread across the day's editions.
 
    The reader chooses in onboarding, and can change it from the masthead.
-3. **The event log on the phone,** with "Why this story" and the edition measures in feedback notes.
+3. **The event log on the phone,** with "Why this story" in feedback notes. *(Built.)*
 4. **Opinion and art:** the Opinion label, the Letters page, and the art bank.
 5. **Onboarding:** the first-launch ratings, the ratings at the end of stories, and versions.
 6. **The engine:** scores and rules, each reader's mix learned, edition size from More taps, and the

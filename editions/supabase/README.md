@@ -13,15 +13,35 @@ organization as Radar and Flight Plan, kept apart from them). The plan behind it
 
 ## Tables
 
-- **readers:** one row per phone: app version, model, edition plan and times, onboarding version. Two fields
-  are ours, set in the dashboard, never by the phone: `label` (who the tester is) and `subscriber_id` (once
-  they sign in through the paywall).
+- **readers:** one row per phone: app version, model, edition plan and times, onboarding version, and
+  `feedback_phone`, the ID its feedback notes carry (so notes and reading data can be put side by side). Two
+  fields are ours, set in the dashboard, never by the phone: `label` (who the tester is) and `subscriber_id`
+  (once they sign in through the paywall).
 - **events:** everything the phone records, each with its own ID made on the phone, so a batch sent twice is
-  kept once. `kind` names it (`story_opened`, `story_left`, `more_tapped`...), `data` holds the details.
+  kept once. `kind` names it, `data` holds the details (see below).
 - **editions** and **edition_stories:** each edition a reader got, and each story in it with its reasons
   ("Why this story").
 - **art_bank:** ADN photos that stand in for missing art, with their framing and subjects. Phones read every
   photo that isn't rejected; only we change it.
+
+## What the phone records
+
+The app's `EventRecorder` (`Editions/App/EventRecorder.swift`) keeps a log on the phone and sends it in
+batches: when the app opens or goes to the background, and every 50 events.
+
+| Event | When | Details |
+|---|---|---|
+| `edition_started` | an edition is shown (also a row in `editions`, with each story's reasons in `edition_stories`) | `kind`, `size` |
+| `card_shown` | a story's card is on screen in the edition | `position` |
+| `story_opened` | the reader goes into a story | `position`, or `detour` for a Rabbit Hole story |
+| `story_left` | the reader leaves it | `read`, `furthest`, `words`, `seconds`, `seconds_reading`, `pace`, `counts_as_read`, `finished` |
+| `story_read` | it first counts as read (two-thirds of it read) | `words` |
+| `saved`, `unsaved`, `clipped`, `unclipped` | Save or Clip | |
+| `more_tapped` | More of today | `edition_size` |
+| `edition_end` | the reader reaches the edition's end | `size`, `read` |
+| `app_opened`, `app_left` | the app comes to the front, or goes to the background | |
+
+A card shown and not opened is a story swiped past (for the top-three repeat rule).
 
 ## Who can do what
 

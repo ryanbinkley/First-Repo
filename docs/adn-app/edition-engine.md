@@ -208,6 +208,10 @@ A light service of our own, for hundreds of testers, built so it can grow or han
   - At public release (tens of thousands of readers), the same design holds with the events table split by
     month. Past that, raw events would go to a data warehouse or to ADN's CDP, in the same shape.
 - **The phone** keeps its own log, sends it in batches, and keeps anything not yet sent until it is.
+- **Built (Dec. 6):** the project, its tables (readers, events, editions with each story's reasons, the art
+  bank) and access rules, tested locally and against the project: each phone signs in as a guest, adds its
+  own rows and reads only those. See `editions/supabase/README.md`. Next: the app's side (its log, sending
+  in batches, the guest sign-in).
 
 ## Revisit with tester data
 
@@ -307,5 +311,5 @@ note for that story, as a "Why this story" line beside the photo's framing reaso
 
 ## Open questions
 
-- Our CDP: Supabase (decided); the Editions project is still to be created.
+- Our CDP: Supabase, its own Editions project (created Dec. 6).
 - The art bank's questions, in `art-bank.md`.

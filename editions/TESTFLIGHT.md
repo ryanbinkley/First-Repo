@@ -3,6 +3,12 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 6, 2026 (framing learned from the art bank)**: the framing follows what the owner's own
+  framings of the art bank showed. A photo fills the screen only when what it's about fits in the space above
+  the card with room around it; otherwise it's zoomed out (to at most 85% of the full-screen size) so more of
+  the photo shows, with the subject whole and above the card, never under it. What it's about takes at most 80%
+  of that space, leaving some setting around it. In a story, at a photo's break, the photo moves down so what
+  it's about is in the middle of the open space above the caption.
 - **0.1, Dec. 6, 2026 (reading data to our own CDP)**: the app records what the reader does and sends it,
   in batches, to the Editions database: each edition with why each story is in it, cards seen, stories opened
   and left (with how much was read), stories counted as read, Save, Clip, More taps, reaching the end, and

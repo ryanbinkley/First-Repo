@@ -29,6 +29,7 @@ struct StoryLayer: View {
                     .offset(x: dx)
                 StoryWindow(story: story, screen: screen)
                     .offset(x: dx)
+                IncomingSides(screen: screen)
                 IncomingCard(screen: screen)
                 GalleryLayer(screen: screen, safeTop: safeTop)
             }
@@ -116,6 +117,37 @@ private struct IncomingCard: View {
                 .position(x: pose.x, y: pose.y)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Swiping sideways: the stories either side of the incoming one, waiting small at the screen's edges where the
+/// edition will have them, there as soon as the swipe starts (the owner, Dec. 6, 2026: before, they only came
+/// once the story had faded away over the edition). Over the story's column, under the incoming card.
+private struct IncomingSides: View {
+    @Environment(EditionMotion.self) private var motion
+    let screen: ScreenSize
+
+    var body: some View {
+        if let sw = motion.swipe, sw.story != nil, let t = sw.to {
+            let progress: Double = min(1, abs(sw.dx) / screen.width)
+            let shown: Double = min(1, progress / Motion.sidesInAt)
+            let n: Int = motion.count
+            ForEach([t - 1, t + 1].filter { $0 >= 0 && $0 <= n }, id: \.self) { i in
+                let pose = Motion.cardPose(Double(i - t), on: screen)
+                Group {
+                    if i < n {
+                        EditionCardFace(story: motion.stories[i], index: i)
+                    } else {
+                        EndCardFace()
+                    }
+                }
+                .scaleEffect(pose.scale)
+                .opacity(pose.opacity * shown)
+                .position(x: pose.x, y: pose.y)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
         }
     }
 }

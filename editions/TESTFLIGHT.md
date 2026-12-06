@@ -3,6 +3,9 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 6, 2026 (side cards from the start of a swipe)**: swiping sideways in a story, the cards
+  either side of the incoming one are at the screen's edges as soon as the swipe starts, with the incoming
+  card. Before, they only came once the story had faded away over the edition.
 - **0.1, Dec. 6, 2026 (no blink after a swipe)**: swiping from a story to the next one, the story fades
   away over the edition as one picture. Before, each of its parts faded on its own, so halfway the incoming
   card greyed and the last story's photo showed through the new one for a moment.

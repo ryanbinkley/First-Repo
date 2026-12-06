@@ -145,6 +145,9 @@ public enum Motion {
     /// Where the other story's edition card is when the swipe is `progress` of the way across: arcing in from
     /// `swipeReach` steps out to the middle.
     public static func incomingCardSteps(_ progress: Double) -> Double { swipeReach * (1 - clamp(progress, 0, 1)) }
+    /// The cards either side of the incoming one are all there by this share of the swipe (the owner,
+    /// Dec. 6, 2026: from its start, with the incoming card).
+    public static let sidesInAt: Double = 0.12
 
     public static func storySwipeDuration(from: Double, to: Double, width: Double) -> Double {
         max(0.16, storySwipeSeconds * abs(to - from) / width)

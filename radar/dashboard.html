@@ -1588,7 +1588,12 @@ function panelImport(p) {
       .then(files => startImport(files.sort((a, b) => a.name < b.name ? -1 : 1)), e => alert("Couldn't read the file: " + e)); };
   if (file) file.onchange = () => read(file.files);
   if (drop) { drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); }; drop.ondragleave = () => drop.classList.remove("over");
-    drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); read(e.dataTransfer.files); }; }
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over");
+      // some apps (iPad Mail, for one) hand over a promise of a file rather than the file: try the drag's items too
+      const dt = e.dataTransfer, fs = dt.files && dt.files.length ? [...dt.files]
+        : [...(dt.items || [])].filter(i => i.kind === "file").map(i => i.getAsFile()).filter(Boolean);
+      if (!fs.length) return alert("Radar didn't receive a file from that drag. Tap the box instead and choose the file.");
+      read(fs); }; }
   // outstanding checks without a file: an increase counts as money out (written, not yet cleared), so last week's actuals move with it
   const osEdit = (id, which) => { const el = $(id); if (!el) return; el.onchange = () => {
     const v = parseMoney(el.value); if (v == null || Number.isNaN(v)) { alert("Please enter a number"); return render(); }

@@ -86,10 +86,11 @@ button.icon { padding: 3px 8px; }
 .kpi .halves { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .kpi .half .who { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-top: 8px; }
 .kpi.split .value { font-size: 38px; margin-top: 4px; }
+.kpi.split > .label { text-align: center; }
 .kpi .half.radar { border-left: 1px solid var(--border); padding-left: 12px; }
 .kpi .half.radar .who, .kpi .half.radar .value, .kpi .half.radar .note:not(.neg) { color: var(--machine); }
 @media (max-width: 600px) { .kpi .halves { grid-template-columns: 1fr; gap: 6px; }
-  .kpi .half.radar { border-left: 0; padding-left: 0; border-top: 1px dashed var(--border); padding-top: 4px; } .kpi.split .value { font-size: 30px; } }
+  .kpi .half.radar { border-left: 0; padding-left: 0; border-top: 1px dashed var(--border); padding-top: 4px; } .kpi.split .value { font-size: 30px; } .kpi.split > .label { text-align: left; } }
 .vs-line { font-size: 13px; color: var(--muted); margin: 8px 0 0; } .vs-line .lbl { color: var(--text); }
 .lg-prev { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--text); vertical-align: middle; margin: 0 5px 0 10px; opacity: .8; }
 .kpi.alert { border-color: var(--bar-low); background: var(--neg-soft); }

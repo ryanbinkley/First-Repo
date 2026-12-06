@@ -10,10 +10,12 @@ This folder holds Radar's database design as migration files. Nothing here conta
 | `migrations/…16_flight_plan.sql` | Flight Plan (the rolling budget): categories, account lines, income statements by line, plan versions, boosters, logbook, locks |
 | `migrations/…17_bank_inbox.sql` | The bank inbox: the bank's daily BAI2 files are delivered by the `bank_courier` login, then read, sorted and stored inside the database |
 | `migrations/…18_projection_snapshot.sql` | Last week's saved projections (yours and Radar's) for the "vs. last week" lines on Radar's summary boxes. Read-only |
+| `migrations/…19_email_list.sql` | The weekly email: `email_recipients` (people who get it without being Radar users; editors manage it) and `outlook_snapshots` (the month-end outlook as published each week) |
 | `tests/run_local.sh` | Applies everything to a throwaway Postgres, loads a data file, runs the security tests |
 | `tests/test_security.sql` | Checks access rules, the change log, append-only history, duplicate protection |
 | `tests/test_bank_inbox.sql` | The bank inbox: what the courier can and can't do, and that the database reads `sample.bai2` exactly as the browser does (`bai2_parity.js`) |
 | `tests/test_projection.sql` | Last week's projections: members only, latest copy of each kind |
+| `tests/test_email_list.sql` | The email list: editors only, addresses checked and logged; the saved outlook: members read, editors write |
 | `../tools/seed_from_json.py` | Loads an existing Radar dashboard's data into the database |
 
 ## Design rules

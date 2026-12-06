@@ -198,6 +198,21 @@ dialog.modal .mbtns .danger { margin-right: auto; }
 dialog.modal .merr { color: var(--neg); font-size: 13px; margin-top: 10px; }
 dialog.modal .mlist { margin-top: 14px; font-size: 13px; border-top: 1px solid var(--grid); padding-top: 8px; }
 dialog.modal .mlist div { padding: 2px 0; color: var(--muted); }
+dialog.modal.email-modal { width: min(1100px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; }
+.email-modal .em-in { padding: 18px 18px 14px; }
+.email-modal .em-wrap { display: grid; grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); gap: 18px; }
+.email-modal .em-to { max-height: 220px; overflow: auto; border: 1px solid var(--grid); border-radius: 4px; padding: 4px 8px; }
+.email-modal .em-p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 4px 0; font-size: 13px; border-bottom: 1px solid var(--grid); }
+.email-modal .em-p:last-child { border-bottom: 0; }
+.email-modal .em-p label { display: inline-flex; gap: 6px; align-items: baseline; margin: 0; color: var(--text); font-size: 13px; word-break: break-all; }
+.email-modal .em-p .link { margin-left: auto; font-size: 12px; }
+.email-modal .em-add { display: flex; gap: 6px; margin-top: 6px; } .email-modal .em-add input { flex: 1; min-width: 0; }
+.email-modal label.em-chk { display: flex; gap: 8px; align-items: center; color: var(--text); font-size: 13px; margin-top: 12px; }
+.email-modal .em-msg { margin-top: 12px; font-size: 13px; line-height: 1.45; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 4px; color: var(--text); }
+.email-modal .em-msg.bad { border-color: var(--neg); }
+.email-modal .em-prev iframe { display: block; width: 100%; height: min(70vh, 760px); border: 1px solid var(--grid); border-radius: 4px; background: #efede6; margin-top: 4px; }
+.email-modal .mbtns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin: 16px -18px -14px; padding: 10px 18px 14px; position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--grid); }
+@media (max-width: 760px) { .email-modal .em-wrap { grid-template-columns: minmax(0, 1fr); } .email-modal .em-prev iframe { height: 60vh; } }
 table.outflows tr.wk td { border-top: 1px solid var(--border); }
 table.outflows td.when { font-family: var(--f-crt); font-size: 17px; color: var(--muted); }
 body.gated .kpis, body.gated .chartcard, body.gated .tabs, body.gated #panel, body.gated #outflows { display: none; }
@@ -561,13 +576,17 @@ function vsLast(F) {
     for (const w of common) { if (w > cmp) break;
       const now = F.cells[id] && F.cells[id][w] ? F.cells[id][w].total : 0, was = P.byLine[id] ? Number(P.byLine[id][w]) || 0 : 0;
       if (now !== was) lines[id] = (lines[id] || 0) + P.sign(id) * (now - was); }
-  const edits = Object.entries(lines).map(([id, v]) => ({ id, name: names[id] || id, v })).filter(x => Math.abs(x.v) >= 0.5).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  // a change that is exactly one one-time item on that line (e.g. a roof repair added to Insurance) is named after the item
+  const kinds = Object.fromEntries(state.lines.map(l => [l.id, l.kind])), inWindow = o => { const w = weekEndingOf(o.date); return w > state.asOf && w <= cmp; };
+  const label = (id, v) => { const m = state.oneTime.filter(o => o.lineId === id && o.description && inWindow(o) && Math.abs((kinds[id] === "in" ? 1 : -1) * Number(o.amount) - v) < 0.5);
+    return m.length === 1 ? m[0].description : names[id] || id; };
+  const edits = Object.entries(lines).map(([id, v]) => ({ id, name: label(id, v), v })).filter(x => Math.abs(x.v) >= 0.5).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
   return { P, cmp, same: cmp === last, change: endOf(cmp) - P.ends[cmp], was: P.ends[cmp], surprise, editTotal: edits.reduce((s, x) => s + x.v, 0), edits,
     low: { was: P.ends[lowW], week: lowW } };
 }
 // Radar's own projection (the blue bars): lowest point and 13-week figure, and the same vs. last week.
-function radarVs() {
-  if (!MF || !showMachine || !MF.cols || !MF.cols.length) return null;
+function radarVs(force) {   // force: the email includes it even when Radar's view is hidden on screen
+  if (!MF || (!showMachine && !force) || !MF.cols || !MF.cols.length) return null;
   const cols = MF.cols, low = cols.reduce((m, c) => c.end < m.end ? c : m, cols[0]), last = cols[cols.length - 1], P = prevProjection("machine");
   if (!P) return { low, last };
   const p13 = P.weeks.slice(0, 13), lowW = p13.reduce((m, w) => P.ends[w] < P.ends[m] ? w : m, p13[0]);
@@ -2727,37 +2746,256 @@ function publishSummary() {
   return { lines, big, low: Math.round(low.end), lowWeek: low.week, end13: Math.round(last.end),
     lastWeekVariance: lw.hasActual ? Math.round(lw.aEnd - lw.fEnd) : null };
 }
+/* The weekly email: the dashboard as email-safe HTML (tables, inline styles, one column up to 640px) with the chart as a
+   PNG. It doesn't depend on CSS media queries, so the layout holds on a phone even after being pasted into Mail. */
+const EC = { page: "#efede6", card: "#ffffff", ink: "#1e271e", muted: "#6b6f64", line: "#e4e1d6", accent: "#3d5a1f", pos: "#2b7a30", neg: "#b0281c",
+  amber: "#a86b00", bar: "#4f8f3a", act: "#2b302a", plan: "#a9c99a", soft: "#f3f7ee", band: "#0e1a12", phos: "#5fe08f",
+  radar: "#3d86c6", radarSoft: "#b3d1ec", radarInk: "#1d64a3" };
+const eK = n => fmtK(n).replace("-", "−"), eSK = n => (n >= 0 ? "+" : "−") + fmtK(Math.abs(n));
+function emailModel(withRadar) {
+  const F = compute(), V = vsLast(F), R = withRadar ? radarVs(true) : null, lw = lastWeekTotals();
+  const low = F.cols.reduce((m, c) => c.end < m.end ? c : m, F.cols[0]), last = F.cols[F.cols.length - 1];
+  const big = significantOutflows(F).items.filter(i => i.w <= F.weeks[3]).sort((a, b) => b.amt - a.amt).slice(0, 6)
+    .sort((a, b) => a.w < b.w ? -1 : a.w > b.w ? 1 : b.amt - a.amt);
+  let O = null; try { O = computeOutlook(F); } catch (e) { console.warn("outlook", e); }
+  return { F, V, R, lw, low, last, big, M: R ? MF.cols : null, outlook: O && O.rows ? O.rows.slice(0, 6) : [],
+    past: trail.filter(t => t.week <= state.asOf).slice(-13).map(t => Object.assign({}, t, { radar: R ? t.radar : null })) };   // trail: loaded in the shared Radar only
+}
+const emailSubject = m => `Radar · week ending ${fmtDate(state.asOf)}: cash ${eK(state.startingCash)}, low ${eK(m.low.end)} (${fmtDate(m.low.week)})`;
+// the chart, drawn for a 600px-wide email (big text, so it stays readable when a phone shrinks it)
+function emailChartSVG(m) {
+  const C = EC, P = m.past, cols = m.F.cols, MW = m.M ? Object.fromEntries(m.M.map(c => [c.week, c.end])) : {}, PV = m.V ? m.V.P.ends : {};
+  const n = P.length + cols.length, W = 600, H = 300, pl = 64, pr = 8, pt = P.length ? 34 : 14, pb = 40, bw = (W - pl - pr) / n;
+  const vals = [...P.flatMap(t => [t.actual, t.plan, t.radar]), ...cols.map(c => c.end), ...Object.values(MW), ...cols.map(c => PV[c.week]), state.minCash, 0].filter(v => v != null);
+  let max = Math.max(...vals), min = Math.min(...vals); const step = niceStep((max - min) / 3); max = Math.ceil(max / step) * step; min = Math.floor(min / step) * step;
+  const y = v => pt + (H - pt - pb) * (1 - (v - min) / (max - min || 1)), md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+  const rect = (x, w, v, fill) => `<rect x="${x.toFixed(1)}" y="${Math.min(y(0), y(v)).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(1, Math.abs(y(v) - y(0))).toFixed(1)}" fill="${fill}"/>`;
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"><rect width="${W}" height="${H}" fill="#ffffff"/>`;
+  for (let v = min; v <= max + 1; v += step) s += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${C.line}"/><text x="${pl - 6}" y="${y(v) + 6}" text-anchor="end" font-size="18" fill="${C.muted}">${eK(v)}</text>`;
+  P.forEach((t, i) => { const k = t.radar != null ? 3 : 2, w = bw * 0.84 / k, x = pl + i * bw + bw * 0.08;
+    s += rect(x, w, t.actual, C.act); if (t.plan != null) s += rect(x + w, w, t.plan, C.plan); if (t.radar != null) s += rect(x + 2 * w, w, t.radar, C.radarSoft); });
+  const x0 = pl + P.length * bw;
+  if (P.length) s += `<line x1="${x0}" x2="${x0}" y1="${pt - 18}" y2="${y(min)}" stroke="${C.muted}" stroke-dasharray="3 3"/>
+    <text x="${x0 - 6}" y="${pt - 10}" text-anchor="end" font-size="15" font-weight="700" fill="${C.muted}" letter-spacing=".06em">◂ ACTUAL</text>
+    <text x="${x0 + 6}" y="${pt - 10}" font-size="15" font-weight="700" fill="${C.muted}" letter-spacing=".06em">FORECAST ▸</text>`;
+  let lowMark = ""; const low = m.low;
+  cols.forEach((c, i) => { const w = bw * (m.M ? 0.4 : 0.7), x = x0 + i * bw + bw * (m.M ? 0.1 : 0.15), pv = PV[c.week], r = MW[c.week];
+    s += rect(x, w, c.end, c.end < state.minCash ? C.neg : C.bar);
+    if (r != null) s += rect(x + w, w, r, C.radar);
+    if (pv != null) s += `<line x1="${x - 2}" x2="${x + w + 2}" y1="${y(pv)}" y2="${y(pv)}" stroke="${C.ink}" stroke-width="2.5"/>`;
+    if (c === low) lowMark = `<circle cx="${x + w / 2}" cy="${y(c.end)}" r="5" fill="${C.neg}"/><text x="${x + w / 2}" y="${Math.min(y(c.end), pv != null ? y(pv) : 1e9, r != null ? y(r) : 1e9) - 10}" text-anchor="middle" font-size="19" font-weight="700" fill="${C.ink}" stroke="#ffffff" stroke-width="5" paint-order="stroke">${esc(eK(c.end))}</text>`; });
+  s += `<line x1="${pl}" x2="${W - pr}" y1="${y(state.minCash)}" y2="${y(state.minCash)}" stroke="${C.amber}" stroke-width="2" stroke-dasharray="6 4"/>` + lowMark;
+  [...P.map(t => t.week), ...cols.map(c => c.week)].forEach((w, i) => { if ((n - 1 - i) % 4) return; const end = i === n - 1;
+    s += `<text x="${pl + i * bw + (end ? bw : bw / 2)}" y="${H - 12}" text-anchor="${end ? "end" : "middle"}" font-size="18" fill="${C.muted}">${md(w)}</text>`; });
+  return s + "</svg>";
+}
+function svgToPng(svg, scale = 2) {
+  return new Promise((resolve, reject) => { const img = new Image();
+    img.onload = () => { try { const c = document.createElement("canvas"); c.width = img.width * scale; c.height = img.height * scale;
+      const g = c.getContext("2d"); g.scale(scale, scale); g.drawImage(img, 0, 0); resolve(c.toDataURL("image/png")); } catch (e) { reject(e); } };
+    img.onerror = () => reject(new Error("Couldn't draw the chart"));
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); });
+}
+// o: { chart (image src or null), note, sender, link, preheader }
+function emailHTML(m, o) {
+  const C = EC, V = m.V, R = m.R, low = m.low, last = m.last, lw = m.lw, min = state.minCash, lwv = lw.aEnd - lw.fEnd;
+  const pc = v => Math.abs(v) < 500 ? C.muted : v >= 0 ? C.pos : C.neg, dl = v => Math.abs(v) < 500 ? "no change" : eSK(v);
+  const nw = t => `<span style="white-space:nowrap">${t}</span>`, fd = (d, x) => nw(fmtDate(d, x));
+  const chg = (v, blue) => `<span style="color:${blue ? C.radarInk : pc(v)};font-weight:700;white-space:nowrap">${dl(v)}</span>`;
+  const lowVs = (now, was, wasW, nowW, blue) => `${chg(now - was, blue)} vs. ${nw(eK(was))} last week${wasW !== nowW ? ` (${fd(wasW)})` : ""}`;
+  const endVs = (same, change, was, cmp, blue) => same ? `${chg(change, blue)} vs. ${nw(eK(was))} last week` : `For ${fd(cmp)}: ${chg(change, blue)} vs. last week`;
+  const below = v => v < min ? `<span style="color:${C.neg}">below the ${nw(eK(min))} cushion</span>` : "";
+  const lab = (t, center) => `<div style="font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:${C.muted};font-weight:700${center ? ";text-align:center" : ""}">${t}</div>`;
+  const card = inner => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${C.line};border-radius:6px;border-collapse:separate"><tr><td style="padding:14px 14px 12px">${inner}</td></tr></table>`;
+  const notes = (ls, color) => ls.filter(Boolean).map(l => `<div style="font-size:13px;line-height:1.35;color:${color || C.muted};margin-top:4px">${l}</div>`).join("");
+  const num = (v, color, size) => `<div style="font-size:${size || 30}px;line-height:1.15;font-weight:700;color:${color};margin-top:6px;white-space:nowrap">${v}</div>`;
+  const box = (label, value, color, ls) => `<td width="50%" valign="top" style="padding:5px">${card(lab(label) + num(value, color) + notes(ls))}</td>`;
+  const side = (who, value, color, ls, blue) => `<td width="50%" valign="top" style="padding:0 ${blue ? 0 : 10}px 0 ${blue ? 10 : 0}px;${blue ? `border-left:1px solid ${C.line};` : ""}">
+      <div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:${blue ? C.radarInk : C.muted};font-weight:700;margin-top:8px">${who}</div>${num(value, color, 28)}${notes(ls, blue ? C.radarInk : null)}</td>`;
+  const split = (label, a, b) => `<tr><td colspan="2" valign="top" style="padding:5px">${card(lab(label, true) + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${a}${b}</tr></table>`)}</td></tr>`;
+  const H2 = t => `<div style="font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:${C.accent};font-weight:700;margin:0 0 10px">${t}</div>`;
+  const sec = (inner, top) => `<tr><td style="padding:${top == null ? 22 : top}px 24px 0">${inner}</td></tr>`;
+  const mineLow = [`week ending ${fd(low.week)}`, below(low.end), V ? lowVs(low.end, V.low.was, V.low.week, low.week) : ""];
+  const mineEnd = [`week ending ${fd(last.week)}`, V ? endVs(V.same, V.change, V.was, V.cmp) : `${chg(last.end - state.startingCash)} vs. today`];
+  const kpis = `<tr>${box("Cash today", eK(state.startingCash), C.ink, [`as of ${fd(state.asOf)}`, "net of reserve"])}
+      ${box("Last week vs. forecast", lw.hasActual ? eSK(lwv) : "—", lw.hasActual ? pc(lwv) : C.muted, lw.hasActual ? [`ended at ${nw(eK(lw.aEnd))}`, `forecast was ${nw(eK(lw.fEnd))}`] : ["not entered yet"])}</tr>` +
+    (R ? split("Lowest point", side("Your forecast", eK(low.end), low.end < min ? C.neg : C.ink, mineLow),
+            side("Radar", eK(R.low.end), C.radarInk, [`week ending ${fd(R.low.week)}`, below(R.low.end), R.lowWas != null ? lowVs(R.low.end, R.lowWas, R.lowWeek, R.low.week, true) : ""], true)) +
+         split("In 13 weeks", side("Your forecast", eK(last.end), C.ink, mineEnd),
+            side("Radar", eK(R.last.end), C.radarInk, [`week ending ${fd(R.last.week)}`, R.cmp ? endVs(R.same, R.change, R.was, R.cmp, true) : ""], true))
+       : `<tr>${box("Lowest point", eK(low.end), low.end < min ? C.neg : C.ink, mineLow)}${box("In 13 weeks", eK(last.end), C.ink, mineEnd)}</tr>`);
+  const sentence = V ? esc(vsLastSentence(V, false)).replace(/([+−]\$[\d,.]+[kM]?)/g, x => `<b style="color:${x[0] === "+" ? C.pos : C.neg};white-space:nowrap">${x}</b>`) : "";
+  const key = (color, label, line) => `<span style="white-space:nowrap">${line ? `<span style="display:inline-block;width:12px;border-top:2px ${line} ${color};vertical-align:3px"></span>`
+    : `<span style="display:inline-block;width:10px;height:10px;background:${color};vertical-align:-1px"></span>`} ${label}</span> &nbsp; `;
+  const legend = (m.past.length ? key(C.act, "actual") : "") + key(C.bar, "your forecast") + (m.M ? key(C.radar, `<span style="color:${C.radarInk}">Radar</span>`) : "") +
+    (V ? key(C.ink, "your projection last week", "solid") : "") + key(C.amber, `${eK(min)} cushion`, "dashed");
+  const pct = v => v == null ? "—" : v < 0.01 ? "&lt;1%" : v > 0.99 ? "&gt;99%" : Math.round(v * 100) + "%";
+  const td = (t, x) => `<td${x && x.right ? ' align="right"' : ""} style="padding:${x && x.pad || "8px 0"};border-top:1px solid ${C.line};${x && x.css || ""}">${t}</td>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"><title>${esc(emailSubject(m))}</title>
+<style>body{margin:0;padding:0;background:${C.page}}</style></head>
+<body style="margin:0;padding:0;background:${C.page};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:${C.ink}">
+${o.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(o.preheader)}</div>` : ""}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.page}" style="background:${C.page}"><tr><td align="center" style="padding:16px 8px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.card}" style="max-width:640px;background:${C.card};border-radius:8px;border-collapse:separate">
+  <tr><td bgcolor="${C.band}" style="background:${C.band};padding:18px 24px;border-radius:8px 8px 0 0">
+    <div style="font-size:20px;font-weight:800;letter-spacing:.18em;color:${C.phos}">◎ RADAR</div>
+    <div style="font-size:12px;letter-spacing:.08em;color:#9fb8a6;text-transform:uppercase;margin-top:3px">Cash forecast${state.company ? " · " + esc(state.company) : ""}</div>
+    <div style="font-size:16px;font-weight:700;color:#e6efe8;margin-top:8px">Week ending ${fmtDate(state.asOf, { weekday: "short", year: "numeric" })}</div></td></tr>
+  ${o.note ? sec(`<div style="border-left:3px solid ${C.accent};padding:2px 0 2px 12px;font-size:15px;line-height:1.5;color:${C.ink}"><b>Note from ${esc(o.sender)}:</b> ${esc(o.note).replace(/\n/g, "<br>")}</div>`, 20) : ""}
+  <tr><td style="padding:14px 19px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${kpis}</table></td></tr>
+  ${V ? sec(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="${C.soft}" style="background:${C.soft};border-radius:6px;padding:12px 14px;font-size:14px;line-height:1.5"><b>Since last week:</b> ${sentence}</td></tr></table>`, 10) : ""}
+  ${sec(H2("Ending cash by week") + `<div style="font-size:12px;color:${C.muted};line-height:1.9;margin:-4px 0 6px">${legend}</div>` +
+    (o.chart ? `<img src="${o.chart}" width="592" alt="Chart: ending cash by week, actual and forecast" style="display:block;width:100%;max-width:592px;height:auto;border:0">` : "") +
+    (m.past.length ? `<div style="font-size:12px;color:${C.muted};margin-top:4px">Past weeks: actual (dark) beside what was forecast a week before (lighter green: yours${m.past.some(t => t.radar != null) ? "; lighter blue: Radar" : ""}).</div>` : ""))}
+  ${m.big.length ? sec(H2("Big payments in the next 4 weeks") + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">
+    ${m.big.map(i => `<tr>${td(fmtDate(i.w), { css: `color:${C.muted};width:64px;white-space:nowrap`, pad: "7px 0" })}${td(esc(i.name), { pad: "7px 8px" })}${td(eK(i.amt), { right: 1, pad: "7px 0", css: "white-space:nowrap" })}</tr>`).join("")}</table>`) : ""}
+  ${m.outlook.length ? sec(H2("Beyond 13 weeks · month-end outlook") + `<div style="font-size:13px;color:${C.muted};margin:-4px 0 8px">Expected cash at each month-end after the 13 weeks, and the range it's likely to fall in (8 times out of 10).${m.outlook.some(x => x.prov) ? " ◆ = provisional budget." : ""}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">
+      <tr style="font-size:11px;color:${C.muted};text-transform:uppercase;letter-spacing:.05em"><td style="padding:0 0 6px">Month-end</td><td align="right" style="padding:0 0 6px">Expected</td><td align="right" style="padding:0 0 6px 10px">Likely range</td><td align="right" style="padding:0 0 6px 10px">Chance below ${eK(min)}</td></tr>
+      ${m.outlook.map(x => `<tr>${td((x.prov ? "◆ " : "") + esc(x.label), { css: "white-space:nowrap" })}${td(eK(x.cash), { right: 1, css: `font-weight:700;white-space:nowrap;color:${x.cash < min ? C.neg : C.ink}` })}
+        ${td(x.lo != null ? `${eK(x.lo)}–${eK(x.hi).replace("$", "")}` : "—", { right: 1, pad: "8px 0 8px 10px", css: `color:${C.muted};white-space:nowrap` })}${td(pct(x.pBelow), { right: 1, pad: "8px 0 8px 10px", css: `color:${x.pBelow > 0.2 ? C.neg : C.muted}` })}</tr>`).join("")}
+    </table>`) : ""}
+  <tr><td align="center" style="padding:26px 24px 8px">
+    <a href="${esc(o.link)}" style="display:inline-block;background:${C.accent};color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 22px;border-radius:6px">Open Radar</a>
+    <div style="font-size:12px;color:${C.muted};margin-top:8px">For Radar users: the full forecast, line by line.</div></td></tr>
+  <tr><td style="padding:16px 24px 22px;border-top:1px solid ${C.line};font-size:12px;line-height:1.6;color:${C.muted}">
+    Sent by ${esc(o.sender)} from Radar.<br>Internal and confidential: please don't forward outside the company.</td></tr>
+</table></td></tr></table></body></html>`;
+}
+function emailText(m, o) {
+  const S = publishSummary(), R = m.R;
+  return [`Radar: cash forecast for the week ending ${fmtDate(state.asOf, { year: "numeric" })}`, "",
+    ...(o.note ? [`Note from ${o.sender}: ${o.note}`, ""] : []), ...S.lines.map(l => l.replace(/ — /g, ": ")),
+    ...(R ? [`• Radar's projection: lowest ${eK(R.low.end)} (week ending ${fmtDate(R.low.week)}), in 13 weeks ${eK(R.last.end)}`] : []),
+    ...(m.big.length ? ["", "Big payments in the next 4 weeks:", ...m.big.map(i => `• ${fmtDate(i.w)}: ${i.name}, ${eK(i.amt)}`)] : []),
+    ...(m.outlook.length ? ["", "Month-end outlook (expected, likely range):", ...m.outlook.map(x => `• ${x.label}: ${eK(x.cash)}${x.lo != null ? ` (${eK(x.lo)} to ${eK(x.hi)})` : ""}`)] : []),
+    "", "Open Radar: " + o.link, "", `Sent by ${o.sender} from Radar. Internal and confidential.`].join("\n");
+}
+// An unsent email file (.eml): Mail on a Mac opens it, and Message → Send Again turns it into a new email. Outlook opens it as a draft.
+function emlFile({ to, subject, html, text, png }) {
+  const b64 = str => { const b = new TextEncoder().encode(str); let bin = ""; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(bin); };
+  const wrap = t => t.replace(/.{1,76}/g, "$&\r\n").trimEnd(), hdr = t => /^[\x20-\x7e]*$/.test(t) ? t : `=?UTF-8?B?${b64(t)}?=`;
+  const A = "radar-alt-" + Date.now().toString(36), B = "radar-rel-" + Date.now().toString(36);
+  return ["X-Unsent: 1", `To: ${to.join(", ")}`, `Subject: ${hdr(subject)}`, `Date: ${new Date().toUTCString().replace("GMT", "+0000")}`, "MIME-Version: 1.0",
+    `Content-Type: multipart/alternative; boundary="${A}"`, "",
+    `--${A}`, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", wrap(b64(text)), "",
+    `--${A}`, `Content-Type: multipart/related; boundary="${B}"; type="text/html"`, "",
+    `--${B}`, "Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64", "", wrap(b64(html)), "",
+    ...(png ? [`--${B}`, 'Content-Type: image/png; name="radar-chart.png"', "Content-Transfer-Encoding: base64", "Content-ID: <chart@radar>",
+      'Content-Disposition: inline; filename="radar-chart.png"', "", wrap(png.split(",")[1]), ""] : []),
+    `--${B}--`, "", `--${A}--`, ""].join("\r\n");
+}
+// copy the rendered email (as if selected by hand and copied), so it pastes into Mail with its layout and chart
+function copyRendered(ifr) {
+  const w = ifr.contentWindow, doc = ifr.contentDocument;
+  try { w.focus(); const sel = w.getSelection(), r = doc.createRange(); r.selectNodeContents(doc.body); sel.removeAllRanges(); sel.addRange(r);
+    const ok = doc.execCommand("copy"); sel.removeAllRanges(); return ok; } catch (e) { return false; }
+}
+async function loadEmailList() {
+  const [mem, ext] = await Promise.all([sb.from("members").select("email"), sb.from("email_recipients").select("email, name").order("email")]);
+  if (mem.error) throw new Error(mem.error.message);
+  if (ext.error) console.warn("email_recipients", ext.error.message);   // not installed yet: Radar users only
+  return { members: mem.data.map(x => x.email.toLowerCase()), extras: ext.error ? [] : ext.data, missing: !!ext.error };
+}
+function saveOutlook(m) {
+  if (!m.outlook.length) return;
+  sb.from("outlook_snapshots").upsert(m.outlook.map(x => ({ as_of: state.asOf, period: x.key, label: x.label, month_end: x.end, expected: Math.round(x.cash),
+    low: x.lo == null ? null : Math.round(x.lo), high: x.hi == null ? null : Math.round(x.hi), chance_below: x.pBelow == null ? null : Number(x.pBelow.toFixed(4)) })),
+    { onConflict: "as_of,period" }).then(r => { if (r.error) console.warn("outlook_snapshots", r.error.message); }, () => {});
+}
 async function publishDialog() {
   await saveChain;
   if (saveError) return alert("Please wait until your changes are saved, then publish.");
-  const mem = await sb.from("members").select("email");
-  if (mem.error) return alert(mem.error.message);
-  const to = mem.data.map(m => m.email).filter(e => e.toLowerCase() !== me.email.toLowerCase());
-  const S = publishSummary(), link = location.origin + location.pathname;
-  const { value, d } = await modal({ title: "Publish this week's update", buttons: [
-      { label: "Cancel", value: null, skipCheck: true }, { label: "Copy text instead", value: "copy" },
-      { label: "Publish & open email", value: "mail", cls: "primary", validate: () => to.length ? null : "Nobody else has access yet. Add people in Settings → Access first." }],
-    body: `<p>This records the update in Radar and opens an email from you to the <b>${to.length}</b> other ${to.length === 1 ? "person" : "people"} with access${to.length ? ` (${esc(to.join(", "))})` : ""}.</p>
-      <label>Note to include (optional)</label><textarea name="note" rows="3" placeholder="e.g. Moved payroll a week later; added roof repair on Jan 8"></textarea>
-      <div class="mlist"><b>The email will say</b>${S.lines.map(l => `<div>${esc(l)}</div>`).join("")}
-        ${S.big.length ? `<div style="margin-top:6px">Big items in the next 4 weeks: ${S.big.length}</div>` : ""}</div>` });
-  if (value !== "mail" && value !== "copy") return;
-  const note = (d.querySelector("[name=note]").value || "").trim();
-  const subject = `Radar: cash forecast updated (week ending ${fmtDate(state.asOf, { year: "numeric" })})`;
-  const body = [`Radar has been updated for the week ending ${fmtDate(state.asOf, { year: "numeric" })}.`, "", ...S.lines,
-    ...(S.big.length ? ["", "Big items in the next 4 weeks:", ...S.big.map(i => `• ${fmtDate(i.w)} — ${i.name}: ${fmt(i.amt)}`)] : []),
-    ...(note ? ["", "Note: " + note] : []), "", "Open Radar: " + link].join("\n");
-  const r = await sb.from("forecast_publications").insert({ as_of: state.asOf, note, recipients: to.length,
-    summary: { low: S.low, lowWeek: S.lowWeek, end13: S.end13, lastWeekVariance: S.lastWeekVariance } });
-  if (r.error) return alert("Couldn't publish: " + r.error.message);
-  loadLastPublished();
-  if (value === "copy") {
-    try { await navigator.clipboard.writeText(subject + "\n\n" + body); toast("Published. Email text copied: paste it into a new email"); }
-    catch (e) { prompt("Published. Copy this text into an email:", subject + "\n\n" + body); }
-  } else {
-    toast("Published. Your email app should open: just tap Send");
-    window.__openMail(`mailto:${to.map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
-  }
+  let L; try { L = await loadEmailList(); } catch (e) { return alert(e.message); }
+  try { await loadPL(); } catch (e) {}
+  const mine = (me.email || "").toLowerCase(), link = location.origin + location.pathname, hasRadar = !!(MF && MF.cols && MF.cols.length);
+  let people = [...L.members.filter(e => e !== mine).map(e => ({ email: e, tag: "Radar user", on: true })),
+    ...L.extras.filter(x => !L.members.includes(x.email)).map(x => ({ email: x.email, tag: "email only", on: true, extra: true })),
+    ...(mine ? [{ email: mine, tag: "you: for a test", on: false }] : [])];
+  let sender = ""; try { sender = localStorage.getItem("radar-sender") || ""; } catch (e) {}
+  if (!sender) sender = (mine.split("@")[0].split(/[._-]/)[0] || "").replace(/^./, c => c.toUpperCase());
+  const d = document.createElement("dialog"); d.className = "modal email-modal";
+  d.innerHTML = `<div class="em-in"><h3>Publish this week's update</h3>
+    <div class="em-wrap"><div class="em-side">
+      <label>Send to <span class="help" id="em-count"></span></label><div id="em-to" class="em-to"></div>
+      <div class="em-add"><input id="em-new" type="email" placeholder="Add someone not in Radar" autocomplete="off"><button type="button" id="em-add">Add</button></div>
+      ${L.missing ? `<p class="help">To keep a list of people outside Radar, run SQL step 19 in Supabase.</p>` : ""}
+      <label for="em-note">Note (optional)</label><textarea id="em-note" rows="3" placeholder="e.g. Moved payroll a week later; added the roof repair on Jan 6"></textarea>
+      <label for="em-name">Your name, for the note and sign-off</label><input id="em-name" value="${esc(sender)}">
+      ${hasRadar ? `<label class="em-chk"><input type="checkbox" id="em-radar" checked> Include Radar's projection (blue)</label>` : ""}
+      <div id="em-msg" class="em-msg" hidden></div></div>
+      <div class="em-prev"><div class="help">Preview</div><iframe id="em-frame" title="Email preview"></iframe></div></div>
+    <div class="mbtns"><button type="button" id="em-close">Close</button><button type="button" id="em-eml" title="An email file: open it in Mail on a Mac, then Message → Send Again">Download for Mac Mail</button>
+      <button type="button" class="primary" id="em-copy">Copy &amp; open Mail</button></div></div>`;
+  document.body.appendChild(d);
+  const q = id => d.querySelector("#" + id), ifr = q("em-frame"), noteEl = q("em-note"), nameEl = q("em-name"), radarEl = q("em-radar");
+  const msg = (h, bad) => { const m = q("em-msg"); m.innerHTML = h; m.hidden = false; m.classList.toggle("bad", !!bad); };
+  const chosen = () => people.filter(p => p.on).map(p => p.email);
+  const drawTo = () => {
+    q("em-to").innerHTML = people.map((p, i) => `<div class="em-p"><label><input type="checkbox" data-i="${i}" ${p.on ? "checked" : ""}> ${esc(p.email)}</label>
+      <span class="help">${p.tag}</span>${p.extra ? `<button type="button" class="link danger" data-rm="${esc(p.email)}" title="Take off the email list">Remove</button>` : ""}</div>`).join("");
+    q("em-to").querySelectorAll("input[data-i]").forEach(c => c.onchange = () => { people[c.dataset.i].on = c.checked; drawCount(); });
+    drawCount(); };
+  const drawCount = () => { const n = chosen().length; q("em-count").textContent = `· ${n} ${n === 1 ? "person" : "people"}`; };
+  q("em-to").onclick = async e => { const b = e.target.closest("[data-rm]"); if (!b) return; const em = b.dataset.rm;
+    if (!confirm(`Take ${em} off the email list?`)) return;
+    const r = await sb.from("email_recipients").delete().eq("email", em); if (r.error) return msg("Couldn't remove: " + esc(r.error.message), true);
+    people = people.filter(p => p.email !== em); drawTo(); };
+  const add = async () => { const e = q("em-new").value.trim().toLowerCase(); if (!e) return;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return msg("That doesn't look like an email address.", true);
+    const had = people.find(p => p.email === e); if (had) { had.on = true; q("em-new").value = ""; return drawTo(); }
+    if (L.missing) return msg("To keep a list of people outside Radar, run SQL step 19 in Supabase first.", true);
+    const r = await sb.from("email_recipients").insert({ email: e }); if (r.error) return msg("Couldn't add: " + esc(r.error.message), true);
+    people.splice(people.length - (mine ? 1 : 0), 0, { email: e, tag: "email only", on: true, extra: true }); q("em-new").value = ""; q("em-msg").hidden = true; drawTo(); };
+  q("em-add").onclick = add; q("em-new").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); add(); } };
+  // the preview is the email itself; a change to the note, name or Radar box redraws it
+  const png = {}; let cur = null, timer = null, published = false;
+  const render = () => { clearTimeout(timer); timer = null;
+    const withR = !!(radarEl && radarEl.checked), m = emailModel(withR), note = noteEl.value.trim(), who = nameEl.value.trim() || "Radar";
+    cur = { m, note, sender: who, subject: emailSubject(m), png: png[withR] || null };
+    cur.html = emailHTML(m, { chart: cur.png, note, sender: who, link }); cur.text = emailText(m, { note, sender: who, link });
+    const doc = ifr.contentDocument, sy = ifr.contentWindow ? ifr.contentWindow.scrollY : 0; doc.open(); doc.write(cur.html); doc.close();
+    if (sy) ifr.contentWindow.scrollTo(0, sy); };
+  const build = async () => { const withR = !!(radarEl && radarEl.checked);
+    if (!(withR in png)) png[withR] = await svgToPng(emailChartSVG(emailModel(withR))).catch(e => { console.warn(e); return null; });
+    render(); };
+  const later = () => { clearTimeout(timer); timer = setTimeout(render, 300); };
+  noteEl.oninput = later; nameEl.oninput = () => { later(); try { localStorage.setItem("radar-sender", nameEl.value.trim()); } catch (e) {} };
+  if (radarEl) radarEl.onchange = build;
+  const ready = () => { if (!cur) return false; if (timer) render(); return true; };
+  const record = async to => {
+    if (published) return; published = true; const S = publishSummary(), m = cur.m;
+    const r = await sb.from("forecast_publications").insert({ as_of: state.asOf, note: cur.note, recipients: to.length,
+      summary: { low: S.low, lowWeek: S.lowWeek, end13: S.end13, lastWeekVariance: S.lastWeekVariance,
+        radarLow: m.R ? Math.round(m.R.low.end) : null, radarEnd13: m.R ? Math.round(m.R.last.end) : null } });
+    if (r.error) { published = false; return alert("The email is ready, but Radar couldn't record the update: " + r.error.message); }
+    loadLastPublished(); saveOutlook(m); toast("Update published");
+  };
+  q("em-copy").onclick = () => {
+    const to = chosen(); if (!to.length) return msg("Pick at least one person to send to.", true);
+    if (!ready()) return;
+    const ok = copyRendered(ifr);
+    window.__openMail(`mailto:${to.map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(cur.subject)}`);
+    msg(ok ? `<b>Copied.</b> In the new email that just opened, click in the message, paste (⌘V on a Mac; on iPhone or iPad, tap and choose Paste), check it, and Send.`
+      : `Couldn't copy automatically. Click in the preview, press ⌘A then ⌘C, then paste into the new email.`, !ok);
+    record(to);
+  };
+  q("em-eml").onclick = () => {
+    const to = chosen(); if (!to.length) return msg("Pick at least one person to send to.", true);
+    if (!ready()) return;
+    const S = cur.m, V = S.V, pre = `Cash today ${eK(state.startingCash)} · lowest point ${eK(S.low.end)} on ${fmtDate(S.low.week)}${V ? ` · ${Math.abs(V.change) < 500 ? "about the same as" : eSK(V.change) + " vs."} last week's projection` : ""}`;
+    const html = emailHTML(cur.m, { chart: cur.png ? "cid:chart@radar" : null, note: cur.note, sender: cur.sender, link, preheader: pre });
+    const blob = new Blob([emlFile({ to, subject: cur.subject, html, text: cur.text, png: cur.png })], { type: "message/rfc822" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `Radar week ending ${state.asOf}.eml`;
+    d.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    msg(`<b>Downloaded.</b> Open the file (it opens in Mail), then choose <b>Message → Send Again</b> (⇧⌘D). That makes it a new email with everyone filled in: check it and Send.`);
+    record(to);
+  };
+  q("em-close").onclick = () => d.close();
+  d.addEventListener("close", () => d.remove());
+  drawTo(); d.showModal(); q("em-copy").focus();
+  await build();
 }
 
 window.addEventListener("beforeunload", e => { if (dirty || saving) { e.preventDefault(); e.returnValue = ""; } });

@@ -65,6 +65,21 @@ and the list opens so you can pick one.
 - A file for a later week offers to skip the weeks in between (they keep their forecast).
 - A late or corrected Cash Report figure for a closed week goes in **Last week vs. forecast → Corrections**.
 
+## Weekly email (Publish update)
+
+In the shared Radar, **Publish update** builds the week's dashboard as an email (summary boxes, the "since last week"
+sentence, the chart, big payments in the next 4 weeks and the month-end outlook) and shows a preview.
+
+- **Send to**: everyone with Radar access, plus an email list of people who aren't Radar users (add or remove them
+  right there; only editors and admins see the list). Untick anyone who shouldn't get it this week.
+- **Copy & open Mail** copies the email and opens a new message in your mail app with the recipients and subject
+  filled in: click in the message, paste, and send. Works on a Mac, iPhone or iPad.
+- **Download for Mac Mail** saves an email file. Open it (it opens in Mail), then **Message → Send Again** (⇧⌘D)
+  makes it a new message with everyone filled in. Outlook opens the same file as a draft.
+
+Either way Radar records the update once (who, when, the headline numbers) and saves that week's month-end outlook.
+Sending straight from a Radar address (e.g. through the Gmail API) can replace the manual step later.
+
 ## Hosted version (Supabase)
 
 `python3 build.py --cloud <supabase-url> <publishable-key> docs/index.html` builds the connected page

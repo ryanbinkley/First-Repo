@@ -20,7 +20,8 @@ enum EditionKind: Equatable {
 enum FeedSource: Equatable {
     /// The made-up demo stories: the first launch before adn.com answers, no connection, or the UI test.
     case demo
-    /// adn.com's feed, fetched at this time.
+    /// adn.com's feed (the homepage's, or the latest stories when the homepage feed didn't answer), fetched
+    /// at this time.
     case live(Date)
     /// The last feed the phone fetched, from this time, while it can't reach adn.com.
     case saved(Date)
@@ -35,6 +36,8 @@ enum FeedSource: Equatable {
 final class EditionStore {
     private(set) var feed: Feed
     private(set) var source: FeedSource = .demo
+    /// The feed's order: the homepage editors', or Anchorage first for adn.com's latest stories.
+    private(set) var order: ADNFeed.Order = .editors
     private(set) var loading = false
     /// The last try at adn.com didn't work.
     private(set) var offline = false
@@ -54,6 +57,7 @@ final class EditionStore {
     private let live: Bool
     private static let readerKey = "reader.v1"
     private static let keptKey = "kept.v1"
+    private static let orderKey = "feed.order"
     /// adn.com's feed as last fetched, so the app opens on real stories even before it's online.
     private static var feedFile: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("adn-feed.xml")
@@ -74,8 +78,9 @@ final class EditionStore {
            let saved = try? JSONDecoder().decode([Story].self, from: data) {
             kept = saved
         }
-        if live, let saved = Self.savedFeed() {
+        if live, let saved = Self.savedFeed(defaults) {
             self.feed = saved.feed
+            order = saved.order
             source = .saved(saved.date)
         }
         startMorning()
@@ -98,32 +103,42 @@ final class EditionStore {
 
     // MARK: - adn.com
 
-    /// Fetches adn.com's feed and starts the morning edition from it. Without a connection, the stories
-    /// already on screen stay (the last feed fetched, or the demo stories).
+    /// Fetches adn.com's homepage feed and starts the morning edition from it, in the editors' order; when the
+    /// homepage feed doesn't answer, adn.com's latest stories, Anchorage first. Without a connection, the
+    /// stories already on screen stay (the last feed fetched, or the demo stories).
     @MainActor
     func loadLive() async {
         guard live, !loading else { return }
         loading = true
         defer { loading = false }
-        do {
-            let request = URLRequest(url: ADNFeed.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-            let (data, response) = try await URLSession.shared.data(for: request)
-            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                throw URLError(.badServerResponse)
-            }
-            let fresh = try await Task.detached(priority: .userInitiated) { try ADNFeed.feed(data) }.value
-            guard !fresh.morning.isEmpty else { throw URLError(.cannotParseResponse) }
-            try? data.write(to: Self.feedFile, options: .atomic)
+        for (url, order) in [(ADNFeed.homepage, ADNFeed.Order.editors), (ADNFeed.latest, ADNFeed.Order.anchorageFirst)] {
+            guard let fresh = await fetch(url, order: order) else { continue }
             offline = false
             // The edition's first photos are analyzed before it shows, so they appear framed (PhotoLab); a
             // slow connection doesn't hold it up for more than a couple of seconds.
             let leads: [Photo] = fresh.morning.prefix(3).compactMap { $0.imgs.first }
             await PhotoLab.shared.prepare(leads, within: 2.5)
+            self.order = order
             use(fresh, from: .live(Date()))
-        } catch {
-            // Keep what's on screen.
-            offline = true
+            return
         }
+        // Keep what's on screen.
+        offline = true
+    }
+
+    /// One feed's editions, saved on the phone for the next launch; nil if it can't be fetched or read.
+    @MainActor
+    private func fetch(_ url: URL, order: ADNFeed.Order) async -> Feed? {
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode ?? 200 == 200,
+              let fresh = try? await Task.detached(priority: .userInitiated, operation: {
+                  try ADNFeed.feed(data, order: order)
+              }).value,
+              !fresh.morning.isEmpty else { return nil }
+        try? data.write(to: Self.feedFile, options: .atomic)
+        defaults.set(order.rawValue, forKey: Self.orderKey)
+        return fresh
     }
 
     /// Fetches the feed again when it's more than `age` seconds old (coming back to the app later).
@@ -141,11 +156,13 @@ final class EditionStore {
         startMorning()
     }
 
-    private static func savedFeed() -> (feed: Feed, date: Date)? {
+    private static func savedFeed(_ defaults: UserDefaults) -> (feed: Feed, order: ADNFeed.Order, date: Date)? {
+        // A feed saved before the homepage feed was the latest stories'.
+        let order = defaults.string(forKey: orderKey).flatMap(ADNFeed.Order.init(rawValue:)) ?? .anchorageFirst
         guard let data = try? Data(contentsOf: feedFile),
-              let feed = try? ADNFeed.feed(data), !feed.morning.isEmpty else { return nil }
+              let feed = try? ADNFeed.feed(data, order: order), !feed.morning.isEmpty else { return nil }
         let date = (try? FileManager.default.attributesOfItem(atPath: feedFile.path)[.modificationDate]) as? Date
-        return (feed, date ?? Date())
+        return (feed, order, date ?? Date())
     }
 
     // MARK: - Editions

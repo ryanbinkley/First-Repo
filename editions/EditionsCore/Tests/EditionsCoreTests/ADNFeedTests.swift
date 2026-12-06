@@ -268,11 +268,56 @@ final class ADNFeedTests: XCTestCase {
         ]
         let stories = try ADNFeed.stories(Self.rss(items), year: 2026)
         XCTAssertEqual(stories.map(ADNFeed.rank), [3, 2, 2, 1, 0, 0])
-        let feed = ADNFeed.feed(from: stories)
+        let feed = ADNFeed.feed(from: stories, order: .anchorageFirst)
         XCTAssertEqual(feed.morning.map(\.title), ["A made-up Assembly story", "A made-up game",
                                                    "A made-up national story", "A made-up wire story from Alaska",
                                                    "A made-up column"])
         XCTAssertEqual(feed.moreOfToday.map(\.title), ["A made-up story without a photo"])
+    }
+
+    func testTheEditorsOrder() throws {
+        let items = [
+            Self.item("opinions/2026/12/04/made-up-column/", title: "A made-up column", paras: Self.plainParas,
+                      imgs: [(0, "Made up.")]),
+            Self.item("alaska-news/anchorage/2026/12/04/made-up-no-photo/", title: "A made-up story without a photo",
+                      paras: Self.plainParas),
+            Self.item("visual/photos/2026/11/11/made-up-gallery/", title: "A made-up gallery the feed leaves empty",
+                      paras: []),
+            Self.item("nation-world/2026/12/04/made-up-national/", title: "A made-up national story",
+                      creator: "Pat Example, Associated Press", paras: Self.plainParas, imgs: [(0, "Made up.")]),
+            Self.item("alaska-news/anchorage/2026/12/04/made-up-assembly/", title: "A made-up Assembly story",
+                      paras: Self.plainParas, imgs: [(0, "Made up.")]),
+        ]
+        let stories = try ADNFeed.stories(Self.rss(items), year: 2026)
+        // The homepage editors' order, whatever the section; stories without a photo go to "more of today",
+        // and an empty story is left out.
+        let feed = ADNFeed.feed(from: stories)
+        XCTAssertEqual(feed.morning.map(\.title), ["A made-up column", "A made-up national story", "A made-up Assembly story"])
+        XCTAssertEqual(feed.moreOfToday.map(\.title), ["A made-up story without a photo"])
+        XCTAssertEqual(try ADNFeed.feed(Self.rss(items), year: 2026).morning.map(\.id), feed.morning.map(\.id))
+    }
+
+    func testTheHomepageFeedsSpacing() throws {
+        // The homepage feed pads its CDATA with spaces.
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
+        <channel><title><![CDATA[ Made-up paper ]]></title>
+        <item>
+        <title><![CDATA[ A made-up headline ]]></title>
+        <link>https://www.adn.com/alaska-news/anchorage/2026/12/04/made-up-headline/</link>
+        <dc:creator><![CDATA[ Pat Example ]]></dc:creator>
+        <description><![CDATA[ A made-up summary.  ]]></description>
+        <pubDate>Fri, 04 Dec 2026 20:00:00 +0000</pubDate>
+        <content:encoded><![CDATA[ <img src="https://example.com/a.jpg" alt="A made-up caption. (Pat Example / ADN)" height="3000" width="4500"/><p>Made-up text.</p> ]]></content:encoded>
+        </item></channel></rss>
+        """
+        let story = try XCTUnwrap(ADNFeed.stories(Data(xml.utf8), year: 2026).first)
+        XCTAssertEqual(story.title, "A made-up headline")
+        XCTAssertEqual(story.dek, "A made-up summary.")
+        XCTAssertEqual(story.byline, "Pat Example")
+        XCTAssertEqual(story.imgs.first?.caption, "A made-up caption.")
+        XCTAssertEqual(story.imgs.first?.credit, "Pat Example / ADN")
     }
 
     func testBylinesWithoutLetters() throws {

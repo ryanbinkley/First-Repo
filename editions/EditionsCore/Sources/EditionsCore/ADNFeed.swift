@@ -3,7 +3,7 @@ import Foundation
 import FoundationXML
 #endif
 
-/// adn.com's public RSS feed, read on the phone: each item becomes a `Story` the way the story engine makes
+/// adn.com's feeds, read on the phone: each item becomes a `Story` the way the story engine makes
 /// them (`docs/adn-app/story-engine/feed.py` and `editions.py`): paragraphs as runs (links, bold, italics),
 /// subheads, embeds left out, up to three photos with their captions and credits, where the photos' gaps go,
 /// the author card, the tone, the kicker and The Rabbit Hole.
@@ -12,7 +12,20 @@ import FoundationXML
 /// engine adds that the phone doesn't have yet: staff headshots and bios, and stories from the archive for
 /// The Rabbit Hole.
 public enum ADNFeed {
-    public static let url = URL(string: "https://www.adn.com/arc/outboundfeeds/rss/?outputType=xml")!
+    /// The homepage feed: the stories on adn.com's homepage, in the editors' order (the lead story first),
+    /// refreshed every few minutes. The editions follow it.
+    public static let homepage = URL(string: "https://pub.adn.news/mobile/adn-current-homepage.xml")!
+    /// adn.com's latest stories, newest first: read when the homepage feed can't be reached.
+    public static let latest = URL(string: "https://www.adn.com/arc/outboundfeeds/rss/?outputType=xml")!
+
+    /// How the editions order a feed's stories.
+    public enum Order: String, Sendable {
+        /// The feed's own order: the homepage editors'.
+        case editors
+        /// Anchorage first, then the rest of Alaska, national and world, opinion (see `rank`); the feed's order
+        /// within each. For the latest-stories feed, which is newest first.
+        case anchorageFirst
+    }
 
     /// One `<item>` of the feed, as it comes.
     public struct Item: Hashable, Sendable {
@@ -50,19 +63,27 @@ public enum ADNFeed {
         stories(from: try items(data), year: year)
     }
 
-    /// The editions from the feed: the morning edition is `Reader.editionSize` stories with a photo, Anchorage
-    /// first (see `rank`), newest first within each rank; "more of today" is the rest, in the same order.
-    public static func feed(_ data: Data, year: Int = ADNFeed.currentYear()) throws -> Feed {
-        feed(from: try stories(data, year: year))
+    /// The editions from the feed: the morning edition is `Reader.editionSize` stories with a photo, in the
+    /// `order`; "more of today" is the rest, in the same order. A story with neither text nor a photo (a
+    /// photo gallery the feed leaves empty) is left out.
+    public static func feed(_ data: Data, order: Order = .editors, year: Int = ADNFeed.currentYear()) throws -> Feed {
+        feed(from: try stories(data, year: year), order: order)
     }
 
-    public static func feed(from stories: [Story]) -> Feed {
-        let ranked = stories.enumerated()
-            .sorted { a, b in
-                let ra = rank(a.element), rb = rank(b.element)
-                return ra != rb ? ra < rb : a.offset < b.offset
-            }
-            .map(\.element)
+    public static func feed(from stories: [Story], order: Order = .editors) -> Feed {
+        let kept = stories.filter { !($0.paras.isEmpty && $0.imgs.isEmpty) }
+        let ranked: [Story]
+        switch order {
+        case .editors:
+            ranked = kept
+        case .anchorageFirst:
+            ranked = kept.enumerated()
+                .sorted { a, b in
+                    let ra = rank(a.element), rb = rank(b.element)
+                    return ra != rb ? ra < rb : a.offset < b.offset
+                }
+                .map(\.element)
+        }
         let morning = Array(ranked.filter { !$0.imgs.isEmpty }.prefix(Reader.editionSize))
         let ids = Set(morning.map(\.id))
         return Feed(morning: morning, moreOfToday: ranked.filter { !ids.contains($0.id) })

@@ -3,6 +3,10 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 6, 2026 (the homepage's stories)**: the editions now come from adn.com's homepage, in the
+  editors' order: the morning edition is the homepage's first 8 stories with a photo (the lead story first),
+  and More of Today is the rest of the homepage. If the homepage feed doesn't answer, the app reads adn.com's
+  latest stories, Anchorage first, as before. The edition's end says which feed it came from.
 - **0.1, Dec. 5, 2026 (more framing rules)**: from the notes on build 137. Headshots put together in a grid
   are shown whole, and the screen's sides never cut a head in half. With no one in focus, a caption that
   places its subject ("…, right, spoke to…") frames on that person. In a story, a small photo (a map shown

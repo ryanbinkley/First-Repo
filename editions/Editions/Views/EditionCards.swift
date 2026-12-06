@@ -323,10 +323,14 @@ struct EndCardContent {
         case .demo:
             return "These are made-up demo stories."
         case .live(let date):
-            return "From adn.com, \(stamp(date))."
+            return "From \(feedName(store)), \(stamp(date))."
         case .saved(let date):
-            return "From adn.com, \(stamp(date)); offline now."
+            return "From \(feedName(store)), \(stamp(date)); offline now."
         }
+    }
+
+    private static func feedName(_ store: EditionStore) -> String {
+        store.order == .editors ? "adn.com’s homepage" : "adn.com’s latest stories"
     }
 
     /// "6:42 AM" today, "Dec 3, 6:42 AM" before.

@@ -60,6 +60,11 @@ The owner, Dec. 6, 2026:
   photos with specific markings) can't be used for stories about diffferent locales." A landmark ties a photo to
   its place the same way. A statewide agency's markings (troopers, the state seal, the Alaska Railroad, the
   ferries) don't tie a photo to a place, only to its subject.
+  - **Statewide stories can use them** (the owner, Dec. 7, 2026): "UAA photos could be used for any UA story,
+    unless it's specific to a campus. Alaska Regional could be used for most healthcare stories, unless they're
+    region specific. Basically: statewide stories could use Anchorage specific imagery, that's ok, as long as the
+    story has a statewide focus that could include anchorage. It's stories that are specific to a region, that
+    need a more generic photo, or one that matches that region."
 - **One-off cases will come up.** When a story in the feed has no art and it isn't clear what to use, ask the
   owner rather than guess.
 
@@ -69,12 +74,19 @@ The owner, Dec. 6, 2026:
   collision, pedestrian, highway closed, fire, plane), against each photo's subjects and keywords.
 - For letters, the first letter's subject, from its headline.
 - Among photos that match, the least recently shown.
-- **Places.** A photo tied to places (`places`) is used only when the story is about one of them: its dateline,
-  or the place named in its headline or summary, with no other Alaska community as its dateline. A place
-  includes the communities it's known for covering (Mat-Su: Wasilla, Palmer and the rest of the borough). When
-  the story's place isn't clear, only photos tied to no place are used. A photo whose markings name an
-  organization (a hospital, a campus) also needs the story to name it (`must_mention`). What ties each photo to
-  its place is written down with it (`markings`), from a look at every photo.
+- **Places.** A photo tied to places (`places`) is used on a story about one of them, or on a statewide story;
+  never on a story about another place.
+  - A story is about a place when its dateline puts it there, or its headline and summary name one community or
+    region. A place includes the communities it's known for covering (Mat-Su: Wasilla, Palmer and the rest of the
+    borough).
+  - A story is statewide when it's about Alaska as a whole (the state, the Legislature, a statewide agency, the
+    University of Alaska, Alaskans everywhere) or spans more than one region.
+  - A story with no dateline and no place named is an Anchorage or a statewide story: photos tied to Anchorage
+    are fine, photos tied to anywhere else aren't.
+  - A photo naming a hospital or a campus serves its whole subject (any University of Alaska story, most
+    healthcare stories) under the same rule, but not a story about a different hospital or campus
+    (`not_if_named`, matched as whole words).
+  - What ties each photo to its place is written down with it (`markings`), from a look at every photo.
 - **Captions.** A photo tied to no place gets a caption without a place ("File photo: Firefighters at a house
   fire."), so it reads right on a story from anywhere. A photo tied to a place keeps its place in the caption.
 - **No bank art for stories set outside Alaska.**

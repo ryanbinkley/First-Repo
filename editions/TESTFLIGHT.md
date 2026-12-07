@@ -3,6 +3,13 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 7, 2026 (Early and Late editions, with reminders)**: the app has your Early Edition (7 a.m.)
+  and Late Edition (5 p.m.), 8 stories each, in place of one edition made each time it opened. An edition stays
+  until the next one's time; coming back to it shows the stories you haven't read. Tap the edition's name at the
+  top of the screen for **Your editions**: two a day or one (a Daily Edition of 16), the time of each, and a
+  reminder when each is ready. It opens once by itself the first time, and the phone asks to allow
+  notifications when you tap Done. A tap on a reminder opens the new edition; the end card says when the next
+  one comes.
 - **0.1, Dec. 6, 2026 (reframe a photo in a feedback note)**: the feedback sheet has Reframe the photo. It
   opens the photo full screen, framed as the app shows it, with the story's card (or, in a story, the caption)
   where it covers the photo. One finger moves the photo, two zoom it; Reset goes back to the app's framing; Done

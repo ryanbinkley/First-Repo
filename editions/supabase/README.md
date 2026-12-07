@@ -13,7 +13,9 @@ organization as Radar and Flight Plan, kept apart from them). The plan behind it
 
 ## Tables
 
-- **readers:** one row per phone: app version, model, edition plan and times, onboarding version, and
+- **readers:** one row per phone: app version, model, edition plan and times (`plan`, `early_at`, `late_at`,
+  `daily_at`), onboarding version, `settings` (`reminders`: the editions with a reminder on; `notifications`:
+  whether the phone allows them, `allowed`, `denied` or `not asked`), and
   `feedback_phone`, the ID its feedback notes carry (so notes and reading data can be put side by side). Two
   fields are ours, set in the dashboard, never by the phone: `label` (who the tester is) and `subscriber_id`
   (once they sign in through the paywall).
@@ -35,7 +37,8 @@ batches: when the app opens or goes to the background, and every 50 events.
 
 | Event | When | Details |
 |---|---|---|
-| `edition_started` | an edition is shown (also a row in `editions`, with each story's reasons in `edition_stories`) | `kind`, `size` |
+| `edition_started` | an edition is made and shown (also a row in `editions`, with each story's reasons in `edition_stories`); `kind` is `early`, `late`, `daily`, `more_of_today`, `saved` or `clippings` | `kind`, `size` |
+| `edition_resumed` | the reader comes back to their edition before the next one's time (its stories not yet read) | `kind`, `size` |
 | `card_shown` | a story's card is on screen in the edition | `position` |
 | `story_opened` | the reader goes into a story | `position`, or `detour` for a Rabbit Hole story |
 | `story_left` | the reader leaves it | `read`, `furthest`, `words`, `seconds`, `seconds_reading`, `pace`, `counts_as_read`, `finished` |
@@ -44,6 +47,8 @@ batches: when the app opens or goes to the background, and every 50 events.
 | `more_tapped` | More of today | `edition_size` |
 | `edition_end` | the reader reaches the edition's end | `size`, `read` |
 | `app_opened`, `app_left` | the app comes to the front, or goes to the background | |
+| `editions_changed` | the reader changes their editions in "Your editions" | `plan`, `reminders`, each edition's time (`early`, `late` or `daily`: "7:00 a.m.") |
+| `reminder_opened` | a tap on an edition's reminder | `edition` |
 | `photo_reframed` | a tester reframes a photo by hand in a feedback note | `photo`, `place` (`edition` or `story`), `screen`, `photo_size`, `kind`, `region`; the framing chosen (`zoom`, `focus_x`, `focus_y`, or `back_to_app`) beside the app's own (`app_zoom`, `app_focus_x`, `app_focus_y`, `app_fills`) and its `reasons` |
 
 A card shown and not opened is a story swiped past (for the top-three repeat rule).

@@ -26,6 +26,9 @@ final class EventRecorder: @unchecked Sendable {
     private var sending = false
     private var retryAfter = Date.distantPast
     private var profileSent = false
+    /// The reader's editions and whether the phone lets the app remind them, for the readers row.
+    private var schedule: EditionSchedule?
+    private var reminders: String?
     private var session: CDP.Session?
 
     /// Where to send: from the app's settings (Config/Editions.xcconfig). Without them, events are kept but
@@ -68,6 +71,16 @@ final class EventRecorder: @unchecked Sendable {
         if due { Task { await self.send(auto: true) } }
     }
 
+    /// The reader's editions and their times, and whether the phone lets the app remind them ("allowed",
+    /// "denied", "not asked"; nil: unchanged). The readers row is sent again when they change.
+    func setSchedule(_ s: EditionSchedule, reminders r: String?) {
+        locked {
+            if schedule != s || (r != nil && r != reminders) { profileSent = false }
+            schedule = s
+            if let r { reminders = r }
+        }
+    }
+
     /// An edition the reader was given, with why each story is in it.
     func edition(_ e: EditionRecord) {
         locked {
@@ -108,7 +121,9 @@ final class EventRecorder: @unchecked Sendable {
 
     private func sendAll(_ c: CDP.Config) async -> Bool {
         if !locked({ profileSent }) {
-            let p = CDP.Profile(appVersion: app, device: Tester.device, feedbackPhone: Tester.phone)
+            let (schedule, reminders) = locked { (self.schedule, self.reminders) }
+            let p = CDP.Profile(appVersion: app, device: Tester.device, feedbackPhone: Tester.phone,
+                                schedule: schedule, reminders: reminders)
             guard await perform(c, { [CDP.saveProfile(c, $0, p)] }) else { return false }
             locked { profileSent = true }
         }

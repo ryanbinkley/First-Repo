@@ -51,6 +51,14 @@ struct EditionScreen: View {
         .onChange(of: store.edition) {
             motion.reset()
         }
+        .sheet(isPresented: Binding(get: { store.settingsOpen }, set: { store.settingsOpen = $0 })) {
+            EditionSettings(store: store, intro: store.settingsIntro)
+        }
+        .task {
+            // Once, after the first edition has shown: the reader's editions and their reminders.
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            store.introduceEditions()
+        }
     }
 }
 
@@ -295,7 +303,7 @@ private struct Masthead: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .lastTextBaseline, spacing: 7) {
                     // adn.com's logo is 600 by 44 pixels. It gives up width before "Editions" or the links
                     // do: squeezed, "Editions" had wrapped a letter to a line down the screen.
@@ -311,15 +319,29 @@ private struct Masthead: View {
                         .lineLimit(1)
                         .fixedSize()
                 }
-                Text(label)
-                    .font(TextStyle.label.font)
-                    .tracking(0.6)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                // The edition's name opens the reader's editions: two a day or one, their times and reminders.
+                Button {
+                    if motion.canUseEdition { store.openSettings() }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(label)
+                            .font(TextStyle.label.font)
+                            .tracking(0.6)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8, weight: .bold))
+                    }
                     .foregroundStyle(Color(hex: 0xE9E9E9))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .padding(.vertical, 3)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("edition-settings")
+                .accessibilityLabel("\(label.capitalized). Your editions and reminders")
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 3) {
                 Text(counter)
@@ -357,7 +379,7 @@ private struct Masthead: View {
         let count = n == 1 ? "1 story" : "\(n) stories"
         switch store.kind {
         case .saved, .clippings: return (store.title + " · " + count).uppercased()
-        case .morning, .moreOfToday: return store.title.uppercased()
+        case .main, .moreOfToday: return store.title.uppercased()
         }
     }
 
@@ -371,9 +393,9 @@ private struct Masthead: View {
     private var links: [MastLink] {
         let saved = MastLink(label: "Saved Edition", icon: "bookmark") { store.showSaved() }
         let clips = MastLink(label: "Clippings Edition", icon: "paperclip") { store.showClippings() }
-        let today = MastLink(label: "Today’s edition", icon: "arrow.left") { store.startMorning() }
+        let today = MastLink(label: "Today’s edition", icon: "arrow.left") { store.showEdition() }
         switch store.kind {
-        case .morning, .moreOfToday: return [saved, clips]
+        case .main, .moreOfToday: return [saved, clips]
         case .saved: return [today, clips]
         case .clippings: return [today, saved]
         }

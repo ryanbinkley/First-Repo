@@ -1,5 +1,6 @@
 import EditionsCore
 import SwiftUI
+import UserNotifications
 
 @main
 struct EditionsApp: App {
@@ -25,6 +26,9 @@ struct EditionsApp: App {
         }
         let store = EditionStore(feed: DemoStories.feed, defaults: defaults, live: !demo)
         _store = State(initialValue: store)
+        // A tap on an edition's reminder opens the edition due now.
+        UNUserNotificationCenter.current().delegate = ReminderDelegate.shared
+        ReminderDelegate.shared.opened = { Task { await store.openNewEdition() } }
         _motion = State(initialValue: EditionMotion(store: store))
     }
 
@@ -35,15 +39,22 @@ struct EditionsApp: App {
                 .environment(motion)
                 .preferredColorScheme(.dark)
                 .task { await store.loadLive() }
+                // The reminders, set again to the reader's times (without asking: the settings sheet asks).
+                .task {
+                    guard store.live else { return }
+                    let status: String = await EditionReminders.sync(store.schedule, ask: false)
+                    EventRecorder.shared.setSchedule(store.schedule, reminders: status)
+                }
                 // Feedback notes that couldn't be sent before (no connection) go now.
                 .task { await FeedbackStore.shared.sendPending() }
                 .task { await EventRecorder.shared.send() }
         }
         .onChange(of: scenePhase) { _, phase in
-            // Back to the app after a while: a new edition if the stories are more than an hour old.
+            // Back to the app: the new edition if one has come, otherwise new stories if they're more than an
+            // hour old.
             if phase == .active {
                 EventRecorder.shared.record("app_opened")
-                Task { await store.refresh(olderThan: 3600) }
+                Task { await store.becameActive() }
                 Task { await FeedbackStore.shared.sendPending() }
                 Task { await EventRecorder.shared.send() }
             } else {

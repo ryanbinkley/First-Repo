@@ -4,11 +4,13 @@ import Observation
 
 /// Which edition is on screen.
 enum EditionKind: Equatable {
-    case morning, moreOfToday, saved, clippings
+    /// The reader's Early, Late or Daily Edition.
+    case main(EditionSchedule.Edition)
+    case moreOfToday, saved, clippings
 
     var title: String {
         switch self {
-        case .morning: return "Morning Edition"
+        case .main(let e): return e.title
         case .moreOfToday: return "More of Today"
         case .saved: return "Saved Edition"
         case .clippings: return "Clippings Edition"
@@ -18,12 +20,32 @@ enum EditionKind: Equatable {
     /// Its name in our CDP's records.
     var record: String {
         switch self {
-        case .morning: return "morning"
+        case .main(let e): return e.rawValue
         case .moreOfToday: return "more_of_today"
         case .saved: return "saved"
         case .clippings: return "clippings"
         }
     }
+
+    var isMain: Bool {
+        if case .main = self { return true }
+        return false
+    }
+}
+
+/// The reader's Early, Late or Daily Edition, kept on the phone until the next one's time: between editions, the
+/// app shows the last edition's unread stories (edition-engine.md).
+struct MainEdition: Codable {
+    var id: UUID
+    var edition: EditionSchedule.Edition
+    /// The time it's for: the reader's latest edition time when it was made.
+    var slot: EditionSchedule.Slot
+    var stories: [Story]
+    var why: [Why]
+    /// The saved stories that led it.
+    var led: [String]
+    /// When the stories it was made from were fetched (nil: the demo stories).
+    var fetched: Date?
 }
 
 /// Where the stories on screen came from.
@@ -52,7 +74,15 @@ final class EditionStore {
     /// The last try at adn.com didn't work.
     private(set) var offline = false
     private(set) var reader: Reader
-    private(set) var kind: EditionKind = .morning
+    private(set) var kind: EditionKind = .main(.early)
+    /// When the reader's editions come, and which come with a reminder.
+    private(set) var schedule: EditionSchedule
+    /// The reader's edition now, kept until the next one's time.
+    private var main: MainEdition?
+    /// The "Your editions" sheet is open (from the edition's name on the masthead, or once to introduce the
+    /// editions and their reminders).
+    var settingsOpen = false
+    private(set) var settingsIntro = false
     private(set) var stories: [Story] = []
     /// The page on screen: a story's index, or `stories.count` for the edition's end. It goes back to the first
     /// story in the same change that brings a new edition, so the pager never shows the new edition at the old
@@ -73,8 +103,12 @@ final class EditionStore {
     @ObservationIgnored private var why: [String: Why] = [:]
 
     private let defaults: UserDefaults
-    private let live: Bool
+    /// Reading adn.com, not the UI test's demo stories.
+    let live: Bool
     private static let readerKey = "reader.v1"
+    private static let scheduleKey = "schedule.v1"
+    private static let editionKey = "edition.v1"
+    private static let introKey = "editions.intro.v1"
     private static let keptKey = "kept.v1"
     private static let readingsKey = "readings.v1"
     private static let orderKey = "feed.order"
@@ -102,20 +136,23 @@ final class EditionStore {
            let saved = try? JSONDecoder().decode([String: Reading].self, from: data) {
             readings = saved
         }
+        schedule = defaults.data(forKey: Self.scheduleKey)
+            .flatMap { try? JSONDecoder().decode(EditionSchedule.self, from: $0) } ?? EditionSchedule()
+        main = defaults.data(forKey: Self.editionKey).flatMap { try? JSONDecoder().decode(MainEdition.self, from: $0) }
         if live, let saved = Self.savedFeed(defaults) {
             self.feed = saved.feed
             order = saved.order
             source = .saved(saved.date)
         }
-        startMorning()
+        showEdition()
     }
 
     var title: String { kind.title }
 
-    /// Every story the app has: today's and the reader's saved and clipped ones.
+    /// Every story the app has: today's, the reader's saved and clipped ones, and their edition's.
     var library: [Story] {
         var seen = Set<String>()
-        return (feed.all + kept).filter { seen.insert($0.id).inserted }
+        return (feed.all + kept + (main?.stories ?? [])).filter { seen.insert($0.id).inserted }
     }
 
     func story(_ id: String) -> Story? { library.first { $0.id == id } }
@@ -127,9 +164,9 @@ final class EditionStore {
 
     // MARK: - adn.com
 
-    /// Fetches adn.com's homepage feed and starts the morning edition from it, in the editors' order; when the
-    /// homepage feed doesn't answer, adn.com's latest stories, Anchorage first. Without a connection, the
-    /// stories already on screen stay (the last feed fetched, or the demo stories).
+    /// Fetches adn.com's homepage feed, in the editors' order (when it doesn't answer, adn.com's latest stories,
+    /// Anchorage first), for the reader's edition and More of Today. Without a connection, the stories already
+    /// on screen stay (the last feed fetched, or the demo stories).
     @MainActor
     func loadLive() async {
         guard live, !loading else { return }
@@ -177,13 +214,26 @@ final class EditionStore {
         }
     }
 
+    /// New stories from adn.com. The reader's edition stays until the next one's time once it's made from
+    /// stories fetched in its own time; the new ones go to More of Today. One made before (from the stories the
+    /// phone had when it opened) is made again from these.
     private func use(_ fresh: Feed, from: FeedSource) {
         feed = fresh
         source = from
         // Readings of stories the app no longer has go (until there's a log of them to keep: edition-engine.md).
         let ids = Set(library.map(\.id))
         readings = readings.filter { ids.contains($0.key) }
-        startMorning()
+        let due: EditionSchedule.Slot = schedule.slot(at: Date())
+        if let m = main, m.slot == due, let f = m.fetched, f >= m.slot.start { return }
+        startEdition(due, replacing: main?.slot == due)
+    }
+
+    /// When the stories on screen were fetched (nil: the demo stories).
+    private var fetchedAt: Date? {
+        switch source {
+        case .demo: return nil
+        case .live(let date), .saved(let date): return date
+        }
     }
 
     private static func savedFeed(_ defaults: UserDefaults) -> (feed: Feed, order: ADNFeed.Order, date: Date)? {
@@ -198,11 +248,116 @@ final class EditionStore {
 
     // MARK: - Editions
 
-    /// The morning edition: the homepage's top three stories the reader hasn't read, then saved stories that
-    /// haven't had their turn, then the homepage's other stories, leaving out any read.
-    func startMorning() {
+    /// The reader's edition: the one they have, while it's the latest due (its stories they haven't read);
+    /// otherwise the one due now.
+    func showEdition() {
+        let due: EditionSchedule.Slot = schedule.slot(at: Date())
+        if let m = main, m.slot == due {
+            let unread: [(Story, Why)] = zip(m.stories, m.why).filter { !reader.isRead($0.0.id) }
+            present(.main(m.edition), unread.map { $0.0 }, why: unread.map { $0.1 }, resuming: m.id)
+        } else {
+            startEdition(due, replacing: false)
+        }
+    }
+
+    /// A new edition for `slot`: the homepage's top three stories the reader hasn't read, then saved stories
+    /// that haven't had their turn, then the homepage's other stories, leaving out any read; 8 stories, or 16 in
+    /// a Daily Edition. `replacing`: it takes the place of the reader's edition before that one's time is up
+    /// (made from stories fetched before its time, or a new plan), so that one's saved stories get their turn
+    /// back.
+    private func startEdition(_ slot: EditionSchedule.Slot, replacing: Bool) {
+        if replacing, let m = main { reader.undo(led: m.led) }
         reader.resetShown()
-        show(.morning, fresh: feed.morning + feed.moreOfToday, top: Reader.topStories)
+        let next = reader.nextEdition(all: library, fresh: feed.morning + feed.moreOfToday, top: Reader.topStories,
+                                      size: slot.edition.size)
+        reader.begin(saved: next.saved, fresh: next.fresh)
+        present(.main(slot.edition), next.list, why: next.why)
+        main = MainEdition(id: editionID, edition: slot.edition, slot: slot, stories: next.list, why: next.why,
+                           led: next.saved.map(\.id), fetched: fetchedAt)
+        saveEdition()
+        persist()
+    }
+
+    /// A new edition has come since the reader's (by their times).
+    var editionDue: Bool { main?.slot != schedule.slot(at: Date()) }
+
+    /// The edition due now, when it's a new one.
+    var newEdition: EditionSchedule.Edition? { editionDue ? schedule.slot(at: Date()).edition : nil }
+
+    /// The reader's edition's name ("Late Edition").
+    var mainTitle: String { (main?.edition ?? schedule.slot(at: Date()).edition).title }
+
+    /// When the next edition comes: "Your Late Edition comes at 5:00 p.m."
+    var nextLine: String {
+        let now = Date()
+        let next: EditionSchedule.Slot = schedule.next(after: now)
+        let calendar: Calendar = .current
+        let time: String = EditionSchedule.clock(calendar.component(.hour, from: next.start) * 60
+            + calendar.component(.minute, from: next.start))
+        let day: String = calendar.isDate(next.start, inSameDayAs: now) ? "" : " tomorrow"
+        return "Your \(next.edition.title) comes\(day) at \(time)."
+    }
+
+    /// The edition due now, from adn.com's latest stories (or the stories the phone has, without a connection).
+    @MainActor
+    func openNewEdition() async {
+        // A tap on a reminder brings the app back too: the load under way brings the edition.
+        guard !loading else { return }
+        await loadLive()
+        if editionDue || !kind.isMain { showEdition() }
+    }
+
+    /// Back to the app: a new edition if one has come (a reminder, or the reader's time), otherwise new stories
+    /// for More of Today when the ones the app has are more than an hour old.
+    @MainActor
+    func becameActive() async {
+        if editionDue {
+            await openNewEdition()
+        } else {
+            await refresh(olderThan: 3600)
+        }
+    }
+
+    /// The reader's editions, times and reminders. A new plan (two editions or one) brings its edition now; a
+    /// new time brings the edition then, unless it makes another edition due now.
+    func setSchedule(_ s: EditionSchedule) {
+        guard s != schedule else { return }
+        let before: EditionSchedule = schedule
+        schedule = s
+        if let data = try? JSONEncoder().encode(s) { defaults.set(data, forKey: Self.scheduleKey) }
+        var d: [String: EventValue] = ["plan": .text(s.plan.rawValue),
+                                       "reminders": .text(s.reminders.map(\.rawValue).sorted().joined(separator: ","))]
+        for (e, at) in s.editions { d[e.rawValue] = .text(EditionSchedule.clock(at)) }
+        record("editions_changed", d)
+        EventRecorder.shared.setSchedule(s, reminders: nil)
+        let due: EditionSchedule.Slot = s.slot(at: Date())
+        guard var m = main, s.plan == before.plan else {
+            startEdition(due, replacing: true)
+            return
+        }
+        guard m.slot != due else { return }
+        if due.start > m.slot.start && due.edition != m.edition {
+            startEdition(due, replacing: false)
+        } else {
+            // The same edition at another time: it stays until the next edition's time.
+            m.slot = due
+            main = m
+            saveEdition()
+        }
+    }
+
+    /// Once, on the reader's phone: the settings sheet, saying what's new, so they can set their times and allow
+    /// the reminders.
+    func introduceEditions() {
+        guard live, !defaults.bool(forKey: Self.introKey) else { return }
+        defaults.set(true, forKey: Self.introKey)
+        settingsIntro = true
+        settingsOpen = true
+    }
+
+    func openSettings() {
+        settingsIntro = false
+        settingsOpen = true
     }
 
     func showMoreOfToday() {
@@ -316,17 +471,24 @@ final class EditionStore {
         persist()
     }
 
-    private func present(_ next: EditionKind, _ list: [Story], why reasons: [Why]) {
+    /// `resuming`: the reader's edition, back on screen (recorded once, when it was made).
+    private func present(_ next: EditionKind, _ list: [Story], why reasons: [Why], resuming id: UUID? = nil) {
         kind = next
         stories = list
         page = 0
         edition += 1
-        // Recorded with why each story is there ("Why this story"), and its first card shown.
-        editionID = UUID()
         why = [:]
         for (s, w) in zip(list, reasons) where why[s.id] == nil { why[s.id] = w }
-        EventRecorder.shared.edition(EditionRecord(id: editionID, kind: next.record, stories: list.map(\.id), why: reasons))
-        record("edition_started", ["kind": .text(next.record), "size": .number(Double(list.count))])
+        if let id {
+            editionID = id
+            record("edition_resumed", ["kind": .text(next.record), "size": .number(Double(list.count))])
+        } else {
+            // Recorded with why each story is there ("Why this story"), and its first card shown.
+            editionID = UUID()
+            EventRecorder.shared.edition(EditionRecord(id: editionID, kind: next.record, stories: list.map(\.id),
+                                                       why: reasons))
+            record("edition_started", ["kind": .text(next.record), "size": .number(Double(list.count))])
+        }
         if let first = list.first { record("card_shown", story: first.id, ["position": .number(0)]) }
         // The photos, analyzed in the order they'll be seen: each story's first photo, then the rest.
         let leads: [Photo] = list.compactMap { $0.imgs.first }
@@ -338,6 +500,11 @@ final class EditionStore {
 
     private func record(_ kind: String, story: String? = nil, _ data: [String: EventValue] = [:]) {
         EventRecorder.shared.record(kind, story: story, edition: editionID, data)
+    }
+
+    private func saveEdition() {
+        guard let m = main, let data = try? JSONEncoder().encode(m) else { return }
+        defaults.set(data, forKey: Self.editionKey)
     }
 
     private func persist() {

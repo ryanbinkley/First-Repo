@@ -266,6 +266,29 @@ final class ScreenshotTests: XCTestCase {
         app.buttons["Cancel"].tap()
     }
 
+    /// The edition's name on the masthead opens the reader's editions; one a day makes it the Daily Edition.
+    func testYourEditions() throws {
+        let app = launch()
+        let name = app.buttons["edition-settings"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5), "No edition name to tap. \(describe(app))")
+        tapWhenReady(name)
+        let daily = app.buttons["One a day"]
+        XCTAssertTrue(daily.waitForExistence(timeout: 5), "The editions sheet didn't open. \(describe(app))")
+        XCTAssertTrue(app.switches["edition-reminder-early"].exists, "No reminder for the Early Edition. \(describe(app))")
+        snap("18-your-editions")
+        daily.tap()
+        XCTAssertTrue(app.switches["edition-reminder-daily"].waitForExistence(timeout: 5),
+                      "No reminder for the Daily Edition. \(describe(app))")
+        app.buttons["edition-settings-done"].tap()
+        XCTAssertTrue(waitGone(daily, timeout: 5), "Done didn't close the sheet. \(describe(app))")
+        let deadline = Date().addingTimeInterval(5)
+        while !name.label.hasPrefix("Daily Edition") && Date() < deadline {
+            usleep(250_000)
+        }
+        XCTAssertTrue(name.label.hasPrefix("Daily Edition"), "The masthead says \(name.label). \(describe(app))")
+        snap("19-daily-edition")
+    }
+
     /// Taps a button once accessibility says it can be hit (up to 5 seconds), at its middle: one run found the
     /// feedback button, drawn over everything, "not hittable" for a moment while the edition settled.
     private func tapWhenReady(_ element: XCUIElement) {

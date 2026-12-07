@@ -268,7 +268,7 @@ struct EndCardContent {
     static func make(store: EditionStore, motion: EditionMotion) -> EndCardContent {
         let n = store.stories.count
         let restart: () -> Void = { motion.restart() }
-        let today: () -> Void = { if motion.canUseEdition { store.startMorning() } }
+        let today: () -> Void = { if motion.canUseEdition { store.showEdition() } }
         let saved: () -> Void = { if motion.canUseEdition { store.showSaved() } }
         let clippings: () -> Void = { if motion.canUseEdition { store.showClippings() } }
         let note = sourceNote(store)
@@ -293,25 +293,43 @@ struct EndCardContent {
                                   text: "Clipped stories stay until you take them out with the clip badge.",
                                   primary: "Back to today’s edition", doPrimary: today,
                                   secondary: "Back to the first story", doSecondary: restart)
-        case .morning:
+        case .main(let edition):
             let more = store.moreOfTodayCount
+            let moreOfToday: () -> Void = { if motion.canUseEdition { store.showMoreOfToday() } }
+            let all: String = n == 0 ? "You’ve read all of the \(edition.title)."
+                : n == 1 ? "That’s the \(edition.title)’s last story." : "That’s all \(n) stories in the \(edition.title)."
+            // A new edition came while the reader was in this one.
+            if let due = store.newEdition {
+                let open: () -> Void = { if motion.canUseEdition { Task { await store.openNewEdition() } } }
+                return EndCardContent(kicker: "End of this edition", title: "Your \(due.title) is ready.",
+                                      text: "\(all) \(note)",
+                                      primary: "Open the \(due.title)", doPrimary: open,
+                                      secondary: more > 0 ? "More of today" : "Back to the first story",
+                                      doSecondary: more > 0 ? moreOfToday : restart)
+            }
             if more > 0 {
-                let moreOfToday: () -> Void = { if motion.canUseEdition { store.showMoreOfToday() } }
                 return EndCardContent(kicker: "End of this edition", title: "You’re caught up.",
-                                      text: "That’s all \(n) stories in the Morning Edition. \(note)",
+                                      text: "\(all) \(store.nextLine) \(note)",
                                       primary: "More of today", primarySub: "\(more) more stories from today",
                                       doPrimary: moreOfToday,
                                       secondary: "Back to the first story", doSecondary: restart)
             }
             return EndCardContent(kicker: "End of this edition", title: "That’s everything so far.",
-                                  text: "You’ve seen today’s stories. \(note)",
+                                  text: "You’ve seen today’s stories. \(store.nextLine) \(note)",
                                   primary: "Back to the first story", doPrimary: restart,
                                   secondary: "Your Saved Edition", doSecondary: saved)
         case .moreOfToday:
+            if let due = store.newEdition {
+                let open: () -> Void = { if motion.canUseEdition { Task { await store.openNewEdition() } } }
+                return EndCardContent(kicker: "End of this edition", title: "Your \(due.title) is ready.",
+                                      text: "You’ve seen today’s other stories. \(note)",
+                                      primary: "Open the \(due.title)", doPrimary: open,
+                                      secondary: "Back to the first story", doSecondary: restart)
+            }
             return EndCardContent(kicker: "End of this edition", title: "That’s everything so far.",
-                                  text: "You’ve seen today’s stories. \(note)",
+                                  text: "You’ve seen today’s stories. \(store.nextLine) \(note)",
                                   primary: "Back to the first story", doPrimary: restart,
-                                  secondary: "Back to the Morning Edition", doSecondary: today)
+                                  secondary: "Back to the \(store.mainTitle)", doSecondary: today)
         }
     }
 

@@ -113,8 +113,14 @@ public struct Reader: Codable, Hashable, Sendable {
         for s in fresh { shown.insert(s.id) }
     }
 
-    /// Back to the morning edition: every new story can be shown again.
+    /// A new edition (the Early, Late or Daily): every new story can be shown again.
     public mutating func resetShown() { shown = [] }
+
+    /// An edition replaced in its own time, because it was made from stories fetched before its time (adn.com
+    /// answered after the app opened): the saved stories that led it haven't had their turn after all.
+    public mutating func undo(led ids: [String]) {
+        for id in ids { led.remove(id) }
+    }
 
     /// The Saved Edition or the Clippings Edition: their stories, newest first.
     public func savedEdition(from stories: [Story]) -> [Story] {

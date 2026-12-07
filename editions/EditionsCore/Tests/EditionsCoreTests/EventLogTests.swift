@@ -134,4 +134,24 @@ final class EventLogTests: XCTestCase {
         let row = try XCTUnwrap(any as? [String: String])
         XCTAssertEqual(row, ["app_version": "0.1 (170)", "device": "iPhone17,1", "feedback_phone": "ab12cd34"])
     }
+
+    /// The reader's editions, their times and reminders go in the same row (the readers table's plan, times and
+    /// settings).
+    func testTheReadersRowHasTheirEditions() throws {
+        var e = EditionSchedule()
+        e.set(.early, to: 8 * 60 + 15)
+        e.reminders = [.late]
+        let p = CDP.Profile(appVersion: "0.1 (170)", device: "iPhone17,1", feedbackPhone: "ab12cd34", schedule: e,
+                            reminders: "allowed")
+        let any: Any = try json(CDP.saveProfile(config, session, p))
+        let row = try XCTUnwrap(any as? [String: Any])
+        XCTAssertEqual(row["plan"] as? String, "two")
+        XCTAssertEqual(row["early_at"] as? String, "08:15:00")
+        XCTAssertEqual(row["late_at"] as? String, "17:00:00")
+        XCTAssertEqual(row["daily_at"] as? String, "07:00:00")
+        let settings = try XCTUnwrap(row["settings"] as? [String: Any])
+        XCTAssertEqual(settings["reminders"] as? [String], ["late"])
+        XCTAssertEqual(settings["notifications"] as? String, "allowed")
+        XCTAssertEqual(row["feedback_phone"] as? String, "ab12cd34")
+    }
 }

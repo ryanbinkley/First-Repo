@@ -55,11 +55,18 @@ public enum CDP {
         public let device: String
         /// The ID feedback notes from this phone carry, so notes and reading data can be put side by side.
         public let feedbackPhone: String
+        /// The reader's editions and their times, once the app knows them.
+        public let schedule: EditionSchedule?
+        /// Whether the phone lets the app remind them: "allowed", "denied" or "not asked".
+        public let reminders: String?
 
-        public init(appVersion: String, device: String, feedbackPhone: String) {
+        public init(appVersion: String, device: String, feedbackPhone: String, schedule: EditionSchedule? = nil,
+                    reminders: String? = nil) {
             self.appVersion = appVersion
             self.device = device
             self.feedbackPhone = feedbackPhone
+            self.schedule = schedule
+            self.reminders = reminders
         }
     }
 
@@ -106,10 +113,25 @@ public enum CDP {
 
     /// The reader's row, made or brought up to date.
     public static func saveProfile(_ c: Config, _ s: Session, _ p: Profile) -> URLRequest {
-        let row: [String: String] = ["app_version": p.appVersion, "device": p.device, "feedback_phone": p.feedbackPhone]
+        var row: [String: Any] = ["app_version": p.appVersion, "device": p.device, "feedback_phone": p.feedbackPhone]
+        if let e = p.schedule {
+            row["plan"] = e.plan.rawValue
+            row["early_at"] = clockTime(e.early)
+            row["late_at"] = clockTime(e.late)
+            row["daily_at"] = clockTime(e.daily)
+            var settings: [String: Any] = ["reminders": e.reminders.map(\.rawValue).sorted()]
+            if let r = p.reminders { settings["notifications"] = r }
+            row["settings"] = settings
+        }
         let body: Data = (try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys])) ?? Data()
         return request(c, "rest/v1/readers?on_conflict=id", body: body, session: s,
                        prefer: "resolution=merge-duplicates,return=minimal")
+    }
+
+    /// Minutes after midnight as the database's time of day: "17:30:00".
+    static func clockTime(_ minutes: Int) -> String {
+        let h: Int = minutes / 60, m: Int = minutes % 60
+        return (h < 10 ? "0\(h)" : "\(h)") + ":" + (m < 10 ? "0\(m)" : "\(m)") + ":00"
     }
 
     /// A batch of events. One already sent is ignored.

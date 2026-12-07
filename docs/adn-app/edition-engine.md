@@ -299,13 +299,34 @@ note for that story, as a "Why this story" line beside the photo's framing reaso
    - the top three first;
    - read stories never put in an edition again.
 2. **The editions:**
-   - Early and Late, or Daily, with their times and sizes (8 or 16);
-   - their names on the masthead and end card;
-   - between editions, the last edition's unread stories, then More of Today;
+   - Early and Late, or Daily, with their times and sizes (8 or 16); *(built)*
+   - a reminder when each is ready, on or off for each, at the reader's times; *(built)*
+   - their names on the masthead and end card; *(built)*
+   - between editions, the last edition's unread stories, then More of Today; *(built)*
    - the top-three repeat rule;
    - letters and advice columns spread across the day's editions.
 
-   The reader chooses in onboarding, and can change it from the masthead.
+   The reader chooses in onboarding, and can change it from the masthead. *(The masthead's "Your editions" is
+   built; until onboarding is, it opens once by itself on each phone.)*
+
+### How the editions work (built)
+
+- **When:** two a day to start with, the Early Edition at 7 a.m. and the Late at 5 p.m., each with a reminder.
+  The reader changes them in **Your editions**, opened from the edition's name on the masthead: two a day or
+  one, each time to the minute within its hours (Early 7 to 11 a.m., Late 3 to 7 p.m., Daily either), and each
+  reminder on or off. The phone asks to allow notifications the first time Done is tapped there.
+- **An edition lasts until the next one's time.** It's made when the reader first opens the app in its time,
+  from the homepage then, and kept on the phone. Coming back to it shows its stories not yet read; new stories
+  from adn.com go to More of Today. An edition made from stories fetched before its time (the phone's last
+  feed, while adn.com answers) is made again from the new ones, and its saved stories get their turn back.
+- **The next edition** comes when the app opens after its time, or from a tap on its reminder. If the reader is
+  in the app when it comes, the end card offers it ("Your Late Edition is ready"); otherwise the end card says
+  when it comes.
+- **Changing the times:** a new plan (two or one) brings its edition at once. A new time for the edition on
+  screen keeps it until the next edition's time; a time that makes the other edition due now brings that one.
+- **Reminders** are made on the phone, one a day at each edition's time, so they come without a connection;
+  they're set again at each launch and whenever the times change. One that comes while the app is open shows as
+  a banner.
 3. **The event log on the phone,** with "Why this story" in feedback notes. *(Built.)*
 4. **Opinion and art:** the Opinion label, the Letters page, and the art bank.
 5. **Onboarding:** the first-launch ratings, the ratings at the end of stories, and versions.

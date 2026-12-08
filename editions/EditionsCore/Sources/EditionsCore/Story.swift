@@ -192,6 +192,9 @@ public struct Photo: Codable, Hashable, Sendable {
     /// 2026, feedback #43 and #44); nil if there's no one to give it to, or their head is already cut by the
     /// photo's own top edge.
     public var headTop: Double?
+    /// The bottom of the lowest face among the main people (their chin, a fraction of the height): no one's face
+    /// goes under the card (the owner, Dec. 7, 2026, feedback #69). Nil if there's no one.
+    public var chin: Double?
     /// Its framing set by hand, if it has one (`HandFraming`): shown instead of the automatic framing.
     public var hand: HandFraming?
 
@@ -201,7 +204,8 @@ public struct Photo: Codable, Hashable, Sendable {
                 groupWidth: Double = 0, solo: Bool = false, caption: String = "", credit: String = "", at: Int = 0,
                 why: [String] = [], whole: Bool = false, keep: [Double] = [], keepLabel: String = "",
                 heads: [Double] = [], abstract: Bool = false, content: [Double] = [], cell: [Double] = [],
-                cellRegion: [Double] = [], letters: [Double] = [], headTop: Double? = nil, hand: HandFraming? = nil) {
+                cellRegion: [Double] = [], letters: [Double] = [], headTop: Double? = nil, hand: HandFraming? = nil,
+                chin: Double? = nil) {
         self.src = src
         self.width = width
         self.height = height
@@ -229,6 +233,7 @@ public struct Photo: Codable, Hashable, Sendable {
         self.letters = letters
         self.headTop = headTop
         self.hand = hand
+        self.chin = chin
     }
 
     /// What to keep whole, if there's anything.
@@ -268,7 +273,7 @@ public struct Photo: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case src, width = "w", height = "h", kind, roi, fill, anchorX = "ax", anchorY = "ay",
              mainX = "mx", mainY = "my", groupWidth = "gw", solo, caption = "cap", credit, at, why, whole, keep,
-             keepLabel, heads, abstract, content, cell, cellRegion, letters, headTop, hand
+             keepLabel, heads, abstract, content, cell, cellRegion, letters, headTop, hand, chin
     }
 
     public init(from decoder: Decoder) throws {
@@ -300,6 +305,7 @@ public struct Photo: Codable, Hashable, Sendable {
         letters = try c.decodeIfPresent([Double].self, forKey: .letters) ?? []
         headTop = try c.decodeIfPresent(Double.self, forKey: .headTop)
         hand = try? c.decodeIfPresent(HandFraming.self, forKey: .hand)
+        chin = try c.decodeIfPresent(Double.self, forKey: .chin)
     }
 }
 

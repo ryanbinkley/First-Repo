@@ -206,21 +206,64 @@ public enum PhotoAnalysis {
         var out = photo
         var why: [String] = []
         let faces = d.faces
-        let pick = mainSubject(faces, settings: s, why: &why)
+        var pick = mainSubject(faces, settings: s, why: &why)
+        // Everyone the caption names is shown (the owner, Dec. 7, 2026, feedback #57, #67, #70): as many of the
+        // clearest faces as it names people join the group, blurred a little or not.
+        let names: [Named] = captionNames(photo.caption)
+        var named: [Face] = []
+        if var chosen = pick {
+            named = namedFaces(names.count, faces, main: chosen.main, settings: s)
+            if named.count >= 2 {
+                for f in named where !chosen.group.contains(f) { chosen.group.append(f) }
+                chosen.group.sort { $0.x < $1.x }
+                pick = chosen
+                let list: String = names.map(\.name).joined(separator: ", ")
+                why.append("the caption names \(names.count) people (\(list)): the \(named.count) clearest faces are theirs, "
+                           + "all kept on the screen")
+            } else {
+                named = []
+            }
+        }
+        var main: Face?
         if let pick {
-            subject(&out, main: pick.main, group: pick.group, settings: s, why: &why)
+            main = subject(&out, main: pick.main, group: pick.group, names: names, settings: s, why: &why)
             showing(&out, main: pick.main, d.bodies, why: &why)
-            out.headTop = headTop(pick.main, d.bodies)
+            // Room above everyone's head, and no one's face under the card: the highest head's top and the lowest
+            // chin (feedback #69). A head the photo's own top edge cuts has no room to give.
+            let tops: [Double] = pick.group.compactMap { headTop($0, d.bodies) }
+            out.headTop = tops.count == pick.group.count ? tops.min() : nil
+            out.chin = pick.group.map { $0.y + $0.h }.max()
         } else {
             scene(&out, d, settings: s, why: &why)
         }
-        // What mustn't be cut by the screen's sides: the people and animals, or else an object that stands out.
+        // What mustn't be cut by the screen's sides: the people and animals, or else an object that stands out. In
+        // a scene, someone outside where the eye goes is a bystander (feedback #59).
         var keep: Box?
         var label = ""
-        let beings = living(d, settings: s, why: &why)
+        let region: Box? = pick == nil && hasEyeMap(d) ? Photo.box(out.roi) : nil
+        let beings = living(d, region: region, settings: s, why: &why)
         if let beings {
             keep = beings.box
             label = beings.label
+        }
+        if let main {
+            if named.count >= 2 {
+                for f in named { keep = union(keep, headAndShoulders(f)) }
+                label = "the people the caption names"
+            } else if let k = keep {
+                // Keeping someone else whole never pushes the main person off the screen (feedback #57).
+                keep = union(k, headAndShoulders(main))
+            }
+        } else if !out.fill, let people = scenePeople(faces, settings: s) {
+            // People in a scene (dancers, a crowd greeting someone): they and where the eye goes are all on the
+            // screen, the photo zoomed out for them (the owner's framings, feedback #60 and #68).
+            var box: Box = union(keep, headAndShoulders(people[0]))
+            for f in people.dropFirst() { box = union(box, headAndShoulders(f)) }
+            if let r = Photo.box(out.roi) { box = union(box, r) }
+            keep = box
+            label = "the people in the scene"
+            why.append("\(people.count) people in the scene, in focus and of much the same size: they and where the eye "
+                       + "goes are kept on the screen (x \(f2(max(0, box.x0)))–\(f2(min(1, box.x1))))")
         }
         let place: String? = pick == nil ? captionPlace(photo.caption) : nil
         if place == nil, let beings, beings.people > 0, !beings.animals.isEmpty {
@@ -268,6 +311,9 @@ public enum PhotoAnalysis {
         if isGrid, let pick, let c = cell(pick.main, d, settings: s) {
             out.cell = c.cell
             out.cellRegion = c.region
+            // The edition shows the main person's picture alone: the room above their head, and their chin, are theirs.
+            out.headTop = headTop(pick.main, d.bodies)
+            out.chin = pick.main.y + pick.main.h
             why.append("on the edition, only the main person's own picture in the grid (x \(f2(c.cell[0]))–\(f2(c.cell[2])), "
                        + "y \(f2(c.cell[1]))–\(f2(c.cell[3]))), larger; the story fades to the whole grid")
         }
@@ -418,7 +464,9 @@ public enum PhotoAnalysis {
     /// if there are none (or a crowd). People are measured against the tallest person and animals against the
     /// tallest animal: a dog beside someone standing is a fraction of their height, and no less a subject
     /// (the owner, Dec. 6, 2026, feedback #46 and #47).
-    static func living(_ d: Detections, settings s: AnalysisSettings, why: inout [String])
+    /// In a scene, a person mostly outside `region` (where the eye goes) is a bystander at its side: not kept
+    /// whole (the owner, Dec. 7, 2026, feedback #59 and #60).
+    static func living(_ d: Detections, region: Box? = nil, settings s: AnalysisSettings, why: inout [String])
         -> (box: Box, label: String, animals: [Detections.Thing], people: Int)? {
         var things: [(thing: Detections.Thing, animal: Bool)] = d.bodies.map { ($0, false) }
         things += d.animals.map { ($0, true) }
@@ -436,18 +484,22 @@ public enum PhotoAnalysis {
         var closeUps = 0
         var atEdge = 0
         var blurred = 0
+        var outside = 0
         var kept: [(thing: Detections.Thing, animal: Bool)] = []
         for t in big {
             let right: Double = t.thing.x + t.thing.w
             let face: Face? = t.animal ? nil : d.faces.first { f in
                 f.midX >= t.thing.x && f.midX <= right && f.midY >= t.thing.y && f.midY <= t.thing.y + t.thing.h
             }
+            let inRegion: Double = region.map { max(0, min(right, $0.x1) - max(t.thing.x, $0.x0)) } ?? t.thing.w
             if let face, face.sharpness < s.blurredFace {
                 blurred += 1
             } else if t.thing.w > s.livingWide {
                 closeUps += 1
             } else if t.thing.x < s.livingEdge || right > 1 - s.livingEdge {
                 atEdge += 1
+            } else if !t.animal, inRegion < 0.5 * t.thing.w {
+                outside += 1
             } else {
                 kept.append(t)
             }
@@ -462,6 +514,10 @@ public enum PhotoAnalysis {
         }
         if blurred > 0 {
             why.append(count(blurred, "person") + " out of focus (a badly blurred face): in the background, not kept whole")
+        }
+        if outside > 0 {
+            why.append(count(outside, "person") + " at the side of the scene, outside where the eye goes: a bystander, "
+                       + "not kept whole")
         }
         if big.isEmpty { return nil }
         if big.count >= s.livingCrowd {
@@ -640,10 +696,7 @@ public enum PhotoAnalysis {
         }
         let sharpest: Double = faces.map(\.sharpness).max() ?? 0
         // The main subject: big, in focus, and clearly a face.
-        func score(_ f: Face) -> Double {
-            let rel: Double = sharpest > 0 ? f.sharpness / sharpest : 1
-            return f.w * rel.squareRoot() * f.confidence
-        }
+        func score(_ f: Face) -> Double { prominence(f, sharpest) }
         var main: Face = candidates[0]
         for f in candidates where score(f) > score(main) {
             main = f
@@ -690,7 +743,10 @@ public enum PhotoAnalysis {
 
     /// A photo of people: keep their heads and shoulders in view; center one person's face, or the group's
     /// middle (the framing centers the main person instead when the group is too wide for the screen).
-    static func subject(_ p: inout Photo, main: Face, group: [Face], settings s: AnalysisSettings, why: inout [String]) {
+    /// The main person, after what the caption says about who its subject is.
+    @discardableResult
+    static func subject(_ p: inout Photo, main: Face, group: [Face], names: [Named] = [], settings s: AnalysisSettings,
+                        why: inout [String]) -> Face {
         var box: Box = headAndShoulders(group[0])
         for f in group.dropFirst() {
             let b: Box = headAndShoulders(f)
@@ -717,19 +773,73 @@ public enum PhotoAnalysis {
         p.groupWidth = p.solo ? 0 : x1 - x0
         p.mainX = main.midX
         p.mainY = main.midY
-        guard group.count >= 2, let place = captionPlace(p.caption) else { return }
         // The caption names its subject first and often says where they stand.
-        let i: Int = place.hasSuffix("left") ? 0 : place.hasSuffix("right") ? group.count - 1 : group.count / 2
-        let named: Face = group[i]
-        if named == main { return }
+        guard group.count >= 2, let first = captionSubject(p.caption, names, group) else { return main }
+        let named: Face = first.face
+        if named == main { return main }
         if main.w > s.captionTie * named.w {
-            why.append("the caption places its first-named person at \(place), but the photo's main subject is "
-                       + "clearly bigger: it stays the main person")
-        } else {
-            p.mainX = named.midX
-            p.mainY = named.midY
-            why.append("the caption places its first-named person at \(place): they're the main person")
+            why.append("the caption \(first.how), but the photo's main subject is clearly bigger: it stays the main person")
+            return main
         }
+        p.mainX = named.midX
+        p.mainY = named.midY
+        why.append("the caption \(first.how): they're the main person")
+        return named
+    }
+
+    /// The face of the person the caption names first, if it says which it is, and how it says so: the place it
+    /// gives them ("Jane Doe, left, …"); the side it reads its people out from ("From left, Jane Doe, …"); or,
+    /// when it puts someone else it names at one end of the group ("… Pat Example is at right"), the clearest
+    /// face that isn't there (feedback #67).
+    static func captionSubject(_ caption: String, _ names: [Named], _ group: [Face]) -> (face: Face, how: String)? {
+        guard let left = group.first, let right = group.last else { return nil }
+        if let place = captionPlace(caption) {
+            let i: Int = place.hasSuffix("left") ? 0 : place.hasSuffix("right") ? group.count - 1 : group.count / 2
+            return (group[i], "places its first-named person at \(place)")
+        }
+        guard names.count >= 2 else { return nil }
+        if let side = captionOrder(caption) {
+            return (side == "left" ? left : right, "names its people from the \(side), its subject first")
+        }
+        let places: [String] = names.dropFirst().compactMap(\.place)
+        var rest: [Face] = group
+        if places.contains(where: { $0.hasSuffix("left") }) { rest.removeAll { $0 == left } }
+        if places.contains(where: { $0.hasSuffix("right") }) { rest.removeAll { $0 == right } }
+        guard rest.count < group.count, let place = places.first else { return nil }
+        let sharpest: Double = group.map(\.sharpness).max() ?? 0
+        guard let best = rest.max(by: { prominence($0, sharpest) < prominence($1, sharpest) }) else { return nil }
+        return (best, "puts another person it names at \(place), so its subject is someone else")
+    }
+
+    /// As many of the clearest faces as the caption names people, the main one first: faces near the main
+    /// one's size (`headShare`), not low in the frame and not badly blurred. None if it names fewer than two.
+    static func namedFaces(_ n: Int, _ faces: [Face], main: Face, settings s: AnalysisSettings) -> [Face] {
+        guard n >= 2 else { return [] }
+        let sharpest: Double = faces.map(\.sharpness).max() ?? 0
+        let others: [Face] = faces.filter { f in
+            f != main && f.midY <= s.lowFace && f.w >= s.headShare * main.w && f.sharpness >= s.blurredFace
+        }.sorted { prominence($0, sharpest) > prominence($1, sharpest) }
+        return [main] + others.prefix(n - 1)
+    }
+
+    /// People in a scene: two or more faces in focus (not badly blurred, not low in the frame), each at least
+    /// `headShare` as wide as the widest of them; nil otherwise.
+    static func scenePeople(_ faces: [Face], settings s: AnalysisSettings) -> [Face]? {
+        let clear: [Face] = faces.filter { $0.sharpness >= s.blurredFace && $0.midY <= s.lowFace }
+        guard let widest = clear.map(\.w).max() else { return nil }
+        let people: [Face] = clear.filter { $0.w >= s.headShare * widest }
+        return people.count >= 2 ? people : nil
+    }
+
+    /// How much a face is the photo's subject: big, in focus (against the sharpest face) and clearly a face.
+    static func prominence(_ f: Face, _ sharpest: Double) -> Double {
+        let rel: Double = sharpest > 0 ? f.sharpness / sharpest : 1
+        return f.w * rel.squareRoot() * f.confidence
+    }
+
+    /// Whether the phone made a map of where the eye goes.
+    static func hasEyeMap(_ d: Detections) -> Bool {
+        d.columns > 1 && d.rows > 1 && d.saliency.count == d.columns * d.rows
     }
 
     /// No one to frame on: keep where the eye goes, at the scene's breadth; a texture fills the screen.

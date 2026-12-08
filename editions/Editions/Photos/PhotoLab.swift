@@ -92,11 +92,17 @@ final class PhotoLab {
         return dir.appendingPathComponent("hand-framings.v1.json")
     }
 
-    /// Analyze these photos, in this order, after the ones already waiting (or before them, `first`).
+    /// Analyze these photos, in this order, after the ones already waiting (or before them, `first`: one
+    /// already waiting moves up). One whose analysis failed (it couldn't be downloaded) is tried again.
     @MainActor
     func want(_ photos: [Photo], first: Bool = false) {
         var add: [Photo] = []
-        for p in photos where Self.analyzable(p) && analyzed[p.src] == nil && !queued.contains(p.src) {
+        for p in photos where Self.analyzable(p) && analyzed[p.src] == nil {
+            if queued.contains(p.src) {
+                // Waiting: moved up. Being analyzed now: left alone.
+                guard first, let i = queue.firstIndex(where: { $0.src == p.src }) else { continue }
+                queue.remove(at: i)
+            }
             queued.insert(p.src)
             add.append(p)
         }

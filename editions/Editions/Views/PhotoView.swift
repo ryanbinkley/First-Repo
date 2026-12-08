@@ -50,6 +50,11 @@ struct PhotoView: View {
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
         .clipped()
+        // A photo on screen that isn't analyzed yet goes first: one still waiting its turn, or one whose analysis
+        // failed (feedback #66: a story's photo was still framed on its middle).
+        .task(id: photo?.src) { @MainActor in
+            if let photo { PhotoLab.shared.want([photo], first: true) }
+        }
         .accessibilityElement()
         .accessibilityLabel(photo?.caption ?? "")
         .accessibilityHidden(photo?.caption.isEmpty ?? true)

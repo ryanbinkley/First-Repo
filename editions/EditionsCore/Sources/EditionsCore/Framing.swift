@@ -198,6 +198,7 @@ public enum Framing {
         p.mainX = photo.mainX.map(x)
         p.mainY = photo.mainY.map(y)
         p.headTop = photo.headTop.map(y)
+        p.chin = photo.chin.map(y)
         p.groupWidth = min(1, photo.groupWidth / cw)
         if let k = photo.keepBox {
             let keep: [Double] = [x(k.x0), y(k.y0), x(k.x1), y(k.y1)]
@@ -328,6 +329,19 @@ public enum Framing {
             s = sWhole
             why?.append("a map, chart or diagram: the whole of it is shown")
         }
+        // No one's face cut off by the card (the owner, Dec. 7, 2026, feedback #69: "Remember no cutting people's
+        // faces off"): from the top of the highest head to the lowest chin fits between the room above their
+        // heads and the bottom of the edition's window, the smaller of the two windows (one framing serves the
+        // edition and the story). If it doesn't, the photo is shown smaller, down to its whole width.
+        if !photo.whole, !fills, photo.kind == .subject, let top = photo.headTop, let chin = photo.chin, chin > top {
+            let room: Double = FrameLayout.edition(screen).cardTop - 14 - headroom * H
+            let most: Double = max(sWhole, room / ((chin - top) * h))
+            if most < s {
+                why?.append("smaller, so the whole of their faces fits above the card with room above their heads "
+                            + "(\(Int((most / s * 100).rounded()))% of the size)")
+                s = most
+            }
+        }
         // People and animals are never cut in two by the screen's sides (the owner, Dec. 5, 2026): if they
         // don't fit side by side, the photo is shown smaller, down to its whole width.
         var keep = photo.keepBox
@@ -451,13 +465,13 @@ public enum Framing {
         }
         // Room above the main person's head (the owner, Dec. 6, 2026, feedback #43 and #44): its top at least
         // `headroom` of the screen's height down. The photo moves down for it, over its blurred copy; one that fills the screen only as far as its own top
-        // edge, and none so far that the person's face goes below the window.
+        // edge, and none so far that the person's chin goes below the window (feedback #69).
         if !photo.whole, photo.kind == .subject, let top = photo.headTop, top >= 0.01 {
             let line: Double = headroom * H
             var moved: Double = line - top * dh
             if full { moved = min(moved, 0) }
             if !full { moved = min(moved, max(oy, H - dh)) }
-            if let my = photo.mainY ?? photo.anchorY { moved = min(moved, max(oy, wy1 - my * dh)) }
+            if let low = photo.chin ?? photo.mainY ?? photo.anchorY { moved = min(moved, max(oy, wy1 - low * dh)) }
             if moved > oy + 0.5 {
                 why?.append("moved down \(Int((moved - oy).rounded())) for room above the person's head (its top at least "
                             + "\(Int(line.rounded())) from the top of the screen)")

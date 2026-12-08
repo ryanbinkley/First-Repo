@@ -106,6 +106,11 @@ final class MotionTests: XCTestCase {
         XCTAssertEqual(Motion.rabbitHoleStop(height: 380, on: screen), 232)
         XCTAssertEqual(Motion.rabbitHoleStop(height: 800, on: screen), 56)
         XCTAssertEqual(Motion.restAt(endTop: 5000, height: 380, on: screen), 4768)
+        // One swipe on from where it lands carries on to the next story: 40 points past its landing, or past
+        // where a tall one's bottom shows.
+        XCTAssertEqual(Motion.carryOnAt(endTop: 5000, height: 380, on: screen), 4808)
+        XCTAssertEqual(Motion.carryOnAt(endTop: 5000, height: 900, on: screen), 5136)
+        XCTAssertLessThan(Motion.carryOnAt(endTop: 5000, height: 380, on: screen), 5380)
 
         // Coming up from the bottom: folded at the bottom edge, half open 194 points up, open from 456 up.
         let atBottom = Motion.rabbitHoleFold(top: 844, height: 380, on: screen)

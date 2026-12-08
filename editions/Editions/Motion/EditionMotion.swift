@@ -16,7 +16,7 @@ import SwiftUI
 ///   into its card; at the top the reader is on the edition. Sideways swipes move to the next or previous
 ///   story, ending on the edition. The Rabbit Hole lands in the middle of the screen (the swipe that carried
 ///   it there stops; the next one goes on), and reading on past it fades to black and lands on the edition's
-///   next story.
+///   next story; one swipe on from where it lands is enough.
 @Observable
 final class EditionMotion {
     let store: EditionStore
@@ -375,6 +375,7 @@ final class EditionMotion {
     @ObservationIgnored private var backReady = false
     @ObservationIgnored private var restArmed = false
     @ObservationIgnored private var restStory: String?
+    @ObservationIgnored private var carrying = false
 
     struct Swipe {
         var to: Int?
@@ -416,6 +417,7 @@ final class EditionMotion {
         swiping = false
         resting = false
         restArmed = false
+        carrying = false
         backReady = false
         needTop = true
         resetPhotoStops()
@@ -470,6 +472,7 @@ final class EditionMotion {
         swipe = nil
         swiping = false
         resting = false
+        carrying = false
         layout = StoryLayout()
         snapPhotos = false
     }
@@ -532,9 +535,16 @@ final class EditionMotion {
             let length: Double = max(1, last - top)
             store.look(s, top: (y - top) / length, bottom: (y + screen.height - top) / length)
         }
-        if let end = layout.end, Motion.pastTheEnd(scroll: y, endTop: Double(end.minY), endHeight: Double(end.height)) {
-            nextFromStory()
-            return
+        if let end = layout.end {
+            let top = Double(end.minY), height = Double(end.height)
+            if Motion.pastTheEnd(scroll: y, endTop: top, endHeight: height) {
+                nextFromStory()
+                return
+            }
+            if y >= Motion.carryOnAt(endTop: top, height: height, on: screen, top: storyTop) {
+                carryOn()
+                return
+            }
         }
         if y <= 0 && backReady {
             backToEdition()
@@ -594,6 +604,21 @@ final class EditionMotion {
             return at
         }
         return y
+    }
+
+    /// Reading on past The Rabbit Hole: one swipe past where it lands carries the reader on, the screen fading to
+    /// black, to the edition at the next story (the owner, Dec. 8, 2026; it took two or three swipes).
+    private func carryOn() {
+        guard !carrying else { return }
+        carrying = true
+        animator.cancel("scroll")
+        blackSnap = false
+        black = 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.blackFadeSeconds) { [weak self] in
+            guard let self, self.carrying, self.story != nil else { return }
+            self.carrying = false
+            self.nextFromStory()
+        }
     }
 
     /// Which of the story's photos is behind it: photo k once the middle of card k passes the middle of the

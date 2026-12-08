@@ -277,8 +277,9 @@ struct EndCardContent {
     var primary: String
     var primarySub: String = ""
     var doPrimary: () -> Void
-    var secondary: String
-    var doSecondary: () -> Void
+    /// None on the main edition's "You're caught up" card: only More (the owner, Dec. 8, 2026).
+    var secondary: String?
+    var doSecondary: () -> Void = {}
 
     static func make(store: EditionStore, motion: EditionMotion) -> EndCardContent {
         let n = store.stories.count
@@ -316,32 +317,30 @@ struct EndCardContent {
             // A new edition came while the reader was in this one.
             if let due = store.newEdition {
                 let open: () -> Void = { if motion.canUseEdition { Task { await store.openNewEdition() } } }
-                return EndCardContent(kicker: "End of this edition", title: "Your \(due.title) is ready.",
+                return EndCardContent(kicker: "", title: "Your \(due.title) is ready.",
                                       text: "\(all) \(note)",
                                       primary: "Open the \(due.title)", doPrimary: open,
-                                      secondary: more > 0 ? "More of today" : "Back to the first story",
+                                      secondary: more > 0 ? "More" : "Back to the first story",
                                       doSecondary: more > 0 ? moreOfToday : restart)
             }
             if more > 0 {
-                return EndCardContent(kicker: "End of this edition", title: "You’re caught up.",
-                                      text: "\(all) \(store.nextLine) \(note)",
-                                      primary: "More of today", primarySub: "\(more) more stories from today",
-                                      doPrimary: moreOfToday,
-                                      secondary: "Back to the first story", doSecondary: restart)
+                // Nothing under it but More (the owner, Dec. 8, 2026).
+                return EndCardContent(kicker: "", title: "You’re caught up.", text: "",
+                                      primary: "More", doPrimary: moreOfToday, secondary: nil)
             }
-            return EndCardContent(kicker: "End of this edition", title: "That’s everything so far.",
+            return EndCardContent(kicker: "", title: "That’s everything so far.",
                                   text: "You’ve seen today’s stories. \(store.nextLine) \(note)",
                                   primary: "Back to the first story", doPrimary: restart,
                                   secondary: "Your Saved Edition", doSecondary: saved)
         case .moreOfToday:
             if let due = store.newEdition {
                 let open: () -> Void = { if motion.canUseEdition { Task { await store.openNewEdition() } } }
-                return EndCardContent(kicker: "End of this edition", title: "Your \(due.title) is ready.",
+                return EndCardContent(kicker: "", title: "Your \(due.title) is ready.",
                                       text: "You’ve seen today’s other stories. \(note)",
                                       primary: "Open the \(due.title)", doPrimary: open,
                                       secondary: "Back to the first story", doSecondary: restart)
             }
-            return EndCardContent(kicker: "End of this edition", title: "That’s everything so far.",
+            return EndCardContent(kicker: "", title: "That’s everything so far.",
                                   text: "You’ve seen today’s stories. \(store.nextLine) \(note)",
                                   primary: "Back to the first story", doPrimary: restart,
                                   secondary: "Back to the \(store.mainTitle)", doSecondary: today)
@@ -374,7 +373,8 @@ struct EndCardContent {
     }
 }
 
-/// The end of the edition's card (the mockup's end card): where the reader is, and two buttons on.
+/// The end of the edition's card (the mockup's end card): where the reader is, and one or two buttons on. At the
+/// end of the day's edition with more stories today, only "You're caught up." and More (the owner, Dec. 8, 2026).
 struct EndCardFace: View {
     @Environment(EditionStore.self) private var store
     @Environment(EditionMotion.self) private var motion
@@ -383,16 +383,20 @@ struct EndCardFace: View {
     var body: some View {
         let end = EndCardContent.make(store: store, motion: motion)
         VStack(alignment: .leading, spacing: 0) {
-            Kicker(text: end.kicker)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            if !end.kicker.isEmpty {
+                Kicker(text: end.kicker)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.bottom, 10)
+            }
             StyledLabel(text: end.title, style: .listHeading, color: Theme.black, isHeader: true, maxLines: 2)
-                .padding(.top, 10)
-            Text(end.text)
-                .textStyle(.byline, color: Theme.gray)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 10)
+            if !end.text.isEmpty {
+                Text(end.text)
+                    .textStyle(.byline, color: Theme.gray)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 10)
+            }
             Spacer(minLength: 0)
             let primary = VStack(spacing: 2) {
                 Text(end.primary)
@@ -406,7 +410,7 @@ struct EndCardFace: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(Theme.readFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            let secondary = Text(end.secondary)
+            let secondary = Text(end.secondary ?? "")
                 .frame(maxWidth: .infinity, minHeight: 40)
             let secondaryLook = CardButtonLook(fill: .white, border: Theme.buttonBorder, ink: Theme.buttonInk)
             if live {
@@ -417,17 +421,21 @@ struct EndCardFace: View {
                 .accessibilityLabel(end.primary)
                 .accessibilityHint(end.primarySub)
                 .padding(.top, 12)
-                Button(action: end.doSecondary) {
-                    secondary
+                if end.secondary != nil {
+                    Button(action: end.doSecondary) {
+                        secondary
+                    }
+                    .buttonStyle(CardButtonStyle(look: secondaryLook))
+                    .padding(.top, 6)
                 }
-                .buttonStyle(CardButtonStyle(look: secondaryLook))
-                .padding(.top, 6)
             } else {
                 primary
                     .padding(.top, 12)
-                secondary
-                    .modifier(secondaryLook)
-                    .padding(.top, 6)
+                if end.secondary != nil {
+                    secondary
+                        .modifier(secondaryLook)
+                        .padding(.top, 6)
+                }
             }
         }
         .padding(EdgeInsets(top: 18, leading: 18, bottom: 16, trailing: 18))

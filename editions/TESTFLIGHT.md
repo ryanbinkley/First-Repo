@@ -3,6 +3,11 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 8, 2026 (end of a story and of the edition)**: one swipe on from where The Rabbit Hole lands
+  fades to black and lands on the edition's next story (it took two or three). The caught-up card says only
+  "You're caught up." with a "More" button, and no end card says "End of this edition". Saved and Clippings
+  keep their photos and authors' headshots on the phone, to read offline.
+
 - **0.1, Dec. 8, 2026 (notes on builds 156–170)**: from notes #51–#70. Framing reads the caption: everyone it
   names is kept on the screen, the photo zoomed out for them if need be; "from left" makes the first person
   named the one on the left, and someone the caption puts at one end isn't taken for its subject. Keeping a

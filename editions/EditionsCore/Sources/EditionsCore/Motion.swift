@@ -192,6 +192,18 @@ public enum Motion {
     /// The reader has scrolled The Rabbit Hole off the top: on to the edition.
     public static func pastTheEnd(scroll y: Double, endTop: Double, endHeight: Double) -> Bool { y >= endTop + endHeight }
 
+    /// One swipe on past The Rabbit Hole carries the reader on to the edition's next story, fading to black
+    /// (the owner, Dec. 8, 2026: it took two or three swipes to scroll it all the way off the top, more than
+    /// half a screen from where it lands). Carried on once the page is `carryOnDistance` past where The Rabbit
+    /// Hole lands, or past where its bottom is on screen if it's too tall to land whole.
+    public static let carryOnDistance: Double = 40
+
+    public static func carryOnAt(endTop: Double, height: Double, on screen: ScreenSize, top: Double = storyTop) -> Double {
+        let landed = restAt(endTop: endTop, height: height, on: screen, top: top)
+        let bottomShown = endTop + height + carryOnDistance - screen.height
+        return max(landed, bottomShown) + carryOnDistance
+    }
+
     // MARK: - The Rabbit Hole
 
     /// Where The Rabbit Hole stops to rest: centered on the screen, or at `top` if it's taller than that

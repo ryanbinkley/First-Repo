@@ -5,7 +5,8 @@ import UIKit
 
 /// A photo from adn.com. The feed links full-size photos (often 6,000 pixels wide and several megabytes), so
 /// each is shrunk once to what a phone screen needs, then kept: in memory for the session and on the phone
-/// (in the caches folder, which iOS can clear) for the next launch.
+/// (in the caches folder, which iOS can clear) for the next launch. Saved and clipped stories' photos are kept
+/// where iOS doesn't clear them, so those stories read offline (`ImageLoader.keep`).
 struct RemotePicture: View {
     let url: URL?
     @State private var image: UIImage?
@@ -71,11 +72,65 @@ actor ImageLoader {
         return dir
     }()
 
+    /// The photos of the reader's saved and clipped stories (and their writers' headshots), kept where iOS
+    /// doesn't clear them, so those stories can be read offline (the owner, Dec. 8, 2026). Not backed up: they
+    /// can be fetched again.
+    private static let keptFolder: URL = {
+        var dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("kept-photos", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? dir.setResourceValues(values)
+        return dir
+    }()
+
+    private var keepNext: [URL]?
+    private var keeping = false
+
+    /// Keeps these photos on the phone for good, fetching any it doesn't have yet, and lets go of the ones no
+    /// longer wanted. Without a connection, what can't be fetched now is fetched the next time (the app calls
+    /// this as saved and clipped stories change, and each time it comes back).
+    func keep(_ urls: [URL]) async {
+        keepNext = urls
+        guard !keeping else { return }
+        keeping = true
+        while let next = keepNext {
+            keepNext = nil
+            await keepNow(next)
+        }
+        keeping = false
+    }
+
+    private func keepNow(_ urls: [URL]) async {
+        let fm = FileManager.default
+        var wanted: [String: URL] = [:]
+        for url in urls { wanted[Self.name(url)] = url }
+        if let present = try? fm.contentsOfDirectory(atPath: Self.keptFolder.path) {
+            for name in present where wanted[name] == nil {
+                try? fm.removeItem(at: Self.keptFolder.appendingPathComponent(name))
+            }
+        }
+        for (name, url) in wanted.sorted(by: { $0.key < $1.key }) {
+            let file = Self.keptFolder.appendingPathComponent(name)
+            if fm.fileExists(atPath: file.path) { continue }
+            // Already fetched for the screen: copied over.
+            let cached = Self.folder.appendingPathComponent(name)
+            if fm.fileExists(atPath: cached.path), (try? fm.copyItem(at: cached, to: file)) != nil { continue }
+            guard let (data, response) = try? await session.data(from: url),
+                  (response as? HTTPURLResponse)?.statusCode ?? 200 == 200,
+                  let image = Self.shrink(data), let jpeg = image.jpegData(compressionQuality: 0.85) else { continue }
+            try? jpeg.write(to: file, options: .atomic)
+        }
+    }
+
     func image(_ url: URL) async -> UIImage? {
         if let hit = PhotoMemory.image(url) { return hit }
         if let task = inFlight[url] { return await task.value }
         let session = self.session
         let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
+            let kept = Self.keptFolder.appendingPathComponent(Self.name(url))
+            if let data = try? Data(contentsOf: kept), let image = Self.decode(data) { return image }
             let file = Self.folder.appendingPathComponent(Self.name(url))
             if let data = try? Data(contentsOf: file), let image = Self.decode(data) { return image }
             guard let (data, response) = try? await session.data(from: url),

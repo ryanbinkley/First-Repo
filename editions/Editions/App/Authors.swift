@@ -23,12 +23,19 @@ final class Authors {
     @ObservationIgnored private var reading: Set<String> = []
     static let recheck: TimeInterval = 30 * 24 * 60 * 60
 
+    /// Kept where iOS doesn't clear it, so a saved story's author card reads offline (it was in the caches).
     private static var file: URL {
+        let dir: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("authors.json")
+    }
+
+    private static var oldFile: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("authors.json")
     }
 
     private init() {
-        if let data = try? Data(contentsOf: Self.file),
+        if let data = (try? Data(contentsOf: Self.file)) ?? (try? Data(contentsOf: Self.oldFile)),
            let saved = try? JSONDecoder().decode([String: Entry].self, from: data) {
             known = saved
         }

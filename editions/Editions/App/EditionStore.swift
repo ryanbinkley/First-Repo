@@ -145,6 +145,7 @@ final class EditionStore {
             source = .saved(saved.date)
         }
         showEdition()
+        keepOffline()
     }
 
     var title: String { kind.title }
@@ -311,6 +312,7 @@ final class EditionStore {
     /// for More of Today when the ones the app has are more than an hour old.
     @MainActor
     func becameActive() async {
+        keepOffline()
         if editionDue {
             await openNewEdition()
         } else {
@@ -517,6 +519,23 @@ final class EditionStore {
             if let data = try? JSONEncoder().encode(keep) {
                 defaults.set(data, forKey: Self.keptKey)
             }
+            keepOffline()
+        }
+    }
+
+    /// Saved and clipped stories read offline (the owner, Dec. 8, 2026): their text is kept with them, and their
+    /// photos and writers' headshots are kept on the phone where iOS doesn't clear them. Called as they change
+    /// and each time the app comes back, to fetch what couldn't be fetched without a connection.
+    func keepOffline() {
+        guard live else { return }
+        let stories: [Story] = kept
+        Task { @MainActor in
+            var urls: [URL] = []
+            for s in stories {
+                let srcs: [String] = s.imgs.map(\.src) + (Authors.shared.card(for: s)?.people.map(\.img) ?? [])
+                urls += srcs.filter { $0.hasPrefix("http") }.compactMap { URL(string: $0) }
+            }
+            await ImageLoader.shared.keep(urls)
         }
     }
 }

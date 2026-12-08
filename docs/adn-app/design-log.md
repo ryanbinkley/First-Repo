@@ -227,6 +227,13 @@ A running record of the owner's reactions and observations, so the pieces can be
   - #54, #55 and #62: framings the owner liked. Kept as they are.
   - Found along the way: the phones' reading data wasn't reaching our database. A story's ID is its adn.com link, often longer than the 80 characters the database allowed, so each batch with one was refused whole: the editions arrived, but not their stories or any event. The limit is now 400 (migration `story_ids_as_links`); the phones keep what they couldn't send, so it arrives once the change is applied to the database.
 
+- **The end of a story and of the edition; reading offline** (Dec. 8, 2026). The owner: "It still takes two or three swipes to move past the rabbit hole. I don't know why it doesn't move on the first swipe."
+  - Why: from where The Rabbit Hole lands, in the middle of the screen, the page had to scroll until The Rabbit Hole had gone off the top (half the screen plus half its height, about 650 points on most phones) before the edition's next story came. One swipe rarely goes that far.
+  - Done: one swipe on from where it lands is enough. Once the page is 40 points past it (or past The Rabbit Hole's bottom, if it's taller than the screen), the screen fades to black and lands on the edition's next story.
+  - The owner: "At the end of the edition can you get rid of the copy under "you're caught up". It shoud be empty except for a button that just says "more". Also get rid of End of this Edition." Done: the caught-up card says only "You're caught up." with a "More" button; no edition's end card has the "End of this edition" line. The card for a new edition keeps its own words.
+  - The owner: "for saved and clippings, is there a way for those to be stored on the device, so that they can be read when offline?" Their text was already kept on the phone. Done: their photos and authors' headshots are now kept too, in a folder iOS doesn't clear when space runs low (the photo cache can be cleared), and dropped when a story leaves Saved and Clippings. The authors' bios moved to the same kind of folder.
+  - The owner asked for one photo for the caught-up card, "Something that is Alaskan but signifys the end", such as a dead-end or end-of-the-road sign. Ten options from ADN's photo archive, shown as they'd sit behind the card, sent for the owner to choose. No literal dead-end sign turned up; the closest are the end of the Dalton Highway at Deadhorse and its signs.
+
 ## What the owner liked
 
 - The map idea at first (Dec. 2), then narrowed: it's fine **as a background or animation, not the main interface**.

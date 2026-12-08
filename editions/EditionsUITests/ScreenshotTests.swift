@@ -145,11 +145,14 @@ final class ScreenshotTests: XCTestCase {
 
     func testEndOfTheEdition() throws {
         let app = launch()
-        let more = app.buttons["More of today"]
+        // The end card: "You're caught up." and More, nothing else (the owner, Dec. 8, 2026).
+        let more = app.buttons["More"]
         XCTAssertTrue(swipeLeft(app, until: more, attempts: 14),
                       "No end of the edition after its eight stories. \(describe(app))")
         sleep(1)
         snap("11-edition-end")
+        XCTAssertFalse(app.staticTexts["End of this edition"].exists, "The end card still says End of this edition.")
+        XCTAssertFalse(app.buttons["Back to the first story"].exists, "The end card still has a second button.")
         tapCenter(more)
         // More of today opens on its first story (not its end, where the morning's edition was).
         XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-0"], in: app, timeout: 10),

@@ -62,3 +62,12 @@ See `SKILL.md` for the analysis procedure.
 
 Delivering the bank's daily files uses a separate login, `bank_courier`, that can only drop files into Radar's
 inbox. Setup is in `BANK_FEED.md`.
+
+## When the hub is connected (to do)
+
+* **Change history with amounts.** `reporting.change_history` leaves out full before/after rows (bank transaction
+  rows can name people), so a new hand-entered amount shows its week but not the amount. Add a database update that
+  includes before → after amounts for forecast tables (lines, schedules, hand-entered amounts, one-time items,
+  settings) and keeps bank tables out. Then the hub can answer "why is this week $0, who changed it and when?"
+* **Who can ask.** The `radar_hub` login sees every `reporting` view and doesn't know which employee is asking:
+  set per-employee access to the Radar connection in the hub.

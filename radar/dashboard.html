@@ -801,7 +801,10 @@ function renderPanel(F) {
    (receipts, payroll per payday, bills), plus scheduled items (owners, owner transfers, estimated taxes)
    and one-time items you've added. The range comes from re-running the same method on past periods. */
 const XLSX_JS = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
-const MONTHLY_FROM = 2027;                        // financials move from 5-4-4 periods to calendar months
+// The fiscal calendar: 5-4-4 weeks per quarter, Monday to Sunday (2027 stays on it; the move to calendar months was dropped).
+// A year starts on the Monday of the week with Jan 1, except where the published calendar says otherwise:
+// FY2027 runs 53 weeks, Dec 28, 2026 to Jan 2, 2028, so FY2028 starts Jan 3, 2028.
+const FY_STARTS = { 2028: "2028-01-03" };
 const PAY_KEYS = ["payroll", "k401", "health_ins", "wcomp"], SCHED_KEYS = ["owners", "transfers_in", "est_tax"];
 const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 let plData = null, PLV = {}, PLCAL = {}, outlookCache = null;
@@ -814,14 +817,16 @@ async function loadPL(force) {
   for (const [y, p, kind, grp, amt] of plData.values || []) { const k = `${y}-${p}`; ((PLV[k] = PLV[k] || { act: {}, bud: {} })[kind])[grp] = Number(amt); }
   if (activeTab === "horizon") render();
 }
-const calendarOf = y => PLCAL[y] || (y >= MONTHLY_FROM ? "monthly" : "544");
+const calendarOf = y => PLCAL[y] || "544";   // a year loaded as calendar months says so
 // a stand-in budget (file name says "provisional") is used until the real one is loaded; its range is widened
 const PROV_WIDEN = 1.3, plYear = y => (plData && plData.years || []).find(x => Number(x.year) === y), isProvisional = y => /provisional/i.test((plYear(y) || {}).file || "");
-function fyStart(y) { const d = new Date(Date.UTC(y, 0, 1)); return iso(new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5)); }   // Monday of the week with Jan 1
+function fyStart(y) { if (FY_STARTS[y]) return FY_STARTS[y];
+  const d = new Date(Date.UTC(y, 0, 1)); return iso(new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5)); }   // Monday of the week with Jan 1
 function periodOf(d) {
-  const y = Number(d.slice(0, 4));
+  let y = Number(d.slice(0, 4));
   if (calendarOf(y + 1) === "544" && d >= fyStart(y + 1)) return [y + 1, 1];
   if (calendarOf(y) === "monthly") return [y, Number(d.slice(5, 7))];
+  if (d < fyStart(y)) { y -= 1; if (calendarOf(y) === "monthly") return [y, 12]; }   // early January still in last year's 53rd week (Jan 1–2, 2028)
   const n = Math.floor(daysBetween(fyStart(y), d) / 7), sizes = [5, 4, 4, 5, 4, 4, 5, 4, 4, 5, 4, 4];
   for (let p = 0, acc = 0; p < 12; acc += sizes[p], p++) if (n < acc + sizes[p] || p === 11) return [y, p + 1];
 }

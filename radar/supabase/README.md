@@ -46,8 +46,9 @@ Dec 31) and lock the categories.
   with (categories × periods) and a snapshot of the boosters; nobody can change or delete it afterwards.
 - **One plan of record per year.** It locks at the plan as it stands that day, so it starts equal to the
   projection and only drifts as the year unfolds.
-- **Actuals are kept by account line** (`fp_actuals`), with each period's length in days (5-4-4 through 2026,
-  calendar months from 2027); categories are applied when reading, so re-mapping a line re-expresses history.
+- **Actuals are kept by account line** (`fp_actuals`), with each period's length in days (5-4-4 weeks per quarter;
+  2027 stays on 5-4-4 and runs 53 weeks, Dec 28, 2026 to Jan 2, 2028, so its period 12 is 35 days); categories are
+  applied when reading, so re-mapping a line re-expresses history.
 - Real categories, account lines and figures are loaded into the database only, never committed here.
 
 ## Bank inbox (migration 17)

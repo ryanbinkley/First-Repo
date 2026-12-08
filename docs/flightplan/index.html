@@ -394,7 +394,9 @@ const DK = d => (d < 0 ? "−" : "") + "$" + Math.round(Math.abs(d) / 1000).toLo
 const SG = d => (d < 0 ? "−" : "+") + "$" + Math.round(Math.abs(d) / 1000).toLocaleString("en-US") + "k";     // signed
 const pct = (a, b) => b ? Math.round((a / b - 1) * 100) : 0;
 const CONFIG = JSON.parse($("config").textContent || "{}"), CLOUD = !!CONFIG.supabaseUrl;
-const MONTHLY_FROM = 2027;                                     // 5-4-4 periods through 2026, calendar months from 2027
+// Periods are 5-4-4 weeks per quarter, Monday to Sunday (2027 stays on it; the move to calendar months was dropped).
+// FY2027 runs 53 weeks, Dec 28, 2026 to Jan 2, 2028 (the published calendar), so its period 12 has 5 weeks.
+const FY_STARTS = { 2028: "2028-01-03" };
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const CONF = { contracted: .95, committed: .8, planned: .6, idea: .3 };
@@ -404,10 +406,10 @@ const VIA = { "pre-flight": "Pre-flight", suggestion: "Monthly decision", booste
 const pi = (y, p) => y * 12 + p - 1, yOf = i => Math.floor(i / 12), pOf = i => i % 12 + 1;
 const mlab = i => MON[i % 12] + " ’" + String(yOf(i)).slice(2);
 const qlab = (y, q) => `Q${q + 1} ’${String(y).slice(2)}`;
-function fyStart(y) { const d = new Date(Date.UTC(y, 0, 1)); return new Date(d - ((d.getUTCDay() + 6) % 7) * 864e5); }
+function fyStart(y) { if (FY_STARTS[y]) return new Date(FY_STARTS[y] + "T00:00:00Z");
+  const d = new Date(Date.UTC(y, 0, 1)); return new Date(d - ((d.getUTCDay() + 6) % 7) * 864e5); }   // Monday of the week with Jan 1
 function daysOf(i) {
   const y = yOf(i), p = pOf(i);
-  if (y >= MONTHLY_FROM) return new Date(Date.UTC(y, p, 0)).getUTCDate();
   const d = [35, 28, 28, 35, 28, 28, 35, 28, 28, 35, 28, 28];
   if ((fyStart(y + 1) - fyStart(y)) / 864e5 === 371) d[11] = 35;
   return d[p - 1];

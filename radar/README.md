@@ -9,6 +9,9 @@ the Northrim → Forecast tab workflow with:
   week to move it (asks "just this week" or "this and all future weeks"). One-time items are
   amber pills you can drag or click to edit. **+ Add item** adds one-time or recurring items;
   click a line name to edit its schedule. Undo with the button or Ctrl/Cmd+Z.
+  Schedules: every week, every other week, set weeks of each fiscal period (follows the 5-4-4
+  calendar, so it doesn't drift after a 5-week period, e.g. carrier checks in weeks 1 and 3),
+  monthly/quarterly/yearly, or none.
 - **Significant future outflows** – one-time, hand-adjusted, and monthly/quarterly/yearly
   outflows over a threshold (default $10k) in the next 13 weeks.
 - **Bank import** – close each week: drop the bank file, enter outstanding checks, check the figures, one button.

@@ -37,7 +37,7 @@ def schedule_cols(rule):
         anchor=rule.get("anchor") if freq == "biweekly" else None,
         day_of_month=(int(day) if day not in (None, "last") else None) if freq == "monthly" else None,
         last_week=(day == "last") if freq == "monthly" else False,
-        months="{" + ",".join(str(m) for m in rule.get("months") or []) + "}",
+        months="{" + ",".join(str(m) for m in (rule.get("weeks") if freq == "period" else rule.get("months")) or []) + "}",
         shift_weeks=int(rule.get("shift") or 0),
     )
 

@@ -1,0 +1,552 @@
+import Foundation
+
+/// A screen size in points.
+public struct ScreenSize: Hashable, Sendable {
+    public var width: Double
+    public var height: Double
+
+    public init(width: Double, height: Double) {
+        self.width = width
+        self.height = height
+    }
+
+    /// The mockup's screen (an iPhone 15 / 16).
+    public static let mockup = ScreenSize(width: 390, height: 844)
+}
+
+/// Where a layout leaves the photo room: the window between the masthead and the card.
+public struct FrameLayout: Hashable, Sendable {
+    public var cardTop: Double
+    public var cardHeight: Double
+    /// Where the sharp photo gives way to its blurred fill: halfway down the card, or at its top.
+    public var blurAtMiddle: Bool
+    public var windowTop: Double
+
+    public init(cardTop: Double, cardHeight: Double, blurAtMiddle: Bool, windowTop: Double = 84) {
+        self.cardTop = cardTop
+        self.cardHeight = cardHeight
+        self.blurAtMiddle = blurAtMiddle
+        self.windowTop = windowTop
+    }
+
+    /// The edition: its card 40 above the bottom of the screen; the blur starts at the card's top. The final
+    /// design (round 26), with the app's bigger card (Dec. 5, 2026).
+    public static func edition(_ screen: ScreenSize) -> FrameLayout {
+        FrameLayout(cardTop: Motion.cardTop(screen), cardHeight: Motion.cardHeight, blurAtMiddle: false)
+    }
+
+    /// A story: the window above its lower third (the card's top at 548 of 844 in the mockup).
+    public static func story(_ screen: ScreenSize) -> FrameLayout {
+        FrameLayout(cardTop: screen.height - 296, cardHeight: 100, blurAtMiddle: true, windowTop: 44)
+    }
+}
+
+/// Where a photo is drawn: its size and top-left corner on screen, and how far it may drift.
+public struct PhotoFrame: Hashable, Sendable {
+    public var scale: Double
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+    /// The photo covers the whole screen (otherwise a blurred copy fills around it).
+    public var fillsScreen: Bool
+    public var isScene: Bool
+    /// The slack for the slow drift, in points from the frame's position.
+    public var driftXMin: Double
+    public var driftXMax: Double
+    public var driftYMin: Double
+    public var driftYMax: Double
+    /// Where its top is in a story, at the photo's own break: lower than on the edition, so what it's about is
+    /// in the middle of the open space there, between the top of the screen and the caption (the owner, Dec. 6,
+    /// 2026). A map or chart shown whole that's too small to reach from above the window to below the card is
+    /// centered on the screen (feedback #14 and #18); a photo that fills the screen stays where it is.
+    public var storyY: Double
+    /// The part of the photo drawn, when it isn't all of it ([left, top, right, bottom] fractions of the whole
+    /// photo; empty for all of it): the picture inside plain bars (feedback #11), or one portrait of a grid on
+    /// the edition (feedback #9). The frame's size and position are that part's.
+    public var crop: [Double] = []
+    /// Shown whole, a map, chart, diagram or grid: on black, with no blurred copy around it and its edges as
+    /// they are, not faded (the owner, Dec. 6, 2026, feedback #24).
+    public var whole: Bool = false
+
+    /// The frame `share` of the way from where it is on the edition (0) to where it is in a story (1).
+    public func placed(storyShare share: Double) -> PhotoFrame {
+        var f = self
+        f.y = y + (storyY - y) * share
+        return f
+    }
+}
+
+/// Automatic framing (rounds 6–10 and 28). Each photo carries a region of interest found by the analysis
+/// step. The photo is scaled and placed so that region sits in the open window between the masthead and
+/// the card. If filling the whole screen would crop the region, the photo is shown larger than the window
+/// but not full-screen, over a blurred, darkened copy of itself. A port of the mockup's `frameFor`.
+public enum Framing {
+    /// The least room above the main person's head: its top this share of the screen's height down from the
+    /// top (119 points on a 912-point screen; feedback #43 and #44).
+    public static let headroom: Double = 0.13
+
+    /// The region of interest takes at most this share of the window, so there's some setting around it (the
+    /// owner's own framings of the art bank, Dec. 6, 2026: the subject took 55–75% of the window's width; it was
+    /// 94%).
+    public static let fit: Double = 0.8
+    /// A photo that doesn't fill the screen is shown at no more than this share of the size that would (the
+    /// owner zoomed out from full screen on 40 of their 47 framings; 0.85 is the middle of their zooms).
+    public static let band: Double = 0.85
+    /// A caption's height for the open space in a story, about three lines (the caption is measured only when
+    /// it's drawn).
+    public static let storyCaption: Double = 90
+
+    /// The open space in a story at a photo's break: from where the cards start at the top of the screen down to
+    /// the photo's caption, which stops `Motion.captionStopAbove` over the bottom of the screen.
+    public static func storyOpening(_ screen: ScreenSize) -> (top: Double, bottom: Double) {
+        (StoryGeometry.top, screen.height - Motion.captionStopAbove - storyCaption)
+    }
+
+    /// One framing per photo, on the edition and in the story: the more zoomed in of the two (round 28),
+    /// so opening a story never zooms the photo.
+    /// A framing set by hand (`Photo.hand`) is used as it is.
+    public static func frame(_ photo: Photo, on screen: ScreenSize) -> PhotoFrame {
+        if let h = photo.hand { return handFrame(photo, h, on: screen) }
+        var none: [String]? = nil
+        let a = frame(photo, on: screen, layout: .edition(screen))
+        let b = storyFrame(photo, on: screen, edition: a, explaining: &none)
+        return b.scale > a.scale ? onEdition(b, photo, on: screen) : a
+    }
+
+    /// The story's own framing. The story has more room above its card than the edition, so a photo can fill
+    /// the screen there with what it's about under the edition's card. Then it's zoomed out in the story too.
+    static func storyFrame(_ photo: Photo, on screen: ScreenSize, edition: PhotoFrame,
+                           explaining why: inout [String]?) -> PhotoFrame {
+        let b = frame(photo, on: screen, layout: .story(screen), explaining: &why)
+        guard b.fillsScreen, !edition.fillsScreen else { return b }
+        var lines: [String]? = why == nil ? nil : []
+        let z = frame(photo, on: screen, layout: .story(screen), fillable: false, explaining: &lines)
+        if why != nil {
+            why = ["it would fill the screen in the story, but on the edition what it's about couldn't be above the card: "
+                   + "zoomed out in the story too"] + (lines ?? [])
+        }
+        return z
+    }
+
+    /// The story's framing (it zooms in more) as the edition shows it: placed for the edition's own window, so
+    /// what the photo is about is in the space above the edition's card, not under it (the owner, Dec. 6, 2026,
+    /// feedback #29). As the story opens it moves to its place there. Only for a photo that doesn't fill the screen: one that fills it is where it is in the
+    /// story.
+    static func onEdition(_ b: PhotoFrame, _ photo: Photo, on screen: ScreenSize) -> PhotoFrame {
+        guard !b.fillsScreen else { return b }
+        var none: [String]? = nil
+        let e = frame(photo, on: screen, layout: .edition(screen), scale: b.scale, explaining: &none)
+        var f = b
+        f.y = e.y
+        // As the story opens it only moves down.
+        f.storyY = max(b.storyY, e.y)
+        return f
+    }
+
+    /// The edition's own framing, for a grid of portraits: the main person's picture alone, cropped from the
+    /// grid and larger (the owner, Dec. 5, 2026, feedback #9). Nil for other photos, which are framed the same
+    /// on the edition and in the story. As a story opens, its photo fades from this to the whole grid.
+    public static func editionFrame(_ photo: Photo, on screen: ScreenSize) -> PhotoFrame? {
+        guard photo.hand == nil, let p = portrait(photo) else { return nil }
+        var f = frame(p, on: screen)
+        f.crop = photo.cell
+        return f
+    }
+
+    /// The framing on the edition: `editionFrame` for a grid of portraits, `frame` for the rest.
+    public static func shown(_ photo: Photo, on screen: ScreenSize) -> PhotoFrame {
+        editionFrame(photo, on: screen) ?? frame(photo, on: screen)
+    }
+
+    /// A grid's portrait on its own, as a photo: the main person's picture, framed on their head and shoulders.
+    static func portrait(_ photo: Photo) -> Photo? {
+        guard let c = photo.cellBox, let r = photo.cellRegionBox else { return nil }
+        var p = cropped(photo, to: c)
+        let cw: Double = c.x1 - c.x0, ch: Double = c.y1 - c.y0
+        let roi: [Double] = [(r.x0 - c.x0) / cw, (r.y0 - c.y0) / ch, (r.x1 - c.x0) / cw, (r.y1 - c.y0) / ch].map { min(1, max(0, $0)) }
+        p.roi = Photo.box(roi) != nil ? roi : [0, 0, 1, 1]
+        p.kind = .subject
+        p.solo = true
+        p.fill = false
+        p.whole = false
+        p.groupWidth = 0
+        p.anchorX = (p.roi[0] + p.roi[2]) / 2
+        p.anchorY = (p.roi[1] + p.roi[3]) / 2
+        p.mainX = p.anchorX
+        p.mainY = p.anchorY
+        p.keep = []
+        p.keepLabel = ""
+        p.heads = []
+        p.letters = []
+        return p
+    }
+
+    /// The photo cut to `c` (fractions of it): its size, and every position the analysis found, are the cut's.
+    public static func cropped(_ photo: Photo, to c: (x0: Double, y0: Double, x1: Double, y1: Double)) -> Photo {
+        var p = photo
+        let cw: Double = max(1e-6, c.x1 - c.x0), ch: Double = max(1e-6, c.y1 - c.y0)
+        func x(_ v: Double) -> Double { min(1, max(0, (v - c.x0) / cw)) }
+        func y(_ v: Double) -> Double { min(1, max(0, (v - c.y0) / ch)) }
+        p.width = (photo.width > 0 ? photo.width : 1600) * cw
+        p.height = (photo.height > 0 ? photo.height : 1067) * ch
+        let r = photo.region
+        let roi: [Double] = [x(r.x0), y(r.y0), x(r.x1), y(r.y1)]
+        p.roi = Photo.box(roi) != nil ? roi : [0, 0, 1, 1]
+        p.anchorX = photo.anchorX.map(x)
+        p.anchorY = photo.anchorY.map(y)
+        p.mainX = photo.mainX.map(x)
+        p.mainY = photo.mainY.map(y)
+        p.headTop = photo.headTop.map(y)
+        p.chin = photo.chin.map(y)
+        p.groupWidth = min(1, photo.groupWidth / cw)
+        if let k = photo.keepBox {
+            let keep: [Double] = [x(k.x0), y(k.y0), x(k.x1), y(k.y1)]
+            p.keep = Photo.box(keep) != nil ? keep : []
+        }
+        var heads: [Double] = []
+        for h in photo.headSpans where h.x1 > c.x0 && h.x0 < c.x1 {
+            heads += [x(h.x0), x(h.x1)]
+        }
+        p.heads = heads
+        var letters: [Double] = []
+        for t in photo.letterSpans where t.x1 > c.x0 && t.x0 < c.x1 {
+            letters += [x(t.x0), x(t.x1)]
+        }
+        p.letters = letters
+        p.content = []
+        p.cell = []
+        p.cellRegion = []
+        return p
+    }
+
+    /// Why the photo is framed as it is on this screen: which layout's framing is used, whether it fills the
+    /// screen, and what it's centered on. With the analysis's reasons (`photo.why`), for feedback notes.
+    public static func reasons(_ photo: Photo, on screen: ScreenSize) -> [String] {
+        if let h = photo.hand { return ["framed by hand: " + h.line] }
+        if let p = portrait(photo) {
+            let c = photo.cell.map { String(format: "%.2f", $0) }
+            return ["on the edition, the main person's own picture in the grid (x \(c[0])–\(c[2]), y \(c[1])–\(c[3])), "
+                    + "framed on its own: " + reasons(p, on: screen).joined(separator: "; ")
+                    + "; as a story opens it fades to the whole grid, framed as: "
+                    + reasons(withoutCell(photo), on: screen).joined(separator: "; ")]
+        }
+        var a: [String] = []
+        var b: [String]? = []
+        let edition = frame(photo, on: screen, layout: .edition(screen), why: &a)
+        let story = storyFrame(photo, on: screen, edition: edition, explaining: &b)
+        var lines: [String]
+        let shown: PhotoFrame
+        if story.scale > edition.scale {
+            lines = ["the story's framing (it zooms in more than the edition's, so opening the story never zooms)"] + (b ?? [])
+            shown = onEdition(story, photo, on: screen)
+            if abs(shown.y - story.y) > 0.5 {
+                lines.append("on the edition, placed so what it's about is above the card (\(Int(shown.y.rounded())) from the top, "
+                             + "\(Int(story.y.rounded())) for the story's own window)")
+            }
+        } else {
+            lines = ["the edition's framing (it zooms in at least as much as the story's)"] + a
+            shown = edition
+        }
+        if !shown.fillsScreen, !shown.whole, shown.storyY > shown.y + 0.5 {
+            lines.append("in the story, moved down so what it's about is in the middle of the open space above the caption "
+                         + "(\(Int(shown.storyY.rounded())) from the top, \(Int(shown.y.rounded())) on the edition); it moves there "
+                         + "as the story opens")
+        }
+        return lines
+    }
+
+    public static func frame(_ photo: Photo, on screen: ScreenSize, layout: FrameLayout) -> PhotoFrame {
+        var none: [String]? = nil
+        return frame(photo, on: screen, layout: layout, explaining: &none)
+    }
+
+    static func frame(_ photo: Photo, on screen: ScreenSize, layout: FrameLayout, why: inout [String]) -> PhotoFrame {
+        var lines: [String]? = []
+        let f = frame(photo, on: screen, layout: layout, explaining: &lines)
+        why = lines ?? []
+        return f
+    }
+
+    static func withoutCell(_ photo: Photo) -> Photo {
+        var p = photo
+        p.cell = []
+        p.cellRegion = []
+        return p
+    }
+
+    /// The framing, and with `why` not nil, the reasons for it. With `forced`, at that scale (the story's,
+    /// placed for the edition).
+    /// `fillable` false: zoomed out even if it would fill the screen (`storyFrame`).
+    static func frame(_ photo: Photo, on screen: ScreenSize, layout: FrameLayout, scale forced: Double? = nil,
+                      fillable: Bool = true, explaining why: inout [String]?) -> PhotoFrame {
+        // Plain bars that are part of the file are left out: the picture inside them is framed as the photo.
+        if let c = photo.contentBox {
+            why?.append("the plain bars along its sides are left out; the picture inside them is framed")
+            var f = frame(cropped(photo, to: c), on: screen, layout: layout, scale: forced, fillable: fillable,
+                          explaining: &why)
+            f.crop = photo.content
+            return f
+        }
+        let W = screen.width, H = screen.height
+        let w = photo.width > 0 ? photo.width : 1600, h = photo.height > 0 ? photo.height : 1067
+        let r = photo.region
+        let wy0 = layout.windowTop, wy1 = layout.cardTop - 14, winH = wy1 - wy0
+        let edge = layout.blurAtMiddle ? layout.cardTop + layout.cardHeight / 2 : layout.cardTop
+        let topReq = wy0 - 20, botReq = edge + 45
+        let rw = (r.x1 - r.x0) * w, rh = (r.y1 - r.y0) * h
+        let sCover = max(W / w, H / h)
+        let sFit = min(W * fit / rw, winH * fit / rh)
+        let sFloor = max(W / w, (botReq - topReq) / h)
+        // Judgement (the owner's own framings of the art bank, Dec. 6, 2026): textures fill the screen; so does a
+        // photo whose region, at the size that fills the screen, fits in the window with room around it and can
+        // sit wholly in the window, above the card. Everything else is zoomed out, to show more of the photo:
+        // from above the window to below the card, over a blurred copy, at no more than `band` of the fill size.
+        let coverH: Double = h * sCover
+        let roomy: Bool = sFit >= sCover
+        let above: Bool = max(H - coverH, wy0 - r.y0 * coverH) <= min(0, wy1 - r.y1 * coverH) + 0.5
+        let fills: Bool = photo.fill || (fillable && roomy && above)
+        var s = fills ? sCover : max(sFloor, min(sFit, sCover * band))
+        if why != nil {
+            let share = Int((sFit / sCover * 100).rounded())
+            let zoom = Int((s / sCover * 100).rounded())
+            if photo.whole {
+            } else if photo.fill {
+                why?.append("a texture: fills the screen")
+            } else if fills {
+                why?.append("at the size that fills the screen, the region fits in the window with room around it (it fits at \(share)% of the fill zoom) and sits above the card: fills the screen")
+            } else if !fillable {
+                why?.append("zoomed out to \(zoom)% of the fill zoom, shown from above the window to below the card, over a blurred copy")
+            } else if roomy {
+                why?.append("at the size that fills the screen, the region couldn't sit wholly above the card: zoomed out to \(zoom)% of the fill zoom, shown from above the window to below the card, over a blurred copy")
+            } else {
+                why?.append("filling the screen would leave no room around the region (it fits only at \(share)% of the fill zoom): zoomed out to \(zoom)%, shown from above the window to below the card, over a blurred copy")
+            }
+        }
+        // The whole photo on the screen, however small: maps, charts and diagrams (the owner, Dec. 5, 2026).
+        let sWhole = min(W / w, H / h)
+        if photo.whole {
+            s = sWhole
+            why?.append("a map, chart or diagram: the whole of it is shown")
+        }
+        // No one's face cut off by the card (the owner, Dec. 7, 2026, feedback #69: "Remember no cutting people's
+        // faces off"): from the top of the highest head to the lowest chin fits between the room above their
+        // heads and the bottom of the edition's window, the smaller of the two windows (one framing serves the
+        // edition and the story). If it doesn't, the photo is shown smaller, down to its whole width.
+        if !photo.whole, !fills, photo.kind == .subject, let top = photo.headTop, let chin = photo.chin, chin > top {
+            let room: Double = FrameLayout.edition(screen).cardTop - 14 - headroom * H
+            let most: Double = max(sWhole, room / ((chin - top) * h))
+            if most < s {
+                why?.append("smaller, so the whole of their faces fits above the card with room above their heads "
+                            + "(\(Int((most / s * 100).rounded()))% of the size)")
+                s = most
+            }
+        }
+        // People and animals are never cut in two by the screen's sides (the owner, Dec. 5, 2026): if they
+        // don't fit side by side, the photo is shown smaller, down to its whole width.
+        var keep = photo.keepBox
+        var keepWhat: String = photo.keepWhat
+        let margin: Double = 8
+        if let k = keep, !photo.whole {
+            let need = (k.x1 - k.x0) * w
+            if need * s > W - 2 * margin {
+                let fit = max(sWhole, (W - 2 * margin) / need)
+                if fit < s {
+                    why?.append("smaller, so the screen's sides don't cut \(photo.keepWhat) (\(Int((fit / s * 100).rounded()))% of the size)")
+                    s = fit
+                }
+            }
+        }
+        // Big lettering isn't cut in the middle of a word by the screen's sides (the owner, Dec. 6, 2026,
+        // feedback #28): each line is on the screen or off it. If no place does that at this size, the photo is
+        // shown smaller, down to its whole width, so all of the lettering can be read.
+        let letters: [(x0: Double, x1: Double)] = photo.whole || keep != nil ? [] : photo.letterSpans
+        if !letters.isEmpty, w * s > W + 0.5, !uncut(letters, w * s, W) {
+            let x0: Double = letters.map { $0.x0 }.min() ?? 0, x1: Double = letters.map { $0.x1 }.max() ?? 1
+            let fit = max(sWhole, (W - 2 * margin) / max(1, (x1 - x0) * w))
+            if fit < s {
+                why?.append("smaller, so the screen's sides don't cut the lettering (\(Int((fit / s * 100).rounded()))% of the size)")
+                s = fit
+            }
+            keep = (x0: x0, y0: 0, x1: x1, y1: 1)
+            keepWhat = "the lettering"
+        }
+        if let forced { s = forced }
+        let dw = w * s, dh = h * s
+        let full = dh >= H - 0.5 && dw >= W - 0.5
+        let people = photo.headSpans
+        // Heads and lines of lettering: on the screen or off it, never cut by its sides.
+        let heads: [(x0: Double, x1: Double)] = people + letters
+        // Center the subject, not the box around it: one person's face goes in the middle; a group's middle
+        // if the group fits on the screen, else its main person. Scenes center where the eye goes.
+        var cx = (r.x0 + r.x1) / 2
+        if photo.whole {
+            cx = 0.5
+        } else if photo.kind == .subject, let ax = photo.anchorX {
+            cx = (photo.solo || photo.groupWidth * dw > W * 0.86) ? (photo.mainX ?? ax) : ax
+            if why != nil {
+                if photo.solo {
+                    why?.append("centered on the person's face")
+                } else if photo.groupWidth * dw > W * 0.86 {
+                    why?.append("the group is too wide for the screen (\(Int(photo.groupWidth * dw)) of \(Int(W)) points): centered on the main person")
+                } else {
+                    why?.append("the group fits on the screen: centered on the group")
+                }
+            }
+        } else if photo.kind == .scene, let ax = photo.anchorX {
+            cx = ax
+            why?.append("a scene: centered where the eye goes (x \(String(format: "%.2f", ax)))")
+        } else if why != nil {
+            why?.append(photo.kind == .subject ? "centered on the region" : "a scene: centered on its region")
+        }
+        var ox = dw <= W ? (W - dw) / 2 : clamp(W / 2 - cx * dw, W - dw, 0)
+        // ...but moved, if need be, so the people and animals are on the screen.
+        // The photo's left edge may go from keepLo (what's kept starts a margin in from the screen's left) to
+        // keepHi (it ends a margin in from the screen's right).
+        var keepLo = -Double.infinity, keepHi = Double.infinity
+        if let k = keep, dw > W {
+            keepLo = margin - k.x0 * dw
+            keepHi = W - margin - k.x1 * dw
+            if keepLo > keepHi {
+                // Just too wide (or wider than the screen at the whole photo's width): centered.
+                let middle = (keepLo + keepHi) / 2
+                keepLo = middle
+                keepHi = middle
+            }
+            let moved = clamp(clamp(ox, keepLo, keepHi), W - dw, 0)
+            if abs(moved - ox) > 0.5 { why?.append("moved to keep \(keepWhat) on the screen") }
+            ox = moved
+        }
+        // No one's head cut in half by the screen's sides (the owner, Dec. 5, 2026, feedback #9): each head is
+        // on the screen or off it. If one is cut, the nearest place where none is and the head it's centered
+        // on is still on the screen; one that shows the cut heads is preferred to one that pushes them off,
+        // unless it's half as far again (feedback #20).
+        if dw > W, !heads.isEmpty, cutsHead(ox, heads, dw, W) {
+            let centered = people.first { $0.x0 <= cx && cx <= $0.x1 }
+            let cut: [(x0: Double, x1: Double)] = heads.filter { cutsHead(ox, [$0], dw, W) }
+            var best: Double?
+            var bestCost: Double = .infinity
+            for h in heads {
+                for o in [-h.x0 * dw, W - h.x1 * dw, -h.x1 * dw, W - h.x0 * dw] {
+                    let inside: Bool = o >= W - dw - 1e-9 && o <= 1e-9 && o >= keepLo - 0.5 && o <= keepHi + 0.5
+                    var seen = true
+                    if let c = centered {
+                        seen = o + c.x0 * dw >= -0.5 && o + c.x1 * dw <= W + 0.5
+                    }
+                    guard inside, seen, !cutsHead(o, heads, dw, W) else { continue }
+                    let shows: Bool = cut.allSatisfy { o + $0.x0 * dw >= -0.5 && o + $0.x1 * dw <= W + 0.5 }
+                    let cost: Double = abs(o - ox) * (shows ? 1 : 1.5)
+                    if cost < bestCost {
+                        best = o
+                        bestCost = cost
+                    }
+                }
+            }
+            let what: String = cutsHead(ox, people, dw, W) ? "no one's head is" : "the lettering isn't"
+            if let b = best {
+                why?.append("moved so \(what) cut by the side of the screen")
+                ox = b
+            } else {
+                why?.append(what == "no one's head is" ? "a head is cut by the side of the screen wherever the photo goes"
+                            : "the lettering is cut by the side of the screen wherever the photo goes")
+            }
+        }
+        var oy = (wy0 + wy1) / 2 - (r.y0 + r.y1) / 2 * dh
+        if photo.whole {
+            // In the middle of the window if it fits there; otherwise as high as it needs to be to show it all.
+            oy = max(0, min((wy0 + wy1) / 2 - dh / 2, H - dh))
+        } else if full {
+            oy = clamp(oy, H - dh, 0)
+        } else if dh < botReq - topReq - 0.5 {
+            // Too small to reach from above the window to below the card: in the middle of the window.
+            oy = max(0, (wy0 + wy1) / 2 - dh / 2)
+        } else {
+            oy = clamp(oy, botReq - dh, topReq)
+        }
+        // Room above the main person's head (the owner, Dec. 6, 2026, feedback #43 and #44): its top at least
+        // `headroom` of the screen's height down. The photo moves down for it, over its blurred copy; one that fills the screen only as far as its own top
+        // edge, and none so far that the person's chin goes below the window (feedback #69).
+        if !photo.whole, photo.kind == .subject, let top = photo.headTop, top >= 0.01 {
+            let line: Double = headroom * H
+            var moved: Double = line - top * dh
+            if full { moved = min(moved, 0) }
+            if !full { moved = min(moved, max(oy, H - dh)) }
+            if let low = photo.chin ?? photo.mainY ?? photo.anchorY { moved = min(moved, max(oy, wy1 - low * dh)) }
+            if moved > oy + 0.5 {
+                why?.append("moved down \(Int((moved - oy).rounded())) for room above the person's head (its top at least "
+                            + "\(Int(line.rounded())) from the top of the screen)")
+                oy = moved
+            }
+        }
+        let scene = photo.kind == .scene
+        var slackX: Double = scene ? 70 : 22
+        let slackY: Double = full ? 16 : 8
+        if photo.whole || dw <= W { slackX = 0 }
+        var xMin = max(W - dw - ox, -slackX), xMax = min(-ox, slackX)
+        if dw <= W { xMin = 0; xMax = 0 }
+        // The drift doesn't carry the people and animals off the screen either.
+        if keepLo.isFinite {
+            xMin = max(xMin, min(0, keepLo - ox))
+            xMax = min(xMax, max(0, keepHi - ox))
+        }
+        // ...nor cut a head: each stays on the screen, or off it, as it is.
+        if dw > W {
+            for h in heads {
+                let a: Double = ox + h.x0 * dw, b: Double = ox + h.x1 * dw
+                if a >= -0.5 && b <= W + 0.5 {
+                    xMin = max(xMin, min(0, -a))
+                    xMax = min(xMax, max(0, W - b))
+                } else if b <= 0.5 {
+                    xMax = min(xMax, max(0, -b))
+                } else if a >= W - 0.5 {
+                    xMin = max(xMin, min(0, W - a))
+                }
+            }
+        }
+        // In a story, at the photo's break: what it's about in the middle of the open space there, from the top of
+        // the screen down to the caption, which is lower than the edition's window (the owner, Dec. 6, 2026: their
+        // framings put it in the middle of the space above the edition's card; in the story it moves down with the
+        // space). The photo still covers the open space, or, smaller than that, is wholly in it; and it only
+        // moves down. A map or chart shown whole that's too small to reach from above the window to below the card
+        // is centered on the screen; a photo that fills the screen stays where it is.
+        let story = FrameLayout.story(screen)
+        let storySpan: Double = (story.cardTop + story.cardHeight / 2 + 45) - (story.windowTop - 20)
+        var storyY: Double = oy
+        if photo.whole {
+            if !full && dh < storySpan - 0.5 { storyY = (H - dh) / 2 }
+        } else if !full {
+            let open = storyOpening(screen)
+            let want: Double = (open.top + open.bottom) / 2 - (r.y0 + r.y1) / 2 * dh
+            let middle: Double = dh >= open.bottom - open.top ? clamp(want, open.bottom - dh, open.top)
+                                                              : clamp(want, open.top, open.bottom - dh)
+            storyY = max(oy, middle)
+        }
+        return PhotoFrame(
+            scale: s, x: ox, y: oy, width: dw, height: dh, fillsScreen: full, isScene: scene,
+            driftXMin: xMin, driftXMax: xMax,
+            driftYMin: full ? max(H - dh - oy, -slackY) : (photo.whole ? 0 : -slackY),
+            driftYMax: full ? min(-oy, slackY) : (photo.whole ? 0 : slackY),
+            storyY: storyY, whole: photo.whole)
+    }
+
+    /// Whether some place for the photo's left edge (from `W - dw` to 0) has every span on the screen or off it.
+    static func uncut(_ spans: [(x0: Double, x1: Double)], _ dw: Double, _ W: Double) -> Bool {
+        var places: [Double] = [0, W - dw]
+        for t in spans {
+            places += [-t.x0 * dw, W - t.x1 * dw, -t.x1 * dw, W - t.x0 * dw]
+        }
+        return places.contains { o in o >= W - dw - 1e-9 && o <= 1e-9 && !cutsHead(o, spans, dw, W) }
+    }
+
+    /// Whether the screen's sides cut a head, with the photo's left edge at `ox`.
+    static func cutsHead(_ ox: Double, _ heads: [(x0: Double, x1: Double)], _ dw: Double, _ W: Double) -> Bool {
+        for h in heads {
+            let a: Double = ox + h.x0 * dw, b: Double = ox + h.x1 * dw
+            if (a < -0.5 && b > 0.5) || (a < W - 0.5 && b > W + 0.5) { return true }
+        }
+        return false
+    }
+
+    /// The mockup's clamp: at least `lo`, and no more than `hi` unless `lo` is more.
+    static func clamp(_ v: Double, _ lo: Double, _ hi: Double) -> Double { max(lo, min(hi, v)) }
+}

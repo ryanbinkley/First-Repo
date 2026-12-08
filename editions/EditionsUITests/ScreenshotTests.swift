@@ -1,0 +1,411 @@
+import XCTest
+
+/// Walks the app on its demo stories and saves a screenshot of each step. CI sets SCREENSHOT_DIR (through
+/// TEST_RUNNER_SCREENSHOT_DIR) and uploads the pictures with the build.
+final class ScreenshotTests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    /// The app on the demo stories. `still`: the photos don't drift or move on, so the app settles between
+    /// gestures (XCUITest waits for it to before each step, and the drift never stops); the first test keeps
+    /// them moving, so every run plays them.
+    private func launch(still: Bool = true) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = still ? ["-demo", "-still"] : ["-demo"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["story-title-0"].waitForExistence(timeout: 15),
+                      "The edition's first story didn't appear")
+        return app
+    }
+
+    func testEditionAndStory() throws {
+        let app = launch(still: false)
+        let first = app.staticTexts["story-title-0"]
+        XCTAssertFalse(app.staticTexts["missing-fonts"].exists,
+                       "adn.com's fonts didn't load: \(app.staticTexts["missing-fonts"].label)")
+        // The card sits in the lower part of the screen, under the photo (the mockup: its top 340 points above
+        // the bottom), so the headline can't be up under the masthead.
+        XCTAssertGreaterThan(first.frame.minY, app.frame.height * 0.4,
+                             "The headline is too high: the card has stretched up the screen")
+        let published = app.staticTexts["story-published-0"]
+        XCTAssertTrue(published.exists && published.label.hasPrefix("Published "),
+                      "The card doesn't say when the story was published. \(describe(app))")
+        // The next story waits small at the right edge of the screen, lower down (the arc).
+        let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next story'")).firstMatch
+        XCTAssertTrue(next.exists, "No side card for the next story. \(describe(app))")
+        XCTAssertGreaterThan(next.frame.maxX, app.frame.width * 0.9, "The next story's card isn't at the edge")
+        sleep(1)
+        snap("01-edition")
+
+        // Sideways to the next story.
+        let second = app.staticTexts["story-title-1"]
+        XCTAssertTrue(swipeLeft(app, until: second, leaving: first),
+                      "Swiping didn't reach the second story. \(describe(app))")
+        sleep(1)
+        snap("02-edition-next")
+
+        // Save it, then open it with a tap.
+        let saves = app.buttons.matching(NSPredicate(format: "label == 'Save to your Saved Edition'"))
+        if let save = saves.allElementsBoundByIndex.first(where: { onScreen($0, in: app) }) {
+            tapCenter(save)
+        }
+        sleep(1)
+        tapCenter(second)
+        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 5), "The story didn't open")
+        let when = app.staticTexts["story-heading-published"]
+        XCTAssertTrue(when.exists && when.label.hasPrefix("Published "),
+                      "The story's heading doesn't say when it was published. \(describe(app))")
+        sleep(1)
+        snap("03-story")
+
+        // Read on: text, then the next photo in its gap.
+        app.swipeUp()
+        sleep(1)
+        snap("04-story-text")
+        for _ in 0..<3 { app.swipeUp() }
+        sleep(1)
+        snap("05-story-further")
+    }
+
+    /// Tapping the card at the side moves to that story; tapping the one on the other side comes back.
+    func testTapSideCards() throws {
+        let app = launch()
+        let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next story'")).firstMatch
+        XCTAssertTrue(next.exists, "No side card for the next story. \(describe(app))")
+        tapEdge(of: next, in: app, right: true)
+        XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-1"], in: app, timeout: 4),
+                      "Tapping the side card didn't move to it. \(describe(app))")
+        sleep(1)
+        let previous = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Previous story'")).firstMatch
+        XCTAssertTrue(previous.exists, "No side card for the previous story. \(describe(app))")
+        tapEdge(of: previous, in: app, right: false)
+        XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-0"], in: app, timeout: 4),
+                      "Tapping the side card didn't move back. \(describe(app))")
+    }
+
+    /// Swiping up on the edition opens the story in front; pulling the story down past its top folds it back
+    /// into its card on the edition.
+    func testSwipeUpOpensAndPullingDownCloses() throws {
+        let app = launch()
+        drag(app, from: CGVector(dx: 0.5, dy: 0.82), to: CGVector(dx: 0.5, dy: 0.3))
+        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 5),
+                      "Swiping up didn't open the story. \(describe(app))")
+        sleep(1)
+        snap("06-swiped-open")
+        drag(app, from: CGVector(dx: 0.5, dy: 0.2), to: CGVector(dx: 0.5, dy: 0.97))
+        XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-0"], in: app, timeout: 5),
+                      "Pulling down didn't close the story. \(describe(app))")
+        sleep(1)
+        snap("07-pulled-closed")
+    }
+
+    /// Swiping left in a story moves to the next one, ending on the edition at its card.
+    func testSwipeSidewaysInAStory() throws {
+        let app = launch()
+        sleep(1)
+        tapCenter(app.staticTexts["story-title-0"])
+        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 10),
+                      "The story didn't open. \(describe(app))")
+        sleep(1)
+        drag(app, from: CGVector(dx: 0.9, dy: 0.5), to: CGVector(dx: 0.1, dy: 0.52))
+        XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-1"], in: app, timeout: 5),
+                      "Swiping in the story didn't move to the next one. \(describe(app))")
+        sleep(1)
+        snap("08-swiped-in-story")
+    }
+
+    /// Reading on past The Rabbit Hole lands on the edition at the next story.
+    func testReadingOnLandsOnTheNextStory() throws {
+        let app = launch()
+        sleep(1)
+        tapCenter(app.staticTexts["story-title-0"])
+        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 10),
+                      "The story didn't open. \(describe(app))")
+        sleep(1)
+        let second = app.staticTexts["story-title-1"]
+        var landed = false
+        var shotEnd = false
+        for _ in 0..<40 {
+            app.swipeUp(velocity: .fast)
+            if !shotEnd && inView(app.staticTexts["The Rabbit Hole"], in: app) {
+                shotEnd = true
+                sleep(1)
+                snap("09-rabbit-hole")
+            }
+            if waitOnScreen(second, in: app, timeout: 1.5) {
+                landed = true
+                break
+            }
+        }
+        XCTAssertTrue(landed, "Reading on past The Rabbit Hole didn't land on the next story. \(describe(app))")
+        sleep(1)
+        snap("10-landed")
+    }
+
+    func testEndOfTheEdition() throws {
+        let app = launch()
+        // The end card: "You're caught up." and More, nothing else (the owner, Dec. 8, 2026).
+        let more = app.buttons["More"]
+        XCTAssertTrue(swipeLeft(app, until: more, attempts: 14),
+                      "No end of the edition after its eight stories. \(describe(app))")
+        sleep(1)
+        snap("11-edition-end")
+        XCTAssertFalse(app.staticTexts["End of this edition"].exists, "The end card still says End of this edition.")
+        XCTAssertFalse(app.buttons["Back to the first story"].exists, "The end card still has a second button.")
+        tapCenter(more)
+        // More of today opens on its first story (not its end, where the morning's edition was).
+        XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-0"], in: app, timeout: 10),
+                      "More of today didn't open on its first story. \(describe(app))")
+        sleep(1)
+        snap("12-more-of-today")
+    }
+
+    /// Reading on to where a photo's caption is held, a tap on the photo opens gallery mode, and its X brings
+    /// the text back.
+    func testGalleryMode() throws {
+        let app = launch()
+        landAtAPhotoStop(app)
+        snap("13-photo-stop")
+        // The photo shows between the card above and its caption, low on the screen.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        let close = app.buttons["Close the photo"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "Tapping the photo didn't open gallery mode. \(describe(app))")
+        sleep(1)
+        snap("14-gallery")
+        close.tap()
+        XCTAssertTrue(waitGone(close, timeout: 5), "The X didn't close gallery mode. \(describe(app))")
+    }
+
+    /// Where a photo's caption is held at its stop, a pinch opens gallery mode at once and zooms the photo:
+    /// no tap needed (the owner, Dec. 5, 2026).
+    func testPinchAtAPhotoStop() throws {
+        let app = launch()
+        let state = landAtAPhotoStop(app)
+        app.pinch(withScale: 0.6, velocity: -0.8)
+        let close = app.buttons["Close the photo"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5),
+                      "Pinching where the caption stopped didn't open gallery mode. \(describe(app))")
+        sleep(1)
+        XCTAssertTrue(state.label.contains("zoom 0."), "The pinch didn't zoom the photo out. \(describe(app))")
+        snap("15-gallery-pinched")
+        close.tap()
+        XCTAssertTrue(waitGone(close, timeout: 5), "The X didn't close gallery mode. \(describe(app))")
+    }
+
+    /// Opens the first story and reads on, a little at a time, until a photo's caption is held at its stop near
+    /// the bottom of the screen. The page no longer lands there (feedback #33, #34), so each drag holds still
+    /// before letting go, which leaves no momentum, and is shorter than the stretch the caption holds for.
+    @discardableResult
+    private func landAtAPhotoStop(_ app: XCUIApplication) -> XCUIElement {
+        sleep(1)
+        tapCenter(app.staticTexts["story-title-0"])
+        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 10),
+                      "The story didn't open. \(describe(app))")
+        sleep(1)
+        let state = app.staticTexts["motion-state"]
+        var stopped = false
+        for _ in 0..<40 {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.54))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
+            usleep(400_000)
+            if state.exists, !state.label.contains("photo stop -") {
+                stopped = true
+                break
+            }
+        }
+        XCTAssertTrue(stopped, "Reading on didn't reach a photo's stop. \(describe(app))")
+        return state
+    }
+
+    /// The feedback button takes a note with a screenshot and keeps it.
+    func testFeedbackNote() throws {
+        let app = launch()
+        let button = app.buttons["Feedback"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "No feedback button. \(describe(app))")
+        tapWhenReady(button)
+        let name = app.descendants(matching: .any).matching(identifier: "feedback-name").firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5), "The feedback sheet didn't open. \(describe(app))")
+        XCTAssertFalse(app.buttons["Save"].isEnabled, "A note could be saved without a note or a name.")
+        name.tap()
+        name.typeText("Test Tester")
+        let field = app.descendants(matching: .any).matching(identifier: "feedback-note").firstMatch
+        field.tap()
+        field.typeText("A test note: the photo is cut off.")
+        snap("15-feedback")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(waitGone(field, timeout: 5), "Saving didn't close the feedback sheet. \(describe(app))")
+        tapWhenReady(button)
+        XCTAssertTrue(app.staticTexts["1 saved note"].waitForExistence(timeout: 5),
+                      "The note wasn't kept. \(describe(app))")
+        app.buttons["Cancel"].tap()
+    }
+
+    /// A photo reframed by hand in a feedback note: one finger moves it, two zoom it, Done brings it back to the
+    /// note, which can then be saved without a word written.
+    func testReframeInFeedback() throws {
+        let app = launch()
+        let button = app.buttons["Feedback"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "No feedback button. \(describe(app))")
+        tapWhenReady(button)
+        let name = app.descendants(matching: .any).matching(identifier: "feedback-name").firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5), "The feedback sheet didn't open. \(describe(app))")
+        name.tap()
+        name.typeText("Test Tester")
+        let reframe = app.buttons["feedback-reframe"]
+        XCTAssertTrue(reframe.waitForExistence(timeout: 5), "No button to reframe the photo. \(describe(app))")
+        reframe.tap()
+        let done = app.buttons["reframe-done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "The reframing screen didn't open. \(describe(app))")
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 50, dy: 80)))
+        app.pinch(withScale: 1.5, velocity: 1)
+        snap("16-reframe")
+        done.tap()
+        let kept = app.staticTexts["Reframed. Save to send it and see it this way on this phone."]
+        XCTAssertTrue(kept.waitForExistence(timeout: 5), "The photo reframed didn't come back to the note. \(describe(app))")
+        XCTAssertTrue(app.buttons["Save"].isEnabled, "A reframed photo couldn't be saved without a note.")
+        snap("17-feedback-reframed")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(waitGone(kept, timeout: 5), "Saving didn't close the feedback sheet. \(describe(app))")
+        tapWhenReady(button)
+        XCTAssertTrue(app.staticTexts["1 saved note"].waitForExistence(timeout: 5),
+                      "The reframed photo's note wasn't kept. \(describe(app))")
+        app.buttons["Cancel"].tap()
+    }
+
+    /// The edition's name on the masthead opens the reader's editions; one a day makes it the Daily Edition.
+    func testYourEditions() throws {
+        let app = launch()
+        let name = app.buttons["edition-settings"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5), "No edition name to tap. \(describe(app))")
+        tapWhenReady(name)
+        let daily = app.buttons["One a day"]
+        XCTAssertTrue(daily.waitForExistence(timeout: 5), "The editions sheet didn't open. \(describe(app))")
+        XCTAssertTrue(app.switches["edition-reminder-early"].exists, "No reminder for the Early Edition. \(describe(app))")
+        snap("18-your-editions")
+        daily.tap()
+        XCTAssertTrue(app.switches["edition-reminder-daily"].waitForExistence(timeout: 5),
+                      "No reminder for the Daily Edition. \(describe(app))")
+        app.buttons["edition-settings-done"].tap()
+        XCTAssertTrue(waitGone(daily, timeout: 5), "Done didn't close the sheet. \(describe(app))")
+        let deadline = Date().addingTimeInterval(5)
+        while !name.label.hasPrefix("Daily Edition") && Date() < deadline {
+            usleep(250_000)
+        }
+        XCTAssertTrue(name.label.hasPrefix("Daily Edition"), "The masthead says \(name.label). \(describe(app))")
+        snap("19-daily-edition")
+    }
+
+    /// Taps a button once accessibility says it can be hit (up to 5 seconds), at its middle: one run found the
+    /// feedback button, drawn over everything, "not hittable" for a moment while the edition settled.
+    private func tapWhenReady(_ element: XCUIElement) {
+        let deadline = Date().addingTimeInterval(5)
+        while !element.isHittable && Date() < deadline {
+            usleep(250_000)
+        }
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
+    /// Taps the part of a side card that shows past the card in the middle (it covers most of it).
+    private func tapEdge(of card: XCUIElement, in app: XCUIApplication, right: Bool) {
+        let x: CGFloat = right ? app.frame.width - 22 : 22
+        let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+        origin.withOffset(CGVector(dx: x, dy: card.frame.midY)).tap()
+    }
+
+    private func waitGone(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if !element.exists { return true }
+            usleep(250_000)
+        } while Date() < deadline
+        return !element.exists
+    }
+
+    /// A drag between two points of the screen (as fractions of it).
+    private func drag(_ app: XCUIApplication, from: CGVector, to: CGVector) {
+        let start = app.coordinate(withNormalizedOffset: from)
+        let end = app.coordinate(withNormalizedOffset: to)
+        start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
+    /// Drags across the photo (above the card) to the next page until `target` is on screen. If a slow
+    /// simulator misses the swipe (`current` is still on screen), it tries again; it never swipes past `target`.
+    private func swipeLeft(_ app: XCUIApplication, until target: XCUIElement, leaving current: XCUIElement? = nil,
+                           attempts: Int = 3) -> Bool {
+        for _ in 0..<attempts {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.32))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.32))
+            start.press(forDuration: 0.05, thenDragTo: end)
+            if waitOnScreen(target, in: app, timeout: 4) {
+                return true
+            }
+            if let current, !onScreen(current, in: app) {
+                return false
+            }
+        }
+        return onScreen(target, in: app)
+    }
+
+    /// On screen: the element's frame lies within the app's. (`isHittable` isn't used: on some simulators it's
+    /// false for visible titles.)
+    private func onScreen(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard element.exists else { return false }
+        let frame = element.frame, screen = app.frame
+        return !frame.isEmpty && frame.minX >= screen.minX - 2 && frame.maxX <= screen.maxX + 2
+    }
+
+    /// Up or down the screen: some of the element is between its top and bottom.
+    private func inView(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard element.exists else { return false }
+        let frame = element.frame
+        return !frame.isEmpty && frame.minY < app.frame.maxY && frame.maxY > app.frame.minY
+    }
+
+    private func waitOnScreen(_ element: XCUIElement, in app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if onScreen(element, in: app) { return true }
+            usleep(250_000)
+        } while Date() < deadline
+        return false
+    }
+
+    /// Taps the middle of an element by position, which works whether or not the simulator calls it hittable.
+    private func tapCenter(_ element: XCUIElement) {
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
+    /// What's on screen, for a failure message: the story titles with where they are, and any alerts.
+    private func describe(_ app: XCUIApplication) -> String {
+        // The motion's state (debug builds), read before and after the rest, which takes a moment.
+        let state = app.staticTexts["motion-state"]
+        let before = state.exists ? state.label : "unknown"
+        let titles = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'story-title-'"))
+            .allElementsBoundByIndex
+            .map { "\($0.identifier) at x \(Int($0.frame.minX))" }
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.allElementsBoundByIndex
+            .map(\.label)
+        let texts = app.staticTexts.allElementsBoundByIndex.prefix(12).map { "“\($0.label)”" }
+        let buttons = app.buttons.allElementsBoundByIndex
+            .map { "\($0.label) at (\(Int($0.frame.minX)), \(Int($0.frame.minY)))" }
+        return "Screen \(Int(app.frame.width))×\(Int(app.frame.height)). Titles: \(titles.joined(separator: ", ")). "
+            + "Buttons: \(buttons.joined(separator: ", ")). Text: \(texts.joined(separator: " ")). "
+            + "App alerts: \(app.alerts.count). System alerts: \(system.joined(separator: " | ")). "
+            + "Motion: \(before); then \(state.exists ? state.label : "unknown")."
+    }
+
+    private func snap(_ name: String) {
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"], !dir.isEmpty {
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try? shot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        }
+    }
+}

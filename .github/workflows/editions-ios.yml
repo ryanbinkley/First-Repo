@@ -1,0 +1,382 @@
+name: ADN Editions (iOS)
+
+# The ADN Editions iPhone app in editions/, built the way Deets is: no Mac needed. Every push that touches it
+# tests the core logic on Linux, then builds the app and runs its UI test on a Mac simulator (this repository
+# is public, so GitHub's Mac minutes are free). A commit whose message includes [testflight] also signs the
+# app and uploads it to TestFlight, once the Apple secrets are set (editions/docs/APPLE_SETUP.md).
+on:
+  push:
+    paths:
+      - "editions/**"
+      - ".github/workflows/editions-ios.yml"
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: Upload to TestFlight
+        type: boolean
+        default: false
+
+concurrency:
+  # A newer push replaces a build in progress, but never cuts off a TestFlight upload: those runs (a
+  # [testflight] commit, or a manual run with "Upload to TestFlight") have a group of their own.
+  group: editions-ios-${{ github.ref }}-${{ (contains(github.event.head_commit.message, '[testflight]') || inputs.testflight) && 'testflight' || 'build' }}
+  cancel-in-progress: ${{ !contains(github.event.head_commit.message, '[testflight]') && !inputs.testflight }}
+
+defaults:
+  run:
+    working-directory: editions
+
+jobs:
+  core:
+    name: Core tests (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift test
+        shell: bash
+        run: |
+          set -o pipefail
+          swift test --package-path EditionsCore 2>&1 | tee "$RUNNER_TEMP/core.log" && exit 0
+          # Failures as annotations, so they show on the commit without opening the log.
+          grep -E "error:|failed" "$RUNNER_TEMP/core.log" | grep -v "^Test Suite" | awk '!seen[$0]++' | head -10 \
+            | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+          exit 1
+
+  ios:
+    name: Build and UI test (iOS simulator)
+    needs: core
+    # Intel Macs: in Dec. 2026 the Apple-chip (arm64) pool was often full and jobs were never picked up.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Xcode 16 for the simulator test
+        run: |
+          # On GitHub's Intel Macs, Xcode 26 with an iOS 26 simulator couldn't start UI tests ("Timed out waiting for
+          # AX loaded notification"); Xcode 16 with an iOS 18 simulator runs them. The newest Xcode still builds
+          # the app below, and TestFlight builds with it.
+          XCODE=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
+          if [ -z "$XCODE" ]; then
+            XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
+          fi
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Pick an iPhone simulator
+        id: sim
+        run: |
+          xcodebuild -version
+          # An iPhone on the iOS version this Xcode was made for, else the newest.
+          MAJOR=$(xcrun --sdk iphonesimulator --show-sdk-version | cut -d. -f1)
+          UDID=$(xcrun simctl list devices available -j | jq -r --arg m "$MAJOR" '
+            [.devices | to_entries | sort_by(.key) | reverse[] | select(.key | test("iOS-" + $m + "-"))
+             | .value[] | select(.name | test("^iPhone [0-9]+$"))][0].udid')
+          if [ -z "$UDID" ] || [ "$UDID" = "null" ]; then
+            UDID=$(xcrun simctl list devices available -j | jq -r '
+              [.devices | to_entries | sort_by(.key) | reverse[] | select(.key | test("iOS"))
+               | .value[] | select(.name | test("^iPhone [0-9]+$"))][0].udid')
+          fi
+          echo "Using simulator $UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          NAME=$(xcrun simctl list devices available -j | jq -r --arg u "$UDID" \
+            '.devices | to_entries[] | .key as $k | .value[] | select(.udid == $u) | "\(.name), \($k | sub(".*SimRuntime\\."; ""))"')
+          echo "::notice::Simulator: $NAME. $(xcodebuild -version | head -1)."
+          # Boot it and wait until it's fully up before testing: on a slow Mac a cold simulator can make the UI
+          # test runner time out ("Timed out waiting for AX loaded notification").
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          sleep 20
+      - name: Build and run the UI test
+        # A stalled compile (Dec. 5, 2026) otherwise uses the job's whole hour.
+        timeout-minutes: 40
+        env:
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/editions/screenshots
+        run: |
+          set -o pipefail
+          mkdir -p screenshots build
+          xcodebuild test \
+            -project Editions.xcodeproj -scheme Editions \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath build/Tests.xcresult \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/xcodebuild.log \
+            | grep --line-buffered -E "error:|warning: .*Editions|Test Case|TEST|BUILD|^SwiftCompile .*/Editions/|^ +t = " || true
+          if ! grep -q "TEST SUCCEEDED" build/xcodebuild.log; then
+            grep -E "error:|failed|Failing tests|Testing failed" build/xcodebuild.log | awk '!seen[$0]++' | head -10 \
+              | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+            exit 1
+          fi
+      - name: Build with the newest Xcode (as TestFlight does)
+        run: |
+          set -o pipefail
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
+          echo "Using $XCODE"
+          DEVELOPER_DIR="$XCODE/Contents/Developer" xcodebuild build \
+            -project Editions.xcodeproj -scheme Editions -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/newest \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/newest.log | grep -E "error:|BUILD" || true
+          if ! grep -q "BUILD SUCCEEDED" build/newest.log; then
+            grep -E "error:" build/newest.log | awk '!seen[$0]++' | head -10 \
+              | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::Newest Xcode: ${line:0:900}"; done
+            exit 1
+          fi
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editions-screenshots
+          path: editions/screenshots
+          if-no-files-found: ignore
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editions-xcodebuild-log
+          path: editions/build/*.log
+
+  testflight:
+    name: Upload to TestFlight
+    # Runs beside the simulator test rather than after it, so a slow or stuck simulator on GitHub's Macs doesn't
+    # hold up a build to the owner's own TestFlight. The app must still compile with the newest Xcode to upload,
+    # and a failing simulator test still marks the commit failed.
+    needs: core
+    if: contains(github.event.head_commit.message, '[testflight]') || inputs.testflight
+    # Intel Macs: in Dec. 2026 the Apple-chip (arm64) pool was often full and jobs were never picked up.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      # Optional: a key that can write to the private feedback repo; the Feedback button sends notes with it.
+      FEEDBACK_TOKEN: ${{ secrets.FEEDBACK_TOKEN }}
+    steps:
+      - name: Check the Apple secrets are set
+        id: secrets
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "::notice::Skipping TestFlight: add ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 and APPLE_TEAM_ID (see editions/docs/APPLE_SETUP.md)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+        working-directory: .
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+      - name: Check the App Store Connect key with Apple
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography
+          BUNDLE_ID=$(sed -n 's/^EDITIONS_BUNDLE_ID *= *//p' Config/Editions.xcconfig) "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          # Tidies the secrets (stray spaces, lost line breaks from copying on an iPad), checks their
+          # shape, then asks Apple whether it accepts the key. Never prints the secret values.
+          import json, os, re, sys, time, unicodedata, urllib.error, urllib.request
+          import jwt
+
+          raw = os.environ["ASC_KEY_P8"]
+
+          def tidy(value):
+              # Drop spaces and invisible characters that can come along when copying on an iPad, and turn
+              # look-alike dashes (en dash, em dash, minus sign) into hyphens.
+              value = "".join(c for c in value if not c.isspace() and unicodedata.category(c) != "Cf")
+              return re.sub("[\u2010-\u2015\u2212]", "-", value)
+
+          def shape_problem(value, name):
+              # Where a UUID-shaped value goes wrong, without showing the value itself.
+              expected = "hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh"
+              shape = "".join("h" if c in "0123456789abcdefABCDEF" else "-" if c == "-" else "?" for c in value)
+              at = next((i for i, (a, b) in enumerate(zip(shape, expected)) if a != b), min(len(shape), len(expected)))
+              odd = sorted({unicodedata.name(c, f"U+{ord(c):04X}") for c in value
+                            if not c.isalnum() and c != "-"})
+              hint = f" It contains {', '.join(odd)}." if odd else ""
+              return (f"{name} should be 36 characters: 8, 4, 4, 4 and 12 letters a-f or digits, with dashes between; "
+                      f"it is {len(value)} characters and first differs at character {at + 1}.{hint} "
+                      "Copy it again with the Copy button next to Issuer ID in App Store Connect.")
+
+          kid = tidy(os.environ["ASC_KEY_ID"])
+          iss = tidy(os.environ["ASC_ISSUER_ID"])
+          team = tidy(os.environ["APPLE_TEAM_ID"])
+          # If the Issuer ID picked up a stray character (a quote, a period), use the ID inside it.
+          found = re.search(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", iss)
+          if found and found.group(0) != iss:
+              print(f"::add-mask::{found.group(0)}")
+              print(f"::notice::ASC_ISSUER_ID had {len(iss) - 36} extra character(s) around the ID; using the ID itself.")
+              iss = found.group(0)
+          for value in (kid, iss, team):
+              print(f"::add-mask::{value}")
+
+          problems = []
+          if "BEGIN" not in raw or "END" not in raw:
+              problems.append("ASC_KEY_P8 should include the -----BEGIN PRIVATE KEY----- and -----END PRIVATE KEY----- lines.")
+          if len(kid) != 10:
+              problems.append(f"ASC_KEY_ID should be 10 characters; it is {len(kid)}.")
+          if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", iss.lower()):
+              if len(iss) == 10:
+                  problems.append("ASC_ISSUER_ID is 10 characters: it may be swapped with ASC_KEY_ID.")
+              else:
+                  problems.append(shape_problem(iss, "ASC_ISSUER_ID"))
+          if len(team) != 10:
+              problems.append(f"APPLE_TEAM_ID should be 10 characters; it is {len(team)}.")
+
+          body = re.sub(r"-----(BEGIN|END)[A-Z ]*-----", "", raw)
+          body = re.sub(r"[^A-Za-z0-9+/=]", "", body)
+          pem = "-----BEGIN PRIVATE KEY-----\n" + "\n".join(body[i:i + 64] for i in range(0, len(body), 64)) + "\n-----END PRIVATE KEY-----\n"
+          try:
+              now = int(time.time())
+              token = jwt.encode({"iss": iss, "iat": now, "exp": now + 900, "aud": "appstoreconnect-v1"},
+                                 pem, algorithm="ES256", headers={"kid": kid, "typ": "JWT"})
+          except Exception as e:
+              problems.append(f"ASC_KEY_P8 couldn't be read as a private key ({type(e).__name__}). Copy the whole .p8 text again.")
+          if problems:
+              for p in problems:
+                  print(f"::error::{p}")
+              sys.exit(1)
+
+          key_path = os.path.join(os.environ["RUNNER_TEMP"], f"AuthKey_{kid}.p8")
+          with open(key_path, "w") as fh:
+              fh.write(pem)
+
+          req = urllib.request.Request("https://api.appstoreconnect.apple.com/v1/apps?fields[apps]=bundleId&limit=200",
+                                       headers={"Authorization": f"Bearer {token}"})
+          try:
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  ids = [a["attributes"]["bundleId"] for a in json.load(r)["data"]]
+          except urllib.error.HTTPError as e:
+              if e.code == 401:
+                  print("::error::Apple rejected the key (401). Check that ASC_KEY_ID and ASC_ISSUER_ID come from the same key "
+                        "under App Store Connect > Users and Access > Integrations > Team Keys (not Individual Keys), "
+                        "and that ASC_KEY_P8 is that key's text. A key made in the last few minutes can need a little longer.")
+              elif e.code == 403:
+                  print("::error::Apple accepted the key but it lacks permission (403). Give the key Admin access.")
+              else:
+                  print(f"::error::App Store Connect answered HTTP {e.code}.")
+              sys.exit(1)
+          print(f"Apple accepted the key. Apps on the account: {len(ids)}.")
+          # Use the bundle ID exactly as Apple has it, capitals included (the iPad may capitalize the first letter).
+          wanted = os.environ.get("BUNDLE_ID", "").strip()
+          match = [i for i in ids if i.lower() == wanted.lower()]
+          if not match:
+              found = ", ".join(ids) if ids else "none"
+              print(f"::error::No app with bundle ID {wanted} in App Store Connect yet (apps found: {found}). "
+                    "Create it under Apps > + > New App, choosing that bundle ID (editions/docs/APPLE_SETUP.md, step 3).")
+              sys.exit(1)
+          if match[0] != wanted:
+              print(f"::notice::Using the bundle ID as Apple has it: {match[0]} (Config/Editions.xcconfig says {wanted}).")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"CLEAN_KEY_ID={kid}\nCLEAN_ISSUER_ID={iss}\nCLEAN_TEAM_ID={team}\nKEY_PATH={key_path}\nBUNDLE_ID={match[0]}\n")
+          PY
+      - name: Get a distribution certificate and App Store profile from Apple
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          # Through the App Store Connect API, so no test device is needed (see scripts/apple_signing.py).
+          "$RUNNER_TEMP/venv/bin/python" scripts/apple_signing.py
+      - name: Install the signing certificate
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          # A temporary keychain holding the signing key, plus Apple's intermediate certificates.
+          KEYCHAIN="$RUNNER_TEMP/editions-signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 16)
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 7200 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$P12_PATH" -k "$KEYCHAIN" -P "$P12_PASSWORD" -f pkcs12 -T /usr/bin/codesign -T /usr/bin/security
+          for g in G3 G4 G5 G6; do
+            if curl -fsSL -o "$RUNNER_TEMP/wwdr-$g.cer" "https://www.apple.com/certificateauthority/AppleWWDRCA$g.cer"; then
+              security import "$RUNNER_TEMP/wwdr-$g.cer" -k "$KEYCHAIN" >/dev/null 2>&1 || true
+            fi
+          done
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$P12_PATH"
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+          security find-identity -v -p codesigning "$KEYCHAIN" | sed -E 's/\(([A-Z0-9]{10})\)/(team)/'
+      - name: Use the newest Xcode
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          # App Store Connect only accepts builds made with a recent iOS SDK, which comes inside Xcode.
+          echo "Installed: $(ls -d /Applications/Xcode_*.app | xargs -n1 basename | tr '\n' ' ')"
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          SDK=$(xcodebuild -showsdks | sed -n 's/.*-sdk iphoneos\([0-9.]*\).*/\1/p' | sort -V | tail -1)
+          echo "iOS SDK $SDK"
+          if [ "${SDK%%.*}" -lt 26 ] 2>/dev/null || [ -z "$SDK" ]; then
+            echo "::error::The newest Xcode on this runner has the iOS $SDK SDK; App Store Connect needs iOS 26 or later."
+            exit 1
+          fi
+      - name: Archive and upload
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen generate
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$CLEAN_KEY_ID" -authenticationKeyIssuerID "$CLEAN_ISSUER_ID")
+          BUILD_NUMBER=$(( 100 + ${{ github.run_number }} ))
+          # The Feedback button's upload key, in a settings file that's never committed (Config/Editions.xcconfig).
+          # Checked with GitHub first; never printed.
+          FEEDBACK_REPO="${{ github.repository_owner }}/editions-feedback"
+          TOKEN=$(printf %s "${FEEDBACK_TOKEN:-}" | tr -d '[:space:]')
+          if [ -n "$TOKEN" ]; then
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TOKEN" \
+              -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$FEEDBACK_REPO" || true)
+            if [ "$CODE" = "200" ]; then
+              printf 'FEEDBACK_TOKEN = %s\nFEEDBACK_REPO = %s\n' "$TOKEN" "$FEEDBACK_REPO" > Config/Secrets.xcconfig
+              echo "::notice::Feedback notes from build $BUILD_NUMBER go to the private feedback repo."
+            else
+              echo "::warning::The FEEDBACK_TOKEN secret can't reach the feedback repo (GitHub answered $CODE): this build keeps notes on the phone. The key may have expired, or not include that repo."
+            fi
+          else
+            echo "::notice::No FEEDBACK_TOKEN secret: build $BUILD_NUMBER keeps feedback notes on the phone (they can be shared from the sheet)."
+          fi
+          unset TOKEN
+          xcodebuild archive \
+            -project Editions.xcodeproj -scheme Editions -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Editions.xcarchive \
+            DEVELOPMENT_TEAM="$CLEAN_TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            EDITIONS_BUNDLE_ID="$BUNDLE_ID" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
+            EDITIONS_PROFILE="$PROFILE_NAME" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN" 2>&1 | tee build-archive.log | grep -E "error:|ARCHIVE" || true
+          if ! grep -q "ARCHIVE SUCCEEDED" build-archive.log; then
+            grep -E "error:" build-archive.log | awk '!seen[$0]++' | head -10 | sed -e 's/%/%25/g' \
+              | while IFS= read -r line; do echo "::error::Archive: ${line:0:900}"; done
+            exit 1
+          fi
+          cat > build/ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$CLEAN_TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict>
+              <key>$BUNDLE_ID</key><string>$PROFILE_NAME</string>
+            </dict>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath build/Editions.xcarchive \
+            -exportOptionsPlist build/ExportOptions.plist -exportPath build/export "${AUTH[@]}" 2>&1 | tee build-export.log | tail -20 || true
+          if ! grep -qE "EXPORT SUCCEEDED|Upload succeeded|Uploaded" build-export.log; then
+            grep -E "error:|Error" build-export.log | awk '!seen[$0]++' | head -10 | sed -e 's/%/%25/g' \
+              | while IFS= read -r line; do echo "::error::Upload: ${line:0:900}"; done
+            exit 1
+          fi
+          echo "::notice::Build $BUILD_NUMBER uploaded. It appears in TestFlight after Apple finishes processing (usually 5–30 minutes)."
+      - name: Remove the signing keychain
+        if: always() && env.KEYCHAIN != ''
+        run: security delete-keychain "$KEYCHAIN" || true
+        working-directory: .
+      - name: Remove the feedback key file
+        if: always()
+        run: rm -f Config/Secrets.xcconfig

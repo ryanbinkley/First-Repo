@@ -1,0 +1,267 @@
+import XCTest
+@testable import EditionsCore
+
+/// The owner's notes on builds 166–170 (Dec. 7, 2026): "Anyone who's named in the caption needs to be shown" (feedback
+/// #57, #66, #67, #70); keeping someone whole never pushes the subject off (#57), nor a bystander at a scene's
+/// side (#59, #60); people in a scene are all shown (#68); no one's face is cut off by the card (#69). Made-up
+/// names, captions and detections.
+final class CaptionFramingTests: XCTestCase {
+    typealias Face = Detections.Face
+    typealias Thing = Detections.Thing
+    typealias Named = PhotoAnalysis.Named
+
+    let phone = ScreenSize(width: 420, height: 912)
+
+    // MARK: - Reading the names
+
+    func testTheCaptionsNames() {
+        func names(_ caption: String) -> [Named] { PhotoAnalysis.captionNames(caption) }
+        XCTAssertEqual(names("Gov.-elect Pat Example greets supporters, including his mother, Sam Example, right, at the "
+                             + "airport on December 6, 2026."),
+                       [Named("Pat Example"), Named("Sam Example", place: "right")])
+        XCTAssertEqual(names("Pat Example is sworn in as governor by Alaska Supreme Court Justice Lee Sample. Example’s "
+                             + "partner Robin Doe is at right."),
+                       [Named("Pat Example"), Named("Lee Sample"), Named("Robin Doe", place: "right")])
+        // Titles, departments and "From left to right" aren't names.
+        XCTAssertEqual(names("From left to right, Commissioner of Corrections Pat Example, Commissioner of Family and "
+                             + "Community Services Lee Sample and acting Commissioner of Fish and Game Robin Doe talk at the "
+                             + "airport in Sitka.").map(\.name),
+                       ["Pat Example", "Lee Sample", "Robin Doe"])
+        XCTAssertEqual(names("A panel at the Made-Up Policy Symposium included, from left, Pat Example, an aide to U.S. "
+                             + "Sen. Lee Sample, Robin Doe and Sam Sample of the Example Youth Fellowship on March 30, 2023.")
+                        .map(\.name),
+                       ["Pat Example", "Lee Sample", "Robin Doe", "Sam Sample"])
+        XCTAssertEqual(names("Jane Doe (left) and John Roe talk in Juneau."),
+                       [Named("Jane Doe", place: "left"), Named("John Roe")])
+        // A team's possessive, a title before the name, the photographer: one person.
+        XCTAssertEqual(names("The Seawolves' Pat Example celebrates a goal at Example Arena in Anchorage on Friday, Dec. 4, "
+                             + "2026.").map(\.name), ["Pat Example"])
+        XCTAssertEqual(names("Senate Minority Leader Pat Example, D-N.Y., speaks to reporters.").map(\.name), ["Pat Example"])
+        XCTAssertEqual(names("This photo provided by Lee Sample shows Pat Example in 1969.").map(\.name), ["Pat Example"])
+        // No one: places, organizations and dates.
+        XCTAssertEqual(names("Dancers perform during the made-up ceremony."), [])
+        XCTAssertEqual(names("A plaque inside the Made-Up Museum at Fort Example honors the fallen."), [])
+        XCTAssertEqual(names("Rates have risen among Alaska Natives since the 1970s."), [])
+
+        XCTAssertEqual(PhotoAnalysis.captionOrder("From left to right, Pat Example and Lee Sample talk."), "left")
+        XCTAssertEqual(PhotoAnalysis.captionOrder("The panel included, from left, Pat Example and Lee Sample."), "left")
+        XCTAssertEqual(PhotoAnalysis.captionOrder("Shown from right: Pat Example and Lee Sample."), "right")
+        XCTAssertNil(PhotoAnalysis.captionOrder("Pat Example and Lee Sample talk."))
+    }
+
+    // MARK: - Everyone named is shown
+
+    /// The parts of the photo on the screen at every point of its drift.
+    private func onScreen(_ f: PhotoFrame, _ x0: Double, _ x1: Double, _ what: String) {
+        for d in [f.driftXMin, 0, f.driftXMax] {
+            XCTAssertGreaterThanOrEqual(f.x + d + x0 * f.width, -0.5, "\(what), drift \(d)")
+            XCTAssertLessThanOrEqual(f.x + d + x1 * f.width, phone.width + 0.5, "\(what), drift \(d)")
+        }
+    }
+
+    /// #57: the governor-elect, the main face, on the left; his mother, named in the caption, at right, her body
+    /// kept whole. The framing went to her and cut him out. Now both are on the screen, and he's the main person.
+    func testTheGovernorAndHisMotherAreBothShown() {
+        let him = Face(x: 0.35, y: 0.24, w: 0.08, h: 0.12, confidence: 0.82, sharpness: 800)
+        let mother = Face(x: 0.78, y: 0.22, w: 0.06, h: 0.09, confidence: 0.82, sharpness: 400)
+        let small = Face(x: 0.02, y: 0.2, w: 0.035, h: 0.05, confidence: 0.6, sharpness: 140)
+        let behind = Face(x: 0.88, y: 0.15, w: 0.044, h: 0.065, confidence: 0.6, sharpness: 95)
+        let bodies = [Thing(x: 0.7, y: 0.16, w: 0.24, h: 0.84), Thing(x: 0, y: 0.16, w: 0.72, h: 0.84)]
+        let caption = "Gov.-elect Pat Example greets supporters, including his mother, Sam Example, right, at the airport."
+        let photo = Photo(src: "demo:greeting", width: 4000, height: 2662, caption: caption)
+        let d = Detections(faces: [him, mother, small, behind], bodies: bodies)
+        let p = PhotoAnalysis.analyze(photo, d)
+        XCTAssertEqual(p.keepLabel, "the people the caption names")
+        XCTAssertEqual(p.mainX!, 0.39, accuracy: 1e-9, "he's still the main person")
+        XCTAssertTrue(p.why.contains { $0.hasPrefix("the caption names 2 people (Pat Example, Sam Example)") },
+                      p.why.joined(separator: " | "))
+        let f = Framing.frame(p, on: phone)
+        onScreen(f, 0.35, 0.43, "his face")
+        onScreen(f, 0.78, 0.84, "his mother's face")
+
+        // With no caption, keeping her whole still doesn't push him off the screen.
+        var plain = photo
+        plain.caption = ""
+        let q = PhotoAnalysis.analyze(plain, d)
+        XCTAssertEqual(q.keepLabel, "the person")
+        onScreen(Framing.frame(q, on: phone), 0.35, 0.43, "his face, with no caption")
+    }
+
+    /// #67: the governor sworn in, his partner "at right" in sharper focus. She isn't the caption's subject: he
+    /// is the main person, and both are shown.
+    func testThePersonAtRightIsntTheSubject() {
+        let him = Face(x: 0.43, y: 0.4, w: 0.08, h: 0.12, confidence: 0.83, sharpness: 450)
+        let partner = Face(x: 0.72, y: 0.29, w: 0.082, h: 0.123, confidence: 0.81, sharpness: 680)
+        let bodies = [Thing(x: 0.003, y: 0.005, w: 0.27, h: 0.99), Thing(x: 0.68, y: 0.26, w: 0.236, h: 0.73)]
+        let caption = "Pat Example is sworn in as governor by Justice Lee Sample. Example’s partner Robin Doe is at right."
+        let p = PhotoAnalysis.analyze(Photo(src: "demo:oath", width: 4000, height: 2666, caption: caption),
+                                      Detections(faces: [him, partner], bodies: bodies))
+        XCTAssertEqual(p.mainX!, 0.47, accuracy: 1e-9)
+        XCTAssertTrue(p.why.contains { $0.hasPrefix("the caption puts another person it names at right") },
+                      p.why.joined(separator: " | "))
+        let f = Framing.frame(p, on: phone)
+        onScreen(f, 0.43, 0.51, "his face")
+        onScreen(f, 0.72, 0.802, "her face")
+        XCTAssertLessThan(f.scale, 0.3, "zoomed out from the story's 75% to show them both")
+    }
+
+    /// #70: a panel "from left"; the first-named, on the left, a little blurred next to the sharpest face. She's
+    /// the main person, and all three are shown.
+    func testAPanelFromLeftShowsTheFirstNamed() {
+        let left = Face(x: 0.15, y: 0.14, w: 0.12, h: 0.18, confidence: 0.85, sharpness: 280)
+        let middle = Face(x: 0.38, y: 0.17, w: 0.115, h: 0.17, confidence: 0.82, sharpness: 1130)
+        let right = Face(x: 0.62, y: 0.12, w: 0.107, h: 0.16, confidence: 0.78, sharpness: 170)
+        let bodies = [Thing(x: -0.003, y: 0.067, w: 0.373, h: 0.746), Thing(x: 0.417, y: 0.008, w: 0.42, h: 0.9),
+                      Thing(x: 0.296, y: 0.102, w: 0.308, h: 0.72)]
+        let caption = "A panel included, from left, Pat Example, an aide to U.S. Sen. Lee Sample, Robin Doe and Sam Sample "
+            + "of a made-up fellowship, on March 30, 2023."
+        let photo = Photo(src: "demo:panel", width: 4000, height: 2666, caption: caption)
+        let d = Detections(faces: [left, middle, right], bodies: bodies)
+        let p = PhotoAnalysis.analyze(photo, d)
+        XCTAssertFalse(p.solo)
+        XCTAssertEqual(p.mainX!, 0.21, accuracy: 1e-9)
+        XCTAssertTrue(p.why.contains { $0.hasPrefix("the caption names its people from the left") }, p.why.joined(separator: " | "))
+        let f = Framing.frame(p, on: phone)
+        onScreen(f, 0.15, 0.27, "the first-named")
+        onScreen(f, 0.38, 0.495, "the middle face")
+        onScreen(f, 0.62, 0.727, "the right face")
+        // Before, the blurred faces were left out, and the first-named was cut.
+        var plain = photo
+        plain.caption = ""
+        let before = Framing.frame(PhotoAnalysis.analyze(plain, d), on: phone)
+        XCTAssertLessThan(before.x + 0.15 * before.width, 0, "the first-named was cut")
+    }
+
+    // MARK: - Scenes
+
+    /// A made-up eye map, `n` by `n`: a soft spot at each (x, y) of the given width, height and strength.
+    private func eyeMap(_ spots: [(x: Double, y: Double, w: Double, h: Double, v: Double)], n: Int = 34) -> [Double] {
+        var map = [Double](repeating: 0, count: n * n)
+        for r in 0..<n {
+            for c in 0..<n {
+                let x: Double = (Double(c) + 0.5) / Double(n), y: Double = (Double(r) + 0.5) / Double(n)
+                for s in spots {
+                    let dx: Double = (x - s.x) / s.w, dy: Double = (y - s.y) / s.h
+                    map[r * n + c] += s.v * exp(-(dx * dx + dy * dy))
+                }
+            }
+        }
+        return map
+    }
+
+    /// #59 and #60: a crowd greeting someone, where the eye goes in the middle and right; a bystander at the left
+    /// edge, outside it. The bystander isn't kept whole (that pulled the framing off the crowd); the people in
+    /// focus and where the eye goes are all shown, zoomed out.
+    func testABystanderDoesntPullTheSceneAndThePeopleAreShown() {
+        let map = eyeMap([(0.5, 0.4, 0.12, 0.12, 0.8), (0.75, 0.5, 0.1, 0.1, 0.6), (0.35, 0.25, 0.08, 0.08, 0.5)])
+        let faces = [Face(x: 0.515, y: 0.376, w: 0.067, h: 0.1, confidence: 0.78, sharpness: 570),
+                     Face(x: 0.749, y: 0.6, w: 0.086, h: 0.13, confidence: 0.74, sharpness: 690),
+                     Face(x: 0.753, y: 0.4, w: 0.071, h: 0.106, confidence: 0.73, sharpness: 600),
+                     Face(x: 0.312, y: 0.156, w: 0.082, h: 0.123, confidence: 0.72, sharpness: 550),
+                     Face(x: 0.073, y: 0.285, w: 0.039, h: 0.059, confidence: 0.63, sharpness: 105),
+                     Face(x: 0.358, y: 0.26, w: 0.046, h: 0.069, confidence: 0.61, sharpness: 137)]
+        let bystander = Thing(x: 0.038, y: 0.252, w: 0.147, h: 0.565)
+        let photo = Photo(src: "demo:greeted", width: 4000, height: 2667, caption: "Pat Example is greeted in a made-up village.")
+        let p = PhotoAnalysis.analyze(photo, Detections(faces: faces, saliency: map, columns: 34, rows: 34,
+                                                        bodies: [bystander, Thing(x: 0.119, y: 0.12, w: 0.058, h: 0.234)]))
+        XCTAssertEqual(p.kind, .scene)
+        XCTAssertTrue(p.why.contains { $0.contains("a bystander, not kept whole") }, p.why.joined(separator: " | "))
+        XCTAssertEqual(p.keepLabel, "the people in the scene")
+        let f = Framing.frame(p, on: phone)
+        // Everyone in focus; not the bystander's small face.
+        for face in [faces[0], faces[1], faces[2], faces[3], faces[5]] {
+            onScreen(f, face.x, face.x + face.w, "a face at x \(face.x)")
+        }
+        let cover: Double = max(phone.width / 4000, phone.height / 2667)
+        XCTAssertLessThan(f.scale / cover, 0.5, "zoomed out (the owner's framing: 39%)")
+    }
+
+    /// #68: dancers, six faces of much the same size, a crowd framed as a scene. They're the subject, not an
+    /// object that stands out among them, and all of them are shown.
+    func testDancersAreAllShown() {
+        let xs: [Double] = [0.074, 0.172, 0.262, 0.469, 0.699, 0.712]
+        let faces: [Face] = xs.enumerated().map { i, x in
+            Face(x: x, y: 0.25 + Double(i % 2) * 0.05, w: 0.04 + Double(i % 3) * 0.005, h: 0.065, confidence: 0.7,
+                 sharpness: 250 + Double(i) * 20)
+        }
+        let map = eyeMap([(0.45, 0.35, 0.15, 0.15, 0.8)])
+        let drum = Thing(x: 0.39, y: 0.4, w: 0.14, h: 0.2, confidence: 0.8)
+        let p = PhotoAnalysis.analyze(Photo(src: "demo:dancers", width: 4000, height: 2666, caption: "Dancers perform."),
+                                      Detections(faces: faces, saliency: map, columns: 34, rows: 34, objects: [drum]))
+        XCTAssertEqual(p.kind, .scene)
+        XCTAssertEqual(p.keepLabel, "the people in the scene")
+        XCTAssertFalse(p.why.contains { $0.contains("an object stands out") }, p.why.joined(separator: " | "))
+        let f = Framing.frame(p, on: phone)
+        for face in faces { onScreen(f, face.x, face.x + face.w, "a dancer at x \(face.x)") }
+    }
+
+    /// #54 (the owner liked it): a player celebrating, the only face a fan's, badly blurred. Not people in a
+    /// scene: framed as before, from above the window to below the card.
+    func testASceneWithOneBlurredFaceIsFramedAsBefore() {
+        let map = eyeMap([(0.58, 0.45, 0.12, 0.15, 0.8)])
+        let fan = Face(x: 0.3, y: 0.3, w: 0.03, h: 0.045, sharpness: 40)
+        let p = PhotoAnalysis.analyze(Photo(src: "demo:goal", width: 5871, height: 3914, caption: "Pat Example celebrates a goal."),
+                                      Detections(faces: [fan], saliency: map, columns: 34, rows: 34))
+        XCTAssertEqual(p.keep, [])
+        let f = Framing.frame(p, on: phone)
+        let story = FrameLayout.story(phone)
+        let span: Double = (story.cardTop + story.cardHeight / 2 + 45) - (story.windowTop - 20)
+        XCTAssertEqual(f.scale, span / 3914, accuracy: 1e-9)
+    }
+
+    // MARK: - Charts
+
+    /// #63: a chart whose caption doesn't say it's one; the text finder found only three bits of lettering, the
+    /// text reader the labels along its axis and its key. Shown whole.
+    func testAChartsAxisLabelsMakeItAChart() {
+        let found = [Thing(x: 0.02, y: 0.31, w: 0.05, h: 0.05), Thing(x: 0.04, y: 0.59, w: 0.03, h: 0.03),
+                     Thing(x: 0.5, y: 0.92, w: 0.07, h: 0.03)]
+        let years: [Thing] = (0..<5).map { Thing(x: 0.13 + Double($0) * 0.18, y: 0.91, w: 0.08, h: 0.04) }
+        let key = [Thing(x: 0.71, y: 0.74, w: 0.13, h: 0.04), Thing(x: 0.87, y: 0.74, w: 0.11, h: 0.04)]
+        let title = Thing(x: 0.03, y: 0.04, w: 0.03, h: 0.05)
+        let caption = "Rates of made-up diagnoses have risen since the 1970s."
+        let p = PhotoAnalysis.analyze(Photo(src: "demo:chart", width: 797, height: 330, caption: caption),
+                                      Detections(text: found, lines: years + key + [title]))
+        XCTAssertTrue(p.whole, p.why.joined(separator: " | "))
+        // The text finder's three bits alone don't make a chart.
+        XCTAssertFalse(PhotoAnalysis.analyze(Photo(src: "demo:chart", width: 797, height: 330, caption: caption),
+                                             Detections(text: found)).whole)
+    }
+
+    // MARK: - Faces above the card
+
+    /// #69: a close-up, a big face low in a tall photo. With room above her head, her chin went under the
+    /// edition's card. Now the photo is a little smaller: her head and chin fit above the card, with room.
+    func testNoChinUnderTheCard() throws {
+        let face = Face(x: 0.2, y: 0.18, w: 0.6, h: 0.47, sharpness: 1000)
+        let body = Thing(x: 0.02, y: 0.02, w: 0.96, h: 0.98)
+        let p = PhotoAnalysis.analyze(Photo(src: "demo:portrait", width: 1300, height: 1600,
+                                            caption: "Pat Example was appointed on Monday."),
+                                      Detections(faces: [face], bodies: [body]))
+        XCTAssertEqual(try XCTUnwrap(p.chin), 0.65, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(p.headTop), 0.02, accuracy: 1e-9)
+        let edition = FrameLayout.edition(phone)
+        let line: Double = Framing.headroom * phone.height
+        let f = Framing.frame(p, on: phone)
+        XCTAssertLessThanOrEqual(f.y + 0.65 * f.height, edition.cardTop - 14 + 0.5, "her chin is above the card")
+        XCTAssertGreaterThanOrEqual(f.y + 0.02 * f.height, line - 0.5, "with room above her head")
+        let open = Framing.storyOpening(phone)
+        XCTAssertLessThanOrEqual(f.storyY + 0.65 * f.height, open.bottom, "in the story, above the caption")
+        let why = Framing.reasons(p, on: phone)
+        XCTAssertTrue(why.contains { $0.hasPrefix("smaller, so the whole of their faces fits above the card") },
+                      why.joined(separator: " | "))
+        // Before, her chin was under the card.
+        var before = p
+        before.chin = nil
+        let b = Framing.frame(before, on: phone)
+        XCTAssertGreaterThan(b.y + 0.65 * b.height, edition.cardTop)
+    }
+
+    /// Notes from before the chin was kept still read.
+    func testPhotosFromBeforeTheChinStillRead() throws {
+        let p = try JSONDecoder().decode(Photo.self, from: Data(#"{"src":"demo:1","headTop":0.1}"#.utf8))
+        XCTAssertNil(p.chin)
+        let round = try JSONDecoder().decode(Photo.self, from: JSONEncoder().encode(Photo(src: "demo:2", chin: 0.6)))
+        XCTAssertEqual(round.chin, 0.6)
+    }
+}

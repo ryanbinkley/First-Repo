@@ -1,0 +1,553 @@
+import EditionsCore
+import SwiftUI
+
+/// The story's scrolling column: room above the first card (the lead, where the story folds back into its
+/// edition card), the story card (heading and opening paragraphs), the text in passages with gaps for the
+/// photos and their captions, the author card, The Rabbit Hole half a screen further on, and a
+/// screen and a bit after it to read on into the next story. Each card reports where it is in the column, for
+/// the photo behind, the reading progress and The Rabbit Hole's landing and fold.
+///
+/// It only changes with the story: what moves as it scrolls (the first card hiding, The Rabbit Hole folding)
+/// is in small views of its own.
+struct StoryColumn: View, Equatable {
+    @Environment(EditionMotion.self) private var motion
+    let story: Story
+    let screen: ScreenSize
+    let leadSpace: Double
+
+    static let space = "story-column"
+
+    static func == (a: StoryColumn, b: StoryColumn) -> Bool {
+        a.story.id == b.story.id && a.screen == b.screen && a.leadSpace == b.leadSpace
+    }
+
+    var body: some View {
+        let geometry = StoryGeometry(screen: screen)
+        let passages = Self.passages(story)
+        VStack(spacing: 0) {
+            Color.clear.frame(height: leadSpace)
+            ForEach(passages.indices, id: \.self) { k in
+                Group {
+                    if k == 0 {
+                        FirstCard(story: story, paragraphs: passages[0])
+                    } else {
+                        StoryCard(story: nil, paragraphs: passages[k])
+                    }
+                }
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .named(StoryColumn.space))
+                } action: { frame in
+                    motion.report(.card(k), frame)
+                }
+                .zIndex(1)
+                if k < passages.count - 1 {
+                    // Each photo has its gap: the lead photo's comes after the opening, so it shows again
+                    // there, whole. Not a stock abstract (the owner, Dec. 5, 2026, feedback #15): the text
+                    // goes straight on.
+                    let photo: Photo? = story.imgs.indices.contains(k) ? story.imgs[k] : nil
+                    if let photo, PhotoLab.shared.photoNow(photo).abstract {
+                        Color.clear.frame(height: 16)
+                    } else {
+                        PhotoGap(index: k, photo: photo, screen: screen, height: geometry.gapTotal)
+                    }
+                }
+            }
+            StoryAuthor(story: story)
+            Color.clear.frame(height: geometry.endGap)
+            RabbitHoleSlot(story: story, screen: screen)
+            Color.clear.frame(height: screen.height + 40)
+        }
+        .padding(.horizontal, Theme.sideMargin)
+        .coordinateSpace(.named(StoryColumn.space))
+    }
+
+    /// The story's paragraphs split at its photo breaks.
+    static func passages(_ story: Story) -> [[[Run]]] {
+        var out: [[[Run]]] = []
+        var start = 0
+        for b in story.breaks where b > start && b < story.paras.count {
+            out.append(Array(story.paras[start..<b]))
+            start = b
+        }
+        out.append(Array(story.paras[min(start, story.paras.count)...]))
+        return out.filter { !$0.isEmpty }
+    }
+}
+
+/// The story's first card, hidden while the reader is in the lead above it, where it's drawn as the card
+/// stretching between the edition and the story.
+struct FirstCard: View {
+    @Environment(EditionMotion.self) private var motion
+    let story: Story
+    let paragraphs: [[Run]]
+
+    var body: some View {
+        StoryCard(story: story, paragraphs: paragraphs)
+            .opacity(motion.hideHead ? 0 : 1)
+    }
+}
+
+/// A card of the story's text. The first also carries the heading, as one piece (the mockup's story card):
+/// section, headline, summary, then between rules the byline and reading time with Save and Clip.
+struct StoryCard: View, Equatable {
+    let story: Story?
+    let paragraphs: [[Run]]
+
+    static func == (a: StoryCard, b: StoryCard) -> Bool {
+        a.story?.id == b.story?.id && a.paragraphs == b.paragraphs
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let story {
+                StoryHeading(story: story)
+                    .padding(.bottom, 20)
+            }
+            Passage(paragraphs: paragraphs)
+        }
+        .paperCard()
+    }
+}
+
+private struct StoryHeading: View {
+    let story: Story
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Kicker(text: story.kicker)
+            StyledLabel(text: story.title, style: .headline, color: Theme.black, identifier: "story-heading",
+                        isHeader: true)
+                .padding(.top, 10)
+            if !story.dek.isEmpty {
+                Text(story.dek)
+                    .textStyle(.dek, color: Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 12)
+            }
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !byline.isEmpty {
+                        Text(byline)
+                            .textStyle(.byline, color: Theme.gray)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    // When it was published, as on its edition card (the owner, Dec. 7, 2026, feedback #51).
+                    if let published = story.publishedLine() {
+                        Text(published)
+                            .textStyle(.byline, color: Theme.gray)
+                            .accessibilityIdentifier("story-heading-published")
+                    }
+                    Text(meta)
+                        .textStyle(.byline, color: Theme.gray)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                StoryPills(story: story)
+            }
+            .padding(.vertical, 10)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.rule).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.rule).frame(height: 1) }
+            .padding(.top, 16)
+        }
+    }
+
+    /// "By Pat Example", as adn.com writes it; a byline that is only the paper stays as it is.
+    private var byline: String {
+        let by = story.byline
+        if by.isEmpty || by == "Anchorage Daily News" || by.lowercased().hasPrefix("by ") { return by }
+        return "By " + by
+    }
+
+    private var meta: String { readingMeta(story) }
+}
+
+/// Save and Clip on the story's heading: round pills, as in the mockup, each with its word beside its icon (the
+/// owner, Dec. 6, 2026, feedback #45: the paperclip alone didn't say what it does).
+private struct StoryPills: View {
+    @Environment(EditionStore.self) private var store
+    let story: Story
+
+    var body: some View {
+        let saved = store.isSaved(story), clipped = store.isClipped(story)
+        HStack(spacing: 6) {
+            Button { store.toggleSave(story) } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: saved ? "bookmark.fill" : "bookmark")
+                    Text(saved ? "Saved" : "Save")
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 40)
+            }
+            .buttonStyle(PillStyle(fill: saved ? Theme.savedFill : .white,
+                                   border: saved ? Theme.savedBorder : Theme.buttonBorder,
+                                   ink: saved ? Theme.savedInk : Theme.buttonInk))
+            .accessibilityLabel(saved ? "Saved. Take it out of your Saved Edition" : "Save to your Saved Edition")
+            Button { store.toggleClip(story) } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "paperclip")
+                    Text(clipped ? "Clipped" : "Clip")
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 40)
+            }
+            .buttonStyle(PillStyle(fill: clipped ? Theme.clipFill : .white,
+                                   border: clipped ? Theme.clipInk : Theme.buttonBorder,
+                                   ink: clipped ? Theme.clipInk : Theme.buttonInk))
+            .accessibilityLabel(clipped ? "Clipped. Take it out of your Clippings Edition" : "Clip to your Clippings Edition")
+        }
+        .fixedSize()
+    }
+}
+
+private struct PillStyle: ButtonStyle {
+    let fill: Color
+    let border: Color
+    let ink: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(TextStyle.label.font)
+            .foregroundStyle(ink)
+            .background(fill, in: Capsule())
+            .overlay(Capsule().strokeBorder(border, lineWidth: 1))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+/// Story text in adn.com's styles: paragraphs in Lato 20/32, subheads in PT Serif bold 28/36.4, 24 points
+/// after each, links in adn.com's link color, underlined.
+private struct Passage: View {
+    let paragraphs: [[Run]]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.paragraphGap) {
+            ForEach(paragraphs.indices, id: \.self) { k in
+                let runs = paragraphs[k]
+                if runs.first?.subhead == true {
+                    StyledLabel(text: runs.map(\.text).joined(), style: .subhead, color: Theme.black, isHeader: true)
+                } else {
+                    Text(Self.attributed(runs, style: .body))
+                        .lineSpacing(TextStyle.body.lineSpacing)
+                        .foregroundStyle(Theme.black)
+                        // The space a browser puts above the first line and below the last (half the
+                        // leading), so paragraphs sit 24 points apart as on adn.com.
+                        .padding(.vertical, TextStyle.body.lineSpacing / 2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .tint(Theme.link)
+    }
+
+    /// The runs in the style's fonts: bold and italic runs in Lato's bold and italic faces, links underlined.
+    static func attributed(_ runs: [Run], style: TextStyle) -> AttributedString {
+        var out = AttributedString()
+        for run in runs {
+            var piece = AttributedString(run.text)
+            piece.font = style.variant(bold: run.bold, italic: run.italic).font
+            if !run.link.isEmpty, let url = URL(string: run.link) {
+                piece.link = url
+                piece.foregroundColor = Theme.link
+                piece.underlineStyle = Text.LineStyle.single
+            }
+            out += piece
+        }
+        return out
+    }
+}
+
+/// A photo's gap: the photo shows on its own, its caption on a dark glass card. The caption rises with the card
+/// above, `Motion.captionFollow` points behind it, then stops with its bottom `Motion.captionStopAbove` points
+/// above the bottom of the screen. It starts to fade as the next card's top comes within `fadeFrom` points of
+/// it, and is gone once that card covers two-thirds of it (rounds 20 and 27). The story scrolls on while the
+/// caption holds (feedback #33, #34); a tap on the photo opens gallery mode (the owner, Dec. 5, 2026).
+private struct PhotoGap: View {
+    @Environment(EditionMotion.self) private var motion
+    let index: Int
+    let photo: Photo?
+    let screen: ScreenSize
+    let height: Double
+    @State private var top: Double = 10_000
+    @State private var captionHeight: Double = 80
+
+    static let fadeFrom: Double = Motion.captionFadeFrom
+
+    var body: some View {
+        let offset = captionOffset
+        let opacity = captionOpacity(offset: offset)
+        Color.clear
+            .frame(height: height)
+            .onGeometryChange(for: Double.self) { proxy in
+                Double(proxy.frame(in: .global).minY)
+            } action: { y in
+                top = y
+            }
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .named(StoryColumn.space))
+            } action: { frame in
+                motion.report(.gap(index), frame)
+            }
+            .overlay(alignment: .top) {
+                if let photo, !photo.captionLine.isEmpty {
+                    CaptionCard(text: photo.captionLine)
+                        .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { h in
+                            captionHeight = h
+                            motion.reportCaption(index, height: h)
+                        }
+                        .offset(y: offset)
+                        .opacity(opacity)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                motion.openGallery(index, wholeWidth: true)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityAction(named: "Open the photo") {
+                motion.openGallery(index, wholeWidth: true)
+            }
+    }
+
+    /// Where the caption sits, from the top of the gap: `captionFollow` behind the card above, or stopped.
+    private var captionOffset: Double {
+        let stopped: Double = screen.height - Motion.captionStopAbove - captionHeight - top
+        return max(Motion.captionFollow, stopped)
+    }
+
+    /// 1 until the next card's top comes within `fadeFrom` of the caption's bottom, 0 once it covers two-thirds.
+    private func captionOpacity(offset: Double) -> Double {
+        let nextTop: Double = top + height
+        let bottom: Double = top + offset + captionHeight
+        let d: Double = nextTop - bottom
+        let gone: Double = captionHeight * -2 / 3
+        let t: Double = (d - gone) / (Self.fadeFrom - gone)
+        return min(1, max(0, t))
+    }
+}
+
+extension Photo {
+    /// The caption with its credit in parentheses, as adn.com runs it.
+    var captionLine: String {
+        let cap = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        let by = credit.trimmingCharacters(in: .whitespacesAndNewlines)
+        if by.isEmpty { return cap }
+        if cap.isEmpty { return by }
+        return "\(cap) (\(by))"
+    }
+}
+
+/// A caption on dark glass (the owner's choice, round 12), in adn.com's caption type.
+struct CaptionCard: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .textStyle(.caption, color: Theme.captionInk)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(EdgeInsets(top: 14, leading: 17, bottom: 15, trailing: 17))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: Theme.captionRadius, style: .continuous)
+                shape.fill(.ultraThinMaterial)
+                    .overlay { shape.fill(Color(hex: 0x101010).opacity(0.58)) }
+                    .overlay { shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 1) }
+                    .shadow(color: .black.opacity(0.3), radius: 14, y: 10)
+            }
+            .environment(\.colorScheme, .dark)
+            .accessibilityLabel("Photo: \(text)")
+    }
+}
+
+/// The story's author card, with the bios and headshots the phone has learned from adn.com (`Authors`): a writer
+/// it doesn't know yet is looked up as the story opens, and the card fills in when the page has been read, well
+/// before the reader gets to it. A view of its own, so only the card changes then, not the whole column.
+private struct StoryAuthor: View {
+    let story: Story
+
+    var body: some View {
+        Group {
+            if let card = Authors.shared.card(for: story), !card.people.isEmpty {
+                AuthorCardView(card: card)
+                    .padding(.top, 16)
+                    .zIndex(1)
+            }
+        }
+        .task(id: story.id) { Authors.shared.learn(story) }
+    }
+}
+
+/// Who wrote the story, after its last card: adn.com's author block (the name in PT Serif bold in its link
+/// color, the bio in PT Serif), with a staff writer's headshot in a circle beside their name, as in the mockup.
+private struct AuthorCardView: View {
+    @Environment(\.openURL) private var openURL
+    let card: AuthorCard
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Kicker(text: card.label)
+            ForEach(card.people.indices, id: \.self) { k in
+                let person = card.people[k]
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 12) {
+                        if let img = URL(string: person.img), !person.img.isEmpty {
+                            Headshot(url: img)
+                        }
+                        Text(person.name)
+                            .textStyle(.authorName, color: Theme.link)
+                    }
+                    .padding(.bottom, person.img.isEmpty ? 0 : 4)
+                    if !person.bio.isEmpty {
+                        Text(person.bio)
+                            .textStyle(.authorBio, color: Theme.black)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if !person.org.isEmpty {
+                        Text(person.org)
+                            .textStyle(.authorBio, color: Theme.gray)
+                    }
+                    if let page = URL(string: person.page), !person.page.isEmpty {
+                        Button("More by \(person.name) →") { openURL(page) }
+                            .font(TextStyle.button.font)
+                            .foregroundStyle(Theme.link)
+                            .buttonStyle(.plain)
+                            .padding(.top, 4)
+                    }
+                }
+                .padding(.top, k == 0 ? 12 : 16)
+                .overlay(alignment: .top) {
+                    if k > 0 { Rectangle().fill(Theme.rule).frame(height: 1).offset(y: -8) }
+                }
+            }
+        }
+        .paperCard(padding: EdgeInsets(top: 20, leading: 22, bottom: 22, trailing: 22))
+    }
+}
+
+/// A writer's headshot: a 52-point circle, light grey until the picture arrives.
+private struct Headshot: View {
+    let url: URL
+    @State private var image: UIImage?
+
+    init(url: URL) {
+        self.url = url
+        _image = State(initialValue: PhotoMemory.image(url))
+    }
+
+    var body: some View {
+        ZStack {
+            Theme.rule
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .transition(.opacity)
+            }
+        }
+        .frame(width: 52, height: 52)
+        .clipShape(Circle())
+        .animation(.easeOut(duration: 0.25), value: image != nil)
+        .accessibilityHidden(true)
+        .task(id: url) {
+            guard image == nil else { return }
+            image = await ImageLoader.shared.image(url)
+        }
+    }
+}
+
+/// The Rabbit Hole: stories to read next, set as adn.com sets its lists (a PT Serif bold heading, stories in
+/// PT Serif). One the app has opens in place of this story; others open on adn.com. Without `open` it's a
+/// picture of itself (the copies The Rabbit Hole folds). The heading is a Text, not a StyledLabel, so the
+/// copies drawn in the fold (3D effects and UIKit views don't mix well) are exactly the same.
+struct RabbitHoleFace: View {
+    @Environment(EditionStore.self) private var store
+    @Environment(\.openURL) private var openURL
+    let related: Related
+    var open: ((Story) -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("The Rabbit Hole")
+                .font(TextStyle.listHeading.font)
+                .foregroundStyle(Theme.black)
+                .accessibilityAddTraits(.isHeader)
+            Text(subhead)
+                .textStyle(.byline, color: Theme.gray)
+                .padding(.top, 4)
+                .padding(.bottom, 10)
+            ForEach(related.items.prefix(3).indices, id: \.self) { k in
+                let item = related.items[k]
+                Button {
+                    if let next = store.story(item.id) {
+                        open?(next)
+                    } else if open != nil, let url = URL(string: item.href) {
+                        openURL(url)
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title)
+                            .textStyle(.listItem, color: Theme.ink)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !item.meta.isEmpty {
+                            Text(item.meta)
+                                .textStyle(.byline, color: Theme.gray)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 12)
+                    .overlay(alignment: .top) { Rectangle().fill(Theme.rule).frame(height: 1) }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .paperCard(padding: EdgeInsets(top: 18, leading: 20, bottom: 8, trailing: 20))
+        .allowsHitTesting(open != nil)
+    }
+
+    /// Why these stories, as in the mockup.
+    private var subhead: String {
+        let why = Set(related.items.map(\.why))
+        if why.contains("link") && why.contains("topic") { return "From this story’s links, and more on the topic" }
+        if why.contains("link") { return "Earlier coverage linked in this story" }
+        if why.contains("topic") { return "More on this topic today" }
+        if !related.sub.isEmpty { return related.sub }
+        return related.head.isEmpty ? "Also on adn.com today" : related.head
+    }
+}
+
+/// The Rabbit Hole in the column. The one thing in the app that folds (the owner, round 26): coming up from
+/// the bottom of the screen it arrives as a folded square and opens, left to right and then top to bottom,
+/// all open as it lands in the middle of the screen; read on, and it folds
+/// away at the top as the screen goes dark.
+struct RabbitHoleSlot: View {
+    @Environment(EditionMotion.self) private var motion
+    let story: Story
+    let screen: ScreenSize
+
+    var body: some View {
+        let fold = currentFold
+        RabbitHoleFace(related: story.related, open: { next in motion.openRelated(next) })
+            .opacity(fold == nil ? 1 : 0)
+            .allowsHitTesting(fold == nil)
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .named(StoryColumn.space))
+            } action: { frame in
+                motion.report(.end, frame)
+            }
+            .overlay(alignment: .topLeading) {
+                if let fold, let end = motion.layout.end {
+                    PaperFold(fold: fold, width: Double(end.width), height: Double(end.height)) {
+                        RabbitHoleFace(related: story.related)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+    }
+
+    /// The fold for where The Rabbit Hole is on screen, or nil while it's flat.
+    private var currentFold: Motion.Fold? {
+        guard let end = motion.layout.end else { return nil }
+        let top: Double = Double(end.minY) - motion.sy
+        return Motion.rabbitHoleFold(top: top, height: Double(end.height), on: screen, storyTop: motion.storyTop)
+    }
+}

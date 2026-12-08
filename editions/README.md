@@ -1,0 +1,46 @@
+# ADN Editions for iPhone
+
+The native app for ADN Editions, the photo-first way to read the Anchorage Daily News. The design comes
+from the mockup's final boards (Edition and StoryPlain); its log is `docs/adn-app/design-log.md`. The
+plan is `docs/adn-app/ios-plan.md`.
+
+It's built the way Deets is: no Mac. GitHub's Mac runners build it, and TestFlight delivers it.
+
+## What's here
+
+- **`EditionsCore/`**: a Swift package with everything that isn't screen code: the story format the story
+  engine writes, photo framing (a port of the mockup's `frameFor`), the edition rules (Saved Edition,
+  Clippings Edition, reading two-thirds, what leads the next edition) and story-mode measurements. Its tests
+  check the framing against values computed by the mockup's own code
+  (`docs/adn-app/story-engine/ios-fixtures.js`). It builds and tests on Linux too.
+- **`Editions/`**: the SwiftUI app. For now it shows **made-up demo stories** with drawn stand-ins for photos
+  (a dashed box marks each photo's region of interest, a dot its subject), so the framing can be checked
+  before real stories arrive.
+- **`EditionsUITests/`**: walks the app in the simulator and takes screenshots.
+- **`project.yml`**: the XcodeGen spec. CI generates `Editions.xcodeproj` from it; the project is never
+  committed.
+- **`Config/Editions.xcconfig`**: the bundle ID.
+- **`scripts/apple_signing.py`**: makes the signing certificate and App Store profile through Apple's API
+  (from Deets).
+- **`docs/APPLE_SETUP.md`**: the one-time Apple steps.
+
+No adn.com stories, photos or bylines go in this folder: the repository is public. The app will read
+adn.com's public feed on the phone.
+
+## Builds
+
+`.github/workflows/editions-ios.yml` runs on every push that changes `editions/`:
+
+1. **Core tests (Linux)**: `swift test --package-path EditionsCore`.
+2. **Build and UI test (iOS simulator)** on a Mac with Xcode 16 and an iOS 18 simulator (the pairing GitHub's
+   Intel Macs run UI tests on reliably), then a Release build with the newest Xcode. Screenshots
+   are saved with the run (*editions-screenshots*).
+3. **Upload to TestFlight**, beside step 2 (after step 1), only when the commit message includes
+   `[testflight]` and the four Apple secrets are set. Build numbers are 100 plus the run number. `TESTFLIGHT.md` notes what each build is for.
+
+Failures show as annotations on the commit.
+
+If a Mac job fails with "The job was not acquired by Runner … even after multiple attempts", GitHub had no
+free Mac at the time (its Mac runners are sometimes short of capacity). Nothing is wrong with the build: run
+it again from the Actions tab (the run → **Re-run all jobs**), or push again. The Mac jobs use GitHub's
+Intel Macs (`macos-15-intel`) because the Apple-chip pool was often full; `macos-15` is the other choice.

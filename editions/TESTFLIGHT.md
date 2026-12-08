@@ -1,0 +1,173 @@
+# TestFlight builds
+
+What each TestFlight build is for, newest first. To ship one, add a line here and commit with
+`[testflight]` in the message (see README.md).
+
+- **0.1, Dec. 8, 2026 (end of a story and of the edition)**: one swipe on from where The Rabbit Hole lands
+  fades to black and lands on the edition's next story (it took two or three). The caught-up card says only
+  "You're caught up." with a "More" button, and no end card says "End of this edition". Saved and Clippings
+  keep their photos and authors' headshots on the phone, to read offline.
+
+- **0.1, Dec. 8, 2026 (notes on builds 156–170)**: from notes #51–#70. Framing reads the caption: everyone it
+  names is kept on the screen, the photo zoomed out for them if need be; "from left" makes the first person
+  named the one on the left, and someone the caption puts at one end isn't taken for its subject. Keeping a
+  body whole never pushes the main person's face off the screen, and no face is cut by the card. People in a
+  scene are shown with it; a bystander at its side isn't kept whole. A chart's axis labels make it a chart,
+  shown whole. A photo that hasn't been looked at yet when it comes on screen is looked at first. The story's
+  heading says when it was published, under the byline. A newspaper's editorial board gets its author card.
+  The Rabbit Hole comes up as the author card's bottom reaches the middle of the screen, and stops there only
+  for the moment it takes to land: the next swipe scrolls on at once. A swipe across the edition that starts a
+  little upward moves to the next story; it no longer opens the story.
+
+- **0.1, Dec. 8, 2026 (published time on the cards)**: each story card says when the story was published, as
+  adn.com does: "Published 3 hours ago", or the date for a story more than a day old ("Published Dec. 6").
+- **0.1, Dec. 7, 2026 (Early and Late editions, with reminders)**: the app has your Early Edition (7 a.m.)
+  and Late Edition (5 p.m.), 8 stories each, in place of one edition made each time it opened. An edition stays
+  until the next one's time; coming back to it shows the stories you haven't read. Tap the edition's name at the
+  top of the screen for **Your editions**: two a day or one (a Daily Edition of 16), the time of each, and a
+  reminder when each is ready. It opens once by itself the first time, and the phone asks to allow
+  notifications when you tap Done. A tap on a reminder opens the new edition; the end card says when the next
+  one comes.
+- **0.1, Dec. 6, 2026 (reframe a photo in a feedback note)**: the feedback sheet has Reframe the photo. It
+  opens the photo full screen, framed as the app shows it, with the story's card (or, in a story, the caption)
+  where it covers the photo. One finger moves the photo, two zoom it; Reset goes back to the app's framing; Done
+  goes back to the note, which can then be saved without a word. The note carries a before-and-after picture
+  and both framings, and the phone shows that photo your way from then on.
+- **0.1, Dec. 6, 2026 (framing learned from the art bank)**: the framing follows what the owner's own
+  framings of the art bank showed. A photo fills the screen only when what it's about fits in the space above
+  the card with room around it; otherwise it's zoomed out (to at most 85% of the full-screen size) so more of
+  the photo shows, with the subject whole and above the card, never under it. What it's about takes at most 80%
+  of that space, leaving some setting around it. In a story, at a photo's break, the photo moves down so what
+  it's about is in the middle of the open space above the caption.
+- **0.1, Dec. 6, 2026 (reading data to our own CDP)**: the app records what the reader does and sends it,
+  in batches, to the Editions database: each edition with why each story is in it, cards seen, stories opened
+  and left (with how much was read), stories counted as read, Save, Clip, More taps, reaching the end, and
+  opening and leaving the app. The phone signs in as a guest the first time (no account); the sign-in stays
+  when the app is deleted. Without a connection it keeps everything until it can send. Feedback notes now say
+  why the story is in the edition. Nothing changes on screen.
+- **0.1, Dec. 6, 2026 (reading depth; the top three first)**: a story counts as read only when two-thirds
+  of its text has been on screen long enough to read (at most 900 words a minute). A fast fling down to The
+  Rabbit Hole no longer counts it as read, or takes it out of the Saved Edition. A feedback note says how far
+  into the story you got and how much you read. Each edition starts with the homepage's top three stories you
+  haven't read, ahead of saved stories. Stories you've read aren't put in an edition again; the edition fills
+  from further down the homepage.
+- **0.1, Dec. 6, 2026 (notes on build 153)**: from notes #37–#50. A story the homepage feed gives no photo
+  takes its lead art from its page on adn.com (a file photo too); one with no photo either way stays out of
+  the editions and can still be opened from The Rabbit Hole. A card with no subhead shows the story's first
+  sentence. Framing: room above the main person's head; a dog beside its person is kept whole with them, and a
+  person with animals is centered on all of them; a blurred figure in the background no longer pulls the
+  framing away from what else stands out; a person showing something is centered so more of it shows; a dog by
+  a sign isn't taken for a map. Gallery mode opens with a pinch wherever a photo has room on the screen; a tap
+  zooms a wide photo out to the screen's width; the caption stays at the bottom while the photo moves. The
+  Rabbit Hole comes up sooner after the author card, and the paperclip is labelled "Clip". Note #49's framing
+  is kept as a test.
+- **0.1, Dec. 6, 2026 (side cards from the start of a swipe)**: swiping sideways in a story, the cards
+  either side of the incoming one are at the screen's edges as soon as the swipe starts, with the incoming
+  card. Before, they only came once the story had faded away over the edition.
+- **0.1, Dec. 6, 2026 (no blink after a swipe)**: swiping from a story to the next one, the story fades
+  away over the edition as one picture. Before, each of its parts faded on its own, so halfway the incoming
+  card greyed and the last story's photo showed through the new one for a moment.
+- **0.1, Dec. 6, 2026 (notes on build 144)**: from notes #31–#35. Reading on no longer lands and pauses at
+  each photo: the story keeps scrolling, momentum and all, while the photo's caption holds near the bottom of
+  the screen; a tap on the photo, or a pinch while the caption holds, still opens gallery mode. A swipe to the
+  next or previous story can start while the last one is still moving, so you can swipe through the edition
+  without waiting. A group of small portraits arranged in level rows (a plaque, a wall of photos, people
+  posed in rows) is shown whole. Links in The Rabbit Hole to older adn.com stories, whose addresses put the
+  date after the headline, are titled from the address again, or from the link's own words. Note #30's
+  framing is kept as a test.
+- **0.1, Dec. 6, 2026 (notes on build 140)**: from notes #24, #28 and #29. Maps, charts, diagrams and grids
+  shown whole are on black, with no blurred copy around them and their edges as they are. Big lettering isn't
+  cut in the middle of a word by the screen's sides: each line is all on the screen or all off it, and if it
+  can't be, the photo is shown smaller so all of it can be read; the phone now also reads lettering with
+  Vision's text reader, which finds display type the text finder can miss. On the edition, a photo shown from
+  above the window to below the card is placed so what it's about is above the card, and it moves to its
+  place in the story as the story opens. Photos analyzed by earlier builds are analyzed again.
+- **0.1, Dec. 6, 2026 (writers' bios)**: the author card at a story's end shows a staff writer's bio and
+  headshot (in a circle beside the name) and links to their author page. The feeds have only the names, so the
+  phone reads the story's page on adn.com the first time it sees a writer, keeps what it finds, and checks
+  each writer again after a month (a new writer shows from their first story). Contributors keep the feed's
+  tagline; wire stories keep their news organization.
+- **0.1, Dec. 6, 2026 (cropping)**: from notes #9 and #11. A grid of portraits shows only the main
+  person's own picture on the edition, cut from the grid and larger; as the story's first card comes up over
+  it, it fades to the whole grid, which is there by the photo's break (and in gallery mode). Plain bars that
+  are part of a photo's file (white or black, on both sides, or top and bottom) are left out: the picture
+  inside them is framed as the photo. Photos analyzed by earlier builds are analyzed again. From notes #19–#22:
+  an image credited to iStock (or Shutterstock, Adobe Stock) gets no photo break, whatever is in it; a person
+  whose face is badly blurred (behind glass, in motion) isn't kept whole, so the framing goes where the eye
+  goes; and when the screen's side would cut a head, showing it is preferred to pushing it off.
+- **0.1, Dec. 6, 2026 (the homepage's stories)**: the editions now come from adn.com's homepage, in the
+  editors' order: the morning edition is the homepage's first 8 stories with a photo (the lead story first),
+  and More of Today is the rest of the homepage. If the homepage feed doesn't answer, the app reads adn.com's
+  latest stories, Anchorage first, as before. The edition's end says which feed it came from.
+- **0.1, Dec. 5, 2026 (more framing rules)**: from the notes on build 137. Headshots put together in a grid
+  are shown whole, and the screen's sides never cut a head in half. With no one in focus, a caption that
+  places its subject ("…, right, spoke to…") frames on that person. In a story, a small photo (a map shown
+  whole, a photo made smaller to keep people whole) is centered on the screen at its break. Book covers and
+  posters (large type) are shown whole. A stock image with nothing in it (an abstract) gets no photo break.
+- **0.1, Dec. 5, 2026 (pinch into gallery mode)**: where a photo's caption lands and sticks, pinch the
+  photo: gallery mode opens and the photo zooms with your fingers, no tap needed. Scrolled past, tap the
+  photo to open it. In gallery mode a pinch only zooms (it no longer also moves the photo).
+- **0.1, Dec. 5, 2026 (framing rules, fuller cards)**: from the first feedback notes. Edition cards: the
+  headline and summary are as big as they can be with all of both showing (up to 1.4 times adn.com's size).
+  Gallery mode: pinch out to see the whole photo, and move it as far as its edges. Framing: the phone now
+  also finds people's whole bodies, cats and dogs, the objects that stand out, and text. People and animals
+  aren't cut in half by the screen's sides (the photo is shown smaller if it must be); maps and diagrams
+  are shown whole; with no people, an object that stands out (a vehicle, a boat) is the focus; scenes are
+  centered where the eye goes. Photos analyzed by the last build are analyzed again.
+- **0.1, Dec. 5, 2026 (feedback sent, photos analyzed)**: the Feedback button asks for your name the first
+  time, and each note records who, when (your clock and time zone), the app, the iPhone and iOS. With the
+  upload key set (docs/FEEDBACK.md), notes go straight to the private feedback repo; otherwise they stay on
+  the phone to share. Photos from adn.com are analyzed on the phone as they download: faces (and which are in
+  focus), where the eye goes, the caption's "left" or "right" for who a photo is about. The first photos of
+  an edition are analyzed before it shows. Feedback notes carry the analysis's reasons and the framing's.
+- **0.1, Dec. 5, 2026 (cards, gallery, feedback)**: from the notes on build 129. The masthead's "Editions"
+  no longer wraps a letter to a line. Edition cards are bigger (30% wider, 20% taller) and cleaner: no
+  section, reading time or Read button; the headline and summary fill the card around Save and Clip, two
+  small icons in the top-right corner. Side cards are 70% of the middle one, mostly behind it. In a story
+  the top darkening is over the photo, behind the cards, and photos that don't fill the screen fade out at
+  their top and bottom. Reading on, the page lands where each photo's caption stops and pauses a second:
+  pinch, or tap the photo, for gallery mode (zoom and move it; the X brings the text back). A feedback
+  button in the bottom-right corner takes a screenshot and a note; "Send them" shares the notes.
+- **0.1, Dec. 5, 2026 (motion, fix)**: a story now and then opened a fraction of a point short of its first
+  card, which left the heading's Save and Clip under a copy of the card that couldn't be tapped (scrolling
+  a little cleared it). It now opens exactly at the card. Pulling a story down past its top goes back to
+  the edition only once you've scrolled it yourself.
+- **0.1, Dec. 5, 2026 (motion)**: the mockup's motion, played under the finger. On the edition the card
+  in the middle is the mockup's 244 by 300, with the stories either side waiting small at the screen's
+  edges, lower down; dragging sideways moves them all along the arc while the next story's photo fades
+  in; let go past 30% of the screen (or flick) and it carries on, less and it springs back. Tap a side card
+  to move to it. Photos drift slowly and the edition moves to a story's next photo every 8 seconds. The
+  masthead shows where you are ("3 of 8") and links to the Saved and Clippings editions; a line of
+  segments along the bottom shows the edition (saved stories gold). Swipe up on the card (or tap it, or
+  Read) and it stretches open into the story under your finger, as the masthead blurs away; pull the story
+  down past its top and it folds back into its card. Swipe sideways in a story for the next or previous
+  one: its card arcs in and you land on the edition at it. The Rabbit Hole comes up folded and opens, the
+  page rests a second with it in the middle of the screen, and reading on folds it away, fades to black
+  and lands on the edition's next story. Each of these gestures has a test that runs on every build in the
+  simulator: swiping and tapping side cards on the edition, swiping up to open and pulling down to close,
+  swiping sideways in a story, reading on past The Rabbit Hole, and the edition's end.
+- **0.1, Dec. 5, 2026**: the look of the mockup, in adn.com's type. Every kind of text uses adn.com's
+  fonts and sizes as its story pages set them: PT Serif for section labels, headlines, subheads, captions,
+  author bios and lists; Lato for story text, bylines and dates (both under the SIL Open Font License,
+  bundled with the app). The masthead is adn.com's logo. The edition card is the mockup's: summary in two
+  lines, a rule, reading time and photos, then Save, Clip (a paperclip) and Read, 40 points above the
+  bottom of the screen; saved turns gold and clipped blue. Anchorage stories come first, then the rest of
+  Alaska, then national and wire stories, opinion last. A story opens on one card, heading and opening
+  paragraphs together, with Save and Clip pills between rules; captions sit on dark glass in the photo
+  gaps, rise with the text, stop near the bottom and fade as the next card comes over them. The top of the
+  screen darkens in a story so text doesn't run under the clock.
+- **0.1, Dec. 4, 2026**: More of today (and the Saved and Clippings editions) open on their first story;
+  in the build before, they could open on their end card.
+- **0.1, Dec. 4, 2026**: real stories. The app reads adn.com's public feed when it opens: the Morning
+  Edition is the newest 8 stories with a photo, More of today the rest, with their text, links, bold and
+  italics, subheads, photos, captions and credits. Photos are framed on their middle for now (finding
+  faces and subjects on the phone comes next). Each photo shows again, whole, in its gap in the story.
+  Saved and clipped stories stay on the phone after they leave the feed. Without a connection the app
+  shows the last feed it fetched (or the demo stories); the note at the edition's end says which. Coming
+  back after an hour fetches a new edition.
+- **0.1, Dec. 4, 2026**: the story card on the edition is 300 points tall at the bottom of the screen again
+  (in the first build it stretched up the whole screen, over the photo and under the masthead).
+- **0.1, Dec. 4, 2026**: first build. The edition, its end, and stories on made-up demo stories with drawn
+  stand-ins for photos (a dashed box marks each photo's region of interest, a dot its subject). Try:
+  swiping between stories, Save and Clip, opening a story (tap its card), reading to The Rabbit
+  Hole, pulling down at a story's top to go back, and More of today at the edition's end.

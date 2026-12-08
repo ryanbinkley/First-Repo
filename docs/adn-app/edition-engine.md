@@ -1,0 +1,340 @@
+# Editions and each reader's mix
+
+The owner's brief and decisions (Dec. 6, 2026), what's built, and the plan for the rest: what to measure,
+where to keep it, and how to turn it into each reader's editions.
+
+## Decided
+
+- **Editions.** The reader chooses:
+  - two a day (recommended): the **Early Edition**, at a time they pick between 7 and 11 a.m., and the
+    **Late Edition**, between 3 and 7 p.m., 8 stories each;
+  - or one **Daily Edition**, 16 stories, in the morning (or the afternoon; see the next point).
+- **Suggesting one edition.** A reader of two editions who regularly engages much less with one of them is
+  offered a single Daily Edition at the time of the other: in the morning if the Late Edition is the weak one,
+  in the afternoon if the Early Edition is. A suggestion only; the reader decides.
+- **Edition size follows the reader.** A reader who keeps tapping **More** gets 9, 10, 11 stories, as many as
+  their behavior says they want.
+- **The aim:** at the end of the day the reader feels they got a full accounting of the news, as if they'd
+  finished the paper. That takes a mix of sections, kinds of story and subjects. Some readers will want four
+  stories in the morning and four in the afternoon. Some will read only the headline of a story they already
+  know.
+- **The order of an edition:**
+  1. **The homepage's top three stories the reader hasn't read**, whatever else is saved or scored. Big news
+     comes first, even when it's three stories on one event. *(Built.)*
+     - A top-three story the reader swiped past on the edition (never opened) can lead one more edition; after
+       that it doesn't come back. One they opened doesn't come back as a top story. *(To be built with the
+       Early and Late editions.)* To revisit with tester data: see below.
+  2. **Saved stories** from the last edition. A saved story gets one turn in an edition. If it isn't read
+     there, it leaves the editions and stays in the Saved Edition. *(Built.)*
+  3. **The mix** of three sources, each reader's own:
+     - what they told us they want (onboarding);
+     - what their behavior shows;
+     - the editors' judgment, as homepage position.
+- **Read stories never come back** in an edition. *(Built.)*
+- **Lasting content is spread across the day's editions.** Letters, advice columns and the like don't go
+  stale by afternoon, so a reader of two editions gets them in both, not all at once: ten letters in the
+  morning go five in the Early Edition and five in the Late; three advice columns go over the two editions.
+  The aim is that readers see all of what they engage with, spread over the day. A Daily Edition reader gets
+  them all in the one edition.
+- **Advice columns** are included for readers who engage with them (onboarding is the first sign), and left
+  out for those who don't.
+- **Between editions,** the app shows the last edition's unread stories, then fills with More of Today.
+- **Onboarding** (the "ingestion engine") is how readers tell us what they want; see Onboarding below.
+- **Opinion:**
+  - Op-eds go in the edition like other stories, labeled **Opinion** on the card. News cards carry no
+    section label.
+  - Letters to the editor are gathered on one page; see Opinion and letters below.
+- **Accounts** come when the app goes live: subscribers sign in through the paywall, and the data goes to a
+  customer data platform (CDP), ADN's current one or one built in-house.
+- **Our own light CDP for testing first** (hundreds of testers), plugged into ADN's CDP later. Public release
+  may need something sturdier; see Our own CDP below.
+- **A bank of stock art** for stories that come without real art; see `art-bank.md`.
+
+## The main measure: engagement
+
+The everyday test is simple: **did they finish the edition, or tap More?** "Finished" means they reached the
+end card, having seen every story, whether or not they read each one.
+
+Engagement adds three things to that:
+- **thoroughness:** how much of the edition they got through;
+- **promptness:** how quickly they got through it, in one sitting or over a few hours;
+- **consistency:** whether they do it edition after edition.
+
+A starting definition, to be tuned once there's data:
+
+- **Thoroughness of an edition** = (stories seen + stories read) ÷ (2 × the edition's size), plus 0.25 if they
+  tapped More.
+  - Seeing a story's card counts for half. Reading it (two-thirds of its text, below) counts for the rest.
+  - So a reader who takes some stories from the headline alone still scores well.
+- **Promptness:**
+  - 1 if they finished in their first sitting;
+  - 0.75 if they finished within three hours of opening the edition;
+  - 0.5 if they finished later that day;
+  - 0 if they didn't finish.
+- **Engagement** = the average of thoroughness × promptness over every edition delivered in the last 14
+  days. An edition never opened counts as 0, which builds consistency in.
+- **Engaged readers** are those above a line we set from the data.
+- **Churn:** how often readers at each level of engagement cancel or stop opening the app. This needs the
+  paywall's cancellations joined to the app's data. It is the check that engagement is the right goal.
+
+## Reading: depth and pace (built)
+
+A story isn't simply read or unread. The app keeps, for each story, how far into it the reader got and how much
+of it they actually read (`EditionsCore/Reading.swift`):
+
+- **The text is divided into 20 parts**, 5% each.
+- **Reading credit.** While text is on screen, each second is shared among the words on screen. The most a
+  reader can take in is 15 words a second (900 a minute). That's three or four times a usual pace, and faster
+  than skimming.
+- **A part counts as read** once 85% of it has been on screen that long.
+- **Fast flings don't count.** A fling down to The Rabbit Hole moves the text past in a fraction of a second,
+  so it reads nothing. Scrolling steadily much faster than 900 words a minute reads nothing either. Before,
+  a fling past two-thirds of the text counted the story as read and took it out of the Saved Edition.
+- **Read** = two-thirds of the text read (14 of its 20 parts), wherever in the story those parts are.
+- **Also kept for each story:**
+  - the furthest point reached;
+  - whether the reader reached the end of the text;
+  - time spent with text on screen;
+  - pace, in words a minute.
+- **Feedback notes** carry a Reading line for the story on screen. For example: "73% of the text on screen,
+  70% read (about 310 words a minute); counts as read".
+- **For now, one approximation:** words are taken to be spread evenly down the text, with photos counted as
+  text.
+
+## What to measure
+
+### 1. Each story shown in an edition
+
+This is the main unit. Every other measure is built from it.
+
+| Measure | What it tells us |
+|---|---|
+| Context: edition (Early, Late, Daily), slot, why it was picked (top three, saved, stated, behavior, editors, a try outside their usual), each source's score and the reader's mix at the time, its homepage position, section, topics, places, author, staff or wire, length, photo or not, age when delivered | What was offered and why, so every outcome below can be tied back to the source that chose it, and any pick can be explained |
+| Time on its card before moving on; swiped past without opening | Interest from the headline and photo alone, and skips |
+| Opened or not, and how soon after the edition was opened | The headline's pull |
+| Depth (built): the furthest point reached, which of the 20 parts were read, read (two-thirds), reached the end | How engaged they were, not only whether they read it |
+| Pace (built): time with the text on screen, words a minute | Reading or skimming |
+| How they left: read to the end, flung past the rest of the text to The Rabbit Hole, swiped to the next story partway, back to the edition, left the app | Where a story lost them; a fling past the rest is a bored reader, not a finished one |
+| Save, clip, unsave, unclip | Strong interest, kept for later |
+| Gallery opened; Rabbit Hole links opened, and their topics; links in the text opened | Curiosity beyond the story itself |
+| A saved story read on its turn, or not | Whether saving predicts reading |
+| Rating, during the onboarding period: up, meh, down | What they want to see, said outright |
+| (Later) Share; "less like this" | Strongest positive and negative signals; neither control exists yet |
+
+### 2. Each edition
+
+| Measure | What it tells us |
+|---|---|
+| Delivered at; notification opened (once there are notifications); opened at, or never | Whether the timing suits them |
+| Stories seen, opened and read, out of the edition's size | Thoroughness |
+| Finished (reached the end card), and when: first sitting, within hours, later | **The main goal**, and promptness |
+| The last slot reached, if they stopped early | Where editions lose readers |
+| Tapped **More of Today**; stories seen and read after it | Appetite beyond the edition: its size grows from this |
+| Sittings and total time in the edition | Effort and habit |
+| Visits to the Saved and Clippings editions | How much they use the bins |
+
+### 3. Each reader over time
+
+| Measure | What it tells us |
+|---|---|
+| Their choices: two editions or one, delivery times, and any changes | What they asked for |
+| Onboarding ratings (and any questions we ask) | The "stated" source of the mix |
+| Editions opened of those delivered (last 7 and 28 days), streaks, when they actually read compared with the delivery time | Habit, and whether to suggest another time |
+| Engagement, trending; edition size | Whether the mix is working for them |
+| Cancelled or stopped opening the app, and when | Churn, against engagement |
+
+An engagement engine that notices a reader drifting away and nudges them comes later. It will use these same
+measures.
+
+### 4. What the engine works out from these
+
+These are derived from the measures above, not recorded directly.
+
+- **Interest scores** per topic, section, place, author and kind of story. They come from:
+  - ratings;
+  - opens and depth;
+  - saves and clips;
+  - Rabbit Hole picks.
+
+  Recent behavior counts most, with a two-week half-life to start.
+- **How well each source predicts what they read.** For stated, behavior and editors' picks: does that source
+  rank the stories they read above the ones they skipped? This is what sets each reader's mix.
+- **Fatigue:** topics they open less often after seeing a lot of them.
+- **Edition size:**
+  - Steady More taps add a story. To start: one more when they tap More and read at least one more story in
+    three of their last five editions.
+  - Steady stops before the end call for a better order first.
+
+## Where to keep it
+
+The data must outlast the app on any one phone. A reader who deletes the app or stops subscribing stays in the
+data set.
+
+- **On the phone:** the working copy.
+  - A log of events, each with a time, edition, story, kind and value.
+  - From it, the reader's profile (interest scores, their mix and their edition size).
+  - It works offline, and the phone builds each edition from it.
+- **On a server:** every event is sent there too, under an anonymous install ID, and it is the record.
+  - When readers sign in through the paywall, the install ID is joined to their subscriber ID.
+  - From then on their history follows the account to a new phone.
+  - It stays in the data set if they delete the app or cancel, and is deleted on request under the privacy
+    policy.
+  - Events are shaped the way CDPs take them ("identify" a reader, "track" an event with its properties), so
+    the same stream can go to ADN's CDP or to one built in-house.
+  - This needs a privacy policy line and the App Store's privacy label. There's no tracking across other
+    companies' apps, so iOS's tracking prompt isn't needed.
+- **Story tags:**
+  - Every story needs its section, topics and places.
+  - ADN's content API carries sections and tags.
+  - Places (Anchorage neighborhoods, Mat-Su, Kenai, Bush Alaska…) may need a list of our own.
+
+## Our own CDP (for testing, then release)
+
+A light service of our own, for hundreds of testers, built so it can grow or hand its data to ADN's CDP.
+
+- **What it does:**
+  - takes in events from the phones, in batches, whenever they're online;
+  - keeps each reader's identity: an install ID now, joined to their subscriber ID once they sign in;
+  - keeps every edition each reader got, with each story's reasons ("Why this story");
+  - answers questions about the data: by reader, by story, by edition, by version of onboarding;
+  - deletes a reader's data on request;
+  - later, sends the same events on to ADN's CDP.
+- **How:** a Postgres database on **Supabase**, which the owner already uses (Radar and Flight Plan run
+  there). Editions gets a project of its own in the same organization, so readers' data stays apart from
+  Radar's. The phones send events straight to it through an insert-only entry, under row-level security, so
+  no server of our own is needed at first.
+  - Tables: readers, events, editions (with each story's reasons), and story tags.
+  - Hundreds of testers send a few hundred events a day each, tens of megabytes a day: small for Postgres.
+  - At public release (tens of thousands of readers), the same design holds with the events table split by
+    month. Past that, raw events would go to a data warehouse or to ADN's CDP, in the same shape.
+- **The phone** keeps its own log, sends it in batches, and keeps anything not yet sent until it is.
+- **Built (Dec. 6):** the project, its tables (readers, events, editions with each story's reasons, the art
+  bank) and access rules, tested locally and against the project: each phone signs in as a guest, adds its
+  own rows and reads only those. See `editions/supabase/README.md`.
+- **The app's side, built (Dec. 6):** the phone keeps its log in a file until it's sent, and sends it in
+  batches (when the app opens or goes to the background, and every 50 events). It records each edition with
+  each story's reasons, cards seen, stories opened and left (how much was read, how long), stories counted
+  as read, Save, Clip, More taps, reaching the end of an edition, and opening and leaving the app. Its row
+  carries the ID its feedback notes carry, so notes and reading data can be put side by side.
+
+## Revisit with tester data
+
+Rules set by judgment, to check once testers' data comes in:
+
+- **A top-three story shown again after being swiped past.** How often is it swiped past the second time too?
+  If often, change the rule (for example, show it only once).
+- **Reading:** the fastest pace counted as reading (900 words a minute), and how much of a part must be read
+  (85%).
+- **Engagement:** the weights in thoroughness and promptness, and the line for "engaged".
+- **Edition size:** the rule for adding a story after More taps.
+- **Onboarding:** how many stories to rate, which ones, and how long the rating period runs.
+- **Suggesting one edition:** how much weaker one edition must be, and for how long, before we suggest it.
+
+## Why this story
+
+Every story put in an edition carries its reasons, kept with its "shown" event:
+- the rule or source that placed it;
+- each source's score and weight;
+- the reader's mix at that moment.
+
+So any pick can be traced for any reader: on the server by reader and story, and during testing in the feedback
+note for that story, as a "Why this story" line beside the photo's framing reasons.
+
+## The engine, in stages
+
+1. **Rules on the phone, explained.**
+   - The top three first, then saved stories.
+   - Every other candidate gets a score: stated weight × stated match + behavior weight × behavior match +
+     editors' weight × homepage position.
+   - Rules on top of the score:
+     - at most so many stories from one section;
+     - a spread of sections and kinds of story, so the edition reads as the day's news;
+     - one slot for something outside their usual, so the mix keeps learning and doesn't narrow.
+   - A new reader starts from onboarding and the editors. Behavior counts more as their data grows.
+2. **Each reader's mix learned.** After each edition, the weights move a small step toward the source whose
+   picks they read, within limits. The editors' judgment never drops below a floor.
+3. **Across readers, on the server.**
+   - Tune the starting mix and the limits.
+   - Compare edition sizes and onboarding versions.
+   - Find what readers like this one read.
+
+## Onboarding
+
+- **First launch:**
+  - The reader rates 5 to 10 recent stories (from the last few days), chosen to cover sections, kinds of
+    story and places.
+  - Each story has three choices: up, meh, down.
+  - The question is "Is this what you want to see?", not "Do you like this story?"
+- **The onboarding period:**
+  - For the first week or two, the same three choices sit at the end of each story, below the author card.
+  - We ask less often as the engine learns, and stop when the reader's interest scores have settled.
+  - The ratings are the "stated" source.
+- **Versions to test** (each reader's version is kept with their events, so the versions can be compared on
+  engagement after two and four weeks):
+  - how many stories to rate at first: 5, 8 or 10;
+  - which stories: the editors' top, a spread across sections, or each one picked from the answers so far;
+  - ratings alone, or with a question or two (topics, places);
+  - how long the onboarding period runs.
+
+## Opinion and letters
+
+- **Op-eds** go in the edition's flow like any story, with **Opinion** where the card would show a section.
+- **Letters to the editor:**
+  - Letters are gathered into one page, one slot in the edition, "Letters to the Editor". With two editions,
+    each edition's page holds its share of the day's letters (see "Lasting content" above).
+  - The page has one photo, from the art bank, matching the subject of its first letter; we choose which
+    letter goes first (see `art-bank.md`).
+  - Each letter has its headline, text and signer.
+  - A short break separates letters, the same as the break before the author card.
+  - Reading is measured letter by letter.
+  - We start this way and see how readers take it.
+- **The feed's markers:**
+  - Opinion pieces are in adn.com's opinion section; the app already uses that to rank them.
+  - How letters are marked in the content API is still to be confirmed.
+
+## Build order
+
+1. **Done:**
+   - reading depth and pace, so a fling no longer counts as read;
+   - the top three first;
+   - read stories never put in an edition again.
+2. **The editions:**
+   - Early and Late, or Daily, with their times and sizes (8 or 16); *(built)*
+   - a reminder when each is ready, on or off for each, at the reader's times; *(built)*
+   - their names on the masthead and end card; *(built)*
+   - between editions, the last edition's unread stories, then More of Today; *(built)*
+   - the top-three repeat rule;
+   - letters and advice columns spread across the day's editions.
+
+   The reader chooses in onboarding, and can change it from the masthead. *(The masthead's "Your editions" is
+   built; until onboarding is, it opens once by itself on each phone.)*
+
+### How the editions work (built)
+
+- **When:** two a day to start with, the Early Edition at 7 a.m. and the Late at 5 p.m., each with a reminder.
+  The reader changes them in **Your editions**, opened from the edition's name on the masthead: two a day or
+  one, each time to the minute within its hours (Early 7 to 11 a.m., Late 3 to 7 p.m., Daily either), and each
+  reminder on or off. The phone asks to allow notifications the first time Done is tapped there.
+- **An edition lasts until the next one's time.** It's made when the reader first opens the app in its time,
+  from the homepage then, and kept on the phone. Coming back to it shows its stories not yet read; new stories
+  from adn.com go to More of Today. An edition made from stories fetched before its time (the phone's last
+  feed, while adn.com answers) is made again from the new ones, and its saved stories get their turn back.
+- **The next edition** comes when the app opens after its time, or from a tap on its reminder. If the reader is
+  in the app when it comes, the end card offers it ("Your Late Edition is ready"); otherwise the end card says
+  when it comes.
+- **Changing the times:** a new plan (two or one) brings its edition at once. A new time for the edition on
+  screen keeps it until the next edition's time; a time that makes the other edition due now brings that one.
+- **Reminders** are made on the phone, one a day at each edition's time, so they come without a connection;
+  they're set again at each launch and whenever the times change. One that comes while the app is open shows as
+  a banner.
+3. **The event log on the phone,** with "Why this story" in feedback notes. *(Built.)*
+4. **Opinion and art:** the Opinion label, the Letters page, and the art bank.
+5. **Onboarding:** the first-launch ratings, the ratings at the end of stories, and versions.
+6. **The engine:** scores and rules, each reader's mix learned, edition size from More taps, and the
+   suggestion of one edition at the reader's stronger time.
+7. **Our CDP:** events sent, readers joined to accounts, and the questions above answerable from it.
+
+## Open questions
+
+- Our CDP: Supabase, its own Editions project (created Dec. 6).
+- The art bank's questions, in `art-bank.md`.

@@ -24,13 +24,15 @@ public struct Story: Codable, Identifiable, Hashable, Sendable {
     public var breaks: [Int]
     public var author: AuthorCard?
     public var related: Related
+    /// When adn.com first published it (the feed's `pubDate`); nil when unknown.
+    public var published: Date?
 
     public var isQuiet: Bool { tone == "quiet" }
 
     public init(id: String, kicker: String = "", title: String, dek: String = "", byline: String = "",
                 link: String = "", mins: Int = 0, tone: String = "civic", imgs: [Photo] = [],
                 paras: [[Run]] = [], breaks: [Int] = [], author: AuthorCard? = nil,
-                related: Related = Related()) {
+                related: Related = Related(), published: Date? = nil) {
         self.id = id
         self.kicker = kicker
         self.title = title
@@ -44,10 +46,11 @@ public struct Story: Codable, Identifiable, Hashable, Sendable {
         self.breaks = breaks
         self.author = author
         self.related = related
+        self.published = published
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kicker, title, dek, byline, link, mins, tone, imgs, paras, breaks, author, related
+        case id, kicker, title, dek, byline, link, mins, tone, imgs, paras, breaks, author, related, published
     }
 
     public init(from decoder: Decoder) throws {
@@ -65,6 +68,36 @@ public struct Story: Codable, Identifiable, Hashable, Sendable {
         breaks = try c.decodeIfPresent([Int].self, forKey: .breaks) ?? []
         author = try c.decodeIfPresent(AuthorCard.self, forKey: .author)
         related = try c.decodeIfPresent(Related.self, forKey: .related) ?? Related()
+        published = (try? c.decodeIfPresent(Date.self, forKey: .published)) ?? nil
+    }
+}
+
+extension Story {
+    /// When it was published, as adn.com says it on a story ("Published 3 hours ago"), for the edition card;
+    /// a story more than a day old gives its date ("Published Dec. 6"). The owner, Dec. 8, 2026: "since this is
+    /// an edition based product, let's just go with the original publish date", in adn.com's relative style.
+    public func publishedLine(now: Date = Date(), calendar: Calendar = .current) -> String? {
+        guard let published else { return nil }
+        return "Published " + Self.ago(published, now: now, calendar: calendar)
+    }
+
+    /// "just now", "1 minute ago", "5 hours ago", or a date in AP style: "Dec. 6", "Sept. 30, 2025".
+    static func ago(_ date: Date, now: Date, calendar: Calendar) -> String {
+        let seconds: Double = now.timeIntervalSince(date)
+        if seconds < 60 { return "just now" }
+        if seconds < 3600 {
+            let m = Int(seconds / 60)
+            return m == 1 ? "1 minute ago" : "\(m) minutes ago"
+        }
+        if seconds < 86_400 {
+            let h = Int(seconds / 3600)
+            return h == 1 ? "1 hour ago" : "\(h) hours ago"
+        }
+        let months = ["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."]
+        let d = calendar.dateComponents([.year, .month, .day], from: date)
+        let month: String = months[max(0, min(11, (d.month ?? 1) - 1))]
+        let day: String = "\(month) \(d.day ?? 1)"
+        return d.year == calendar.component(.year, from: now) ? day : "\(day), \(d.year ?? 0)"
     }
 }
 

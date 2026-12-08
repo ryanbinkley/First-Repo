@@ -208,6 +208,10 @@ A running record of the owner's reactions and observations, so the pieces can be
   - Done, with the editions themselves (they didn't exist yet: the app made one Morning Edition each time it opened). Two a day to start, the Early Edition at 7 a.m. and the Late at 5 p.m., each lasting until the next one's time, with a reminder when each is ready. The edition's name on the masthead opens **Your editions**: two a day or one, each time to the minute within its hours, and each reminder on or off. For testers already using the app, that sheet opens once by itself, saying what's new, and the phone asks to allow notifications when they tap Done. A tap on a reminder opens the new edition; the end card says when the next one comes. How it works: `edition-engine.md`.
   - Asked (Dec. 7): "Is there a setting page where i can adjust my delivery times and notifications?" That's Your editions, from the edition's name at the top of the screen.
 
+- **When a story was published, on its card** (Dec. 8, 2026): "We need to add published and updated date for the story cards, is that available in the feed?"
+  - Checked: adn.com's feeds give only the first-published time (`pubDate`). The last-published time is on each story's page, but adn.com's system counts every republish as an update (6 of 8 homepage stories had been republished, most within minutes, for small fixes), and adn.com's own "Updated" line follows a rule the data doesn't show.
+  - The owner: "Thinking more about this, since this is an edition based product, let's just go with the original publish date", in adn.com's relative style. Done: a small gray line along the bottom of each card, "Published 3 hours ago" (minutes within the hour, hours within the day, then the date in AP style: "Published Dec. 6"), worked out when the card is shown.
+
 ## What the owner liked
 
 - The map idea at first (Dec. 2), then narrowed: it's fine **as a background or animation, not the main interface**.

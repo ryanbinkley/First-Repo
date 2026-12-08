@@ -3,6 +3,8 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 8, 2026 (published time on the cards)**: each story card says when the story was published, as
+  adn.com does: "Published 3 hours ago", or the date for a story more than a day old ("Published Dec. 6").
 - **0.1, Dec. 7, 2026 (Early and Late editions, with reminders)**: the app has your Early Edition (7 a.m.)
   and Late Edition (5 p.m.), 8 stories each, in place of one edition made each time it opened. An edition stays
   until the next one's time; coming back to it shows the stories you haven't read. Tap the edition's name at the

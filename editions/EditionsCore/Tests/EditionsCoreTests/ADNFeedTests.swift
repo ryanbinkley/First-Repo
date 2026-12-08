@@ -54,6 +54,51 @@ final class ADNFeedTests: XCTestCase {
         XCTAssertTrue(items[0].encoded.hasPrefix("<p>Made-up paragraph 1"))
     }
 
+    /// The card says when the story was published: the feed's pubDate.
+    func testStoriesKeepWhenTheyWerePublished() throws {
+        let data = Self.rss([Self.item("alaska-news/anchorage/2026/12/04/a-made-up-story/", title: "A made-up story",
+                                       paras: Self.plainParas)])
+        let story = try XCTUnwrap(ADNFeed.stories(data).first)
+        XCTAssertEqual(story.published, ISO8601DateFormatter().date(from: "2026-12-04T12:00:00Z"))
+        XCTAssertEqual(ADNFeed.date("Mon, 07 Dec 2026 23:27:46 +0000"),
+                       ISO8601DateFormatter().date(from: "2026-12-07T23:27:46Z"))
+        XCTAssertEqual(ADNFeed.date("Mon, 07 Dec 2026 15:27:46 -0800"),
+                       ISO8601DateFormatter().date(from: "2026-12-07T23:27:46Z"))
+        XCTAssertEqual(ADNFeed.date("Mon, 07 Dec 2026 23:27:46 GMT"),
+                       ISO8601DateFormatter().date(from: "2026-12-07T23:27:46Z"))
+        XCTAssertNil(ADNFeed.date(""))
+        XCTAssertNil(ADNFeed.date("yesterday"))
+        // Kept on the phone and read back; a story kept before it had the date reads as unknown.
+        let back = try JSONDecoder().decode(Story.self, from: JSONEncoder().encode(story))
+        XCTAssertEqual(back.published, story.published)
+        let old = try JSONDecoder().decode(Story.self, from: Data(#"{"id":"a","title":"A"}"#.utf8))
+        XCTAssertNil(old.published)
+        XCTAssertNil(old.publishedLine())
+    }
+
+    /// As adn.com says it: minutes or hours ago within a day, then the date (AP style).
+    func testThePublishedLine() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: -9 * 3600)!
+        let now: Date = calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 9))!
+        func line(_ secondsAgo: Double) -> String? {
+            Story(id: "a", title: "A", published: now.addingTimeInterval(-secondsAgo)).publishedLine(now: now, calendar: calendar)
+        }
+        XCTAssertEqual(line(-30), "Published just now", "a clock a little behind")
+        XCTAssertEqual(line(20), "Published just now")
+        XCTAssertEqual(line(60), "Published 1 minute ago")
+        XCTAssertEqual(line(59 * 60), "Published 59 minutes ago")
+        XCTAssertEqual(line(3600), "Published 1 hour ago")
+        XCTAssertEqual(line(3 * 3600 + 50 * 60), "Published 3 hours ago")
+        XCTAssertEqual(line(23 * 3600 + 59 * 60), "Published 23 hours ago")
+        XCTAssertEqual(line(24 * 3600), "Published Dec. 7")
+        XCTAssertEqual(line(70 * 24 * 3600), "Published Sept. 29")
+        XCTAssertEqual(line(80 * 24 * 3600), "Published Sept. 19")
+        XCTAssertEqual(line(100 * 24 * 3600), "Published Aug. 30")
+        XCTAssertEqual(line(200 * 24 * 3600), "Published May 22")
+        XCTAssertEqual(line(400 * 24 * 3600), "Published Nov. 3, 2025")
+    }
+
     func testNotRSS() {
         XCTAssertThrowsError(try ADNFeed.items(Data("<html><body>Not a feed</body></html>".utf8)))
         XCTAssertThrowsError(try ADNFeed.items(Data("not even xml".utf8)))

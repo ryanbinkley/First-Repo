@@ -186,7 +186,24 @@ public enum ADNFeed {
             paras: paras,
             breaks: bk,
             author: card,
-            related: related(s, all: all, year: year))
+            related: related(s, all: all, year: year),
+            published: date(s.item.pubDate))
+    }
+
+    /// The feed's dates: "Mon, 07 Dec 2026 23:27:46 +0000" (RFC 822, with or without the day's name, a zone
+    /// name or an offset).
+    static func date(_ text: String) -> Date? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        for format in ["EEE, dd MMM yyyy HH:mm:ss Z", "EEE, dd MMM yyyy HH:mm:ss zzz", "dd MMM yyyy HH:mm:ss Z",
+                       "EEE, dd MMM yyyy HH:mm Z"] {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.timeZone = TimeZone(secondsFromGMT: 0)
+            f.dateFormat = format
+            if let d = f.date(from: t) { return d }
+        }
+        return nil
     }
 
     /// Section and subsection from the story's address: adn.com/alaska-news/anchorage/2026/12/04/... gives

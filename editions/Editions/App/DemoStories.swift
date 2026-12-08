@@ -91,6 +91,10 @@ enum DemoStories {
             breaks: [2, 5, 7],
             author: AuthorCard(label: "About the author", people: [
                 AuthorCard.Person(name: "Demo Writer", bio: "A stand-in byline for the demo stories.")]),
-            related: Related(sub: "Stories to read next", items: related))
+            related: Related(sub: "Stories to read next", items: related),
+            // From 20 minutes to two days before the app opened.
+            published: launched.addingTimeInterval(-Double(n * n) * 1200))
     }
+
+    private static let launched = Date()
 }

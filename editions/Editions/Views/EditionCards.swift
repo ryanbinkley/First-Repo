@@ -5,7 +5,8 @@ import UIKit
 /// A story's edition card: the owner's Dec. 5, 2026 design, bigger than the mockup's and cleaned up. The
 /// headline and summary in adn.com's type, as one text sized to fill the card (whole unless it's very long),
 /// flowing around Save and Clip, two small icons in the top-right corner (gold once saved, blue once
-/// clipped). No section, reading time or Read button: stories open with a swipe up (or a tap). `live`: the
+/// clipped). Along the bottom, when the story was published, as adn.com says it ("Published 3 hours ago";
+/// the owner, Dec. 8, 2026). No section, reading time or Read button: stories open with a swipe up (or a tap). `live`: the
 /// card in the middle of the edition, whose icons work and whose headline the UI tests find; side cards and
 /// the copies drawn as a story opens or comes in are pictures.
 struct EditionCardFace: View {
@@ -16,19 +17,33 @@ struct EditionCardFace: View {
     static let padding: Double = 18
     /// Where the text keeps clear of the icons, from the top-right of the text's box.
     static let iconCorner = CGSize(width: 60, height: 20)
+    /// The published line's room at the bottom: its line and the gap above it.
+    static let dateRoom: CGFloat = TextStyle.byline.lineHeight + 8
 
     var body: some View {
         let inner = CGSize(width: Motion.cardWidth - 2 * Self.padding, height: Motion.cardHeight - 2 * Self.padding)
+        let published: String? = story.publishedLine()
+        let text = CGSize(width: inner.width, height: inner.height - (published == nil ? 0 : Self.dateRoom))
         ZStack(alignment: .topTrailing) {
-            CardText(title: story.title, dek: story.cardDek, size: inner, corner: Self.iconCorner)
-                .frame(width: inner.width, height: inner.height, alignment: .topLeading)
-                .padding(Self.padding)
-                .allowsHitTesting(false)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(story.title)
-                .accessibilityValue(story.cardDek)
-                .accessibilityAddTraits(.isStaticText)
-                .accessibilityIdentifier(live ? "story-title-\(index)" : "")
+            VStack(alignment: .leading, spacing: 0) {
+                CardText(title: story.title, dek: story.cardDek, size: text, corner: Self.iconCorner)
+                    .frame(width: text.width, height: text.height, alignment: .topLeading)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(story.title)
+                    .accessibilityValue(story.cardDek)
+                    .accessibilityAddTraits(.isStaticText)
+                    .accessibilityIdentifier(live ? "story-title-\(index)" : "")
+                Spacer(minLength: 0)
+                if let published {
+                    Text(published)
+                        .textStyle(.byline, color: Theme.gray)
+                        .lineLimit(1)
+                        .accessibilityIdentifier(live ? "story-published-\(index)" : "")
+                }
+            }
+            .frame(width: inner.width, height: inner.height, alignment: .topLeading)
+            .padding(Self.padding)
+            .allowsHitTesting(false)
             CardIcons(story: story, live: live)
                 .padding(.top, 3)
                 .padding(.trailing, 3)

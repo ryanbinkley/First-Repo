@@ -28,6 +28,9 @@ final class ScreenshotTests: XCTestCase {
         // the bottom), so the headline can't be up under the masthead.
         XCTAssertGreaterThan(first.frame.minY, app.frame.height * 0.4,
                              "The headline is too high: the card has stretched up the screen")
+        let published = app.staticTexts["story-published-0"]
+        XCTAssertTrue(published.exists && published.label.hasPrefix("Published "),
+                      "The card doesn't say when the story was published. \(describe(app))")
         // The next story waits small at the right edge of the screen, lower down (the arc).
         let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next story'")).firstMatch
         XCTAssertTrue(next.exists, "No side card for the next story. \(describe(app))")

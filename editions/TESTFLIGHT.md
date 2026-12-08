@@ -3,6 +3,17 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 8, 2026 (notes on builds 156–170)**: from notes #51–#70. Framing reads the caption: everyone it
+  names is kept on the screen, the photo zoomed out for them if need be; "from left" makes the first person
+  named the one on the left, and someone the caption puts at one end isn't taken for its subject. Keeping a
+  body whole never pushes the main person's face off the screen, and no face is cut by the card. People in a
+  scene are shown with it; a bystander at its side isn't kept whole. A chart's axis labels make it a chart,
+  shown whole. A photo that hasn't been looked at yet when it comes on screen is looked at first. The story's
+  heading says when it was published, under the byline. A newspaper's editorial board gets its author card.
+  The Rabbit Hole comes up as the author card's bottom reaches the middle of the screen, and stops there only
+  for the moment it takes to land: the next swipe scrolls on at once. A swipe across the edition that starts a
+  little upward moves to the next story; it no longer opens the story.
+
 - **0.1, Dec. 8, 2026 (published time on the cards)**: each story card says when the story was published, as
   adn.com does: "Published 3 hours ago", or the date for a story more than a day old ("Published Dec. 6").
 - **0.1, Dec. 7, 2026 (Early and Late editions, with reminders)**: the app has your Early Edition (7 a.m.)

@@ -14,8 +14,9 @@ import SwiftUI
 ///   card stretches to fill the screen and the story is drawn up inside it.
 /// - Reading (`sy`, the story's scroll): scrolling up into the room above the first card folds the story back
 ///   into its card; at the top the reader is on the edition. Sideways swipes move to the next or previous
-///   story, ending on the edition. The Rabbit Hole rests for a second in the middle of the screen, and reading
-///   on past it fades to black and lands on the edition's next story.
+///   story, ending on the edition. The Rabbit Hole lands in the middle of the screen (the swipe that carried
+///   it there stops; the next one goes on), and reading on past it fades to black and lands on the edition's
+///   next story.
 @Observable
 final class EditionMotion {
     let store: EditionStore
@@ -197,22 +198,30 @@ final class EditionMotion {
     func editionDragChanged(_ translation: CGSize) {
         let tx = Double(translation.width), ty = Double(translation.height)
         if axis == nil {
+            let way = Motion.swipeAxis(tx: tx, ty: ty)
             // A sideways swipe while the last one is still landing: that one ends where it was going at once, and
             // this one carries on from there, so the reader can swipe through the edition without waiting (the
             // owner, Dec. 6, 2026, feedback #35).
-            if abs(tx) >= abs(ty), animator.isRunning("swipe"), story == nil, black == 0 {
+            if way == .sideways, animator.isRunning("swipe"), story == nil, black == 0 {
                 animator.finish("swipe")
             }
             let busy = animator.isRunning("swipe") || animator.isRunning("open") || black > 0
                 || (story != nil && phase != .drag)
             if busy {
                 axis = .ignored
-            } else if abs(ty) > abs(tx) {
-                // Only an upward swipe on a story's card opens it.
-                axis = (ty > 0 || idx >= count) ? .ignored : .up
             } else {
-                axis = .sideways
+                switch way {
+                // Only a clearly upward swipe on a story's card opens it (feedback #56, #58).
+                case .up: axis = idx < count ? .up : .ignored
+                case .down: axis = .ignored
+                case .sideways: axis = .sideways
+                }
             }
+        } else if axis == .up, phase == .drag, Motion.turnsSideways(tx: tx, ty: ty) {
+            // It was a swipe across after all: the story it had started to open closes, and the cards follow
+            // the finger.
+            closeStory()
+            axis = .sideways
         }
         switch axis {
         case .up: dragOpen(-ty)
@@ -224,7 +233,8 @@ final class EditionMotion {
     func editionDragEnded(_ translation: CGSize, velocity: CGSize) {
         let was = axis
         axis = nil
-        if was == .up || was == .sideways { lastDrag = Date() }
+        // Any drag, even one that did nothing, ends with the finger lifting: not a tap on the card.
+        if was != nil { lastDrag = Date() }
         switch was {
         case .up:
             releaseOpen(flick: Double(velocity.height) < -Motion.openFlickSpeed)
@@ -318,7 +328,7 @@ final class EditionMotion {
     /// Tapping a side card: one story along.
     func go(_ dir: Int) {
         let target = idx + dir
-        guard target >= 0, target <= count, isIdle, !recentDrag, !animator.isRunning("swipe") else { return }
+        guard target >= 0, target <= count, isIdle, axis == nil, !recentDrag, !animator.isRunning("swipe") else { return }
         inPose = newPose(target, 0)
         commit(target, fromRest: true)
     }
@@ -355,7 +365,7 @@ final class EditionMotion {
     /// Where the story's cards and The Rabbit Hole are in its column.
     private(set) var layout = StoryLayout()
     var position = ScrollPosition(y: 0)
-    /// The Rabbit Hole is resting in the middle of the screen: the page doesn't scroll.
+    /// The Rabbit Hole is landing in the middle of the screen: for a moment the page doesn't scroll.
     private(set) var resting = false
     /// A sideways swipe in the story.
     private(set) var swipe: Swipe?
@@ -377,7 +387,7 @@ final class EditionMotion {
 
     /// Tapping the card (or Read): the story opens.
     func openStory(_ i: Int) {
-        guard i == idx, i < count, isIdle, !recentDrag, !animator.isRunning("swipe") else { return }
+        guard i == idx, i < count, isIdle, axis == nil, !recentDrag, !animator.isRunning("swipe") else { return }
         begin(i, phase: .opening)
         finishOpen(curve: Motion.ease)
     }
@@ -557,8 +567,10 @@ final class EditionMotion {
         closeStory()
     }
 
-    /// The Rabbit Hole's rest (round 30): reading on, the page stops as The Rabbit Hole reaches the middle of the
-    /// screen and stays for a second, then scrolls on. Once each time it comes up from below the screen.
+    /// The Rabbit Hole's landing: reading on, the page stops as The Rabbit Hole reaches the middle of the
+    /// screen, ending the swipe or fling that carried it there. It holds only for `Motion.restSeconds` (a tenth
+    /// of a second, for the scroll view to let go), so the next swipe scrolls on at once (the owner, Dec. 6,
+    /// 2026, feedback #53; it rested a second from round 30). Once each time it comes up from below the screen.
     private func rest(_ y: Double) -> Double {
         guard let s = story, let end = layout.end else { return y }
         let at = Motion.restAt(endTop: Double(end.minY), height: Double(end.height), on: screen, top: storyTop)

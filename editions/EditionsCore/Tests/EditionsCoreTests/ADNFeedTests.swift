@@ -183,6 +183,15 @@ final class ADNFeedTests: XCTestCase {
         XCTAssertEqual(wire.names, ["Pat Example", "Lee Sample"])
         XCTAssertEqual(wire.outlet, "Associated Press")
         XCTAssertEqual(ADNFeed.splitByline("Anchorage Daily News").names, [])
+        // Feedback #65: an editorial board is an author, with a bio the phone learns like a writer's.
+        let board = ADNFeed.splitByline("Made-Up Daily News editorial board")
+        XCTAssertEqual(board.names, ["Made-Up Daily News editorial board"])
+        XCTAssertEqual(board.outlet, "")
+        let editorial = try ADNFeed.stories(Self.rss([Self.item("opinions/editorials/2026/12/05/made-up/", title: "Made up",
+                                                                creator: "Made-Up Daily News editorial board",
+                                                                paras: Self.plainParas)]))[0]
+        let card = try XCTUnwrap(editorial.author)
+        XCTAssertEqual(AuthorPage.due(card, checked: [:], before: Date()), ["Made-Up Daily News editorial board"])
 
         let tagline = "<p>&lt;i&gt;Robin Made-Up is a made-up teacher in a made-up town .&lt;/i&gt;</p>"
         let opinion = try ADNFeed.stories(Self.rss([Self.item("opinions/2026/12/04/made-up/", title: "Made up",

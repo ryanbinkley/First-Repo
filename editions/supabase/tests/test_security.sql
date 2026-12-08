@@ -41,6 +41,11 @@ do $$ declare n int; begin
   insert into public.editions (id, kind, started_at, size) values ('20000000-0000-0000-0000-000000000001', 'morning', now(), 8);
   insert into public.edition_stories (edition_id, position, story_id, reasons) values
     ('20000000-0000-0000-0000-000000000001', 0, 'S1', '{"rule":"top three","rank":1}');
+  -- Story IDs are the stories' links, often longer than 80 characters.
+  insert into public.events (id, at, kind, story_id) values
+    ('10000000-0000-0000-0000-000000000003', now(), 'story_left', 'https://example.com/news/2026/12/01/' || repeat('a', 110));
+  insert into public.edition_stories (edition_id, position, story_id) values
+    ('20000000-0000-0000-0000-000000000001', 1, 'https://example.com/news/2026/12/01/' || repeat('b', 110));
   if (select reader_id from public.events limit 1) <> '00000000-0000-0000-0000-0000000000a1' then
     raise exception 'FAIL: event not tied to the reader'; end if;
   -- Upsert of their own reader row (what the phone does on each launch).

@@ -403,7 +403,7 @@ struct SidewaysPan: UIGestureRecognizerRepresentable {
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
             let v = pan.velocity(in: pan.view)
-            return abs(v.x) > abs(v.y) * 1.2
+            return abs(v.x) > abs(v.y) * Motion.axisLock
         }
 
         func gestureRecognizer(_ recognizer: UIGestureRecognizer,

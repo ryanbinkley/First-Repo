@@ -30,8 +30,9 @@ public enum Motion {
     public static let blackFadeSeconds = 0.46
     public static let blackMinSeconds = 0.06
     public static let loadCapSeconds = 1.2
-    /// How long the page rests with The Rabbit Hole in the middle of the screen (END_REST).
-    public static let restSeconds = 1.0
+    /// How long the page holds as The Rabbit Hole lands in the middle of the screen: long enough to end the
+    /// swipe that carried it there, then the next swipe scrolls on (feedback #53; END_REST was a second).
+    public static let restSeconds = StoryGeometry.restSeconds
 
     // MARK: - The edition
 
@@ -51,6 +52,28 @@ public enum Motion {
     /// A flick (points per second) finishes a swipe or an opening however far it got.
     public static let flickSpeed: Double = 500
     public static let openFlickSpeed: Double = 600
+
+    /// A swipe on the edition moves between stories unless it goes clearly up or down: more than `axisLock`
+    /// times as far up as across. A thumb swiping across often starts a little upward, and with an even split
+    /// that opened the story instead (the owner, Dec. 6, 2026, feedback #56, #58). A story's own sideways
+    /// swipe uses the same lock the other way.
+    public static let axisLock: Double = 1.2
+    /// A swipe taken for an upward one turns into a sideways one once the finger has gone this far across,
+    /// and further across than up (by `axisLock`): the story it had started to open closes again.
+    public static let turnSidewaysAt: Double = 32
+
+    public enum SwipeAxis: Sendable { case sideways, up, down }
+
+    /// Which way a swipe on the edition goes, from the finger's first movement.
+    public static func swipeAxis(tx: Double, ty: Double) -> SwipeAxis {
+        guard abs(ty) > abs(tx) * axisLock else { return .sideways }
+        return ty < 0 ? .up : .down
+    }
+
+    /// An upward swipe has turned into one across.
+    public static func turnsSideways(tx: Double, ty: Double) -> Bool {
+        abs(tx) >= turnSidewaysAt && abs(tx) > abs(ty) * axisLock
+    }
 
     /// The card's top: 40 points above the bottom of the screen.
     public static func cardTop(_ screen: ScreenSize) -> Double { screen.height - 40 - cardHeight }

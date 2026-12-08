@@ -53,6 +53,9 @@ final class ScreenshotTests: XCTestCase {
         sleep(1)
         tapCenter(second)
         XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 5), "The story didn't open")
+        let when = app.staticTexts["story-heading-published"]
+        XCTAssertTrue(when.exists && when.label.hasPrefix("Published "),
+                      "The story's heading doesn't say when it was published. \(describe(app))")
         sleep(1)
         snap("03-story")
 

@@ -669,7 +669,15 @@ public enum PhotoAnalysis {
             return true
         }
         guard d.faces.isEmpty else { return false }
-        let pieces = d.text.filter { $0.h < 0.25 }
+        // The text finder's pieces, and the lines the text reader found that aren't among them: a chart's labels
+        // along its axis are often only found by the reader (the owner, Dec. 7, 2026, feedback #63).
+        let found = d.text.filter { $0.h < 0.25 }
+        let read = d.lines.filter { l in
+            l.h < 0.25 && !found.contains { t in
+                l.midX >= t.x && l.midX <= t.x + t.w && l.midY >= t.y && l.midY <= t.y + t.h
+            }
+        }
+        let pieces = found + read
         guard pieces.count >= s.graphicText else { return false }
         var ninths = Set<Int>()
         for t in pieces {

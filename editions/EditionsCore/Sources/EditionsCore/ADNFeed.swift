@@ -279,6 +279,9 @@ public enum ADNFeed {
 
     static func splitByline(_ by: String) -> (names: [String], outlet: String) {
         let by = cleanByline(by)
+        // An editorial board writes as one author, with its own bio on adn.com (the owner, Dec. 7, 2026, feedback
+        // #65): "Anchorage Daily News editorial board" isn't a news organization's byline.
+        if by.range(of: "editorial board", options: .caseInsensitive) != nil { return ([by], "") }
         var parts = by.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         var outlet = ""
         if parts.count > 1, Pattern.outlet.firstMatch(parts[parts.count - 1]) != nil {

@@ -3,9 +3,9 @@ import SwiftUI
 
 /// The story's scrolling column: room above the first card (the lead, where the story folds back into its
 /// edition card), the story card (heading and opening paragraphs), the text in passages with gaps for the
-/// photos and their captions, the author card, The Rabbit Hole two-thirds of a screen further on, and a
+/// photos and their captions, the author card, The Rabbit Hole half a screen further on, and a
 /// screen and a bit after it to read on into the next story. Each card reports where it is in the column, for
-/// the photo behind, the reading progress and The Rabbit Hole's rest and fold.
+/// the photo behind, the reading progress and The Rabbit Hole's landing and fold.
 ///
 /// It only changes with the story: what moves as it scrolls (the first card hiding, The Rabbit Hole folding)
 /// is in small views of its own.
@@ -130,6 +130,12 @@ private struct StoryHeading: View {
                         Text(byline)
                             .textStyle(.byline, color: Theme.gray)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                    // When it was published, as on its edition card (the owner, Dec. 7, 2026, feedback #51).
+                    if let published = story.publishedLine() {
+                        Text(published)
+                            .textStyle(.byline, color: Theme.gray)
+                            .accessibilityIdentifier("story-heading-published")
                     }
                     Text(meta)
                         .textStyle(.byline, color: Theme.gray)
@@ -510,7 +516,7 @@ struct RabbitHoleFace: View {
 
 /// The Rabbit Hole in the column. The one thing in the app that folds (the owner, round 26): coming up from
 /// the bottom of the screen it arrives as a folded square and opens, left to right and then top to bottom,
-/// all open as it reaches the middle of the screen, where the page rests for a second; read on, and it folds
+/// all open as it lands in the middle of the screen; read on, and it folds
 /// away at the top as the screen goes dark.
 struct RabbitHoleSlot: View {
     @Environment(EditionMotion.self) private var motion

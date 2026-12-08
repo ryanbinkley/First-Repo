@@ -209,6 +209,25 @@ final class CaptionFramingTests: XCTestCase {
         XCTAssertEqual(f.scale, span / 3914, accuracy: 1e-9)
     }
 
+    // MARK: - Charts
+
+    /// #63: a chart whose caption doesn't say it's one; the text finder found only three bits of lettering, the
+    /// text reader the labels along its axis and its key. Shown whole.
+    func testAChartsAxisLabelsMakeItAChart() {
+        let found = [Thing(x: 0.02, y: 0.31, w: 0.05, h: 0.05), Thing(x: 0.04, y: 0.59, w: 0.03, h: 0.03),
+                     Thing(x: 0.5, y: 0.92, w: 0.07, h: 0.03)]
+        let years: [Thing] = (0..<5).map { Thing(x: 0.13 + Double($0) * 0.18, y: 0.91, w: 0.08, h: 0.04) }
+        let key = [Thing(x: 0.71, y: 0.74, w: 0.13, h: 0.04), Thing(x: 0.87, y: 0.74, w: 0.11, h: 0.04)]
+        let title = Thing(x: 0.03, y: 0.04, w: 0.03, h: 0.05)
+        let caption = "Rates of made-up diagnoses have risen since the 1970s."
+        let p = PhotoAnalysis.analyze(Photo(src: "demo:chart", width: 797, height: 330, caption: caption),
+                                      Detections(text: found, lines: years + key + [title]))
+        XCTAssertTrue(p.whole, p.why.joined(separator: " | "))
+        // The text finder's three bits alone don't make a chart.
+        XCTAssertFalse(PhotoAnalysis.analyze(Photo(src: "demo:chart", width: 797, height: 330, caption: caption),
+                                             Detections(text: found)).whole)
+    }
+
     // MARK: - Faces above the card
 
     /// #69: a close-up, a big face low in a tall photo. With room above her head, her chin went under the

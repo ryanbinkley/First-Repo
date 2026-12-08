@@ -63,6 +63,21 @@ final class MotionTests: XCTestCase {
         XCTAssertEqual(Motion.settleDuration(from: 440, to: 448, lead: 448), 0.82 * 0.3, accuracy: 1e-9)
     }
 
+    /// Feedback #56, #58: a thumb swiping across the edition that starts a little upward moves between stories;
+    /// it used to open the story. Only a clearly upward swipe opens it, and one that turns across stops opening.
+    func testASwipeAcrossThatStartsUpwardIsSideways() {
+        XCTAssertEqual(Motion.swipeAxis(tx: -7, ty: -8), .sideways)
+        XCTAssertEqual(Motion.swipeAxis(tx: 6, ty: -7), .sideways)
+        XCTAssertEqual(Motion.swipeAxis(tx: -3, ty: -9), .up)
+        XCTAssertEqual(Motion.swipeAxis(tx: 0, ty: -8), .up)
+        XCTAssertEqual(Motion.swipeAxis(tx: 2, ty: 9), .down)
+        XCTAssertEqual(Motion.swipeAxis(tx: -8, ty: 0), .sideways)
+        // Turned across: far enough, and further across than up.
+        XCTAssertTrue(Motion.turnsSideways(tx: -40, ty: -20))
+        XCTAssertFalse(Motion.turnsSideways(tx: -20, ty: -5))
+        XCTAssertFalse(Motion.turnsSideways(tx: -60, ty: -100))
+    }
+
     func testSwipingInAStory() {
         XCTAssertEqual(Motion.incomingCardSteps(0), 1.5)
         XCTAssertEqual(Motion.incomingCardSteps(0.5), 0.75)

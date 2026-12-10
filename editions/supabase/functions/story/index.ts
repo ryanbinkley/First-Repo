@@ -6,18 +6,16 @@
 //
 // POST {"urls": ["https://www.adn.com/…/2026/12/09/…/", …]}, signed in as the phone's guest (the same sign-in
 // as its events). Answers an RSS feed with the stories it found; one it can't find, or that isn't a story, is
-// left out. Each story is kept (stories.copies) and fetched again when the copy is a day old.
+// left out. Each story is kept (stories.copies) and used for a month (`keepFor`).
 //
 // Settings (the function's secrets): ARC_CONTENT_API, the content API's story address (".../content/v4/"), and
 // ARC_API_TOKEN, its read-only key, both from ADN. SUPABASE_URL and SUPABASE_DB_URL are the project's own.
 
 import postgres from "npm:postgres@3.4.5";
-import { feed, item, pathOf, storyAddress } from "./convert.ts";
+import { feed, item, keepFor, pathOf, storyAddress } from "./convert.ts";
 
 /** At most this many stories in one request: a story's links. */
 const most = 12;
-/** A copy is fetched again when it's older than this. */
-const freshFor = 24 * 3600 * 1000;
 /** The content API's answer, at most (ms). */
 const timeout = 8000;
 
@@ -84,7 +82,9 @@ Deno.serve(async (req) => {
   const kept: Copy[] = await sql`
     select address, status, item, fetched_at from stories.copies where address in ${sql(addresses)}`;
   const now = Date.now();
-  const fresh = new Map(kept.filter((c) => now - c.fetched_at.getTime() < freshFor).map((c) => [c.address, c]));
+  const fresh = new Map(
+    kept.filter((c) => now - c.fetched_at.getTime() < keepFor(c.address, c.status, now)).map((c) => [c.address, c]),
+  );
   const stale = new Map(kept.map((c) => [c.address, c]));
 
   // The rest from the content API, all at once (a story's links, at most 12).

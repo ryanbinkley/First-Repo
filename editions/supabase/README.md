@@ -83,9 +83,12 @@ that links to them (`EditionStore.fetchLinks`), at most 12 at a time, signed in 
 - **The function** (`functions/story`, an Edge Function, deployed without Supabase's own sign-in check: it
   checks the phone's sign-in itself) fetches each story by its address, converts it (`convert.ts`; on 47 of
   adn.com's stories of Dec. 10, 2026 the app reads it as it reads the feeds' copy) and keeps it in
-  **stories.copies**, in a schema of its own the app's API doesn't serve. A copy is fetched again when it's a
-  day old; one no one has asked for in 30 days goes. An address the content API doesn't know is kept as
-  `missing` for a day too.
+  **stories.copies**, in a schema of its own the app's API doesn't serve. A copy is used for a month, wire
+  stories too (the owner, Dec. 10, 2026: ADN's terms allow it), then fetched again; a story from the last
+  month, which may still be updated, is fetched again after a day (`keepFor` in `convert.ts`). One no one has
+  asked for in 30 days goes. An address the content API doesn't know is kept as `missing` for a day.
+- **Live since Dec. 10, 2026** (version 2, with the month): checked signed in as a throwaway guest (deleted
+  after), four older stories in 0.9 seconds, again from the copies in 0.3.
 - **Its settings**, the function's secrets (Edge Functions, Secrets, in the dashboard), both from ADN:
   `ARC_CONTENT_API`, the content API's story address, and `ARC_API_TOKEN`, its read-only key. Without them
   the function answers that it isn't set up, and links open in the browser inside the app, as before.

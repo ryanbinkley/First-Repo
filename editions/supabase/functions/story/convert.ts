@@ -29,6 +29,24 @@ export function storyAddress(raw: string): string | null {
   return site + path;
 }
 
+/** The day in a story's address (…/2026/12/09/slug/), at midnight UTC in milliseconds; null if it has none. */
+export function addressDay(address: string): number | null {
+  const m = /\/(\d{4})\/(\d{2})\/(\d{2})\//.exec(address);
+  if (!m) return null;
+  const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return isNaN(t) ? null : t;
+}
+
+const day = 24 * 3600 * 1000;
+
+/** How long a copy is used before it's fetched again: a month, wire stories too (the owner, Dec. 10, 2026: "It's
+ *  ok to keep wire stories longer under our terms, let's make it a month"). A day for a story from the last
+ *  month, which may still be updated or corrected, and for an address the content API didn't have. */
+export function keepFor(address: string, status: string, now: number): number {
+  if (status !== "ok") return day;
+  const published = addressDay(address);
+  return published !== null && now - published < 30 * day ? day : 30 * day;
+}
 /** The path the content API looks a story up by: `/politics/2026/12/09/<slug>/`. */
 export function pathOf(address: string): string {
   return address.slice(site.length);

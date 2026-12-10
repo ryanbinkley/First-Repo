@@ -2,7 +2,7 @@
 // or later reads TypeScript as is; earlier, add --experimental-strip-types). Deno runs them too.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { body, cdata, creator, escape, feed, item, pathOf, rfc822, storyAddress } from "./convert.ts";
+import { addressDay, body, cdata, creator, escape, feed, item, pathOf, keepFor, rfc822, storyAddress } from "./convert.ts";
 
 const image = (id: string, caption: string, extra: Record<string, unknown> = {}) => ({
   type: "image",
@@ -63,6 +63,20 @@ test("story addresses: adn.com stories only, written the app's way", () => {
   ) {
     assert.equal(storyAddress(bad), null, bad);
   }
+});
+
+test("the day in a story's address", () => {
+  assert.equal(addressDay("https://www.adn.com/politics/2026/12/09/a-made-up-vote/"), Date.UTC(2026, 11, 9));
+  assert.equal(addressDay("https://www.adn.com/author/pat-example/"), null);
+});
+
+test("a copy is used for a month; a day for a story from the last month or an address not found", () => {
+  const now = Date.UTC(2026, 11, 10, 12);
+  const day = 24 * 3600 * 1000;
+  assert.equal(keepFor("https://www.adn.com/politics/2025/03/04/a-made-up-vote/", "ok", now), 30 * day);
+  assert.equal(keepFor("https://www.adn.com/politics/2026/12/01/a-made-up-vote/", "ok", now), day);
+  assert.equal(keepFor("https://www.adn.com/politics/2025/03/04/a-made-up-vote/", "missing", now), day);
+  assert.equal(keepFor("https://www.adn.com/politics/2025/03/04/a-made-up-vote/", "not_story", now), day);
 });
 
 test("dates and text as the feeds write them", () => {

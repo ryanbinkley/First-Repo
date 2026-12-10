@@ -47,10 +47,6 @@ struct EditionScreen: View {
             .frame(width: screen.width, height: screen.height, alignment: .topLeading)
             .animation(.easeOut(duration: 0.3), value: store.loading)
             .ignoresSafeArea()
-            // Under onboarding, the edition is out of reach: VoiceOver doesn't read it, and its side cards
-            // don't answer for the buttons over them (build 182's UI test: Very, on the right, over the next
-            // story's card).
-            .accessibilityHidden(store.onboardingOpen)
             .onChange(of: place, initial: true) { _, now in
                 motion.setScreen(now.screen, safeTop: now.top)
             }
@@ -262,6 +258,7 @@ private struct EditionCards: View {
 /// One card on the edition, where the arc puts it. The one in the middle is live: tapping it opens the story,
 /// its buttons work. Tapping a card at the side moves to it.
 private struct EditionSlot: View {
+    @Environment(EditionStore.self) private var store
     @Environment(EditionMotion.self) private var motion
     let index: Int
     let screen: ScreenSize
@@ -303,8 +300,10 @@ private struct EditionSlot: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(sideLabel(side))
             .accessibilityAddTraits(.isButton)
-            // Two along is off the screen.
-            .accessibilityHidden(abs(side) > 1)
+            // Two along is off the screen. Under onboarding, the side cards don't answer for the buttons over
+            // them (build 182's UI test: Very, on the right, over the next story's card). Hiding the whole
+            // edition instead hid gallery mode's X from the UI test.
+            .accessibilityHidden(abs(side) > 1 || store.onboardingOpen)
         }
     }
 

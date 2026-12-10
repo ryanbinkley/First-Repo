@@ -363,9 +363,39 @@ final class FramingRulesTests: XCTestCase {
         let g = Framing.frame(other, on: phone)
         XCTAssertEqual(g.storyY + 0.09 * g.height, line, accuracy: 0.5)
 
-        // With no body found, half a face above the face; a head the photo's own edge already cuts gets none.
+        // With no body found, half a face above the face; a head that reaches the photo's own top edge has the
+        // edge for its top (#80).
         XCTAssertEqual(try XCTUnwrap(PhotoAnalysis.headTop(face, [])), 0.19 - 0.45 * 0.25, accuracy: 1e-9)
-        XCTAssertNil(PhotoAnalysis.headTop(Face(x: 0.4, y: 0.02, w: 0.2, h: 0.3), [Thing(x: 0.2, y: 0, w: 0.6, h: 1)]))
+        XCTAssertEqual(try XCTUnwrap(PhotoAnalysis.headTop(Face(x: 0.4, y: 0.02, w: 0.2, h: 0.3),
+                                                            [Thing(x: 0.2, y: 0, w: 0.6, h: 1)])), 0)
+    }
+
+    /// #80 ("don't cut off someone's head"): a head-and-shoulders portrait between plain bars, the head reaching
+    /// the picture's top. The face finder's box started low on the forehead, so half a face above it was above
+    /// the photo, and the head was taken as already cut: no room was made above it, and the photo was placed
+    /// with its top, and the head's, above the screen, under the masthead. Now the photo's top edge is the
+    /// head's top: it comes down to the headroom line, the chin still above the card.
+    func testAHeadThatReachesThePhotosTopIsNotCutOff() throws {
+        let face = Face(x: 0.36, y: 0.14, w: 0.25, h: 0.46, sharpness: 900)
+        let photo = Photo(src: "demo:headshot", width: 1600, height: 900,
+                          caption: "Pat Example was named director on Tuesday.")
+        let p = PhotoAnalysis.analyze(photo, Detections(faces: [face], padding: [0.28, 0, 0.72, 1]))
+        XCTAssertEqual(try XCTUnwrap(p.headTop), 0, accuracy: 1e-9)
+        let line: Double = Framing.headroom * phone.height
+        let f = Framing.frame(p, on: phone)
+        XCTAssertFalse(f.fillsScreen)
+        XCTAssertGreaterThanOrEqual(f.y, line - 0.5, "on the edition, the top of the photo and of the head on the screen")
+        XCTAssertGreaterThanOrEqual(f.storyY, line - 0.5, "and in the story")
+        let chin: Double = try XCTUnwrap(p.chin)
+        XCTAssertLessThanOrEqual(f.y + chin * f.height, FrameLayout.edition(phone).cardTop - 14 + 0.5,
+                                 "the chin above the card")
+        let why = Framing.reasons(p, on: phone)
+        XCTAssertTrue(why.contains { $0.hasPrefix("moved down") && $0.contains("where their head reaches") },
+                      why.joined(separator: " | "))
+        // Before, the photo's top was above the screen.
+        var before = p
+        before.headTop = nil
+        XCTAssertLessThan(Framing.frame(before, on: phone).y, 0)
     }
 
     /// The owner's own framings (Dec. 6, 2026): a small subject low in a wide photo. Filling the screen would put

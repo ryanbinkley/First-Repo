@@ -229,7 +229,7 @@ public enum PhotoAnalysis {
             main = subject(&out, main: pick.main, group: pick.group, names: names, settings: s, why: &why)
             showing(&out, main: pick.main, d.bodies, why: &why)
             // Room above everyone's head, and no one's face under the card: the highest head's top and the lowest
-            // chin (feedback #69). A head the photo's own top edge cuts has no room to give.
+            // chin (feedback #69). A head that reaches the photo's own top edge has that edge for its top (#80).
             let tops: [Double] = pick.group.compactMap { headTop($0, d.bodies) }
             out.headTop = tops.count == pick.group.count ? tops.min() : nil
             out.chin = pick.group.map { $0.y + $0.h }.max()
@@ -629,13 +629,14 @@ public enum PhotoAnalysis {
 
     /// The top of a person's head: the top of their body (the body finder takes in their hair), not more than
     /// most of a face above the face; with no body, half a face above it (the face finder's box starts at the
-    /// brow). Nil when it's at the photo's own top edge: a head already cut has no room to give.
+    /// brow). A head that reaches the photo's own top edge has that edge for its top (0): the photo is moved
+    /// down so the edge is on the screen (feedback #80: it was left where it was, and the head was cut).
     static func headTop(_ f: Face, _ bodies: [Detections.Thing]) -> Double? {
         var top: Double = f.y - 0.45 * f.h
         if let b = around(f, bodies) {
             top = min(f.y, max(b.y, f.y - 0.8 * f.h))
         }
-        return top >= 0.01 ? top : nil
+        return top >= 0.01 ? top : 0
     }
 
     // MARK: - Maps, charts and diagrams

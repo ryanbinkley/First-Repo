@@ -3,6 +3,14 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 10, 2026 (notes on builds 170–176)**: from notes #73–#80. A head that reaches the top of the
+  photo is no longer cut off at the top of the screen. A story read to its end isn't put in a later edition
+  again (even if it wasn't long enough on screen to count as read). When a new edition is due and the phone
+  is still loading the latest stories, it waits for them (up to 8 seconds) instead of showing an edition
+  made from the last ones it had and swapping it a moment later; an edition you've started is never swapped.
+  When The Rabbit Hole has nothing more on a story's subject, it shows the latest in the story's own
+  subsection, and says so: "Nothing more on this today. The latest in Crime & courts".
+
 - **0.1, Dec. 10, 2026 (onboarding)**: a new reader's first launch: 8 recent stories, one of each kind, as
   their cards over their photos, "How interesting is this?", answered Very, Somewhat or Not really (Back to
   change one, Skip to go on), then Your editions, then the first edition, ranked by the answers. Phones that

@@ -27,6 +27,10 @@ struct StoryColumn: View, Equatable {
         let passages = Self.passages(story)
         VStack(spacing: 0) {
             Color.clear.frame(height: leadSpace)
+                // Down The Rabbit Hole: the small card saying so, with the way back, just above the first card.
+                .overlay(alignment: .bottom) {
+                    RabbitHoleBack(story: story, place: "top")
+                }
             ForEach(passages.indices, id: \.self) { k in
                 Group {
                     if k == 0 {
@@ -54,6 +58,7 @@ struct StoryColumn: View, Equatable {
                 }
             }
             StoryAuthor(story: story)
+            RabbitHoleBack(story: story, place: "bottom")
             StoryRating(story: story)
             Color.clear.frame(height: geometry.endGap)
             RabbitHoleSlot(story: story, screen: screen)
@@ -458,8 +463,54 @@ private struct Headshot: View {
     }
 }
 
+/// On a story down The Rabbit Hole, above its first card and again under the author's card: a small card
+/// saying so, with the way back to the reader's edition at the next story after the one they went down from (the
+/// owner, Dec. 10, 2026: "there needs to be a header somewhere that lets folks know they're in a rabbit hole, and
+/// a link to go back to their current edition"). Nothing on a story of the edition.
+struct RabbitHoleBack: View {
+    @Environment(EditionMotion.self) private var motion
+    @Environment(EditionStore.self) private var store
+    let story: Story
+    let place: String
+
+    var body: some View {
+        if motion.inRabbitHole, motion.story?.id == story.id {
+            let title: String = store.title
+            let back: String = store.kind.isMain ? "Back to your \(title)" : "Back to \(title)"
+            Button {
+                store.leftRabbitHole(story, place: place)
+                motion.leaveRabbitHole()
+            } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("DOWN THE RABBIT HOLE")
+                        .textStyle(.label, color: Theme.gray)
+                    Text(back + " →")
+                        .textStyle(.button, color: Theme.link)
+                }
+                .frame(maxWidth: .infinity, minHeight: EditionMotion.rabbitHoleCard, alignment: .leading)
+                .padding(.horizontal, 20)
+                .background(Theme.paper)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Down The Rabbit Hole. \(back)")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("rabbit-hole-back-\(place)")
+            // Only on the open story: not while its card stretches open or back to the edition.
+            .opacity(place == "top" && motion.hideHead ? 0 : 1)
+            .animation(.easeOut(duration: 0.25), value: motion.hideHead)
+            .frame(height: place == "top" ? EditionMotion.rabbitHoleCard : nil)
+            // Above the first card, in the room the story starts under; below the author's card.
+            .padding(.bottom, place == "top" ? EditionMotion.rabbitHoleRoom - EditionMotion.rabbitHoleCard : 0)
+            .padding(.top, place == "top" ? 0 : 16)
+        }
+    }
+}
+
 /// The Rabbit Hole: stories to read next, set as adn.com sets its lists (a PT Serif bold heading, stories in
-/// PT Serif). One the app has opens in place of this story; others open on adn.com. Without `open` it's a
+/// PT Serif). One the app has opens in place of this story; others open in the browser inside the app. Without `open` it's a
 /// picture of itself (the copies The Rabbit Hole folds). The heading is a Text, not a StyledLabel, so the
 /// copies drawn in the fold (3D effects and UIKit views don't mix well) are exactly the same.
 struct RabbitHoleFace: View {

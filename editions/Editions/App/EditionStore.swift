@@ -244,6 +244,12 @@ final class EditionStore {
 
     func story(_ id: String) -> Story? { library.first { $0.id == id } }
 
+    /// The reader took the way back from a story down The Rabbit Hole (`place`: the card above the story, or the
+    /// one under the author's card).
+    func leftRabbitHole(_ story: Story, place: String) {
+        record("rabbit_hole_back", story: story.id, ["place": .text(place)])
+    }
+
     /// The story at this address, if the phone has it (a query, a fragment and the last slash aside).
     func story(at url: URL) -> Story? {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }

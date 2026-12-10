@@ -8,7 +8,9 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
   stories): stories on the same subject from recent weeks, and the reporter's links open in the app when the
   phone has them. Onboarding fills kinds of story the homepage lacks from the section feeds. A story opened
   from The Rabbit Hole shows as its edition card first and then opens, as a tapped card does. Links to adn.com
-  stories the phone has open in the app; other pages open in a browser inside the app instead of Safari.
+  stories the phone has open in the app; other pages open in a browser inside the app instead of Safari. A
+  story down The Rabbit Hole says so in a small card above it and again under the author's card, with "Back
+  to your Late Edition", which lands on the next story after the one the reader went down from.
 
 - **0.1, Dec. 10, 2026 (the end card surprise, Save for later)**: the story's Save pill says "Save for later" ("Saved for later" once saved), with Save for later and Clip
   on their own row under the byline, date and reading time. Under onboarding, the edition's side cards are

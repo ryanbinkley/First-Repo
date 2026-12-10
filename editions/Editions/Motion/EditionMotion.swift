@@ -44,8 +44,14 @@ final class EditionMotion {
     var colTop: Double { safeTop }
     /// The room above the story's first card in its column.
     var leadSpace: Double { storyTop + lead - colTop }
-    /// Stories start at the mockup's 56 points from the top, or just under the clock and the camera.
-    var storyTop: Double { max(Motion.storyTop, safeTop + 8) }
+    /// Stories start at the mockup's 56 points from the top, or just under the clock and the camera; one down The
+    /// Rabbit Hole starts lower, under the small card that says so (`RabbitHoleBack`).
+    var storyTop: Double { max(Motion.storyTop, safeTop + 8) + (inRabbitHole ? Self.rabbitHoleRoom : 0) }
+    /// The small "Down The Rabbit Hole" card's height, and the room it takes above the story's first card.
+    static let rabbitHoleCard: Double = 62
+    static let rabbitHoleRoom: Double = rabbitHoleCard + 10
+    /// The story open was opened from The Rabbit Hole (or a link in a story): it has no place in the edition.
+    var inRabbitHole: Bool { story != nil && storyIndex == nil }
     /// The room above a story's first card (the mockup's tl().open).
     var lead: Double { Motion.lead(screen, top: storyTop) }
 
@@ -1076,15 +1082,20 @@ final class EditionMotion {
 
     /// Read past the end of a story: on the edition at the next story (or its end), fading in from black. From
     /// a story opened in The Rabbit Hole, back to the story the reader went down from.
+    /// Reading on past the end of a story: the edition at the next story. Down The Rabbit Hole, the next after
+    /// the story the reader went down from (the owner, Dec. 10, 2026: back "to the next story card (in edition
+    /// mode) in their sequence"); it was that story again.
     private func nextFromStory() {
-        let target: Int
-        if let i = storyIndex {
-            if stories.indices.contains(i) { passed.insert(stories[i].id) }
-            target = min(count, i + 1)
-        } else {
-            target = idx
-        }
-        landOn(target)
+        let from: Int = storyIndex ?? idx
+        if stories.indices.contains(from) { passed.insert(stories[from].id) }
+        landOn(min(count, from + 1))
+    }
+
+    /// "Back to your Late Edition" on a story down The Rabbit Hole: the edition at the next story after the one
+    /// the reader went down from.
+    func leaveRabbitHole() {
+        guard inRabbitHole, phase == .open, black == 0, !swiping else { return }
+        nextFromStory()
     }
 
     private func landOn(_ target: Int) {

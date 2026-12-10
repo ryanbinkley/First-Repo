@@ -62,7 +62,8 @@ public enum Daylight {
         if cosW < -1 { return Day(sunrise: nil, sunset: nil, length: 86400) }
         let w: Double = acos(cosW) * 180 / .pi
         func moment(_ j: Double) -> Date { Date(timeIntervalSince1970: (j - 2_440_587.5) * 86400) }
-        return Day(sunrise: moment(transit - w / 360), sunset: moment(transit + w / 360), length: w / 15 * 3600)
+        return Day(sunrise: moment(transit - w / 360), sunset: moment(transit + w / 360),
+                   length: 2 * w / 15 * 3600)
     }
 
     /// Seconds of daylight more (or less, below 0) than the day before.

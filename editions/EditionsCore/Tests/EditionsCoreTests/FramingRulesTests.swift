@@ -370,7 +370,7 @@ final class FramingRulesTests: XCTestCase {
                                                             [Thing(x: 0.2, y: 0, w: 0.6, h: 1)])), 0)
     }
 
-    /// #80 ("don't cut off someone's head"): a head-and-shoulders portrait between plain bars, the head reaching
+    /// #80, a head cut off: a head-and-shoulders portrait between plain bars, the head reaching
     /// the picture's top. The face finder's box started low on the forehead, so half a face above it was above
     /// the photo, and the head was taken as already cut: no room was made above it, and the photo was placed
     /// with its top, and the head's, above the screen, under the masthead. Now the photo's top edge is the

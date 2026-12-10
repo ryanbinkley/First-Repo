@@ -289,9 +289,10 @@ final class ADNFeedTests: XCTestCase {
         XCTAssertEqual(related.items[2].title, "Made-up moose seen downtown again")
         XCTAssertEqual(related.items[2].why, "topic")
 
-        // Nothing on the subject: more from the section.
+        // Nothing on the subject: the latest in the section.
         let game = stories[4].related
-        XCTAssertTrue(game.items.allSatisfy { $0.why == "topic" } || game.head == "More in Sports")
+        XCTAssertTrue(game.items.allSatisfy { $0.why == "topic" }
+                      || game.head == "Nothing more on this today. The latest in Sports")
 
         let feed = ADNFeed.feed(from: stories)
         XCTAssertEqual(feed.morning.count, Reader.editionSize)
@@ -310,9 +311,30 @@ final class ADNFeedTests: XCTestCase {
             Self.item("politics/2026/12/04/made-up-vote/", title: "Assembly votes", paras: Self.plainParas),
         ]
         let stories = try ADNFeed.stories(Self.rss(items), year: 2026)
-        XCTAssertEqual(stories[0].related.head, "More in Things to do")
+        XCTAssertEqual(stories[0].related.head, "Nothing more on this today. The latest in Things to do")
         XCTAssertEqual(stories[0].related.items.map(\.title), ["Orchestra rehearses"])
         XCTAssertEqual(stories[0].related.items[0].why, "section")
+    }
+
+    /// #73 and #79: nothing on the story's subject in today's feed. The section's first three stories, on other
+    /// things, were shown as "More in Alaska". Now the latest in the story's own subsection, saying so.
+    func testWithNothingOnTheSubjectTheLatestInItsSubsection() throws {
+        let items = [
+            Self.item("alaska-news/crime-courts/2026/12/04/made-up-sentencing/", title: "Made-up coach sentenced",
+                      paras: Self.plainParas),
+            Self.item("alaska-news/anchorage/2026/12/04/made-up-lanes/", title: "Street lanes narrowed",
+                      paras: Self.plainParas),
+            Self.item("alaska-news/crime-courts/2026/12/03/made-up-trial/", title: "Jury picked for trial",
+                      paras: Self.plainParas),
+            Self.item("alaska-news/2026/12/04/made-up-rats/", title: "Islands rid of rats", paras: Self.plainParas),
+        ]
+        let stories = try ADNFeed.stories(Self.rss(items), year: 2026)
+        let r = stories[0].related
+        XCTAssertEqual(r.head, "Nothing more on this today. The latest in Crime & courts")
+        XCTAssertEqual(r.items.map(\.title), ["Jury picked for trial"], "not the section's other stories")
+        XCTAssertEqual(r.items[0].why, "section")
+        // A subsection with nothing else today: the section's.
+        XCTAssertEqual(stories[1].related.head, "Nothing more on this today. The latest in Alaska")
     }
 
     func testAnchorageFirst() throws {

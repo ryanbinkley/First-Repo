@@ -8,6 +8,8 @@ import SwiftUI
 struct EditionScreen: View {
     @Environment(EditionStore.self) private var store
     @Environment(EditionMotion.self) private var motion
+    /// Still willing to wait for new stories before showing the edition the phone has.
+    @State private var patient = true
 
     var body: some View {
         GeometryReader { outer in
@@ -19,7 +21,9 @@ struct EditionScreen: View {
                 EditionLayer(screen: screen, safeTop: place.top)
                 StoryLayer(screen: screen, safeTop: place.top, safeBottom: place.bottom)
                 BlackCover()
-                if store.loading && store.source == .demo {
+                // The first launch, or an edition about to be made again from new stories (for up to 8 seconds:
+                // after that, the one the phone has).
+                if store.loading && (store.source == .demo || (store.editionWaiting && patient)) {
                     Loading()
                         .transition(.opacity)
                 }
@@ -61,6 +65,10 @@ struct EditionScreen: View {
         }
         .sheet(isPresented: Binding(get: { store.settingsOpen }, set: { store.settingsOpen = $0 })) {
             EditionSettings(store: store, intro: store.settingsIntro)
+        }
+        .task {
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            patient = false
         }
         .task {
             // Once, after the first edition has shown: the reader's editions and their reminders.

@@ -109,6 +109,9 @@ final class EditionStore {
     /// The edition on screen as recorded for our CDP (EventRecorder), and why each of its stories is there.
     @ObservationIgnored private(set) var editionID = UUID()
     @ObservationIgnored private var why: [String: Why] = [:]
+    /// The reader has started on the edition on screen: moved past its first card or opened a story. It's kept
+    /// as it is then, even if it was made from stories fetched before its time (feedback #77).
+    @ObservationIgnored private var started = false
     /// Photos recorded as shown since the app started (`photoShown`), by place and address.
     @ObservationIgnored private var photosShown: Set<String> = []
     /// Where the reader is with onboarding (EditionsCore's `Onboarding`): the first launch's 8 stories to rate,
@@ -165,6 +168,8 @@ final class EditionStore {
         main = defaults.data(forKey: Self.editionKey).flatMap { try? JSONDecoder().decode(MainEdition.self, from: $0) }
         onboarding = defaults.data(forKey: Self.onboardingKey)
             .flatMap { try? JSONDecoder().decode(Onboarding.self, from: $0) }
+        // Stories already been to the end of, from before that was kept (feedback #74).
+        for (id, r) in readings where r.finished { reader.markFinished(id) }
         // A reader who hasn't been through onboarding (a new one, or a tester's phone from before it) starts
         // with it; the edition is made under it, and again from their answers.
         if live && !(onboarding?.isFinished ?? false) { onboardingOpen = true }
@@ -261,7 +266,19 @@ final class EditionStore {
         makeSample()
         let due: EditionSchedule.Slot = schedule.slot(at: Date())
         if let m = main, m.slot == due, let f = m.fetched, f >= m.slot.start { return }
+        // One the reader has started on stays: a story they were about to read isn't swapped for another
+        // (feedback #77). The new stories go to More of Today.
+        if let m = main, m.slot == due, started, kind.isMain { return }
         startEdition(due, replacing: main?.slot == due)
+    }
+
+    /// The reader's edition was made from stories fetched before its time, and adn.com's new ones are on their
+    /// way: it will be made again from them, so the screen says it's getting today's stories rather than show
+    /// stories about to change (feedback #77).
+    var editionWaiting: Bool {
+        guard live, loading, kind.isMain, let m = main, m.slot == schedule.slot(at: Date()) else { return false }
+        guard let f = m.fetched else { return true }
+        return f < m.slot.start
     }
 
     /// When the stories on screen were fetched (nil: the demo stories).
@@ -546,6 +563,7 @@ final class EditionStore {
         let changed: Bool = i != page
         page = i
         guard changed else { return }
+        started = true
         if stories.indices.contains(i) {
             record("card_shown", story: stories[i].id, ["position": .number(Double(i))])
             if let lead = stories[i].imgs.first { photoShown(lead, story: stories[i].id, place: "edition") }
@@ -564,6 +582,7 @@ final class EditionStore {
     func look(_ story: Story, top: Double, bottom: Double) {
         let now: Double = Date().timeIntervalSinceReferenceDate
         if readingNow != story.id {
+            started = true
             if let id = readingNow { leave(id, at: now) }
             readingNow = story.id
             openedAt = now
@@ -591,6 +610,8 @@ final class EditionStore {
     private func leave(_ id: String, at time: Double) {
         readings[id]?.leave(at: time)
         countIfRead(id)
+        // Been to its end: not put in an edition again, read or not (feedback #74).
+        if readings[id]?.finished == true, reader.markFinished(id) { persist() }
         if let r = readings[id] {
             // How much of it was read (all visits so far), and this visit's time.
             var d: [String: EventValue] = [
@@ -627,6 +648,7 @@ final class EditionStore {
         stories = list
         page = 0
         edition += 1
+        started = false
         why = [:]
         for (s, w) in zip(list, reasons) where why[s.id] == nil { why[s.id] = w }
         if onboardingOpen {

@@ -467,7 +467,7 @@ public enum Framing {
         // `headroom` of the screen's height down. The photo moves down for it, over its blurred copy; one that
         // fills the screen only as far as its own top edge, and none so far that the person's chin goes below the
         // window (feedback #69). A head that reaches the photo's top edge has the edge for its top, so the edge
-        // comes down on the screen (feedback #80, "don't cut off someone's head": it had been left above it).
+        // comes down on the screen (feedback #80: it had been left above it, and the head was cut).
         if !photo.whole, photo.kind == .subject, let top = photo.headTop {
             let line: Double = headroom * H
             var moved: Double = line - top * dh

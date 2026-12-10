@@ -69,6 +69,31 @@ final class ReaderTests: XCTestCase {
         XCTAssertEqual(ids(next.list), ["s10", "s13", "s14", "s15", "s16", "s17", "s18", "s19"])
     }
 
+    /// #74: a story skimmed to its end didn't count as read, and came back the next day. One the reader has been
+    /// to the end of isn't put in an edition again; saved, it stays in the Saved Edition until it's read.
+    func testAStoryReadToItsEndIsntPutInAnEditionAgain() {
+        var r = Reader()
+        r.toggleSave("s12")
+        XCTAssertTrue(r.markFinished("s9"))
+        XCTAssertFalse(r.markFinished("s9"), "once")
+        r.markFinished("s12")
+        let next = r.nextEdition(all: stories, fresh: fresh)
+        XCTAssertFalse(ids(next.list).contains("s9"))
+        XCTAssertEqual(ids(next.list), ["s10", "s11", "s13", "s12", "s14", "s15", "s16", "s17"],
+                       "the saved one still has its turn")
+        XCTAssertEqual(ids(r.savedEdition(from: stories)), ["s12"])
+        XCTAssertFalse(r.isRead("s9"))
+    }
+
+    /// A reader kept on the phone before `finished` was added still reads.
+    func testAReaderSavedBeforeFinishedStillReads() throws {
+        let old = #"{"saved":{"s1":1},"clipped":{},"led":[],"read":["s3"],"shown":["s9"],"seq":1}"#
+        let r = try JSONDecoder().decode(Reader.self, from: Data(old.utf8))
+        XCTAssertTrue(r.isSaved("s1"))
+        XCTAssertTrue(r.isRead("s3"))
+        XCTAssertTrue(r.finished.isEmpty)
+    }
+
     func testADailyEditionCanHoldMore() {
         let r = Reader()
         XCTAssertEqual(r.nextEdition(all: stories, fresh: stories, size: 16).list.count, 16)
@@ -134,6 +159,7 @@ final class ReaderTests: XCTestCase {
         r.toggleSave("s1")
         r.toggleClip("s2")
         r.markRead("s3")
+        r.markFinished("s4")
         let back = try JSONDecoder().decode(Reader.self, from: JSONEncoder().encode(r))
         XCTAssertEqual(back, r)
     }

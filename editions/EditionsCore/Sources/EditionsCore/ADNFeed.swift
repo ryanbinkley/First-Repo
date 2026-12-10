@@ -331,8 +331,10 @@ public enum ADNFeed {
     }
 
     /// Stories to read next: first what the reporter linked in the story (newest first, the story's own
-    /// subsection first), then stories on the same subject in today's feed; with neither, more from the
-    /// section. A story in today's feed opens in the app.
+    /// subsection first), then stories on the same subject in today's feed; with neither, the latest in the
+    /// story's own subsection (or, with none, its section), saying there's nothing more on the subject today
+    /// (feedback #73 and #79: "More in Alaska" was the section's first three stories, on other things). A story
+    /// in today's feed opens in the app.
     static func related(_ s: Parsed, all: [Parsed], year: Int) -> Related {
         func trimmed(_ link: String) -> String {
             var l = link
@@ -384,8 +386,10 @@ public enum ADNFeed {
         }
         var head = "Keep reading"
         if out.isEmpty {
-            head = "More in " + label(s.section, "")
-            out = all.filter { $0.section == s.section && $0.item.link != s.item.link }.prefix(3).map {
+            let others: [Parsed] = all.filter { $0.section == s.section && $0.item.link != s.item.link }
+            let mine: [Parsed] = s.sub.isEmpty ? [] : others.filter { $0.sub == s.sub }
+            head = "Nothing more on this today. The latest in " + (mine.isEmpty ? label(s.section, "") : label(s.section, s.sub))
+            out = (mine.isEmpty ? others : mine).prefix(3).map {
                 Related.Item(title: HTML.unescape($0.item.title), meta: meta($0.item.link), href: $0.item.link,
                              why: "section", id: $0.item.link)
             }

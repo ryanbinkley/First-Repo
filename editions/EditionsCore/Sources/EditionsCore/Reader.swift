@@ -9,7 +9,7 @@ import Foundation
 ///   Saving it again (after taking it out) gives it another turn.
 /// - Reading `readAt` of a story's text (`Reading`: on screen long enough to be read, so a fast fling past it
 ///   doesn't count) counts as reading it, and takes it out of the Saved Edition, quietly (no note since round
-///   30). A read story isn't put in an edition again.
+///   30). A read story isn't put in an edition again, nor one the reader has been to the end of (feedback #74).
 /// - The Clippings Edition keeps a story for good, read or not, until the reader takes it out.
 public struct Reader: Codable, Hashable, Sendable {
     public static let editionSize = 8
@@ -23,11 +23,29 @@ public struct Reader: Codable, Hashable, Sendable {
     /// Saved stories that have had their turn leading an edition.
     public private(set) var led: Set<String> = []
     public private(set) var read: Set<String> = []
+    /// Stories the reader has been to the end of (`Reading.finished`), read or not: none is put in an edition
+    /// again (feedback #74: a story skimmed to its end the evening before came back the next day, as only half
+    /// of it counted as read). A saved one stays in the Saved Edition until it's read.
+    public private(set) var finished: Set<String> = []
     /// New stories already put in an edition.
     public private(set) var shown: Set<String> = []
     private var seq = 0
 
     public init() {}
+
+    private enum CodingKeys: String, CodingKey { case saved, clipped, led, read, finished, shown, seq }
+
+    /// Kept on the phone: a reader saved before a field was added reads with it empty.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        saved = try c.decodeIfPresent([String: Int].self, forKey: .saved) ?? [:]
+        clipped = try c.decodeIfPresent([String: Int].self, forKey: .clipped) ?? [:]
+        led = try c.decodeIfPresent(Set<String>.self, forKey: .led) ?? []
+        read = try c.decodeIfPresent(Set<String>.self, forKey: .read) ?? []
+        finished = try c.decodeIfPresent(Set<String>.self, forKey: .finished) ?? []
+        shown = try c.decodeIfPresent(Set<String>.self, forKey: .shown) ?? []
+        seq = try c.decodeIfPresent(Int.self, forKey: .seq) ?? 0
+    }
 
     public func isSaved(_ id: String) -> Bool { saved[id] != nil }
     public func isClipped(_ id: String) -> Bool { clipped[id] != nil }
@@ -70,6 +88,12 @@ public struct Reader: Codable, Hashable, Sendable {
         return true
     }
 
+    /// The reader has been to the end of the story. Returns true the first time.
+    @discardableResult
+    public mutating func markFinished(_ id: String) -> Bool {
+        finished.insert(id).inserted
+    }
+
     /// Saved stories not yet read that haven't led an edition yet, in the order they were saved.
     public func carry(from stories: [Story]) -> [Story] {
         stories
@@ -84,7 +108,7 @@ public struct Reader: Codable, Hashable, Sendable {
     public func nextEdition(all: [Story], fresh: [Story], top: Int = Reader.topStories,
                             size: Int = Reader.editionSize, interests: Interests? = nil)
         -> (saved: [Story], fresh: [Story], list: [Story], why: [Why]) {
-        let new: [Story] = fresh.filter { !shown.contains($0.id) && !read.contains($0.id) }
+        let new: [Story] = fresh.filter { !shown.contains($0.id) && !read.contains($0.id) && !finished.contains($0.id) }
         let lead: [Story] = Array(new.prefix(min(top, size)))
         var ids = Set(lead.map(\.id))
         let c: [Story] = Array(carry(from: all).filter { !ids.contains($0.id) }.prefix(size - lead.count))

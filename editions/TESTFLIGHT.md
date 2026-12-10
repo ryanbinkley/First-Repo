@@ -3,6 +3,13 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **Waiting for the next build** (in the code, not yet on TestFlight; fold into the next build's line):
+  The Rabbit Hole looks through the section feeds of the homepage's subsections too (about four weeks of
+  stories): stories on the same subject from recent weeks, and the reporter's links open in the app when the
+  phone has them. Onboarding fills kinds of story the homepage lacks from the section feeds. A story opened
+  from The Rabbit Hole shows as its edition card first and then opens, as a tapped card does. Links to adn.com
+  stories the phone has open in the app; other pages open in a browser inside the app instead of Safari.
+
 - **0.1, Dec. 10, 2026 (the end card surprise, Save for later)**: the story's Save pill says "Save for later" ("Saved for later" once saved), with Save for later and Clip
   on their own row under the byline, date and reading time. Under onboarding, the edition's side cards are
   hidden from VoiceOver. The end card has a surprise under "You're caught up.", different each edition: words

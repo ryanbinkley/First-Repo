@@ -39,6 +39,11 @@ struct EditionsApp: App {
             EditionScreen()
                 .environment(store)
                 .environment(motion)
+                // Links: a story the phone has opens in the app, another page in the browser inside the app.
+                .environment(\.openURL, OpenURLAction { url in
+                    let handled: Bool = MainActor.assumeIsolated { Links.open(url, store: store, motion: motion) }
+                    return handled ? .handled : .systemAction
+                })
                 .preferredColorScheme(.dark)
                 .task { await store.loadLive() }
                 // The scenery behind the end of an edition, from our CDP's art bank.

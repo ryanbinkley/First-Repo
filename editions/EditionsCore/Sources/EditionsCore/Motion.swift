@@ -20,6 +20,9 @@ public enum Motion {
     public static let openSeconds = 0.82
     /// A story pulled part-way open falling back to its card.
     public static let fallBackSeconds = 0.5
+    /// A story opened from The Rabbit Hole shows as its edition card, as a tapped card does, for this long after
+    /// the black lifts, and then opens (the owner, Dec. 10, 2026: "so the user sees it expand").
+    public static let relatedHoldSeconds = 0.2
     /// Each leg of a photo's drift (DRIFT_MS), and how often the edition moves to a story's next photo
     /// (ROTATE_MS), crossfading over `photoFadeSeconds`.
     public static let driftSeconds = 9.0

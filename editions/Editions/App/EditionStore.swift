@@ -244,6 +244,21 @@ final class EditionStore {
 
     func story(_ id: String) -> Story? { library.first { $0.id == id } }
 
+    /// The story at this address, if the phone has it (a query, a fragment and the last slash aside).
+    func story(at url: URL) -> Story? {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        parts.query = nil
+        parts.fragment = nil
+        guard let address = parts.string else { return nil }
+        func trimmed(_ link: String) -> String {
+            var l = link
+            while l.hasSuffix("/") { l.removeLast() }
+            return l
+        }
+        let key: String = trimmed(address)
+        return library.first { trimmed($0.link) == key }
+    }
+
     func isSaved(_ story: Story) -> Bool { reader.isSaved(story.id) }
     func isClipped(_ story: Story) -> Bool { reader.isClipped(story.id) }
     var savedCount: Int { reader.savedEdition(from: library).count }

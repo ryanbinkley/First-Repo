@@ -19,8 +19,9 @@ struct StoryLayer: View {
             let background = Motion.storyBackground(motion.op)
             let dx: Double = motion.swipe?.dx ?? 0
             ZStack(alignment: .topLeading) {
+                // A story from The Rabbit Hole opens from its own photo: the edition's under it is another's.
                 StoryBackground(story: story, screen: screen)
-                    .opacity(background)
+                    .opacity(motion.relatedOpening ? 1 : background)
                 IncomingPhoto(screen: screen)
                 // Over the photo, under the cards (the owner, Dec. 5, 2026): the cards stay in front.
                 TopFade(safeTop: safeTop)

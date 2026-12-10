@@ -367,6 +367,9 @@ final class EditionMotion {
     var position = ScrollPosition(y: 0)
     /// The Rabbit Hole is landing in the middle of the screen: for a moment the page doesn't scroll.
     private(set) var resting = false
+    /// A story from The Rabbit Hole is opening from its edition card: its own photo is behind it, not the
+    /// edition's.
+    private(set) var relatedOpening = false
     /// A sideways swipe in the story.
     private(set) var swipe: Swipe?
     private(set) var swiping = false
@@ -458,6 +461,7 @@ final class EditionMotion {
         }, done: { [weak self] in
             guard let self else { return }
             self.phase = .open
+            self.relatedOpening = false
             self.op = 1
             self.sy = self.lead
             self.position.scrollTo(y: self.lead)
@@ -470,6 +474,7 @@ final class EditionMotion {
         story = nil
         storyIndex = nil
         phase = nil
+        relatedOpening = false
         op = 0
         sy = 0
         swipe = nil
@@ -488,10 +493,14 @@ final class EditionMotion {
         }
     }
 
-    /// Down The Rabbit Hole: a story the app has opens in place of this one, at its top. Every way out leads
-    /// back to the edition at the story the reader went down from.
-    func openRelated(_ next: Story) {
-        guard story != nil, phase == .open, black == 0, !swiping else { return }
+    /// Down The Rabbit Hole: a story the app has opens in place of this one. Out of the black it's its edition
+    /// card over its photo, as a card the reader has just tapped, and then it opens to its top as that card
+    /// would (the owner, Dec. 10, 2026: "go to the story card as it looked in the edition version, right after
+    /// you tapped it, so the user sees it expand"). Every way out leads back to the edition at the story the
+    /// reader went down from.
+    @discardableResult
+    func openRelated(_ next: Story) -> Bool {
+        guard story != nil, phase == .open, black == 0, !swiping else { return false }
         animator.cancel("scroll")
         blackSnap = false
         black = 1
@@ -504,11 +513,20 @@ final class EditionMotion {
             self.story = next
             self.storyIndex = nil
             self.leadPose = nil
-            self.prepareColumn(at: self.lead)
+            self.relatedOpening = true
+            self.phase = .opening
+            self.op = 0
+            self.prepareColumn(at: 0)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                 self?.black = 0
+                DispatchQueue.main.asyncAfter(deadline: .now() + Motion.blackFadeSeconds + Motion.relatedHoldSeconds) {
+                    [weak self] in
+                    guard let self, self.relatedOpening, self.story?.id == next.id, self.phase == .opening else { return }
+                    self.finishOpen(curve: Motion.ease)
+                }
             }
         }
+        return true
     }
 
     // MARK: - Reading

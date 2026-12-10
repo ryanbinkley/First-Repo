@@ -232,20 +232,13 @@ enum Postcard {
         guard let url = URL(string: scene.photo.src), let photo = await ImageLoader.shared.image(url) else { return }
         let renderer = ImageRenderer(content: PostcardImage(photo: photo, caption: scene.caption))
         renderer.scale = 1
-        guard let image = renderer.uiImage, let top = topController() else { return }
+        guard let image = renderer.uiImage, let top = UIApplication.topController else { return }
         let sheet = UIActivityViewController(activityItems: [image, message], applicationActivities: nil)
         sheet.completionWithItemsHandler = { type, completed, _, _ in
             Task { @MainActor in store.postcardShared(scene, app: type?.rawValue, completed: completed) }
         }
         sheet.popoverPresentationController?.sourceView = top.view
         top.present(sheet, animated: true)
-    }
-
-    private static func topController() -> UIViewController? {
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        var vc: UIViewController? = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
-        while let next = vc?.presentedViewController { vc = next }
-        return vc
     }
 }
 

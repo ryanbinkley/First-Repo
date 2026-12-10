@@ -19,6 +19,8 @@ Let's start trying these and measure engagement."
 - **Version 2:** games and puzzles (41 the question on today's edition, 42 the weekly news quiz, 50 a puzzle).
 - **Waiting:** badges (52), for a reader recognition system to be thought through.
 - **The postcard** is the day's scenery as a picture to send a friend, with a line about the app (51 and 24).
+  **No link until launch** (the owner: "No link until launch, then we'll decide where it goes later"): the
+  message names the app, and where a link goes is decided at launch (`Postcard.appLink`).
 - **Built first (version 1):** 1 words read, 4 the streak, 11 the places read about (in words; the map comes
   later), 19 meet the reporter, 22 and 51 the postcard to send, 25 the next edition, 30 saved for later, 31 the
   weather, 32 the daylight, 57 how was today's edition. Weather and daylight are Anchorage's until readers can
@@ -49,6 +51,14 @@ Fair comparisons: the surprise is picked at random among those the reader can us
 candidates are recorded, so each surprise is compared with the others it could have been. Once the app is
 public, a tenth of end cards are plain (`EditionStore.endHoldOut`), the baseline. With a few testers the
 numbers say whether each surprise works at all; differences between them need a few hundred readers.
+
+The report, in the Editions database (added Dec. 10, 2026; only the database's owner reads it):
+
+- `reports.end_card_finishing`: by build, the day's editions started, readers, and how many were read to the
+  end card. The builds before the surprise are the baseline.
+- `reports.end_card`: by build, surprise and hold-out: end cards, readers, the share whose surprise was tapped,
+  the share who tapped More, the median time on the card, the share who started their next edition within 24
+  hours and how many hours later, and postcards sent.
 
 ## The card
 

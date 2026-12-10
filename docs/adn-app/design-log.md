@@ -269,6 +269,8 @@ A running record of the owner's reactions and observations, so the pieces can be
 - **The end card: a surprise each time** (Dec. 10, 2026). The owner: "Let's use the end card which is empty now, to gamify engagement." Their ideas: streaks, praise, words read today, understanding their community, thanks for supporting ADN, tuning in this afternoon or tomorrow, one sentence of weather, things to look ahead to; "We can delight them with a surprise at the end each time." Proposed: 60 uses, how the card picks one, its rules and a first batch (end-card.md).
   - The owner's picks: "Let's hold off on games and puzzles for now, but I'd like to build them into a v2 so remember that. For badges, let's wait as well, we might want a more formal reader recognition system but it needs some thought. I like the idea of a postcard you can send to a friend, which tells them about the app. Let's start trying these and measure engagement." Asked how to measure engagement from the end card: the events and measures in end-card.md ("Measuring it").
   - Done (version 1): under "You're caught up.", one surprise a day's edition: words read, the streak, places read about, a reporter, the postcard to send, "How was today's edition?", saved for later, or the daylight; under it, when the next edition comes and the weather.
+  - The postcard's link: "No link until launch, then we'll decide where it goes later." The message names the app without a link.
+  - The end card report (reports.end_card_finishing and reports.end_card) added to the Editions database with the owner's yes.
 
 ## What the owner liked
 

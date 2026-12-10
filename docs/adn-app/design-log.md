@@ -266,6 +266,8 @@ A running record of the owner's reactions and observations, so the pieces can be
 
 - **"Save for later"** (Dec. 10, 2026). The owner: Inside the story card, can we call it "save for later"; then "Don't need a new build, just add it to the next one". Done: the story's Save pill says "Save for later" ("Saved for later" once saved). With the longer words beside them, the byline and date would have wrapped to two lines, so Save for later and Clip sit on their own row under the byline, date and reading time. The edition card's icon buttons are unchanged.
 
+- **The end card: a surprise each time** (Dec. 10, 2026). The owner: "Let's use the end card which is empty now, to gamify engagement." Their ideas: streaks, praise, words read today, understanding their community, thanks for supporting ADN, tuning in this afternoon or tomorrow, one sentence of weather, things to look ahead to; "We can delight them with a surprise at the end each time." Proposed: 60 uses, how the card picks one, its rules and a first batch (end-card.md). Waiting for the owner's picks.
+
 ## What the owner liked
 
 - The map idea at first (Dec. 2), then narrowed: it's fine **as a background or animation, not the main interface**.

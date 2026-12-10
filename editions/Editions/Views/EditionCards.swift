@@ -13,6 +13,8 @@ struct EditionCardFace: View {
     let story: Story
     let index: Int
     var live = false
+    /// Save and Clip in the corner (not on onboarding's cards, which ask about the story instead).
+    var icons = true
 
     static let padding: Double = 18
     /// Where the text keeps clear of the icons, from the top-right of the text's box.
@@ -26,7 +28,7 @@ struct EditionCardFace: View {
         let text = CGSize(width: inner.width, height: inner.height - (published == nil ? 0 : Self.dateRoom))
         ZStack(alignment: .topTrailing) {
             VStack(alignment: .leading, spacing: 0) {
-                CardText(title: story.title, dek: story.cardDek, size: text, corner: Self.iconCorner)
+                CardText(title: story.title, dek: story.cardDek, size: text, corner: icons ? Self.iconCorner : .zero)
                     .frame(width: text.width, height: text.height, alignment: .topLeading)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(story.title)
@@ -44,9 +46,11 @@ struct EditionCardFace: View {
             .frame(width: inner.width, height: inner.height, alignment: .topLeading)
             .padding(Self.padding)
             .allowsHitTesting(false)
-            CardIcons(story: story, live: live)
-                .padding(.top, 3)
-                .padding(.trailing, 3)
+            if icons {
+                CardIcons(story: story, live: live)
+                    .padding(.top, 3)
+                    .padding(.trailing, 3)
+            }
         }
         .frame(width: Motion.cardWidth, height: Motion.cardHeight, alignment: .topLeading)
         .background(Theme.paper)
@@ -108,7 +112,7 @@ struct CardText: UIViewRepresentable {
         let container = view.textContainer
         let manager = view.layoutManager
         let cut = CGRect(x: size.width - corner.width, y: 0, width: corner.width, height: corner.height)
-        container.exclusionPaths = [UIBezierPath(rect: cut)]
+        container.exclusionPaths = corner.width > 0 ? [UIBezierPath(rect: cut)] : []
         let limit: CGFloat = size.height + 0.5
         var scale: CGFloat = Self.largest
         if height(view, scale: scale) > limit {

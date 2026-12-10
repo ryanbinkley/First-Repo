@@ -240,6 +240,13 @@ A running record of the owner's reactions and observations, so the pieces can be
 
 - **A tap closes gallery mode** (Dec. 10, 2026). The owner: "Can we add a gesture - a single tap, to exit gallery mode (in addition to the x )". Done: in gallery mode, a quick tap on the photo (moved less than 10 points, lifted within about a third of a second, no pinch) brings the story's text back, as the X does. Anything more still moves or zooms the photo.
 
+- **Onboarding, version 1** (Dec. 10, 2026). The owner: "Let's start building the onboarding engine for new users." Their answers: "You can put it straight into the app"; "Yes use the story cards, I agree with that. I'd ask "How interesting is this?""; 8 stories, spread across sections; the ratings shape the editions from the first one. The owner asked: "What mix of stories in those first 5 will give you the best idea of what they're interested in?"
+  - The mix (one of each, the kinds that split readers most): politics, the outdoors and wildlife, sports, a place outside Anchorage, opinion, business, national and world news, and last arts and food for half the readers, an advice column for the other half (so both are learned). Ordinary stories with a photo from the last four days, not the homepage's top three (they lead every edition anyway, and nearly everyone reads them), and not crime or tragedy (an odd thing to ask "how interesting" about). A kind the feed doesn't have that day is filled by another kind not yet in the 8.
+  - Done: a new reader's first launch shows the 8 as their edition cards over their photos, without Save and Clip, under "How interesting is this?", with three answers: Very, Somewhat, Not really. An answer goes on to the next; a swipe right or Back goes back to change one; Skip goes on. Then Your editions (times and reminders), then their first edition.
+  - What a story is about comes from its adn.com address (the section: politics, sports, the outdoors, opinion and so on) and its place in Alaska (the section, or the places it names first). The rest of each edition, after the top three and saved stories, is ranked by the editors' order and the sections and places the reader rated, together; one slot goes to something outside the reader's usual. "Why this story" in feedback notes says which answers put a story there.
+  - For two weeks after, a story about something the app knows little about yet ends with the same question, under the author card; it asks less as the answers come in. Your editions has "Rate stories again".
+  - Each reader's version ("1a" or "1b") is kept with their events, to compare versions later.
+
 ## What the owner liked
 
 - The map idea at first (Dec. 2), then narrowed: it's fine **as a background or animation, not the main interface**.

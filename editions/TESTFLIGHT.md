@@ -3,6 +3,12 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 10, 2026 (onboarding)**: a new reader's first launch: 8 recent stories, one of each kind, as
+  their cards over their photos, "How interesting is this?", answered Very, Somewhat or Not really (Back to
+  change one, Skip to go on), then Your editions, then the first edition, ranked by the answers. Phones that
+  have the app already get it once too. For two weeks after, some stories end with the same question.
+  Your editions has "Rate stories again".
+
 - **0.1, Dec. 10, 2026 (tap to close gallery mode)**: in gallery mode, a tap on the photo closes it, as the X
   does; a move or a pinch still moves or zooms the photo.
 

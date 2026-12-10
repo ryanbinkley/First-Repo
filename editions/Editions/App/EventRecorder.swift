@@ -29,6 +29,8 @@ final class EventRecorder: @unchecked Sendable {
     /// The reader's editions and whether the phone lets the app remind them, for the readers row.
     private var schedule: EditionSchedule?
     private var reminders: String?
+    /// The version of onboarding the reader went through, for the readers row.
+    private var onboarding: String?
     private var session: CDP.Session?
 
     /// Where to send: from the app's settings (Config/Editions.xcconfig). Without them, events are kept but
@@ -81,6 +83,14 @@ final class EventRecorder: @unchecked Sendable {
         }
     }
 
+    /// The version of onboarding the reader has been through ("1a"); the readers row is sent again.
+    func setOnboarding(_ version: String) {
+        locked {
+            if onboarding != version { profileSent = false }
+            onboarding = version
+        }
+    }
+
     /// An edition the reader was given, with why each story is in it.
     func edition(_ e: EditionRecord) {
         locked {
@@ -121,9 +131,9 @@ final class EventRecorder: @unchecked Sendable {
 
     private func sendAll(_ c: CDP.Config) async -> Bool {
         if !locked({ profileSent }) {
-            let (schedule, reminders) = locked { (self.schedule, self.reminders) }
+            let (schedule, reminders, onboarding) = locked { (self.schedule, self.reminders, self.onboarding) }
             let p = CDP.Profile(appVersion: app, device: Tester.device, feedbackPhone: Tester.phone,
-                                schedule: schedule, reminders: reminders)
+                                schedule: schedule, reminders: reminders, onboarding: onboarding)
             guard await perform(c, { [CDP.saveProfile(c, $0, p)] }) else { return false }
             locked { profileSent = true }
         }

@@ -654,6 +654,7 @@ final class EditionMotion {
     /// The photo on screen, for a feedback note: the open story's (gallery mode's, or the one behind the text),
     /// or the edition's.
     func feedbackPhoto() -> Photo? {
+        if store.onboardingOpen { return store.sampleShown?.story.imgs.first }
         if let s = story {
             let k: Int = gallery ?? storyPhoto
             return s.imgs.indices.contains(k) ? s.imgs[k] : nil
@@ -667,8 +668,39 @@ final class EditionMotion {
     /// or on the edition.
     func feedbackReframe() -> ReframeTarget? {
         guard let p = feedbackPhoto() else { return nil }
+        if store.onboardingOpen, let c = store.sampleShown {
+            // Onboarding's photo fills the screen as the edition's does.
+            return ReframeTarget(photo: p, inStory: false, storyID: c.story.id, editionID: store.editionID)
+        }
         let id: String = story?.id ?? (stories.indices.contains(idx) ? stories[idx].id : "")
         return ReframeTarget(photo: p, inStory: story != nil, storyID: id, editionID: store.editionID)
+    }
+
+    /// Onboarding's card on screen: the story, the kind of story it stands for, what the app made of it, the
+    /// reader's answer, and its photo.
+    private func onboardingLines() -> [FeedbackItem.Line] {
+        var lines: [FeedbackItem.Line] = []
+        let sample: [SampleCard] = store.sample
+        guard let c = store.sampleShown, let at = sample.firstIndex(where: { $0.id == c.id }) else {
+            let step: String = sample.isEmpty ? "getting stories" : "your editions"
+            lines.append(.init(key: "Where", value: "onboarding, " + step))
+            return lines
+        }
+        let s: Story = c.story
+        let t = StoryTraits(s)
+        lines.append(.init(key: "Where", value: "onboarding, story \(at + 1) of \(sample.count)"))
+        if let o = store.onboarding { lines.append(.init(key: "Onboarding", value: o.label)) }
+        lines.append(.init(key: "Story", value: s.title))
+        lines.append(.init(key: "Story id", value: s.id))
+        if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
+        lines.append(.init(key: "Stands for", value: c.slot?.rawValue ?? "a stand-in (none of its kind in the feed)"))
+        let wire: String = t.wire ? ", wire" : ""
+        lines.append(.init(key: "Topic and place", value: "\(t.topic.rawValue), \(t.place.rawValue)\(wire)"))
+        if let r = store.rating(s) { lines.append(.init(key: "Answer", value: r.label)) }
+        if let p = s.imgs.first {
+            lines += photoLines(p, number: 0, of: s.imgs.count, pose: .still, zoom: 1, pan: .zero, storyShare: 0)
+        }
+        return lines
     }
 
     /// Where the app is, for a feedback note: the story and photo on screen, how the photo is framed and what
@@ -678,6 +710,10 @@ final class EditionMotion {
         // Who, when and which app are the note's own (FeedbackItem); these lines say where the app was.
         var lines: [FeedbackItem.Line] = []
         lines.append(.init(key: "Screen", value: "\(Int(screen.width)) x \(Int(screen.height)) points"))
+        if store.onboardingOpen {
+            lines += onboardingLines()
+            return lines
+        }
         lines.append(.init(key: "Edition", value: store.title))
         if let s = story {
             let k: Int = gallery ?? storyPhoto

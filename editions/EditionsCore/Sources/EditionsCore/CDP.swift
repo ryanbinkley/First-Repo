@@ -59,14 +59,17 @@ public enum CDP {
         public let schedule: EditionSchedule?
         /// Whether the phone lets the app remind them: "allowed", "denied" or "not asked".
         public let reminders: String?
+        /// The version of onboarding the reader went through ("1a"), once they have.
+        public let onboarding: String?
 
         public init(appVersion: String, device: String, feedbackPhone: String, schedule: EditionSchedule? = nil,
-                    reminders: String? = nil) {
+                    reminders: String? = nil, onboarding: String? = nil) {
             self.appVersion = appVersion
             self.device = device
             self.feedbackPhone = feedbackPhone
             self.schedule = schedule
             self.reminders = reminders
+            self.onboarding = onboarding
         }
     }
 
@@ -123,6 +126,7 @@ public enum CDP {
             if let r = p.reminders { settings["notifications"] = r }
             row["settings"] = settings
         }
+        if let o = p.onboarding { row["onboarding_version"] = o }
         let body: Data = (try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys])) ?? Data()
         return request(c, "rest/v1/readers?on_conflict=id", body: body, session: s,
                        prefer: "resolution=merge-duplicates,return=minimal")

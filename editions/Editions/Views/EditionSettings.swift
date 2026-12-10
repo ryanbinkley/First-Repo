@@ -3,11 +3,13 @@ import SwiftUI
 import UIKit
 
 /// "Your editions": two a day or one, their times, and a reminder when each is ready. Opened from the edition's
-/// name on the masthead, and once on its own to introduce the editions.
+/// name on the masthead, once on its own to introduce the editions, and as onboarding's last step.
 struct EditionSettings: View {
     let store: EditionStore
     /// The first time: a line on what's new, and the reader closes it with Done.
     let intro: Bool
+    /// Onboarding's last step: Done finishes onboarding (instead of closing the sheet).
+    var onDone: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var schedule: EditionSchedule
@@ -15,16 +17,23 @@ struct EditionSettings: View {
     @State private var notifications = "not asked"
     @State private var saving = false
 
-    init(store: EditionStore, intro: Bool) {
+    init(store: EditionStore, intro: Bool, onDone: (() -> Void)? = nil) {
         self.store = store
         self.intro = intro
+        self.onDone = onDone
         _schedule = State(initialValue: store.schedule)
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                if intro {
+                if onDone != nil {
+                    Section {
+                        Text("Last, when should your editions come? Two a day or one, each with a reminder when it’s ready. You can change this any time from the edition’s name at the top of the screen.")
+                            .font(.subheadline)
+                            .accessibilityIdentifier("onboarding-editions")
+                    }
+                } else if intro {
                     Section {
                         Text("Your editions now come at times you choose, two a day or one, each with a reminder when it’s ready. You can change them any time from the edition’s name at the top of the screen.")
                             .font(.subheadline)
@@ -61,6 +70,14 @@ struct EditionSettings: View {
                 } header: {
                     Text("Reminders")
                 }
+                if onDone == nil && !intro && store.onboarding != nil {
+                    Section {
+                        Button("Rate stories again") { rateAgain() }
+                            .accessibilityIdentifier("rate-again")
+                    } footer: {
+                        Text("“\(OnboardingScreen.question)” for 8 of today’s stories, to tune your editions.")
+                    }
+                }
             }
             .navigationTitle("Your editions")
             .navigationBarTitleDisplayMode(.inline)
@@ -75,7 +92,7 @@ struct EditionSettings: View {
                 if store.live { notifications = await EditionReminders.status() }
             }
         }
-        .interactiveDismissDisabled(intro)
+        .interactiveDismissDisabled(intro || onDone != nil)
     }
 
     private var editions: [EditionSchedule.Edition] { schedule.editions.map { $0.edition } }
@@ -120,14 +137,26 @@ struct EditionSettings: View {
         let s: EditionSchedule = schedule
         store.setSchedule(s)
         guard store.live else {
-            dismiss()
+            close()
             return
         }
         Task { @MainActor in
             let status: String = await EditionReminders.sync(s, ask: true)
             EventRecorder.shared.setSchedule(s, reminders: status)
             Task { await EventRecorder.shared.send() }
-            dismiss()
+            close()
+        }
+    }
+
+    private func close() {
+        if let onDone { onDone() } else { dismiss() }
+    }
+
+    /// Onboarding's 8 stories again, once this sheet has gone (one screen can't come over another while it goes).
+    private func rateAgain() {
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            store.beginOnboarding(again: true)
         }
     }
 }

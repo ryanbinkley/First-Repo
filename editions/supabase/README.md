@@ -14,7 +14,7 @@ organization as Radar and Flight Plan, kept apart from them). The plan behind it
 ## Tables
 
 - **readers:** one row per phone: app version, model, edition plan and times (`plan`, `early_at`, `late_at`,
-  `daily_at`), onboarding version, `settings` (`reminders`: the editions with a reminder on; `notifications`:
+  `daily_at`), `onboarding_version` (once they've been through onboarding), `settings` (`reminders`: the editions with a reminder on; `notifications`:
   whether the phone allows them, `allowed`, `denied` or `not asked`), and
   `feedback_phone`, the ID its feedback notes carry (so notes and reading data can be put side by side). Two
   fields are ours, set in the dashboard, never by the phone: `label` (who the tester is) and `subscriber_id`
@@ -50,6 +50,10 @@ batches: when the app opens or goes to the background, and every 50 events.
 | `editions_changed` | the reader changes their editions in "Your editions" | `plan`, `reminders`, each edition's time (`early`, `late` or `daily`: "7:00 a.m.") |
 | `reminder_opened` | a tap on an edition's reminder | `edition` |
 | `photo_shown` | a photo is on screen behind the edition's card or a story's, once per photo and place each time the app starts (from build 175) | `photo`, `place` (`edition` or `story`), `kind`, `framing` (`auto`, `hand` or `plain`: not analyzed yet) |
+| `onboarding_started` | a new reader's first launch, or "Rate stories again" | `onboarding` (the version, "1a" or "1b"), `again` |
+| `story_rated` | "How interesting is this?" answered, on onboarding's cards or at a story’s end (from build 178) | `rating` (`up`, `meh`, `down`), `source` (`onboarding` or `story_end`), `topic`, `place`, `wire`, `onboarding`; on onboarding's cards `slot` (the kind of story it stood for) and `position` |
+| `onboarding_finished` | the reader is through the ratings and Your editions | `onboarding`, `rated`, `shown` |
+| `onboarding_postponed` | no connection for the stories to rate: on to the edition, onboarding again next launch | |
 | `photo_reframed` | a tester reframes a photo by hand in a feedback note | `photo`, `place` (`edition` or `story`), `screen`, `photo_size`, `kind`, `region`; the framing chosen (`zoom`, `focus_x`, `focus_y`, or `back_to_app`) beside the app's own (`app_zoom`, `app_focus_x`, `app_focus_y`, `app_fills`) and its `reasons` |
 
 A card shown and not opened is a story swiped past (for the top-three repeat rule).

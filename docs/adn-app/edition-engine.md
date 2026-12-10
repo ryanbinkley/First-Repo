@@ -260,6 +260,30 @@ note for that story, as a "Why this story" line beside the photo's framing reaso
 
 ## Onboarding
 
+### Version 1 (built, Dec. 10, 2026)
+
+- **First launch:** 8 stories as their edition cards over their photos, "How interesting is this?" (the owner's
+  words), answered Very, Somewhat or Not really. Back (or a swipe right) changes an answer; Skip goes on. Then
+  Your editions, then the first edition, already ranked by the answers.
+- **Which 8:** one each of politics, the outdoors, sports, a place outside Anchorage, opinion, business,
+  national and world news, and last arts and food (version "1a") or an advice column ("1b"), half the readers
+  each. Stories with a photo from the last four days, from the homepage after its top three, then adn.com's
+  latest stories; not crime or tragedy. A kind the feed doesn't have is filled by a kind not yet in the 8.
+- **What a story is about** (the phone works it out, as adn.com's feeds carry no tags): its topic from the
+  section in its address, its place from the section or the places it names first, and whether it's a wire
+  story.
+- **Ranking:** after the top three and saved stories, each story's place in the editors' order and the reader's
+  interest in its topic and place, together (an answer counts for a little, more answers for more). One slot
+  goes to a story outside what the reader rated. "Why this story" names the answers behind each.
+- **The onboarding period:** for two weeks, a story ends with the same question, under the author card, when
+  the reader has rated fewer than 3 stories of its topic (or rated that story already). Your editions has
+  "Rate stories again".
+- **Recorded:** `story_rated` (each answer, with the story's topic, place and the kind it stood for),
+  `onboarding_started`, `onboarding_finished`, and the reader's version on their row (`onboarding_version`).
+- **Not yet:** ratings from what readers read (the behavior side), and versions with 5 or 10 stories.
+
+### The plan
+
 - **First launch:**
   - The reader rates 5 to 10 recent stories (from the last few days), chosen to cover sections, kinds of
     story and places.
@@ -306,8 +330,8 @@ note for that story, as a "Why this story" line beside the photo's framing reaso
    - the top-three repeat rule;
    - letters and advice columns spread across the day's editions.
 
-   The reader chooses in onboarding, and can change it from the masthead. *(The masthead's "Your editions" is
-   built; until onboarding is, it opens once by itself on each phone.)*
+   The reader chooses in onboarding, and can change it from the masthead. *(Built: Your editions is
+   onboarding's last step.)*
 
 ### How the editions work (built)
 
@@ -329,7 +353,8 @@ note for that story, as a "Why this story" line beside the photo's framing reaso
   a banner.
 3. **The event log on the phone,** with "Why this story" in feedback notes. *(Built.)*
 4. **Opinion and art:** the Opinion label, the Letters page, and the art bank.
-5. **Onboarding:** the first-launch ratings, the ratings at the end of stories, and versions.
+5. **Onboarding:** the first-launch ratings, the ratings at the end of stories, and versions. *(Version 1
+   built.)*
 6. **The engine:** scores and rules, each reader's mix learned, edition size from More taps, and the
    suggestion of one edition at the reader's stronger time.
 7. **Our CDP:** events sent, readers joined to accounts, and the questions above answerable from it.

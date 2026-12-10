@@ -25,6 +25,8 @@ struct EditionsApp: App {
             EventRecorder.shared.start()
         }
         let store = EditionStore(feed: DemoStories.feed, defaults: defaults, live: !demo)
+        // `-onboarding` (a UI test): the first launch's rating cards, with the demo stories.
+        if demo && ProcessInfo.processInfo.arguments.contains("-onboarding") { store.beginOnboarding(again: false) }
         _store = State(initialValue: store)
         // A tap on an edition's reminder opens the edition due now.
         UNUserNotificationCenter.current().delegate = ReminderDelegate.shared

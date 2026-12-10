@@ -142,9 +142,10 @@ final class EventLogTests: XCTestCase {
         e.set(.early, to: 8 * 60 + 15)
         e.reminders = [.late]
         let p = CDP.Profile(appVersion: "0.1 (170)", device: "iPhone17,1", feedbackPhone: "ab12cd34", schedule: e,
-                            reminders: "allowed")
+                            reminders: "allowed", onboarding: "1a")
         let any: Any = try json(CDP.saveProfile(config, session, p))
         let row = try XCTUnwrap(any as? [String: Any])
+        XCTAssertEqual(row["onboarding_version"] as? String, "1a")
         XCTAssertEqual(row["plan"] as? String, "two")
         XCTAssertEqual(row["early_at"] as? String, "08:15:00")
         XCTAssertEqual(row["late_at"] as? String, "17:00:00")

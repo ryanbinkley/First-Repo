@@ -304,6 +304,51 @@ final class ScreenshotTests: XCTestCase {
         snap("19-daily-edition")
     }
 
+    /// A new reader's first launch (onboarding): 8 stories, "How interesting is this?", Back to change an
+    /// answer, then their editions, then the edition.
+    func testOnboarding() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-still", "-onboarding"]
+        app.launch()
+        let count = app.staticTexts["onboarding-count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 15), "Onboarding didn't open. \(describe(app))")
+        XCTAssertTrue(app.staticTexts["onboarding-question"].exists, "No question. \(describe(app))")
+        XCTAssertTrue(waitLabel(count, "Story 1 of 8"), "Not 8 stories to rate: \(count.label). \(describe(app))")
+        XCTAssertTrue(app.buttons["rate-up"].isHittable, "Very can't be tapped. \(describe(app))")
+        snap("20-onboarding")
+        tapWhenReady(app.buttons["rate-up"])
+        XCTAssertTrue(waitLabel(count, "Story 2 of 8"), "Very didn't go on: \(count.label). \(describe(app))")
+        tapWhenReady(app.buttons["rate-down"])
+        XCTAssertTrue(waitLabel(count, "Story 3 of 8"), "Not really didn't go on: \(count.label). \(describe(app))")
+        tapWhenReady(app.buttons["onboarding-back"])
+        XCTAssertTrue(waitLabel(count, "Story 2 of 8"), "Back didn't go back: \(count.label). \(describe(app))")
+        XCTAssertTrue(app.buttons["rate-down"].isSelected, "The answer given isn't shown. \(describe(app))")
+        snap("21-onboarding-back")
+        let editions = app.staticTexts["onboarding-editions"]
+        for n in 2...8 {
+            tapWhenReady(app.buttons["rate-meh"])
+            if n < 8 {
+                XCTAssertTrue(waitLabel(count, "Story \(n + 1) of 8"), "Somewhat didn't go on. \(describe(app))")
+            }
+        }
+        XCTAssertTrue(editions.waitForExistence(timeout: 5), "No editions step after 8 stories. \(describe(app))")
+        snap("22-onboarding-editions")
+        app.buttons["edition-settings-done"].tap()
+        XCTAssertTrue(app.staticTexts["story-title-0"].waitForExistence(timeout: 10),
+                      "No edition after onboarding. \(describe(app))")
+        XCTAssertTrue(waitGone(count, timeout: 5), "Onboarding stayed. \(describe(app))")
+        snap("23-after-onboarding")
+    }
+
+    /// Waits up to 5 seconds for an element's label.
+    private func waitLabel(_ element: XCUIElement, _ label: String) -> Bool {
+        let deadline = Date().addingTimeInterval(5)
+        while element.label != label && Date() < deadline {
+            usleep(200_000)
+        }
+        return element.label == label
+    }
+
     /// Taps a button once accessibility says it can be hit (up to 5 seconds), at its middle: one run found the
     /// feedback button, drawn over everything, "not hittable" for a moment while the edition settled.
     private func tapWhenReady(_ element: XCUIElement) {

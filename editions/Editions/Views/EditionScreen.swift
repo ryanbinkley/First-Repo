@@ -48,6 +48,14 @@ struct EditionScreen: View {
             }
         }
         .background(Color.black)
+        // A new reader's first launch: stories to rate, then their editions (`OnboardingScreen`).
+        .overlay {
+            if store.onboardingOpen {
+                OnboardingScreen()
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.45), value: store.onboardingOpen)
         .onChange(of: store.edition) {
             motion.reset()
         }

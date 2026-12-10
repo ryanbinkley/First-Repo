@@ -59,6 +59,14 @@ enum FeedSource: Equatable {
     case saved(Date)
 }
 
+/// A story to rate in onboarding, and the kind of story it stands for (nil: a stand-in for a kind the feed
+/// didn't have).
+struct SampleCard: Identifiable {
+    let story: Story
+    let slot: OnboardingSample.Slot?
+    var id: String { story.id }
+}
+
 /// The app's state: the stories it has, the edition on screen, and the reader's saved, clipped and read
 /// stories (kept on the phone). The rules themselves live in EditionsCore's `Reader`.
 ///
@@ -103,6 +111,19 @@ final class EditionStore {
     @ObservationIgnored private var why: [String: Why] = [:]
     /// Photos recorded as shown since the app started (`photoShown`), by place and address.
     @ObservationIgnored private var photosShown: Set<String> = []
+    /// Where the reader is with onboarding (EditionsCore's `Onboarding`): the first launch's 8 stories to rate,
+    /// then, for two weeks, the same question at the end of stories. Their answers rank their editions.
+    private(set) var onboarding: Onboarding?
+    /// The first launch's rating cards are on screen (`OnboardingScreen`).
+    private(set) var onboardingOpen = false
+    /// The stories to rate, made once there are stories from adn.com (`OnboardingSample`).
+    private(set) var sample: [SampleCard] = []
+    /// The card on screen in onboarding, for feedback notes.
+    @ObservationIgnored var sampleShown: SampleCard?
+    /// adn.com's latest stories, fetched for the sample (more kinds of story than the homepage's), and whether
+    /// that's been tried.
+    @ObservationIgnored private var latestForSample: [Story] = []
+    @ObservationIgnored private var latestTried = false
 
     private let defaults: UserDefaults
     /// Reading adn.com, not the UI test's demo stories.
@@ -114,6 +135,7 @@ final class EditionStore {
     private static let keptKey = "kept.v1"
     private static let readingsKey = "readings.v1"
     private static let orderKey = "feed.order"
+    private static let onboardingKey = "onboarding.v1"
     /// adn.com's feed as last fetched, so the app opens on real stories even before it's online.
     private static var feedFile: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("adn-feed.xml")
@@ -141,6 +163,11 @@ final class EditionStore {
         schedule = defaults.data(forKey: Self.scheduleKey)
             .flatMap { try? JSONDecoder().decode(EditionSchedule.self, from: $0) } ?? EditionSchedule()
         main = defaults.data(forKey: Self.editionKey).flatMap { try? JSONDecoder().decode(MainEdition.self, from: $0) }
+        onboarding = defaults.data(forKey: Self.onboardingKey)
+            .flatMap { try? JSONDecoder().decode(Onboarding.self, from: $0) }
+        // A reader who hasn't been through onboarding (a new one, or a tester's phone from before it) starts
+        // with it; the edition is made under it, and again from their answers.
+        if live && !(onboarding?.isFinished ?? false) { onboardingOpen = true }
         if live, let saved = Self.savedFeed(defaults) {
             self.feed = saved.feed
             order = saved.order
@@ -148,6 +175,11 @@ final class EditionStore {
         }
         showEdition()
         keepOffline()
+        if onboardingOpen {
+            beginOnboarding(again: false)
+        } else if let o = onboarding {
+            EventRecorder.shared.setOnboarding(o.label)
+        }
     }
 
     var title: String { kind.title }
@@ -226,6 +258,7 @@ final class EditionStore {
         // Readings of stories the app no longer has go (until there's a log of them to keep: edition-engine.md).
         let ids = Set(library.map(\.id))
         readings = readings.filter { ids.contains($0.key) }
+        makeSample()
         let due: EditionSchedule.Slot = schedule.slot(at: Date())
         if let m = main, m.slot == due, let f = m.fetched, f >= m.slot.start { return }
         startEdition(due, replacing: main?.slot == due)
@@ -272,7 +305,7 @@ final class EditionStore {
         if replacing, let m = main { reader.undo(led: m.led) }
         reader.resetShown()
         let next = reader.nextEdition(all: library, fresh: feed.morning + feed.moreOfToday, top: Reader.topStories,
-                                      size: slot.edition.size)
+                                      size: slot.edition.size, interests: onboarding?.interests)
         reader.begin(saved: next.saved, fresh: next.fresh)
         present(.main(slot.edition), next.list, why: next.why)
         main = MainEdition(id: editionID, edition: slot.edition, slot: slot, stories: next.list, why: next.why,
@@ -353,7 +386,7 @@ final class EditionStore {
     /// Once, on the reader's phone: the settings sheet, saying what's new, so they can set their times and allow
     /// the reminders.
     func introduceEditions() {
-        guard live, !defaults.bool(forKey: Self.introKey) else { return }
+        guard live, !onboardingOpen, !defaults.bool(forKey: Self.introKey) else { return }
         defaults.set(true, forKey: Self.introKey)
         settingsIntro = true
         settingsOpen = true
@@ -393,6 +426,118 @@ final class EditionStore {
         reader.toggleClip(story.id)
         record(reader.isClipped(story.id) ? "clipped" : "unclipped", story: story.id)
         persist()
+    }
+
+    // MARK: - Onboarding
+
+    /// Onboarding from the start: the first launch's (`again`: false), or the reader's "Rate stories again" in
+    /// Your editions. Ratings already given stay (a story rated again replaces its rating), and so does the
+    /// time it was first finished until it's finished again.
+    func beginOnboarding(again: Bool) {
+        let o: Onboarding = onboarding ?? Onboarding(variant: .of(live ? Tester.phone : "demo"))
+        onboarding = o
+        saveOnboarding()
+        sample = []
+        sampleShown = nil
+        settingsOpen = false
+        onboardingOpen = true
+        record("onboarding_started", ["onboarding": .text(o.label), "again": .flag(again)])
+        makeSample()
+    }
+
+    /// adn.com's latest stories as well as the homepage's, for the sample to rate; then the sample.
+    @MainActor
+    func prepareOnboarding() async {
+        guard onboardingOpen, sample.isEmpty else { return }
+        if live && !latestTried {
+            let request = URLRequest(url: ADNFeed.latest, cachePolicy: .reloadIgnoringLocalCacheData,
+                                     timeoutInterval: 15)
+            if let (data, response) = try? await URLSession.shared.data(for: request),
+               (response as? HTTPURLResponse)?.statusCode ?? 200 == 200,
+               let parsed = try? await Task.detached(priority: .userInitiated, operation: {
+                   try ADNFeed.stories(data)
+               }).value {
+                latestForSample = parsed
+            }
+            latestTried = true
+        }
+        makeSample()
+    }
+
+    /// The 8 stories to rate (`OnboardingSample`), from the homepage's stories after its top three (they lead
+    /// every edition anyway), then adn.com's latest. Made once, from adn.com's stories just fetched (on the
+    /// reader's phone, never the demo stories), so it doesn't change while the reader rates.
+    private func makeSample() {
+        guard onboardingOpen, sample.isEmpty, let o = onboarding else { return }
+        if live {
+            guard latestTried, case .live = source else { return }
+        }
+        let skip: Int = order == .editors ? Reader.topStories : 0
+        let pool: [Story] = feed.morning + feed.moreOfToday + latestForSample
+        sample = OnboardingSample.pick(from: pool, variant: o.variant, skip: skip)
+            .map { SampleCard(story: $0.story, slot: $0.slot) }
+        let photos: [Photo] = sample.compactMap { $0.story.imgs.first }
+        Task { @MainActor in
+            PhotoLab.shared.want(photos)
+        }
+    }
+
+    /// The reader's answer to "How interesting is this?": on onboarding's cards (`source` "onboarding", with
+    /// the card's `slot` and `position`) or at the end of a story ("story_end").
+    func rate(_ story: Story, _ rating: Rating, source: String, slot: OnboardingSample.Slot? = nil,
+              position: Int? = nil) {
+        guard var o = onboarding else { return }
+        o.interests.rate(story, rating, source: source)
+        onboarding = o
+        saveOnboarding()
+        let t = StoryTraits(story)
+        var d: [String: EventValue] = [
+            "rating": .text(rating.rawValue), "source": .text(source), "topic": .text(t.topic.rawValue),
+            "place": .text(t.place.rawValue), "wire": .flag(t.wire), "onboarding": .text(o.label),
+        ]
+        if let slot { d["slot"] = .text(slot.rawValue) }
+        if let position { d["position"] = .number(Double(position)) }
+        record("story_rated", story: story.id, d)
+    }
+
+    func rating(_ story: Story) -> Rating? { onboarding?.interests.rating(for: story.id) }
+
+    /// Whether the story ends with "How interesting is this?" (`Onboarding.asksAtEnd`).
+    func asksAtEnd(_ story: Story) -> Bool { onboarding?.asksAtEnd(of: story) ?? false }
+
+    /// The reader has rated the stories and chosen their editions: their edition, made again from their answers.
+    func finishOnboarding() {
+        guard var o = onboarding, onboardingOpen else { return }
+        o.finishedAt = Date()
+        onboarding = o
+        saveOnboarding()
+        let rated: Int = sample.filter { o.interests.rating(for: $0.story.id) != nil }.count
+        record("onboarding_finished", ["onboarding": .text(o.label), "rated": .number(Double(rated)),
+                                       "shown": .number(Double(sample.count))])
+        EventRecorder.shared.setOnboarding(o.label)
+        Task { await EventRecorder.shared.send() }
+        // Its last step was the reader's editions and reminders: no need to introduce them again.
+        defaults.set(true, forKey: Self.introKey)
+        onboardingOpen = false
+        sample = []
+        sampleShown = nil
+        let due: EditionSchedule.Slot = schedule.slot(at: Date())
+        startEdition(due, replacing: main?.slot == due)
+    }
+
+    /// No connection, so no stories to rate: the reader goes on to the edition the phone has, and onboarding
+    /// comes again next time the app starts.
+    func postponeOnboarding() {
+        guard onboardingOpen else { return }
+        record("onboarding_postponed")
+        onboardingOpen = false
+        let due: EditionSchedule.Slot = schedule.slot(at: Date())
+        startEdition(due, replacing: main?.slot == due)
+    }
+
+    private func saveOnboarding() {
+        guard let o = onboarding, let data = try? JSONEncoder().encode(o) else { return }
+        defaults.set(data, forKey: Self.onboardingKey)
     }
 
     /// The page on screen: a swipe on the edition, or reading on to the next story. Recorded when it changes:
@@ -470,7 +615,7 @@ final class EditionStore {
     }
 
     private func show(_ kind: EditionKind, fresh: [Story], top: Int) {
-        let next = reader.nextEdition(all: library, fresh: fresh, top: top)
+        let next = reader.nextEdition(all: library, fresh: fresh, top: top, interests: onboarding?.interests)
         reader.begin(saved: next.saved, fresh: next.fresh)
         present(kind, next.list, why: next.why)
         persist()
@@ -484,7 +629,10 @@ final class EditionStore {
         edition += 1
         why = [:]
         for (s, w) in zip(list, reasons) where why[s.id] == nil { why[s.id] = w }
-        if let id {
+        if onboardingOpen {
+            // Made under onboarding, and made again from the reader's answers: not one they saw.
+            editionID = id ?? UUID()
+        } else if let id {
             editionID = id
             record("edition_resumed", ["kind": .text(next.record), "size": .number(Double(list.count))])
         } else {
@@ -494,7 +642,7 @@ final class EditionStore {
                                                        why: reasons))
             record("edition_started", ["kind": .text(next.record), "size": .number(Double(list.count))])
         }
-        if let first = list.first {
+        if let first = list.first, !onboardingOpen {
             record("card_shown", story: first.id, ["position": .number(0)])
             if let lead = first.imgs.first { photoShown(lead, story: first.id, place: "edition") }
         }

@@ -3,9 +3,10 @@ import SwiftUI
 
 /// The story's scrolling column: room above the first card (the lead, where the story folds back into its
 /// edition card), the story card (heading and opening paragraphs), the text in passages with gaps for the
-/// photos and their captions, the author card, The Rabbit Hole half a screen further on, and a
-/// screen and a bit after it to read on into the next story. Each card reports where it is in the column, for
-/// the photo behind, the reading progress and The Rabbit Hole's landing and fold.
+/// photos and their captions, the author card (and for a new reader, "How interesting is this?"), The Rabbit
+/// Hole half a screen further on, and a screen and a bit after it to read on into the next story. Each card
+/// reports where it is in the column, for the photo behind, the reading progress and The Rabbit Hole's landing
+/// and fold.
 ///
 /// It only changes with the story: what moves as it scrolls (the first card hiding, The Rabbit Hole folding)
 /// is in small views of its own.
@@ -53,6 +54,7 @@ struct StoryColumn: View, Equatable {
                 }
             }
             StoryAuthor(story: story)
+            StoryRating(story: story)
             Color.clear.frame(height: geometry.endGap)
             RabbitHoleSlot(story: story, screen: screen)
             Color.clear.frame(height: screen.height + 40)

@@ -2,8 +2,8 @@ import Foundation
 
 // The end card's surprise (the owner, Dec. 10, 2026: "Let's use the end card which is empty now, to gamify
 // engagement ... We can delight them with a surprise at the end each time"; docs/adn-app/end-card.md). Under
-// "You're caught up.", one surprise, different each time; under it, when the next edition comes, the weather and
-// the daylight. Everything here is worked out on the phone, from what it records of the reader's reading.
+// "You're caught up.", one surprise, different each time; under it, when the next edition comes and the weather.
+// Everything here is worked out on the phone, from what it records of the reader's reading.
 
 /// What the reader read each day, on this phone: the end card's numbers and streak.
 public struct ReadingDays: Codable, Hashable, Sendable {
@@ -159,6 +159,8 @@ public enum EndSurprise: String, Codable, Sendable, CaseIterable {
     case rateEdition = "rate_edition"
     /// Stories saved for later, waiting (30).
     case saved
+    /// Today's daylight, and how it changed since yesterday (32): there every day, for a reader new to the app.
+    case daylight
 }
 
 /// What the end card knows today, to pick its surprise.
@@ -177,6 +179,8 @@ public struct EndCardFacts: Hashable, Sendable {
     /// The reader already answered "How was today's edition?" for this edition.
     public var rated = false
     public var saved: Int = 0
+    /// The daylight can be shown (the town is known).
+    public var daylight = false
 
     public init() {}
 
@@ -200,6 +204,7 @@ public enum EndCardPick {
         if f.postcard { c.append(.postcard) }
         if !f.rated && f.storiesToday > 0 { c.append(.rateEdition) }
         if f.saved > 0 { c.append(.saved) }
+        if f.daylight { c.append(.daylight) }
         return c
     }
 

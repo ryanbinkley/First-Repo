@@ -145,12 +145,18 @@ final class ScreenshotTests: XCTestCase {
 
     func testEndOfTheEdition() throws {
         let app = launch()
-        // The end card: "You're caught up." and More, nothing else (the owner, Dec. 8, 2026).
+        // The end card: "You're caught up.", the day's surprise, when the next edition comes, and More (the
+        // owner, Dec. 8 and 10, 2026; docs/adn-app/end-card.md).
         let more = app.buttons["More"]
         XCTAssertTrue(swipeLeft(app, until: more, attempts: 14),
                       "No end of the edition after its eight stories. \(describe(app))")
         sleep(1)
         snap("11-edition-end")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "end-surprise").firstMatch.exists,
+                      "No surprise on the end card. \(describe(app))")
+        let footer = app.staticTexts["end-footer"]
+        XCTAssertTrue(footer.exists && footer.label.contains(" comes "),
+                      "The end card doesn't say when the next edition comes. \(describe(app))")
         XCTAssertFalse(app.staticTexts["End of this edition"].exists, "The end card still says End of this edition.")
         XCTAssertFalse(app.buttons["Back to the first story"].exists, "The end card still has a second button.")
         tapCenter(more)

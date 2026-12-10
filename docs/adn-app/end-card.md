@@ -9,6 +9,47 @@ time." ("Commonality" is read here as the reader's community.)
 
 Today the end card says "You're caught up." with a More button, over the day's scenery.
 
+## Decisions (Dec. 10, 2026)
+
+The owner: "I like a lot of these. Let's hold off on games and puzzles for now, but I'd like to build them into a
+v2 so remember that. For badges, let's wait as well, we might want a more formal reader recognition system but
+it needs some thought. I like the idea of a postcard you can send to a friend, which tells them about the app.
+Let's start trying these and measure engagement."
+
+- **Version 2:** games and puzzles (41 the question on today's edition, 42 the weekly news quiz, 50 a puzzle).
+- **Waiting:** badges (52), for a reader recognition system to be thought through.
+- **The postcard** is the day's scenery as a picture to send a friend, with a line about the app (51 and 24).
+- **Built first (version 1):** 1 words read, 4 the streak, 11 the places read about (in words; the map comes
+  later), 19 meet the reporter, 22 and 51 the postcard to send, 25 the next edition, 30 saved for later, 31 the
+  weather, 32 the daylight, 57 how was today's edition. Weather and daylight are Anchorage's until readers can
+  choose their town.
+
+## Measuring it
+
+What the phone records (events, with the reader's random id; nothing about who they are):
+
+- `edition_end`: the reader reached the end card. With the surprise shown (`surprise`, or `none`), the ones it
+  could have shown (`candidates`), whether it was held out (`held_out`), the words read today and the streak.
+- `end_card_left`: how long the end card was on screen (`seconds`), when the reader moved on or left the app.
+- `end_card_tapped`: a tap on the card (`action`: more, postcard, saved, rate_up, rate_meh, rate_down).
+- `postcard_sent`: the share sheet closed after a postcard: sent or not (`completed`), and with which app.
+- `edition_rated`: the answer to "How was today's edition?".
+- Already there: `edition_started`, `card_shown`, `more_tapped`, `reminder_opened`, `app_opened`.
+
+What to watch, for each surprise:
+
+1. **Finishing:** editions read to the end card, of editions started. The main measure; the surprise is its
+   reward.
+2. **Taps and time:** end cards whose surprise was tapped, and the time on the card.
+3. **Coming back:** readers who open their next edition, and how soon. The one that matters most.
+4. **Habit:** days read a week, and how long streaks last.
+5. **Postcards:** sent per 100 end cards; later, links opened and installs.
+
+Fair comparisons: the surprise is picked at random among those the reader can use that day, and the
+candidates are recorded, so each surprise is compared with the others it could have been. Once the app is
+public, a tenth of end cards are plain (`EditionStore.endHoldOut`), the baseline. With a few testers the
+numbers say whether each surprise works at all; differences between them need a few hundred readers.
+
 ## The card
 
 - **"You're caught up."** stays at the top: the edition has an end, and finishing it is the win.

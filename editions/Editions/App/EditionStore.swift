@@ -131,6 +131,20 @@ final class EditionStore {
     /// kept on the phone, and when it was fetched.
     private(set) var scenery: [Scenery] = []
     @ObservationIgnored private var sceneryFetched: Date?
+    /// The end card's surprise (docs/adn-app/end-card.md): the reader's reading day by day on this phone, the
+    /// surprise picked for each edition's end (once, the first time it's drawn), the last one shown, the
+    /// postcards collected, the editions rated, and the weather.
+    @ObservationIgnored private var days = ReadingDays()
+    @ObservationIgnored private var endPlans: [UUID: EndPlan] = [:]
+    @ObservationIgnored private var lastSurprise: EndSurprise?
+    @ObservationIgnored private(set) var postcards: [String] = []
+    private(set) var editionRatings: [String: Rating] = [:]
+    private(set) var weather: [Weather.Period] = []
+    @ObservationIgnored private var weatherFetched: Date?
+    @ObservationIgnored private var forecastURL: URL?
+    /// The end card on screen since; editions read to their end today.
+    @ObservationIgnored private var endShownAt: Date?
+    @ObservationIgnored private var finishedEditions: Set<UUID> = []
 
     private let defaults: UserDefaults
     /// Reading adn.com, not the UI test's demo stories.
@@ -144,6 +158,15 @@ final class EditionStore {
     private static let orderKey = "feed.order"
     private static let onboardingKey = "onboarding.v1"
     private static let sceneryKey = "scenery.v1"
+    private static let daysKey = "readingDays.v1"
+    private static let lastSurpriseKey = "endSurprise.last"
+    private static let postcardsKey = "postcards.v1"
+    private static let editionRatingsKey = "editionRatings.v1"
+    /// The share of end cards shown plain, to measure the surprises against: none while testing, a tenth once
+    /// the app is public (docs/adn-app/end-card.md).
+    static let endHoldOut: Double = 0
+    /// The town for the weather and the daylight: Anchorage, until readers can choose theirs.
+    static let town = Town.anchorage
     /// adn.com's feed as last fetched, so the app opens on real stories even before it's online.
     private static var feedFile: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("adn-feed.xml")
@@ -173,6 +196,12 @@ final class EditionStore {
         main = defaults.data(forKey: Self.editionKey).flatMap { try? JSONDecoder().decode(MainEdition.self, from: $0) }
         onboarding = defaults.data(forKey: Self.onboardingKey)
             .flatMap { try? JSONDecoder().decode(Onboarding.self, from: $0) }
+        days = defaults.data(forKey: Self.daysKey).flatMap { try? JSONDecoder().decode(ReadingDays.self, from: $0) }
+            ?? ReadingDays()
+        lastSurprise = defaults.string(forKey: Self.lastSurpriseKey).flatMap { EndSurprise(rawValue: $0) }
+        postcards = defaults.stringArray(forKey: Self.postcardsKey) ?? []
+        editionRatings = defaults.data(forKey: Self.editionRatingsKey)
+            .flatMap { try? JSONDecoder().decode([String: Rating].self, from: $0) } ?? [:]
         if live {
             scenery = defaults.data(forKey: Self.sceneryKey)
                 .flatMap { try? JSONDecoder().decode([Scenery].self, from: $0) } ?? []
@@ -272,6 +301,7 @@ final class EditionStore {
         // Readings of stories the app no longer has go (until there's a log of them to keep: edition-engine.md).
         let ids = Set(library.map(\.id))
         readings = readings.filter { ids.contains($0.key) }
+        days.keep(stories: ids)
         makeSample()
         let due: EditionSchedule.Slot = schedule.slot(at: Date())
         if let m = main, m.slot == due, let f = m.fetched, f >= m.slot.start { return }
@@ -373,6 +403,8 @@ final class EditionStore {
     /// for More of Today when the ones the app has are more than an hour old.
     @MainActor
     func becameActive() async {
+        // Back on the end card: its time on screen starts again.
+        if page == stories.count && endShownAt == nil && !stories.isEmpty { endShownAt = Date() }
         keepOffline()
         if editionDue {
             await openNewEdition()
@@ -380,6 +412,7 @@ final class EditionStore {
             await refresh(olderThan: 3600)
         }
         await loadScenery()
+        await loadWeather()
     }
 
     /// The scenery from our CDP's art bank (`Scenery`), when the app starts and then at most every six hours;
@@ -400,7 +433,10 @@ final class EditionStore {
     /// The photo behind the edition's end card: scenery in the light of the edition, morning for the Early and
     /// evening for the Late, a different one each day (`Scenery.pick`). None for the Saved and Clippings
     /// editions, or before the list has come.
-    var endPhoto: Photo? {
+    var endPhoto: Photo? { endScenery?.photo }
+
+    /// The scenery behind the end card (`endPhoto`).
+    var endScenery: Scenery? {
         let edition: EditionSchedule.Edition?
         let date: Date
         switch kind {
@@ -413,7 +449,7 @@ final class EditionStore {
         case .saved, .clippings:
             return nil
         }
-        return Scenery.pick(scenery, light: Scenery.light(for: edition, at: date), on: date)?.photo
+        return Scenery.pick(scenery, light: Scenery.light(for: edition, at: date), on: date)
     }
 
     /// The reader's editions, times and reminders. A new plan (two editions or one) brings its edition now; a
@@ -605,15 +641,16 @@ final class EditionStore {
     /// a card seen and not opened is a story swiped past (for the top-three repeat rule).
     func turn(to i: Int) {
         let changed: Bool = i != page
+        let wasEnd: Bool = page == stories.count
         page = i
         guard changed else { return }
         started = true
+        if wasEnd { leaveEndCard() }
         if stories.indices.contains(i) {
             record("card_shown", story: stories[i].id, ["position": .number(Double(i))])
             if let lead = stories[i].imgs.first { photoShown(lead, story: stories[i].id, place: "edition") }
         } else if i == stories.count {
-            let read: Int = stories.filter { reader.isRead($0.id) }.count
-            record("edition_end", ["size": .number(Double(stories.count)), "read": .number(Double(read))])
+            reachedEnd()
         }
     }
 
@@ -654,6 +691,11 @@ final class EditionStore {
     private func leave(_ id: String, at time: Double) {
         readings[id]?.leave(at: time)
         countIfRead(id)
+        // The words read (all visits so far): what's new counts toward today (the end card's numbers).
+        if let r = readings[id] {
+            days.credit(story: id, wordsRead: Int((r.read * Double(r.words)).rounded()), seconds: r.seconds, on: today)
+            saveDays()
+        }
         // Been to its end: not put in an edition again, read or not (feedback #74).
         if readings[id]?.finished == true, reader.markFinished(id) { persist() }
         if let r = readings[id] {
@@ -675,6 +717,8 @@ final class EditionStore {
     private func countIfRead(_ id: String) {
         guard let r = readings[id], r.isRead, !reader.isRead(id) else { return }
         reader.markRead(id)
+        days.storyRead(place: story(id).map { StoryTraits($0).place }, on: today)
+        saveDays()
         record("story_read", story: id, ["words": .number(Double(r.words))])
         persist()
     }
@@ -688,6 +732,7 @@ final class EditionStore {
 
     /// `resuming`: the reader's edition, back on screen (recorded once, when it was made).
     private func present(_ next: EditionKind, _ list: [Story], why reasons: [Why], resuming id: UUID? = nil) {
+        leaveEndCard()
         kind = next
         stories = list
         page = 0
@@ -736,6 +781,153 @@ final class EditionStore {
                                             "kind": .text(shown.kind.rawValue), "framing": .text(framing)])
     }
 
+    // MARK: The end card's surprise (docs/adn-app/end-card.md)
+
+    private var today: Int { ReadingDays.dayNumber(Date(), calendar: .current) }
+
+    private func saveDays() {
+        if let data = try? JSONEncoder().encode(days) { defaults.set(data, forKey: Self.daysKey) }
+    }
+
+    /// The reporter to meet at the end: one of the edition's staff, with a headshot and a bio; one whose story
+    /// the reader read first.
+    private func reporterToMeet() -> (person: AuthorCard.Person, story: Story)? {
+        let staff: [(person: AuthorCard.Person, story: Story)] = stories.compactMap { s in
+            guard let p = s.author?.people.first(where: { !$0.bio.isEmpty && !$0.img.isEmpty && $0.org.isEmpty })
+            else { return nil }
+            return (p, s)
+        }
+        return staff.first { reader.isRead($0.story.id) } ?? staff.first
+    }
+
+    /// The end card's plan for the edition on screen: its surprise, picked the first time its end is drawn and
+    /// kept. Only the day's editions have one (not More of today, Saved or Clippings).
+    func endPlan() -> EndPlan? {
+        guard case .main = kind else { return nil }
+        if let p = endPlans[editionID] { return p }
+        let n = today
+        let d = days.day(n)
+        let scene: Scenery? = endScenery
+        let meet = reporterToMeet()
+        var f = EndCardFacts()
+        f.wordsToday = d.words
+        f.secondsToday = d.seconds
+        f.storiesToday = d.stories
+        f.placesToday = d.places.compactMap { StoryTraits.Place(rawValue: $0) }
+        f.streak = days.streak(today: n)
+        f.streakMilestone = days.streakMilestone(today: n)
+        f.wordMilestone = days.wordMilestone(today: n)
+        f.reporter = meet != nil
+        f.postcard = scene != nil
+        f.rated = editionRatings[editionID.uuidString] != nil
+        f.saved = savedCount
+        f.daylight = true
+        let pick = EndCardPick.pick(f, last: lastSurprise, seed: EndCardPick.seed(editionID.uuidString),
+                                    holdOut: Self.endHoldOut)
+        let plan = EndPlan(surprise: pick.surprise, candidates: pick.candidates, heldOut: pick.heldOut, facts: f,
+                           reporter: meet?.person, reporterStory: meet?.story.title, scenery: scene)
+        endPlans[editionID] = plan
+        return plan
+    }
+
+    /// The reader reached the end card: the day counts toward the streak, the postcard is collected, and what it
+    /// showed is recorded (with the surprises it could have shown, to compare them fairly).
+    private func reachedEnd() {
+        let n = today
+        if finishedEditions.insert(editionID).inserted {
+            days.editionFinished(on: n)
+            saveDays()
+        }
+        let read: Int = stories.filter { reader.isRead($0.id) }.count
+        var d: [String: EventValue] = ["size": .number(Double(stories.count)), "read": .number(Double(read)),
+                                       "words_today": .number(Double(days.day(n).words)),
+                                       "streak": .number(Double(days.streak(today: n)))]
+        if let plan = endPlan() {
+            d["surprise"] = .text(plan.surprise?.rawValue ?? "none")
+            d["candidates"] = .text(plan.candidates.map(\.rawValue).joined(separator: ","))
+            d["held_out"] = .flag(plan.heldOut)
+            if let s = plan.surprise {
+                lastSurprise = s
+                defaults.set(s.rawValue, forKey: Self.lastSurpriseKey)
+            }
+            if let scene = plan.scenery, !postcards.contains(scene.id) {
+                postcards.append(scene.id)
+                defaults.set(postcards, forKey: Self.postcardsKey)
+            }
+        }
+        record("edition_end", d)
+        endShownAt = Date()
+    }
+
+    /// The reader left the end card (for another card, another edition or another app): how long it was on screen.
+    func leaveEndCard() {
+        guard let t = endShownAt else { return }
+        endShownAt = nil
+        record("end_card_left", ["seconds": .rounded(Date().timeIntervalSince(t), 1),
+                                 "surprise": .text(endPlans[editionID]?.surprise?.rawValue ?? "none")])
+    }
+
+    /// A tap on the end card: its surprise's button, or More.
+    func endTapped(_ action: String) {
+        record("end_card_tapped", ["action": .text(action),
+                                   "surprise": .text(endPlans[editionID]?.surprise?.rawValue ?? "none")])
+    }
+
+    /// Today's reading, the streak and today's milestones, as the end card is drawn.
+    var readingToday: ReadingDays.Day { days.day(today) }
+    var streakNow: Int { days.streak(today: today) }
+    var streakMilestoneToday: Bool { days.streakMilestone(today: today) }
+    var wordMilestoneToday: Int? { days.wordMilestone(today: today) }
+
+    /// The postcard's number in the reader's collection, and how many there are.
+    func postcardNumber(_ scene: Scenery) -> (number: Int, of: Int) {
+        let n: Int = (postcards.firstIndex(of: scene.id).map { $0 + 1 }) ?? postcards.count + 1
+        return (n, max(scenery.count, n))
+    }
+
+    /// The share sheet closed after a postcard: sent (and with which app) or not.
+    func postcardShared(_ scene: Scenery, app: String?, completed: Bool) {
+        record("postcard_sent", ["photo": .text(scene.id), "app": .text(app ?? ""), "completed": .flag(completed)])
+    }
+
+    /// The reader's answer to "How was today's edition?" (it can be changed).
+    func editionRating() -> Rating? { editionRatings[editionID.uuidString] }
+
+    func rateEdition(_ r: Rating) {
+        editionRatings[editionID.uuidString] = r
+        // The last 60 editions' answers are enough to show the one on screen.
+        if editionRatings.count > 60, let oldest = editionRatings.keys.sorted().first { editionRatings[oldest] = nil }
+        if let data = try? JSONEncoder().encode(editionRatings) { defaults.set(data, forKey: Self.editionRatingsKey) }
+        let read: Int = stories.filter { reader.isRead($0.id) }.count
+        record("edition_rated", ["rating": .text(r.rawValue), "size": .number(Double(stories.count)),
+                                 "read": .number(Double(read))])
+    }
+
+    /// The weather now in the town (the National Weather Service's forecast), or nil.
+    var weatherLine: String? {
+        Weather.current(weather, now: Date()).map { Weather.line($0, in: Self.town) }
+    }
+
+    /// The forecast, when the app starts and then at most every hour. Not for the UI test's demo stories.
+    @MainActor
+    func loadWeather() async {
+        guard live else { return }
+        if let t = weatherFetched, Date().timeIntervalSince(t) < 3600 { return }
+        weatherFetched = Date()
+        if forecastURL == nil, let (data, response) = try? await URLSession.shared.data(for: Weather.points(Self.town)),
+           (response as? HTTPURLResponse)?.statusCode == 200 {
+            forecastURL = Weather.forecastURL(data)
+        }
+        guard let url = forecastURL,
+              let (data, response) = try? await URLSession.shared.data(for: Weather.request(url)),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let periods = Weather.periods(data) else {
+            weatherFetched = nil
+            return
+        }
+        weather = periods
+    }
+
     private func record(_ kind: String, story: String? = nil, _ data: [String: EventValue] = [:]) {
         EventRecorder.shared.record(kind, story: story, edition: editionID, data)
     }
@@ -774,4 +966,16 @@ final class EditionStore {
             await ImageLoader.shared.keep(urls)
         }
     }
+}
+
+/// What an edition's end card shows (`EditionStore.endPlan`): its surprise, the others it could have shown,
+/// whether it was held out (plain, to measure against), and what the surprise needs.
+struct EndPlan: Equatable {
+    var surprise: EndSurprise?
+    var candidates: [EndSurprise]
+    var heldOut: Bool
+    var facts: EndCardFacts
+    var reporter: AuthorCard.Person?
+    var reporterStory: String?
+    var scenery: Scenery?
 }

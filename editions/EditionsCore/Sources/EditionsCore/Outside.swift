@@ -61,8 +61,8 @@ public enum Daylight {
         if cosW > 1 { return Day(sunrise: nil, sunset: nil, length: 0) }
         if cosW < -1 { return Day(sunrise: nil, sunset: nil, length: 86400) }
         let w: Double = acos(cosW) * 180 / .pi
-        func date(_ j: Double) -> Date { Date(timeIntervalSince1970: (j - 2_440_587.5) * 86400) }
-        return Day(sunrise: date(transit - w / 360), sunset: date(transit + w / 360), length: w / 15 * 3600)
+        func moment(_ j: Double) -> Date { Date(timeIntervalSince1970: (j - 2_440_587.5) * 86400) }
+        return Day(sunrise: moment(transit - w / 360), sunset: moment(transit + w / 360), length: w / 15 * 3600)
     }
 
     /// Seconds of daylight more (or less, below 0) than the day before.
@@ -71,24 +71,32 @@ public enum Daylight {
         return day(date, in: town).length - day(yesterday, in: town).length
     }
 
+    /// "5 hours 40 minutes" (to the nearest minute).
+    public static func lengthText(_ seconds: Double) -> String {
+        let total = Int((seconds / 60).rounded())
+        let hours = total / 60, minutes = total % 60
+        return "\(hours) \(hours == 1 ? "hour" : "hours") \(minutes) \(minutes == 1 ? "minute" : "minutes")"
+    }
+
+    /// "2 minutes 19 seconds less than yesterday", or nil for the same.
+    public static func changeText(_ date: Date, in town: Town) -> String? {
+        let d: Double = change(date, in: town)
+        let secs = Int(abs(d).rounded())
+        guard secs >= 1 else { return nil }
+        let m = secs / 60, r = secs % 60
+        var amount = ""
+        if m > 0 { amount = "\(m) \(m == 1 ? "minute" : "minutes")" }
+        if r > 0 { amount += (amount.isEmpty ? "" : " ") + "\(r) \(r == 1 ? "second" : "seconds")" }
+        return "\(amount) \(d > 0 ? "more" : "less") than yesterday"
+    }
+
     /// "5 hours 40 minutes of daylight in Anchorage, 2 minutes 19 seconds less than yesterday."
     public static func line(_ date: Date, in town: Town) -> String {
         let today = day(date, in: town)
         if today.length <= 0 { return "No sunrise in \(town.name) today." }
         if today.length >= 86400 { return "The sun doesn’t set in \(town.name) today." }
-        let total = Int((today.length / 60).rounded())
-        let hours = total / 60, minutes = total % 60
-        var s = "\(hours) \(hours == 1 ? "hour" : "hours") \(minutes) \(minutes == 1 ? "minute" : "minutes")"
-        s += " of daylight in \(town.name)"
-        let d: Double = change(date, in: town)
-        let secs = Int(abs(d).rounded())
-        if secs >= 1 {
-            let m = secs / 60, r = secs % 60
-            var amount = ""
-            if m > 0 { amount = "\(m) \(m == 1 ? "minute" : "minutes")" }
-            if r > 0 { amount += (amount.isEmpty ? "" : " ") + "\(r) \(r == 1 ? "second" : "seconds")" }
-            s += ", \(amount) \(d > 0 ? "more" : "less") than yesterday"
-        }
+        var s = lengthText(today.length) + " of daylight in \(town.name)"
+        if let c = changeText(date, in: town) { s += ", " + c }
         return s + "."
     }
 }

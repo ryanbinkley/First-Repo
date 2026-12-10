@@ -754,6 +754,11 @@ final class EditionMotion {
                 lines.append(.init(key: "Scenery", value: "the day's scenery for this edition, from the art bank"))
                 lines += photoLines(end, number: 0, of: 1, pose: .still, zoom: 1, pan: .zero, storyShare: 0)
             }
+            if let plan = store.endPlan() {
+                let could: String = plan.candidates.map(\.rawValue).joined(separator: ", ")
+                lines.append(.init(key: "Surprise", value: (plan.surprise?.rawValue ?? "none")
+                    + (plan.heldOut ? " (held out)" : "") + "; could have been: " + (could.isEmpty ? "none" : could)))
+            }
         }
         return lines
     }

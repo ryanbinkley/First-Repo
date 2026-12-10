@@ -284,6 +284,10 @@ struct EndCardContent {
     /// None on the main edition's "You're caught up" card: only More (the owner, Dec. 8, 2026).
     var secondary: String?
     var doSecondary: () -> Void = {}
+    /// The day's surprise under the title (`EndSurpriseView`), and a line above the buttons: when the next
+    /// edition comes, and the weather (docs/adn-app/end-card.md).
+    var surprise = false
+    var footer = ""
 
     static func make(store: EditionStore, motion: EditionMotion) -> EndCardContent {
         let n = store.stories.count
@@ -328,9 +332,16 @@ struct EndCardContent {
                                       doSecondary: more > 0 ? moreOfToday : restart)
             }
             if more > 0 {
-                // Nothing under it but More (the owner, Dec. 8, 2026).
+                // Under it, only the day's surprise, when the next edition comes and the weather, and More (the
+                // owner, Dec. 8 and 10, 2026).
+                let footer: String = [store.nextLine, store.weatherLine].compactMap { $0 }.joined(separator: " ")
+                let tapMore: () -> Void = {
+                    store.endTapped("more")
+                    moreOfToday()
+                }
                 return EndCardContent(kicker: "", title: "You’re caught up.", text: "",
-                                      primary: "More", doPrimary: moreOfToday, secondary: nil)
+                                      primary: "More", doPrimary: tapMore, secondary: nil,
+                                      surprise: true, footer: footer)
             }
             return EndCardContent(kicker: "", title: "That’s everything so far.",
                                   text: "You’ve seen today’s stories. \(store.nextLine) \(note)",
@@ -401,7 +412,18 @@ struct EndCardFace: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)
             }
+            if end.surprise, let plan = store.endPlan(), plan.surprise != nil {
+                EndSurpriseView(plan: plan)
+                    .padding(.top, 14)
+            }
             Spacer(minLength: 0)
+            if !end.footer.isEmpty {
+                Text(end.footer)
+                    .textStyle(.byline, color: Theme.gray)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("end-footer")
+            }
             let primary = VStack(spacing: 2) {
                 Text(end.primary)
                     .font(TextStyle.button.font)

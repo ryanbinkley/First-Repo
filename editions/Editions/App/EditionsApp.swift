@@ -43,6 +43,7 @@ struct EditionsApp: App {
                 .task { await store.loadLive() }
                 // The scenery behind the end of an edition, from our CDP's art bank.
                 .task { await store.loadScenery() }
+                .task { await store.loadWeather() }
                 // The reminders, set again to the reader's times (without asking: the settings sheet asks).
                 .task {
                     guard store.live else { return }
@@ -62,8 +63,9 @@ struct EditionsApp: App {
                 Task { await FeedbackStore.shared.sendPending() }
                 Task { await EventRecorder.shared.send() }
             } else {
-                // Time away from the app isn't time reading.
+                // Time away from the app isn't time reading, or time on the end card.
                 store.leaveStory()
+                store.leaveEndCard()
                 if phase == .background {
                     EventRecorder.shared.record("app_left")
                     EventRecorder.shared.save()

@@ -253,6 +253,8 @@ struct RatingButtons: View {
     let chosen: Rating?
     /// The buttons' accessibility identifiers: `id` and the rating ("rate-up").
     let id: String
+    /// Other words for the answers ("How was today's edition?": Not great, OK, Great).
+    var words: [Rating: String] = [:]
     let action: (Rating) -> Void
 
     static let height: Double = 48
@@ -278,7 +280,7 @@ struct RatingButtons: View {
             HStack(spacing: 6) {
                 Image(systemName: Self.icon(r))
                     .font(.system(size: 13, weight: .semibold))
-                Text(r.label)
+                Text(words[r] ?? r.label)
                     .font(TextStyle.button.font)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -291,7 +293,7 @@ struct RatingButtons: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(r.label)
+        .accessibilityLabel(words[r] ?? r.label)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("\(id)-\(r.rawValue)")
     }

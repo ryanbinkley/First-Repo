@@ -174,6 +174,9 @@ final class EndCardTests: XCTestCase {
         XCTAssertEqual(EndCardText.postcard(12, of: 31), "Postcard 12 of 31")
         XCTAssertEqual(EndCardText.firstSentence("Pat covers the Mat-Su. Before that, Juneau."), "Pat covers the Mat-Su.")
         XCTAssertEqual(EndCardText.streak(5), "5 days in a row")
+        var f = EndCardFacts()
+        f.daylight = true
+        XCTAssertEqual(EndCardPick.candidates(f), [.daylight])
     }
 
     // MARK: Daylight (the almanac's times for Anchorage, within two minutes)
@@ -189,6 +192,9 @@ final class EndCardTests: XCTestCase {
     }
 
     func testTheDaylightLine() {
+        XCTAssertEqual(Daylight.lengthText(5 * 3600 + 40 * 60 + 20), "5 hours 40 minutes")
+        XCTAssertEqual(Daylight.lengthText(3600 + 60), "1 hour 1 minute")
+        XCTAssertEqual(Daylight.changeText(at(2026, 12, 10), in: town), "2 minutes 19 seconds less than yesterday")
         XCTAssertEqual(Daylight.line(at(2026, 12, 10), in: town),
                        "5 hours 40 minutes of daylight in Anchorage, 2 minutes 19 seconds less than yesterday.")
         XCTAssertTrue(Daylight.line(at(2026, 3, 21), in: town).hasSuffix("more than yesterday."))

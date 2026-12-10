@@ -264,6 +264,8 @@ A running record of the owner's reactions and observations, so the pieces can be
 
 - **Each reader's mix, and what a story is about** (Dec. 10, 2026). Asked how each reader's algorithm will be built and tuned, the owner agreed the editors' order should start at a third of each story's score: "I think you're right that editors order contributes 1/3 the weight, at least to start, but make a note to verify that later." Then: "If we're not relying on tags, but rather story content, should we get more granular than just subject and place? If we're reading the story, we could come up with all kinds of ways to assess and categorize a story. Can you propose how to do that?" The proposal is in `edition-engine.md`, "Story profiles (proposed)".
 
+- **"Save for later"** (Dec. 10, 2026). The owner: Inside the story card, can we call it "save for later"; then "Don't need a new build, just add it to the next one". Done: the story's Save pill says "Save for later" ("Saved for later" once saved). With the longer words beside them, the byline and date would have wrapped to two lines, so Save for later and Clip sit on their own row under the byline, date and reading time. The edition card's icon buttons are unchanged.
+
 ## What the owner liked
 
 - The map idea at first (Dec. 2), then narrowed: it's fine **as a background or animation, not the main interface**.

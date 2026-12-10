@@ -3,6 +3,11 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **Waiting for the next build** (in the code, not yet on TestFlight; fold into the next build's line):
+  the story's Save pill says "Save for later" ("Saved for later" once saved), with Save for later and Clip
+  on their own row under the byline, date and reading time. Under onboarding, the edition's side cards are
+  hidden from VoiceOver.
+
 - **0.1, Dec. 10, 2026 (scenery behind the end card)**: the end of the edition has a photo behind it: Alaska
   scenery, a different one each day. A morning or midday shot ends the Early Edition, an afternoon or evening
   one the Late. The photos come from the art bank in the Editions database, so they show once they're loaded

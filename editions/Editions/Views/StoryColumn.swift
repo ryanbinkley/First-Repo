@@ -126,7 +126,9 @@ private struct StoryHeading: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 12)
             }
-            HStack(alignment: .center, spacing: 10) {
+            // The byline, date and reading time, and under them Save for later and Clip: beside them, "Save for
+            // later" (the owner, Dec. 10, 2026) left the byline too narrow for a name on one line.
+            VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 0) {
                     if !byline.isEmpty {
                         Text(byline)
@@ -162,8 +164,9 @@ private struct StoryHeading: View {
     private var meta: String { readingMeta(story) }
 }
 
-/// Save and Clip on the story's heading: round pills, as in the mockup, each with its word beside its icon (the
-/// owner, Dec. 6, 2026, feedback #45: the paperclip alone didn't say what it does).
+/// Save for later and Clip on the story's heading: round pills, as in the mockup, each with its words beside its
+/// icon (the owner, Dec. 6, 2026, feedback #45: the paperclip alone didn't say what it does; Dec. 10: "Save for
+/// later", not "Save").
 private struct StoryPills: View {
     @Environment(EditionStore.self) private var store
     let story: Story
@@ -174,7 +177,7 @@ private struct StoryPills: View {
             Button { store.toggleSave(story) } label: {
                 HStack(spacing: 5) {
                     Image(systemName: saved ? "bookmark.fill" : "bookmark")
-                    Text(saved ? "Saved" : "Save")
+                    Text(saved ? "Saved for later" : "Save for later")
                 }
                 .padding(.horizontal, 14)
                 .frame(height: 40)
@@ -182,7 +185,8 @@ private struct StoryPills: View {
             .buttonStyle(PillStyle(fill: saved ? Theme.savedFill : .white,
                                    border: saved ? Theme.savedBorder : Theme.buttonBorder,
                                    ink: saved ? Theme.savedInk : Theme.buttonInk))
-            .accessibilityLabel(saved ? "Saved. Take it out of your Saved Edition" : "Save to your Saved Edition")
+            .accessibilityLabel(saved ? "Saved for later" : "Save for later")
+            .accessibilityHint(saved ? "Takes it out of your Saved Edition" : "Puts it in your Saved Edition")
             Button { store.toggleClip(story) } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "paperclip")

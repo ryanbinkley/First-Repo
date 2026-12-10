@@ -50,6 +50,12 @@ With the read-only bearer token ADN's web developer is setting up for the CMS's 
 stories, The Rabbit Hole's links, and personalization. The token stays on a server (a small job beside
 the existing feed scripts), never in the app.
 
+- Done (Dec. 10): The Rabbit Hole's links. The story service (`editions/supabase/functions/story`, an Edge
+  Function holding the token as a secret) fetches the stories a story links to that the phone doesn't have,
+  writes them as the section feeds write stories and keeps a copy a day; the phone asks while the reader is in
+  the story (`EditionStore.fetchLinks`), so a tap opens the linked story in the app
+  (`editions/supabase/README.md`, The story service).
+
 ## Open questions
 
 - When the app moves from the owner's account to an ADN developer account (needed before the App Store

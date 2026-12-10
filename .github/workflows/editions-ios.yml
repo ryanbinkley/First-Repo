@@ -43,6 +43,18 @@ jobs:
             | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::${line:0:900}"; done
           exit 1
 
+  story-service:
+    name: Story service tests (Node)
+    # The story service's converter (editions/supabase/functions/story): Node reads its TypeScript as is.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: node --test
+        run: node --experimental-strip-types --test supabase/functions/story/convert_test.ts
+
   ios:
     name: Build and UI test (iOS simulator)
     needs: core

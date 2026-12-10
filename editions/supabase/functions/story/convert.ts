@@ -1,0 +1,180 @@
+// Turns a story from ADN's content API (Arc's story format, "ANS") into an RSS item shaped like the items in
+// adn.com's section feeds, so the app reads it with the same code and it looks like every other story:
+// EditionsCore's ADNFeed takes the photos, paragraphs and subheads from `content:encoded`.
+//
+// Plain functions with no Deno in them: the tests run them with Node (`node --test`), the function with Deno.
+
+// deno-lint-ignore no-explicit-any
+export type Ans = Record<string, any>;
+
+export const site = "https://www.adn.com";
+
+/** A story's address on adn.com, as the app writes it (`https://www.adn.com/<section>/…/2026/12/09/<slug>/`),
+ *  from any way of writing it: http or https, with or without www, a query or fragment, the last slash. Only
+ *  dated story addresses: nothing else on adn.com, and nothing anywhere else. */
+export function storyAddress(raw: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  if (url.hostname !== "www.adn.com" && url.hostname !== "adn.com") return null;
+  if (url.username || url.password || (url.port && url.port !== "443" && url.port !== "80")) return null;
+  let path = url.pathname;
+  if (!path.endsWith("/")) path += "/";
+  if (path.length > 300) return null;
+  if (!/^\/[a-z0-9-]+(\/[a-z0-9-]+)*\/\d{4}\/\d{2}\/\d{2}\/[a-z0-9-]+\/$/.test(path)) return null;
+  return site + path;
+}
+
+/** The path the content API looks a story up by: `/politics/2026/12/09/<slug>/`. */
+export function pathOf(address: string): string {
+  return address.slice(site.length);
+}
+
+/** Text inside an element or attribute: `&`, `<`, `>` and `"` written as entities. Story text keeps its own
+ *  markup this way, as in the feeds (`<p>Who &lt;a href=…&gt;`), and the app decodes it. */
+export function escape(s: string): string {
+  return s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}
+
+/** CDATA, split where the text itself has the end marker. */
+export function cdata(s: string): string {
+  return "<![CDATA[" + s.replaceAll("]]>", "]]]]><![CDATA[>") + "]]>";
+}
+
+const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-12-10T03:51:47.747Z" as the feeds write dates: "Thu, 10 Dec 2026 03:51:47 +0000". */
+export function rfc822(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${days[d.getUTCDay()]}, ${two(d.getUTCDate())} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()} ` +
+    `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())} +0000`;
+}
+
+type Picture = { src: string; caption: string; credit: string; width: number; height: number };
+
+/** A photo's address on adn.com's resizer (full size, as in the feeds), its caption and credit and size. */
+export function picture(el: Ans | undefined): Picture | null {
+  if (!el || el.type !== "image") return null;
+  const props = el.additional_properties ?? {};
+  const original: string = typeof el.url === "string" ? el.url : "";
+  let src = "";
+  const resize = props.resizeUrl ?? props.fullSizeResizeUrl;
+  if (typeof resize === "string" && resize.startsWith("/resizer/")) {
+    src = site + resize;
+  } else if (original && el.auth?.["1"]) {
+    const file = original.split("/").pop() ?? "";
+    src = `${site}/resizer/v2/${file}?auth=${el.auth["1"]}`;
+  } else if (/^https:\/\/[a-z0-9.-]+\.arcpublishing\.com\//.test(original)) {
+    src = original;
+  }
+  if (!src) return null;
+  const by = (el.credits?.by ?? []).map((b: Ans) => b?.byline || b?.name).filter(Boolean);
+  return {
+    src,
+    caption: typeof el.caption === "string" ? el.caption.trim() : "",
+    credit: by.join(", "),
+    width: Number(el.width) || 0,
+    height: Number(el.height) || 0,
+  };
+}
+
+/** As in the feeds, the caption as written, credit and all ("… (Bill Roth / ADN)"): the app finds the credit
+ *  in its last parentheses. */
+function img(p: Picture): string {
+  const size = p.width > 0 && p.height > 0 ? ` height="${p.height}" width="${p.width}"` : "";
+  return `<img src="${escape(p.src)}" alt="${escape(p.caption)}"${size}/>`;
+}
+
+/** The story's text as the feeds write it: photos as `<img>`, paragraphs as `<p>`, subheads as `<h2>`–`<h4>`.
+ *  Lists and quotes become paragraphs; embeds keep their code in a paragraph, as in the feeds (the app leaves
+ *  them out); video, galleries, dividers and links to other stories are left out. */
+export function body(elements: Ans[] | undefined): string {
+  let out = "";
+  for (const el of elements ?? []) {
+    switch (el?.type) {
+      case "text":
+      case "raw_html":
+        if (typeof el.content === "string" && el.content.trim()) out += `<p>${escape(el.content)}</p>`;
+        break;
+      case "header": {
+        if (typeof el.content !== "string" || !el.content.trim()) break;
+        const level = Math.min(4, Math.max(2, Number(el.level) || 3));
+        out += `<h${level}>${escape(el.content)}</h${level}>`;
+        break;
+      }
+      case "image": {
+        const p = picture(el);
+        if (p) out += img(p);
+        break;
+      }
+      case "list":
+        out += body(el.items);
+        break;
+      case "quote":
+        out += body(el.content_elements);
+        if (typeof el.citation?.content === "string" && el.citation.content.trim()) {
+          out += `<p>${escape("— " + el.citation.content)}</p>`;
+        }
+        break;
+      case "correction":
+        if (typeof el.text === "string" && el.text.trim()) out += `<p>${escape(el.text)}</p>`;
+        break;
+    }
+  }
+  return out;
+}
+
+/** The writers' names as the feeds write them: "Nancy Lord, David James". */
+export function creator(ans: Ans): string {
+  return (ans.credits?.by ?? [])
+    .map((b: Ans) => (typeof b?.name === "string" && b.name.trim()) || (typeof b?.byline === "string" && b.byline.trim()) || "")
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** The story's main photo, for the feeds' `media:content`: the app uses it when the text has no photo. */
+export function promo(ans: Ans): Picture | null {
+  const basic = ans.promo_items?.basic;
+  if (basic?.type === "image") return picture(basic);
+  return picture(basic?.promo_items?.basic);
+}
+
+/** One story as an RSS item, or null for anything that isn't a published story (a gallery, a video, a page). */
+export function item(ans: Ans): string | null {
+  if (ans?.type !== "story") return null;
+  const path = ans.canonical_url || ans.website_url;
+  if (typeof path !== "string") return null;
+  const link = storyAddress(site + path);
+  const title = ans.headlines?.basic;
+  if (!link || typeof title !== "string" || !title.trim()) return null;
+  const dek = ans.subheadlines?.basic || ans.description?.basic || "";
+  const when = rfc822(ans.display_date || ans.first_publish_date || ans.publish_date || "");
+  let out = `<item><title>${cdata(title)}</title><link>${escape(link)}</link>` +
+    `<guid isPermaLink="true">${escape(link)}</guid><dc:creator>${cdata(creator(ans))}</dc:creator>` +
+    `<description>${cdata(dek)}</description>`;
+  if (when) out += `<pubDate>${when}</pubDate>`;
+  out += `<content:encoded>${cdata(body(ans.content_elements))}</content:encoded>`;
+  const p = promo(ans);
+  if (p) {
+    out += `<media:content type="image/jpeg" url="${escape(p.src)}">` +
+      `<media:description type="plain">${cdata(p.caption)}</media:description>` +
+      (p.credit ? `<media:credit role="author" scheme="urn:ebu">${escape(p.credit)}</media:credit>` : "") +
+      `</media:content>`;
+  }
+  return out + "</item>";
+}
+
+/** Items in a feed the app's reader takes, like adn.com's own. */
+export function feed(items: string[]): string {
+  return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" ` +
+    `xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" ` +
+    `xmlns:media="http://search.yahoo.com/mrss/"><channel><title>Anchorage Daily News</title>` +
+    `<link>${site}</link>${items.join("")}</channel></rss>`;
+}

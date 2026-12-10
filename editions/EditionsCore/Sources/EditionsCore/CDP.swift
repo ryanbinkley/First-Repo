@@ -224,6 +224,13 @@ public enum CDP {
         return r
     }
 
+    /// The story service (`editions/supabase/functions/story`): the adn.com stories at these addresses
+    /// (`ADNFeed.storyLinks`), as an RSS feed shaped like adn.com's section feeds. Signed in, as the events.
+    public static func linkedStories(_ c: Config, _ s: Session, addresses: [String]) -> URLRequest {
+        let body: Data = (try? JSONSerialization.data(withJSONObject: ["urls": addresses])) ?? Data()
+        return request(c, "functions/v1/story", body: body, session: s)
+    }
+
     /// A time as the database reads it: "2026-12-06T20:44:29.123Z".
     static func time(_ d: Date) -> String {
         let f = DateFormatter()

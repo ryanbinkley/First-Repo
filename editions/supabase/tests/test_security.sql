@@ -190,4 +190,35 @@ do $$ begin
      or exists (select 1 from public.edition_stories) then raise exception 'FAIL: data left after the reader was deleted'; end if;
 end $$;
 
+-- 9. The story service's copies: only the function (the database's owner) reads and writes them ----------
+set role anon;
+do $$ begin
+  begin perform 1 from stories.copies; raise exception 'FAIL: anon can read the story copies';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000b2'); set role authenticated;
+do $$ begin
+  begin perform 1 from stories.copies; raise exception 'FAIL: a reader can read the story copies';
+  exception when insufficient_privilege then null; end;
+  begin insert into stories.copies (address, status) values ('https://www.adn.com/a/2026/12/01/b/', 'missing');
+    raise exception 'FAIL: a reader can add a story copy';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+insert into stories.copies (address, status, item) values
+  ('https://www.adn.com/alaska-news/2026/01/02/a-made-up-story/', 'ok', '<item></item>'),
+  ('https://www.adn.com/politics/2025/03/04/gone/', 'missing', null);
+do $$ begin
+  begin insert into stories.copies (address, status, item) values ('https://example.com/2026/01/02/x/', 'ok', '<item/>');
+    raise exception 'FAIL: a copy of a page that is not an adn.com story';
+  exception when check_violation then null; end;
+  begin insert into stories.copies (address, status) values ('https://www.adn.com/a/2026/01/02/no-item/', 'ok');
+    raise exception 'FAIL: a story copy without its story';
+  exception when check_violation then null; end;
+  begin insert into stories.copies (address, status) values ('https://www.adn.com/a/2026/01/02/odd/', 'odd');
+    raise exception 'FAIL: a story copy with an unknown status';
+  exception when check_violation then null; end;
+end $$;
+
 select 'All Editions access tests passed';

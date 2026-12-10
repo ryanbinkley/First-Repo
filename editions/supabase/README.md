@@ -10,6 +10,7 @@ organization as Radar and Flight Plan, kept apart from them). The plan behind it
 | `tests/run_local.sh` | Applies the migrations to a throwaway Postgres and runs the access tests |
 | `tests/test_security.sql` | Checks who can read and write what (made-up data) |
 | `tests/supabase_stub.sql` | A small stand-in for Supabase's `auth` schema, for the local tests only |
+| `functions/story/` | The story service (below): `index.ts` answers the phone, `convert.ts` writes a story in the feeds' shape, `convert_test.ts` tests it on made-up stories |
 
 ## Tables
 
@@ -44,6 +45,9 @@ batches: when the app opens or goes to the background, and every 50 events.
 | `edition_resumed` | the reader comes back to their edition before the next one's time (its stories not yet read) | `kind`, `size` |
 | `card_shown` | a story's card is on screen in the edition | `position` |
 | `story_opened` | the reader goes into a story | `position`, or `detour` for a Rabbit Hole story |
+| `rabbit_hole_back` | the way back to the edition, on a story down The Rabbit Hole | `place` (`top`: the card above the story; `bottom`: the one under the author's card) |
+| `linked_stories` | the story service answered for the stories a story links to that the phone didn't have | `asked`, `found` |
+| `link_opened` | a link tapped in the app | `address`, `in_app` (the story opened in the app; false: the page opened in the browser inside the app) |
 | `story_left` | the reader leaves it | `read`, `furthest`, `words`, `seconds`, `seconds_reading`, `pace`, `counts_as_read`, `finished` |
 | `story_read` | it first counts as read (two-thirds of it read) | `words` |
 | `saved`, `unsaved`, `clipped`, `unclipped` | Save or Clip | |
@@ -68,6 +72,24 @@ framing needed fixing, build by build: stories opened, photos shown with the app
 hand (`photo_reframed`, each photo once), fixes per 100 photos and per 10 stories, and how far off the app
 was (the median move of the middle of the screen and change of zoom, for the photos fixed). The owner asked
 for it to see the framing improve as they test (Dec. 10, 2026).
+
+## The story service
+
+The adn.com stories a story links to that the phone doesn't have (older than the section feeds' four weeks, or
+in a section it didn't fetch) come from ADN's content API, written as the section feeds write stories, so they
+open in the app in its own format (the owner, Dec. 10, 2026). The phone asks while the reader is in the story
+that links to them (`EditionStore.fetchLinks`), at most 12 at a time, signed in as its guest.
+
+- **The function** (`functions/story`, an Edge Function, deployed without Supabase's own sign-in check: it
+  checks the phone's sign-in itself) fetches each story by its address, converts it (`convert.ts`; on 47 of
+  adn.com's stories of Dec. 10, 2026 the app reads it as it reads the feeds' copy) and keeps it in
+  **stories.copies**, in a schema of its own the app's API doesn't serve. A copy is fetched again when it's a
+  day old; one no one has asked for in 30 days goes. An address the content API doesn't know is kept as
+  `missing` for a day too.
+- **Its settings**, the function's secrets (Edge Functions, Secrets, in the dashboard), both from ADN:
+  `ARC_CONTENT_API`, the content API's story address, and `ARC_API_TOKEN`, its read-only key. Without them
+  the function answers that it isn't set up, and links open in the browser inside the app, as before.
+- **Deploying:** `supabase functions deploy story --no-verify-jwt`, or through the management API.
 
 ## Who can do what
 

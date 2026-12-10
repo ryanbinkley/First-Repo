@@ -156,21 +156,73 @@ public enum ADNFeed {
     /// the feed's own; `extra`: the section feeds' stories that aren't in the feed, newest first, for The Rabbit
     /// Hole to open in the app.
     public static func stories(from items: [Item], more: [Item], year: Int) -> (stories: [Story], extra: [Story]) {
+        stories(on: shelf(items: items, more: more), year: year)
+    }
+
+    /// The shelf's stories: the feed's, and the section feeds' (`extra`), as `stories(from:more:year:)`.
+    public static func stories(on shelf: Shelf, year: Int) -> (stories: [Story], extra: [Story]) {
+        let wide = shelf.all.count > shelf.feedCount
+        let make = { (p: Parsed) in story(p, all: shelf.all, year: year, wide: wide, index: shelf.index) }
+        return (shelf.all[..<shelf.feedCount].map(make), shelf.all[shelf.feedCount...].map(make))
+    }
+
+    /// The stories The Rabbit Hole looks through, read once: a feed's (in its order) and the section feeds' that
+    /// aren't in it (newest first). Stories that come later, from the story service, find theirs among them
+    /// (`stories(from:shelf:year:)`).
+    public struct Shelf: @unchecked Sendable {
+        let all: [Parsed]
+        let index: [String: Int]
+        /// How many of `all` are the feed's own; the rest are the section feeds'.
+        let feedCount: Int
+
+        public static let empty = Shelf(all: [], index: [:], feedCount: 0)
+        public var count: Int { all.count }
+    }
+
+    public static func shelf(items: [Item], more: [Item]) -> Shelf {
         let parsed = items.map(parse)
         var seen = Set(parsed.map { trimmedLink($0.item.link) })
         var others: [Parsed] = []
         for item in more where seen.insert(trimmedLink(item.link)).inserted {
             others.append(parse(item))
         }
-        others = newestFirst(others)
-        let all = parsed + others
+        let all = parsed + newestFirst(others)
         var index: [String: Int] = [:]
         for (k, p) in all.enumerated() where index[trimmedLink(p.item.link)] == nil {
             index[trimmedLink(p.item.link)] = k
         }
-        let wide = !others.isEmpty
-        let make = { (p: Parsed) in story(p, all: all, year: year, wide: wide, index: index) }
-        return (parsed.map(make), others.map(make))
+        return Shelf(all: all, index: index, feedCount: parsed.count)
+    }
+
+    /// Stories from the story service (`editions/supabase/functions/story`: the adn.com stories a story links to
+    /// that the feeds don't have, in the feeds' shape), each with its Rabbit Hole looking through the shelf and
+    /// the others that came with it. One already on the shelf is left out: the app has it.
+    public static func stories(from items: [Item], shelf: Shelf, year: Int) -> [Story] {
+        var index = shelf.index
+        var parsed: [Parsed] = []
+        for item in items where index[trimmedLink(item.link)] == nil {
+            index[trimmedLink(item.link)] = shelf.all.count + parsed.count
+            parsed.append(parse(item))
+        }
+        let all = shelf.all + parsed
+        return parsed.map { story($0, all: all, year: year, wide: true, index: index) }
+    }
+
+    /// The adn.com stories a story links to in its text, in order, each once, as the story service takes them:
+    /// "https://www.adn.com/…/2026/12/09/slug/" (no query or fragment, one last slash). Not the story itself.
+    public static func storyLinks(_ story: Story) -> [String] {
+        var seen: Set<String> = [trimmedLink(story.link)]
+        var out: [String] = []
+        for p in story.paras {
+            for r in p where !r.link.isEmpty {
+                let bare = r.link.split(whereSeparator: { $0 == "?" || $0 == "#" }).first.map(String.init) ?? ""
+                let h = trimmedLink(bare)
+                guard Pattern.storyLink.firstMatch(h + "/") != nil, !h.contains("guidelines"),
+                      seen.insert(h).inserted else { continue }
+                out.append(h + "/")
+            }
+        }
+        return out
     }
 
     /// Newest first, in their order where the dates are the same or missing.

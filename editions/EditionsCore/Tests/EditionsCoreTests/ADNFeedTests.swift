@@ -529,4 +529,95 @@ final class ADNFeedTests: XCTestCase {
         XCTAssertEqual(stories[1].byline, "Pat Example and 42")
         XCTAssertEqual(stories[1].author?.people.map(\.name), ["Pat Example"])
     }
+
+    // MARK: - The story service
+
+    /// A made-up story as the story service writes it (`supabase/functions/story/convert.ts`, made from a
+    /// made-up story in the content API's format).
+    static let serviceItem = #"""
+<item><title><![CDATA[Glacier ferry history & more]]></title><link>https://www.adn.com/alaska-news/2019/05/06/made-up-ferry-history/</link><guid isPermaLink="true">https://www.adn.com/alaska-news/2019/05/06/made-up-ferry-history/</guid><dc:creator><![CDATA[Sam Writer, Lee Reporter]]></dc:creator><description><![CDATA[A made-up summary.]]></description><pubDate>Mon, 06 May 2019 18:00:00 +0000</pubDate><content:encoded><![CDATA[<img src="https://www.adn.com/resizer/v2/INLINEPHOTO00000000000000.JPG?auth=abc123" alt="A made-up ferry at a dock. (Pat Example / ADN)" height="2000" width="3000"/><p>The made-up ferry &lt;a href=&quot;https://www.adn.com/alaska-news/2018/01/02/made-up-dock/&quot;&gt;docked&lt;/a&gt; at a &amp;amp; pier.</p><h3>&lt;b&gt;Glacier ferry route&lt;/b&gt;</h3><p>A second made-up paragraph about the glacier ferry route.</p><p>&lt;script src=&quot;https://example.com/embed.js&quot;&gt;&lt;/script&gt;</p><p>A third made-up paragraph with a few words in it.</p>]]></content:encoded><media:content type="image/jpeg" url="https://www.adn.com/resizer/v2/PROMOPHOTO000000000000000.JPG?auth=abc123"><media:description type="plain"><![CDATA[A made-up ferry. (Pat Example / ADN)]]></media:description><media:credit role="author" scheme="urn:ebu">Pat Example / ADN</media:credit></media:content></item>
+"""#
+
+    func testTheStoryServiceItemReadsLikeAFeedStory() throws {
+        let stories = try ADNFeed.stories(Self.rss([Self.serviceItem]), year: 2026)
+        let s = try XCTUnwrap(stories.first)
+        XCTAssertEqual(s.id, "https://www.adn.com/alaska-news/2019/05/06/made-up-ferry-history/")
+        XCTAssertEqual(s.title, "Glacier ferry history & more")
+        XCTAssertEqual(s.dek, "A made-up summary.")
+        XCTAssertEqual(s.kicker, "Alaska")
+        XCTAssertEqual(s.published, Date(timeIntervalSince1970: 1_557_165_600))
+        XCTAssertEqual(s.imgs.count, 1)
+        XCTAssertEqual(s.imgs[0].src, "https://www.adn.com/resizer/v2/INLINEPHOTO00000000000000.JPG?auth=abc123")
+        XCTAssertEqual(s.imgs[0].caption, "A made-up ferry at a dock.")
+        XCTAssertEqual(s.imgs[0].credit, "Pat Example / ADN")
+        XCTAssertEqual(s.imgs[0].width, 3000)
+        // Paragraphs and the subhead; the embed is left out, as in the feeds.
+        XCTAssertEqual(s.paras.count, 4)
+        XCTAssertEqual(ADNFeed.plain(s.paras[0]), "The made-up ferry docked at a & pier.")
+        XCTAssertEqual(s.paras[0].first { !$0.link.isEmpty }?.link, "https://www.adn.com/alaska-news/2018/01/02/made-up-dock/")
+        XCTAssertTrue(s.paras[1].allSatisfy(\.subhead))
+        XCTAssertEqual(ADNFeed.plain(s.paras[1]), "Glacier ferry route")
+        XCTAssertFalse(s.paras[2].contains { $0.subhead })
+    }
+
+    func testStoriesFromTheStoryServiceFindTheirRabbitHoleOnTheShelf() throws {
+        let home = [
+            Self.item("alaska-news/2026/12/04/made-up-ferry-route/", title: "Glacier ferry route cut for winter",
+                      paras: Self.plainParas, imgs: [(0, "Made up.")]),
+        ]
+        let section = [
+            Self.item("alaska-news/2026/11/25/made-up-ferry-glacier/", title: "Glacier ferry crews ready",
+                      paras: Self.plainParas, date: "Wed, 25 Nov 2026 12:00:00 +0000"),
+        ]
+        let shelf = ADNFeed.shelf(items: try ADNFeed.items(Self.rss(home)), more: try ADNFeed.items(Self.rss(section)))
+        XCTAssertEqual(shelf.count, 2)
+        // The same stories as without the shelf.
+        let (stories, extra) = ADNFeed.stories(from: try ADNFeed.items(Self.rss(home)),
+                                               more: try ADNFeed.items(Self.rss(section)), year: 2026)
+        XCTAssertEqual(stories.map(\.title), ["Glacier ferry route cut for winter"])
+        XCTAssertEqual(extra.map(\.title), ["Glacier ferry crews ready"])
+
+        // From the service: one the shelf has (left out) and one it doesn't.
+        let fetched = try ADNFeed.items(Self.rss([section[0], Self.serviceItem]))
+        let found = ADNFeed.stories(from: fetched, shelf: shelf, year: 2026)
+        XCTAssertEqual(found.map(\.title), ["Glacier ferry history & more"])
+        let r = found[0].related
+        XCTAssertEqual(r.items.first?.why, "link", "its own link first, though the app doesn't have it")
+        XCTAssertEqual(r.items.first?.id, "")
+        XCTAssertTrue(r.items.contains { $0.why == "topic" && $0.id == stories[0].id },
+                      "the glacier ferry stories on the shelf come up")
+        XCTAssertTrue(ADNFeed.stories(from: [], shelf: .empty, year: 2026).isEmpty)
+    }
+
+    func testStoryLinksForTheStoryService() {
+        let runs: [Run] = [
+            Run("a", link: "https://www.adn.com/alaska-news/2018/01/02/made-up-dock/?utm_source=x"),
+            Run("b", link: "https://www.adn.com/alaska-news/2018/01/02/made-up-dock#top"),
+            Run("c", link: "https://www.adn.com/politics/2026/12/01/made-up-vote"),
+            Run("d", link: "https://www.adn.com/author/pat-example/"),
+            Run("e", link: "https://www.example.com/news/2026/12/01/elsewhere/"),
+            Run("f", link: "https://www.adn.com/about/2020/01/01/comment-guidelines/"),
+            Run("g", link: "https://www.adn.com/alaska-news/2019/05/06/made-up-ferry-history/"),
+            Run("plain text"),
+        ]
+        let story = Story(id: "https://www.adn.com/alaska-news/2019/05/06/made-up-ferry-history/", title: "",
+                          link: "https://www.adn.com/alaska-news/2019/05/06/made-up-ferry-history/", paras: [runs])
+        XCTAssertEqual(ADNFeed.storyLinks(story), [
+            "https://www.adn.com/alaska-news/2018/01/02/made-up-dock/",
+            "https://www.adn.com/politics/2026/12/01/made-up-vote/",
+        ])
+    }
+
+    func testTheStoryServiceRequest() throws {
+        let c = CDP.Config(url: URL(string: "https://example.supabase.co")!, key: "sb_publishable_test")
+        let s = CDP.Session(accessToken: "access", refreshToken: "refresh", expiresAt: Date(timeIntervalSince1970: 0),
+                            readerID: "reader")
+        let r = CDP.linkedStories(c, s, addresses: ["https://www.adn.com/politics/2026/12/01/made-up-vote/"])
+        XCTAssertEqual(r.httpMethod, "POST")
+        XCTAssertEqual(r.url?.absoluteString, "https://example.supabase.co/functions/v1/story")
+        XCTAssertEqual(r.value(forHTTPHeaderField: "Authorization"), "Bearer access")
+        XCTAssertEqual(r.value(forHTTPHeaderField: "apikey"), "sb_publishable_test")
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(r.httpBody)) as? [String: [String]])
+        XCTAssertEqual(body, ["urls": ["https://www.adn.com/politics/2026/12/01/made-up-vote/"]])
+    }
 }

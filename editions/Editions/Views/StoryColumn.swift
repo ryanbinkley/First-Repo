@@ -12,6 +12,7 @@ import SwiftUI
 /// is in small views of its own.
 struct StoryColumn: View, Equatable {
     @Environment(EditionMotion.self) private var motion
+    @Environment(EditionStore.self) private var store
     let story: Story
     let screen: ScreenSize
     let leadSpace: Double
@@ -66,6 +67,8 @@ struct StoryColumn: View, Equatable {
         }
         .padding(.horizontal, Theme.sideMargin)
         .coordinateSpace(.named(StoryColumn.space))
+        // The stories it links to that the phone doesn't have, from the story service while the reader reads.
+        .task(id: story.id) { await store.fetchLinks(of: story) }
     }
 
     /// The story's paragraphs split at its photo breaks.

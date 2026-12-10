@@ -136,6 +136,13 @@ final class EditionStore {
     /// The section feeds' stories that aren't on the homepage, for The Rabbit Hole to open (`loadSections`); they
     /// stay with a new homepage feed until its own come.
     @ObservationIgnored private var extras: [Story] = []
+    /// The stories The Rabbit Hole looks through (the homepage's and the section feeds'), read once
+    /// (`loadSections`), for the Rabbit Hole of the stories the story service brings.
+    @ObservationIgnored private var shelf: ADNFeed.Shelf = .empty
+    /// Stories a story links to that the feeds don't have, from the story service while the reader is in the
+    /// story (`fetchLinks`), and the addresses asked for since the app started.
+    @ObservationIgnored private var linked: [Story] = []
+    @ObservationIgnored private var linksAsked: Set<String> = []
     /// The scenery behind the end of an edition (EditionsCore's `Scenery`): the list our CDP's art bank last gave,
     /// kept on the phone, and when it was fetched.
     private(set) var scenery: [Scenery] = []
@@ -236,10 +243,11 @@ final class EditionStore {
 
     var title: String { kind.title }
 
-    /// Every story the app has: today's, the reader's saved and clipped ones, and their edition's.
+    /// Every story the app has: today's, the reader's saved and clipped ones, their edition's, and the stories
+    /// their stories link to (from the story service).
     var library: [Story] {
         var seen = Set<String>()
-        return (feed.all + kept + (main?.stories ?? [])).filter { seen.insert($0.id).inserted }
+        return (feed.all + kept + (main?.stories ?? []) + linked).filter { seen.insert($0.id).inserted }
     }
 
     func story(_ id: String) -> Story? { library.first { $0.id == id } }
@@ -317,10 +325,13 @@ final class EditionStore {
         let datas: [Data] = await SectionFeeds.shared.data(paths, cachedOnly: cachedOnly)
         guard !datas.isEmpty else { return }
         let year: Int = ADNFeed.currentYear()
-        let built: (stories: [Story], extra: [Story]) = await Task.detached(priority: .utility) {
+        let built: (stories: [Story], extra: [Story], shelf: ADNFeed.Shelf) = await Task.detached(priority: .utility) {
             let more: [ADNFeed.Item] = datas.flatMap { (try? ADNFeed.items($0)) ?? [] }
-            return ADNFeed.stories(from: items, more: more, year: year)
+            let shelf: ADNFeed.Shelf = ADNFeed.shelf(items: items, more: more)
+            let made: (stories: [Story], extra: [Story]) = ADNFeed.stories(on: shelf, year: year)
+            return (made.stories, made.extra, shelf)
         }.value
+        shelf = built.shelf
         var fresh: Feed = ADNFeed.feed(from: LeadArts.shared.kept(built.stories), order: order)
         // Only for the feed on screen: one fetched meanwhile has its own sections to come.
         guard fresh.morning.map(\.id) == feed.morning.map(\.id),
@@ -331,6 +342,43 @@ final class EditionStore {
         var related: [String: Related] = [:]
         for story in fresh.all where related[story.id] == nil { related[story.id] = story.related }
         latestRelated = related
+    }
+
+    /// The stories this story links to that the phone doesn't have (older than the section feeds' four weeks,
+    /// or in a section it didn't fetch), from the story service while the reader is in it, with their photos
+    /// framed ahead: a tap on the link opens the story in the app, in the app's own format, rather than in the
+    /// browser (the owner, Dec. 10, 2026: "I like on the fly … Especially if we load the stories while the user
+    /// is reading, that will cover the processing time"). Each address is asked for once while the app runs;
+    /// one the service couldn't answer, again the next time.
+    @MainActor
+    func fetchLinks(of story: Story) async {
+        guard live else { return }
+        let wanted: [String] = ADNFeed.storyLinks(story).filter { address in
+            !linksAsked.contains(address) && URL(string: address).flatMap { self.story(at: $0) } == nil
+        }
+        guard !wanted.isEmpty else { return }
+        let ask: [String] = Array(wanted.prefix(12))
+        linksAsked.formUnion(ask)
+        guard let data = await EventRecorder.shared.linkedStories(ask) else {
+            linksAsked.subtract(ask)
+            return
+        }
+        let shelf: ADNFeed.Shelf = self.shelf
+        let year: Int = ADNFeed.currentYear()
+        let found: [Story] = await Task.detached(priority: .utility) { () -> [Story] in
+            guard let items = try? ADNFeed.items(data) else { return [] }
+            return ADNFeed.stories(from: items, shelf: shelf, year: year)
+        }.value
+        let have = Set(library.map(\.id))
+        let new: [Story] = found.filter { !have.contains($0.id) && !($0.paras.isEmpty && $0.imgs.isEmpty) }
+        linked += new
+        PhotoLab.shared.want(new.compactMap { $0.imgs.first })
+        record("linked_stories", story: story.id, ["asked": .number(Double(ask.count)), "found": .number(Double(new.count))])
+    }
+
+    /// A link tapped in the app (`Links`), and whether its story opened in the app or the page in the browser.
+    func linkOpened(_ url: URL, inApp: Bool) {
+        record("link_opened", story: readingNow, ["address": .text(url.absoluteString), "in_app": .flag(inApp)])
     }
 
     /// One feed's editions, saved on the phone for the next launch; nil if it can't be fetched or read.

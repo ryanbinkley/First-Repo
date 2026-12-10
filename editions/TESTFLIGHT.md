@@ -10,7 +10,9 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
   from The Rabbit Hole shows as its edition card first and then opens, as a tapped card does. Links to adn.com
   stories the phone has open in the app; other pages open in a browser inside the app instead of Safari. A
   story down The Rabbit Hole says so in a small card above it and again under the author's card, with "Back
-  to your Late Edition", which lands on the next story after the one the reader went down from.
+  to your Late Edition", which lands on the next story after the one the reader went down from. While the
+  reader is in a story, the phone fetches the older adn.com stories it links to from the story service, so
+  those links open in the app too, in its own format (once the service is set up; until then, the browser).
 
 - **0.1, Dec. 10, 2026 (the end card surprise, Save for later)**: the story's Save pill says "Save for later" ("Saved for later" once saved), with Save for later and Clip
   on their own row under the byline, date and reading time. Under onboarding, the edition's side cards are

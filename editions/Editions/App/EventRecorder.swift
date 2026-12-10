@@ -169,6 +169,22 @@ final class EventRecorder: @unchecked Sendable {
         return nil
     }
 
+    /// The story service's stories at these addresses (`CDP.linkedStories`), as an RSS feed; nil without a
+    /// connection, the app's settings for our CDP, or an answer.
+    func linkedStories(_ addresses: [String]) async -> Data? {
+        guard let c = config, var s = await signedIn(c) else { return nil }
+        for attempt in 0..<2 {
+            let (data, status) = await Self.load(CDP.linkedStories(c, s, addresses: addresses))
+            if status == 401, attempt == 0, let renewed = await renew(c, s) {
+                s = renewed
+                continue
+            }
+            guard (200..<300).contains(status), let data else { return nil }
+            return data
+        }
+        return nil
+    }
+
     /// Sends the requests in order, signed in, signing in or renewing the sign-in as needed. False if one
     /// didn't go through (no connection, or refused).
     private func perform(_ c: CDP.Config, _ make: (CDP.Session) -> [URLRequest]) async -> Bool {

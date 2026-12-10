@@ -46,9 +46,9 @@ jobs:
   ios:
     name: Build and UI test (iOS simulator)
     needs: core
-    # Apple-chip Macs again (Dec. 10, 2026): the Intel pool, used since Dec. 4 when this one was often full,
-    # twice didn't pick the job up.
-    runs-on: macos-15
+    # Intel Macs: in Dec. 2026 the Apple-chip (arm64) pool was often full and jobs were never picked up (GitHub:
+    # "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times").
+    runs-on: macos-15-intel
     # 80: with the onboarding test, the UI test plus the newest Xcode's build passed an hour (Dec. 10, 2026).
     timeout-minutes: 80
     steps:

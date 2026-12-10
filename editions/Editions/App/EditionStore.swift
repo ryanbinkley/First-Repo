@@ -127,6 +127,10 @@ final class EditionStore {
     /// that's been tried.
     @ObservationIgnored private var latestForSample: [Story] = []
     @ObservationIgnored private var latestTried = false
+    /// The scenery behind the end of an edition (EditionsCore's `Scenery`): the list our CDP's art bank last gave,
+    /// kept on the phone, and when it was fetched.
+    private(set) var scenery: [Scenery] = []
+    @ObservationIgnored private var sceneryFetched: Date?
 
     private let defaults: UserDefaults
     /// Reading adn.com, not the UI test's demo stories.
@@ -139,6 +143,7 @@ final class EditionStore {
     private static let readingsKey = "readings.v1"
     private static let orderKey = "feed.order"
     private static let onboardingKey = "onboarding.v1"
+    private static let sceneryKey = "scenery.v1"
     /// adn.com's feed as last fetched, so the app opens on real stories even before it's online.
     private static var feedFile: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("adn-feed.xml")
@@ -168,6 +173,10 @@ final class EditionStore {
         main = defaults.data(forKey: Self.editionKey).flatMap { try? JSONDecoder().decode(MainEdition.self, from: $0) }
         onboarding = defaults.data(forKey: Self.onboardingKey)
             .flatMap { try? JSONDecoder().decode(Onboarding.self, from: $0) }
+        if live {
+            scenery = defaults.data(forKey: Self.sceneryKey)
+                .flatMap { try? JSONDecoder().decode([Scenery].self, from: $0) } ?? []
+        }
         // Stories already been to the end of, from before that was kept (feedback #74).
         for (id, r) in readings where r.finished { reader.markFinished(id) }
         // A reader who hasn't been through onboarding (a new one, or a tester's phone from before it) starts
@@ -370,6 +379,41 @@ final class EditionStore {
         } else {
             await refresh(olderThan: 3600)
         }
+        await loadScenery()
+    }
+
+    /// The scenery from our CDP's art bank (`Scenery`), when the app starts and then at most every six hours;
+    /// kept on the phone for when it's offline. Not for the UI test's demo stories.
+    @MainActor
+    func loadScenery() async {
+        guard live else { return }
+        if let t = sceneryFetched, Date().timeIntervalSince(t) < 6 * 3600 { return }
+        sceneryFetched = Date()
+        guard let list = await EventRecorder.shared.scenery() else {
+            sceneryFetched = nil
+            return
+        }
+        if list != scenery { scenery = list }
+        if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: Self.sceneryKey) }
+    }
+
+    /// The photo behind the edition's end card: scenery in the light of the edition, morning for the Early and
+    /// evening for the Late, a different one each day (`Scenery.pick`). None for the Saved and Clippings
+    /// editions, or before the list has come.
+    var endPhoto: Photo? {
+        let edition: EditionSchedule.Edition?
+        let date: Date
+        switch kind {
+        case .main(let e):
+            edition = e
+            date = main?.slot.start ?? Date()
+        case .moreOfToday:
+            edition = nil
+            date = Date()
+        case .saved, .clippings:
+            return nil
+        }
+        return Scenery.pick(scenery, light: Scenery.light(for: edition, at: date), on: date)?.photo
     }
 
     /// The reader's editions, times and reminders. A new plan (two editions or one) brings its edition now; a

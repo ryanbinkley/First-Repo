@@ -659,6 +659,8 @@ final class EditionMotion {
             let k: Int = gallery ?? storyPhoto
             return s.imgs.indices.contains(k) ? s.imgs[k] : nil
         }
+        // The end card's scenery.
+        if idx == count { return store.endPhoto }
         guard stories.indices.contains(idx) else { return nil }
         let s = stories[idx]
         return s.imgs.indices.contains(photo) ? s.imgs[photo] : nil
@@ -748,6 +750,10 @@ final class EditionMotion {
             }
         } else {
             lines.append(.init(key: "Where", value: "the end of the edition"))
+            if let end = store.endPhoto {
+                lines.append(.init(key: "Scenery", value: "the day's scenery for this edition, from the art bank"))
+                lines += photoLines(end, number: 0, of: 1, pose: .still, zoom: 1, pan: .zero, storyShare: 0)
+            }
         }
         return lines
     }

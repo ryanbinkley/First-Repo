@@ -3,6 +3,11 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 10, 2026 (scenery behind the end card)**: the end of the edition has a photo behind it: Alaska
+  scenery, a different one each day. A morning or midday shot ends the Early Edition, an afternoon or evening
+  one the Late. The photos come from the art bank in the Editions database, so they show once they're loaded
+  there, and the list can change without a new build.
+
 - **0.1, Dec. 10, 2026 (the answers' order)**: the answers to "How interesting is this?" go Not really,
   Somewhat, Very, left to right (thumbs down on the left, thumbs up on the right), in onboarding and at the
   end of stories.

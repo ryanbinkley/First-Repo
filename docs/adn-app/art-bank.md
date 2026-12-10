@@ -104,3 +104,23 @@ subject only.
 
 - **Advice columns keep their columnist's logo or headshot,** for now: it's what readers are used to (the
   owner, Dec. 6, 2026).
+
+## Scenery for the end of an edition
+
+The owner, Dec. 10, 2026, of the photos tried for the "You're caught up" card: "I think they could all work.
+Rotate through them. We could also use any other non-specific epic scenery shots." And: "For the morning
+edition, we can use shots that evoke mid-day, or morning. And afternoon evening shots for the late edition."
+
+- **In the art bank** with `use` = scenery and a `light`: morning or evening. Each has its framing (`zoom`,
+  `focus_x`, `focus_y`): the photo reaches from just above the window to just below the end card's top.
+- **Which one:** the Early Edition ends on a morning shot, the Late Edition on an evening one; a Daily Edition,
+  and More of Today, by the time (morning before 2 p.m.). A different one each day, in turn through all of
+  that light's photos, the same on every phone that day (EditionsCore's `Scenery`).
+- **What makes one:** Alaska landscape or sky with no people, no news event and nothing that dates it; it reads
+  as morning or as evening at a glance; it still says something with the card over its lower half.
+- **The first set** (Dec. 10, 2026): the 10 end-of-the-road and end-of-the-day photos tried for the card, and 21
+  more from ADN's archive (sunrises, fog, mountains; sunsets, alpenglow, northern lights). The list is kept
+  with the others, outside this repo.
+- **On the phone:** fetched when the app starts and at most every six hours after, and kept for offline. Saved
+  and Clippings keep a plain black end.
+

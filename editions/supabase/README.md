@@ -29,6 +29,9 @@ organization as Radar and Flight Plan, kept apart from them). The plan behind it
   hospitals or campuses whose stories it can't go on (`not_if_named`) and the subjects it must never stand in for
   (`not_for`). Phones read every photo that isn't rejected; only we change it. The first set, loaded Dec. 6,
   2026, has the owner's own framings and notes.
+  - **Scenery** (`use` = scenery, from Dec. 10, 2026): Alaska scenery with no news in it, behind the end of an
+    edition, a different photo each day. `light` says which edition: morning (morning and midday, for the
+    Early Edition) or evening (afternoon and evening, for the Late). The phone reads the approved ones.
 
 ## What the phone records
 

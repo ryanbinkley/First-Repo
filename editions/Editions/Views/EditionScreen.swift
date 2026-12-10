@@ -157,23 +157,32 @@ private struct EditionLayer: View {
 
 /// The photo of the story in the middle, drifting slowly and moving on to the story's next photo every 8
 /// seconds (crossfading over 1.6), and over it, while the cards are dragged, the next story's photo fading in.
+/// Behind the end card, the day's scenery (`EditionStore.endPhoto`): morning for the Early Edition, evening for
+/// the Late.
 private struct EditionPhotos: View {
     @Environment(EditionMotion.self) private var motion
+    @Environment(EditionStore.self) private var store
     let screen: ScreenSize
 
     var body: some View {
         let stories = motion.stories
         let idx = motion.idx
+        let end: Photo? = store.endPhoto
         ZStack {
             Color(hex: 0x0B0B0B)
             if stories.indices.contains(idx) {
                 CurrentPhotos(story: stories[idx], screen: screen)
                     .id(stories[idx].id)
+            } else if idx == stories.count, let end {
+                PhotoView(photo: end, screen: screen)
+                    .id("end-" + end.src)
             }
             if let to = motion.to {
                 Group {
                     if stories.indices.contains(to) {
                         PhotoView(photo: stories[to].imgs.first, screen: screen, pose: motion.inPose ?? .still)
+                    } else if to == stories.count, let end {
+                        PhotoView(photo: end, screen: screen)
                     } else {
                         Color(hex: 0x0B0B0B)
                     }

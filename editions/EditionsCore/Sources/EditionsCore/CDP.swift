@@ -214,6 +214,16 @@ public enum CDP {
         }
     }
 
+    /// The art bank's scenery for the end of an edition (`Scenery`): the approved photos only.
+    public static func scenery(_ c: Config, _ s: Session) -> URLRequest {
+        let columns = "photo_id,url,width,height,zoom,focus_x,focus_y,light,caption"
+        var r = request(c, "rest/v1/art_bank?use=eq.scenery&status=eq.approved&select=" + columns, body: Data(),
+                        session: s)
+        r.httpMethod = "GET"
+        r.httpBody = nil
+        return r
+    }
+
     /// A time as the database reads it: "2026-12-06T20:44:29.123Z".
     static func time(_ d: Date) -> String {
         let f = DateFormatter()

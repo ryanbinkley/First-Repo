@@ -9,6 +9,16 @@ insert into public.art_bank (photo_id, subject, use, url, width, height, caption
   ('P1', 'Police', 'news', 'https://example.com/p1.jpg', 3000, 2000, 'File photo: a patrol car', 'approved'),
   ('P2', 'Wildlife', 'both', 'https://example.com/p2.jpg', 2000, 3000, 'File photo: a moose', 'proposed'),
   ('P3', 'Courts', 'news', 'https://example.com/p3.jpg', 3000, 2000, 'File photo: a courthouse', 'rejected');
+insert into public.art_bank (photo_id, subject, use, url, width, height, caption, status, light) values
+  ('P4', 'Scenery', 'scenery', 'https://example.com/p4.jpg', 3000, 2000, 'A sunset', 'approved', 'evening');
+do $$ begin
+  begin insert into public.art_bank (photo_id, subject, use, url, width, height, caption) values ('P5', 'Scenery', 'scenery', 'u', 1, 1, 'c');
+    raise exception 'FAIL: scenery without its light';
+  exception when check_violation then null; end;
+  begin insert into public.art_bank (photo_id, subject, use, url, width, height, caption, light) values ('P6', 'Police', 'news', 'u', 1, 1, 'c', 'morning');
+    raise exception 'FAIL: a light on a photo that is not scenery';
+  exception when check_violation then null; end;
+end $$;
 
 create or replace function pg_temp.act_as(id text) returns void language plpgsql as $$
 begin perform set_config('request.jwt.claims', json_build_object('sub', id, 'role', 'authenticated')::text, false); end $$;
@@ -93,10 +103,12 @@ end $$;
 
 -- 6. The art bank: read-only, rejected photos hidden ----------------------
 do $$ begin
-  if (select count(*) from public.art_bank) <> 2 then raise exception 'FAIL: reader sees % bank photos, not 2', (select count(*) from public.art_bank); end if;
+  if (select count(*) from public.art_bank) <> 3 then raise exception 'FAIL: reader sees % bank photos, not 3', (select count(*) from public.art_bank); end if;
+  if (select light from public.art_bank where photo_id = 'P4') <> 'evening' then raise exception 'FAIL: reader cannot read the scenery light'; end if;
   if exists (select 1 from public.art_bank where status = 'rejected') then raise exception 'FAIL: rejected photo visible'; end if;
   if exists (select 1 from public.art_bank where places <> '{}' or not_for <> '{}') then raise exception 'FAIL: places and not_for not empty by default'; end if;
   if exists (select 1 from public.art_bank where markings <> '' or not_if_named <> '{}') then raise exception 'FAIL: markings and not_if_named not empty by default'; end if;
+  if exists (select 1 from public.art_bank where light is not null and use <> 'scenery') then raise exception 'FAIL: light set on a photo that is not scenery'; end if;
   begin update public.art_bank set zoom = 2; raise exception 'FAIL: reader changed the art bank';
   exception when insufficient_privilege then null; end;
   begin insert into public.art_bank (photo_id, subject, use, url, width, height, caption) values ('P9', 'x', 'news', 'u', 1, 1, 'c');

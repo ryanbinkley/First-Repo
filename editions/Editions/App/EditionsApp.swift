@@ -41,6 +41,8 @@ struct EditionsApp: App {
                 .environment(motion)
                 .preferredColorScheme(.dark)
                 .task { await store.loadLive() }
+                // The scenery behind the end of an edition, from our CDP's art bank.
+                .task { await store.loadScenery() }
                 // The reminders, set again to the reader's times (without asking: the settings sheet asks).
                 .task {
                     guard store.live else { return }

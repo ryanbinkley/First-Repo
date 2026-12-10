@@ -259,6 +259,9 @@ A running record of the owner's reactions and observations, so the pieces can be
 
 - **The answers' order** (Dec. 10, 2026). The owner: "Can you move the thumbs up to the right side and down to the left side?" Done: Not really (thumbs down) on the left, Somewhat in the middle, Very (thumbs up) on the right, in onboarding and at the end of stories.
 
+- **Scenery behind the end card** (Dec. 10, 2026). Shown the 10 photos tried for the "You're caught up" card, the owner: "I think they could all work. Rotate through them. We could also use any other non-specific epic scenery shots." Then: "For the morning edition, we can use shots that evoke mid-day, or morning. And afternoon evening shots for the late edition."
+  - Done: the end of the Early Edition shows a morning or midday shot, the Late Edition's an afternoon or evening one, a different one each day in turn. 21 more from ADN's archive join the 10: sunrises, fog and mountains for the morning; sunsets, alpenglow and northern lights for the evening. 18 morning and 13 evening in all, none with people or news in them. They're kept in the art bank (`art-bank.md`, Scenery), so the list can change without a new build.
+
 - **Each reader's mix, and what a story is about** (Dec. 10, 2026). Asked how each reader's algorithm will be built and tuned, the owner agreed the editors' order should start at a third of each story's score: "I think you're right that editors order contributes 1/3 the weight, at least to start, but make a note to verify that later." Then: "If we're not relying on tags, but rather story content, should we get more granular than just subject and place? If we're reading the story, we could come up with all kinds of ways to assess and categorize a story. Can you propose how to do that?" The proposal is in `edition-engine.md`, "Story profiles (proposed)".
 
 ## What the owner liked

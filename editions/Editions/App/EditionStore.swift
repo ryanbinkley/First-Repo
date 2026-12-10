@@ -101,6 +101,8 @@ final class EditionStore {
     /// The edition on screen as recorded for our CDP (EventRecorder), and why each of its stories is there.
     @ObservationIgnored private(set) var editionID = UUID()
     @ObservationIgnored private var why: [String: Why] = [:]
+    /// Photos recorded as shown since the app started (`photoShown`), by place and address.
+    @ObservationIgnored private var photosShown: Set<String> = []
 
     private let defaults: UserDefaults
     /// Reading adn.com, not the UI test's demo stories.
@@ -401,6 +403,7 @@ final class EditionStore {
         guard changed else { return }
         if stories.indices.contains(i) {
             record("card_shown", story: stories[i].id, ["position": .number(Double(i))])
+            if let lead = stories[i].imgs.first { photoShown(lead, story: stories[i].id, place: "edition") }
         } else if i == stories.count {
             let read: Int = stories.filter { reader.isRead($0.id) }.count
             record("edition_end", ["size": .number(Double(stories.count)), "read": .number(Double(read))])
@@ -491,13 +494,32 @@ final class EditionStore {
                                                        why: reasons))
             record("edition_started", ["kind": .text(next.record), "size": .number(Double(list.count))])
         }
-        if let first = list.first { record("card_shown", story: first.id, ["position": .number(0)]) }
+        if let first = list.first {
+            record("card_shown", story: first.id, ["position": .number(0)])
+            if let lead = first.imgs.first { photoShown(lead, story: first.id, place: "edition") }
+        }
         // The photos, analyzed in the order they'll be seen: each story's first photo, then the rest.
         let leads: [Photo] = list.compactMap { $0.imgs.first }
         let others: [Photo] = list.flatMap { $0.imgs.dropFirst() }
         Task { @MainActor in
             PhotoLab.shared.want(leads + others)
         }
+    }
+
+    /// A photo on screen behind the edition's card or a story's (`place`), recorded once each time the app
+    /// starts: with the reframings in feedback notes (`photo_reframed`), how often the automatic framing needed
+    /// fixing, build by build (the owner, Dec. 10, 2026; the `framing_trend` view). `framing` says whose framing
+    /// was shown: "auto", "hand" (set in a note, or from the art bank) or "plain" (not analyzed yet).
+    func photoShown(_ photo: Photo, story: String, place: String) {
+        guard live, photo.src.hasPrefix("http") else { return }
+        let key: String = place + " " + photo.src
+        guard !photosShown.contains(key) else { return }
+        photosShown.insert(key)
+        let lab: PhotoLab = PhotoLab.shared
+        let shown: Photo = lab.photo(photo)
+        let framing: String = shown.hand != nil ? "hand" : (lab.analyzed[photo.src] != nil ? "auto" : "plain")
+        record("photo_shown", story: story, ["photo": .text(photo.src), "place": .text(place),
+                                            "kind": .text(shown.kind.rawValue), "framing": .text(framing)])
     }
 
     private func record(_ kind: String, story: String? = nil, _ data: [String: EventValue] = [:]) {

@@ -3,6 +3,10 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 10, 2026 (framing trend)**: the phone records each photo it shows (once per photo and place
+  each time the app starts), so framings fixed in feedback notes can be counted per photo seen, build by
+  build, to see the automatic framing improve.
+
 - **0.1, Dec. 8, 2026 (end of a story and of the edition)**: one swipe on from where The Rabbit Hole lands
   fades to black and lands on the edition's next story (it took two or three). The caught-up card says only
   "You're caught up." with a "More" button, and no end card says "End of this edition". Saved and Clippings

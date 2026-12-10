@@ -234,6 +234,10 @@ A running record of the owner's reactions and observations, so the pieces can be
   - The owner: "for saved and clippings, is there a way for those to be stored on the device, so that they can be read when offline?" Their text was already kept on the phone. Done: their photos and authors' headshots are now kept too, in a folder iOS doesn't clear when space runs low (the photo cache can be cleared), and dropped when a story leaves Saved and Clippings. The authors' bios moved to the same kind of folder.
   - The owner asked for one photo for the caught-up card, "Something that is Alaskan but signifys the end", such as a dead-end or end-of-the-road sign. Ten options from ADN's photo archive, shown as they'd sit behind the card, sent for the owner to choose. No literal dead-end sign turned up; the closest are the end of the Dalton Highway at Deadhorse and its signs.
 
+- **Is the automatic framing getting better?** (Dec. 10, 2026). The owner: "Can you make sure we're tracking hte volume of reframing feedbacks, to see if the auto-framing is improving as I test?"
+  - Each framing fixed in a feedback note was already recorded (`photo_reframed`, with the app's framing beside the one set by hand), but not how many photos the owner looked at without fixing them, so there was no rate.
+  - Done: the phone records each photo it shows (`photo_shown`, once per photo and place each time the app starts, with whose framing it was). A report in the database, `reports.framing_trend`, gives per build: photos shown with the app's framing, framings fixed, fixes per 100 photos (and per 10 stories opened, for builds before the photo count), and how far off the app was for the photos fixed (the median move and change of zoom). Notes that say a framing worked are counted too. Claude updates a private build-by-build table after each round of framing notes.
+
 ## What the owner liked
 
 - The map idea at first (Dec. 2), then narrowed: it's fine **as a background or animation, not the main interface**.

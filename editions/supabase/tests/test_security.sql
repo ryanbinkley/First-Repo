@@ -120,6 +120,55 @@ do $$ begin
 end $$;
 reset role;
 
+-- 7b. The framing report: readers can't see it; it counts each photo and fix once ---------------
+set role anon;
+do $$ begin
+  begin perform 1 from reports.framing_trend; raise exception 'FAIL: anon can read the framing report';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000a1'); set role authenticated;
+do $$ begin
+  begin perform 1 from reports.framing_trend; raise exception 'FAIL: a reader can read the framing report';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+insert into public.events (id, reader_id, at, kind, story_id, app_version, data) values
+  (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', now(), 'story_opened', 'S1', '0.1 (175)', '{}'),
+  (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', now(), 'story_opened', 'S2', '0.1 (175)', '{}'),
+  (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', now(), 'photo_shown', 'S1', '0.1 (175)',
+   '{"photo":"https://example.com/1.jpg","place":"edition","framing":"auto"}'),
+  -- The same photo again, after the app started again: counted once.
+  (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', now(), 'photo_shown', 'S1', '0.1 (175)',
+   '{"photo":"https://example.com/1.jpg","place":"edition","framing":"auto"}'),
+  (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', now(), 'photo_shown', 'S1', '0.1 (175)',
+   '{"photo":"https://example.com/1.jpg","place":"story","framing":"auto"}'),
+  (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', now(), 'photo_shown', 'S2', '0.1 (175)',
+   '{"photo":"https://example.com/2.jpg","place":"story","framing":"auto"}'),
+  (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', now(), 'photo_shown', 'S2', '0.1 (175)',
+   '{"photo":"https://example.com/3.jpg","place":"story","framing":"auto"}'),
+  -- Framed by hand already: not the app's framing.
+  (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', now(), 'photo_shown', 'S2', '0.1 (175)',
+   '{"photo":"https://example.com/4.jpg","place":"story","framing":"hand"}'),
+  (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', now(), 'photo_reframed', 'S2', '0.1 (175)',
+   '{"photo":"https://example.com/2.jpg","place":"story","app_focus_x":0.5,"app_focus_y":0.5,"app_zoom":0.5,
+     "focus_x":0.8,"focus_y":0.9,"zoom":1.0}'),
+  -- Put back to the app's framing: not a fix.
+  (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', now(), 'photo_reframed', 'S2', '0.1 (175)',
+   '{"photo":"https://example.com/3.jpg","place":"story","app_focus_x":0.5,"app_focus_y":0.5,"app_zoom":0.5,
+     "back_to_app":true}');
+do $$ declare r record; begin
+  select * into r from reports.framing_trend where build = 175;
+  if r.photos_seen <> 4 then raise exception 'FAIL: framing report counted % photos seen, not 4', r.photos_seen; end if;
+  if r.photos_framed_by_hand <> 1 then raise exception 'FAIL: framing report hand framings'; end if;
+  if r.stories_opened <> 2 then raise exception 'FAIL: framing report stories opened'; end if;
+  if r.reframes <> 1 then raise exception 'FAIL: framing report counted % fixes, not 1', r.reframes; end if;
+  if r.reframes_per_100_photos <> 25.0 then raise exception 'FAIL: framing report rate %', r.reframes_per_100_photos; end if;
+  if r.reframes_per_10_stories <> 5.0 then raise exception 'FAIL: framing report rate per story'; end if;
+  if r.median_shift_pct <> 50.0 then raise exception 'FAIL: framing report shift %', r.median_shift_pct; end if;
+  if r.median_zoom_change_pct <> 100.0 then raise exception 'FAIL: framing report zoom %', r.median_zoom_change_pct; end if;
+end $$;
+
 -- 8. Deleting a reader's user deletes all their data ------------------------
 do $$ begin
   if (select reader_id from public.events where id = '10000000-0000-0000-0000-000000000001') <> '00000000-0000-0000-0000-0000000000a1' then

@@ -376,6 +376,8 @@ final class EditionMotion {
     @ObservationIgnored private var restArmed = false
     @ObservationIgnored private var restStory: String?
     @ObservationIgnored private var carrying = false
+    /// The story photo last recorded as shown (`EditionStore.photoShown`).
+    @ObservationIgnored private var shownPhoto: Int?
 
     struct Swipe {
         var to: Int?
@@ -418,6 +420,7 @@ final class EditionMotion {
         resting = false
         restArmed = false
         carrying = false
+        shownPhoto = nil
         backReady = false
         needTop = true
         resetPhotoStops()
@@ -529,6 +532,13 @@ final class EditionMotion {
         sy = y
         guard phase == .open, !swiping else { return }
         op = Motion.clamp(y / lead, 0, 1)
+        if gallery == nil {
+            let k: Int = storyPhoto
+            if k != shownPhoto, s.imgs.indices.contains(k) {
+                shownPhoto = k
+                store.photoShown(s.imgs[k], story: s.id, place: "story")
+            }
+        }
         if let first = layout.cards[0], let last = layout.textBottom {
             // The text on screen, as fractions of it: how far in the reader is, and what they could be reading.
             let top = Double(first.minY)

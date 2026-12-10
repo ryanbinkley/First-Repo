@@ -49,9 +49,18 @@ batches: when the app opens or goes to the background, and every 50 events.
 | `app_opened`, `app_left` | the app comes to the front, or goes to the background | |
 | `editions_changed` | the reader changes their editions in "Your editions" | `plan`, `reminders`, each edition's time (`early`, `late` or `daily`: "7:00 a.m.") |
 | `reminder_opened` | a tap on an edition's reminder | `edition` |
+| `photo_shown` | a photo is on screen behind the edition's card or a story's, once per photo and place each time the app starts (from build 175) | `photo`, `place` (`edition` or `story`), `kind`, `framing` (`auto`, `hand` or `plain`: not analyzed yet) |
 | `photo_reframed` | a tester reframes a photo by hand in a feedback note | `photo`, `place` (`edition` or `story`), `screen`, `photo_size`, `kind`, `region`; the framing chosen (`zoom`, `focus_x`, `focus_y`, or `back_to_app`) beside the app's own (`app_zoom`, `app_focus_x`, `app_focus_y`, `app_fills`) and its `reasons` |
 
 A card shown and not opened is a story swiped past (for the top-three repeat rule).
+
+## Reports
+
+`reports.framing_trend` (a view, in a schema the app's API doesn't serve): how often the automatic photo
+framing needed fixing, build by build: stories opened, photos shown with the app's framing, framings fixed by
+hand (`photo_reframed`, each photo once), fixes per 100 photos and per 10 stories, and how far off the app
+was (the median move of the middle of the screen and change of zoom, for the photos fixed). The owner asked
+for it to see the framing improve as they test (Dec. 10, 2026).
 
 ## Who can do what
 

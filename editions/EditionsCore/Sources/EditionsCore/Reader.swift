@@ -82,14 +82,26 @@ public struct Reader: Codable, Hashable, Sendable {
     /// the order they're recommended, leaving out any already shown or read. `saved` is every saved story in
     /// the edition (each has had its turn), `fresh` the rest, `why` why each story in `list` is there.
     public func nextEdition(all: [Story], fresh: [Story], top: Int = Reader.topStories,
-                            size: Int = Reader.editionSize)
+                            size: Int = Reader.editionSize, interests: Interests? = nil)
         -> (saved: [Story], fresh: [Story], list: [Story], why: [Why]) {
         let new: [Story] = fresh.filter { !shown.contains($0.id) && !read.contains($0.id) }
         let lead: [Story] = Array(new.prefix(min(top, size)))
         var ids = Set(lead.map(\.id))
         let c: [Story] = Array(carry(from: all).filter { !ids.contains($0.id) }.prefix(size - lead.count))
         ids.formUnion(c.map(\.id))
-        let rest: [Story] = Array(new.filter { !ids.contains($0.id) }.prefix(size - lead.count - c.count))
+        let pool: [Story] = new.filter { !ids.contains($0.id) }
+        let room: Int = size - lead.count - c.count
+        // After the top stories and saved ones: the feed's order, or, once the reader has rated stories, the
+        // feed's order and their interests together (onboarding, Dec. 10, 2026).
+        var ranked: [String: Why] = [:]
+        let rest: [Story]
+        if let interests, !interests.isEmpty {
+            let picks = interests.pick(pool, count: room)
+            rest = picks.map(\.story)
+            for p in picks { ranked[p.story.id] = p.why }
+        } else {
+            rest = Array(pool.prefix(room))
+        }
         let list: [Story] = lead + c + rest
         let savedHere: [Story] = list.filter { saved[$0.id] != nil }
         // Each story's place in the feed's order (1 is first).
@@ -99,6 +111,7 @@ public struct Reader: Codable, Hashable, Sendable {
         let why: [Why] = list.map { s in
             if leadIDs.contains(s.id) { return Why(.top, rank: rank[s.id]) }
             if carried.contains(s.id) { return Why(.saved) }
+            if let w = ranked[s.id] { return w }
             return Why(.feed, rank: rank[s.id])
         }
         return (savedHere, list.filter { saved[$0.id] == nil }, list, why)
@@ -144,21 +157,29 @@ public struct Why: Codable, Hashable, Sendable {
         case feed
         /// One of a list the reader opened: the Saved or Clippings Edition.
         case list
+        /// Ranked by the editors' order and the reader's interests together (`Interests.pick`).
+        case interest
+        /// The slot kept for something outside the reader's usual.
+        case outside
     }
 
     public let rule: Rule
-    /// The story's place in the feed (1 is first), for `top` and `feed`.
+    /// The story's place in the feed (1 is first), for `top`, `feed`, `interest` and `outside`.
     public let rank: Int?
+    /// What the reader's ratings said about it: "you rated politics interesting".
+    public let because: String?
 
-    public init(_ rule: Rule, rank: Int? = nil) {
+    public init(_ rule: Rule, rank: Int? = nil, because: String? = nil) {
         self.rule = rule
         self.rank = rank
+        self.because = because
     }
 
     /// For the edition's record: ["rule": "top", "rank": 2].
     public var details: [String: EventValue] {
         var d: [String: EventValue] = ["rule": .text(rule.rawValue)]
         if let r = rank { d["rank"] = .number(Double(r)) }
+        if let b = because { d["because"] = .text(b) }
         return d
     }
 
@@ -169,6 +190,11 @@ public struct Why: Codable, Hashable, Sendable {
         case .saved: return "saved, having its turn"
         case .feed: return rank.map { "next in the feed's order (number \($0))" } ?? "next in the feed's order"
         case .list: return "in the list the reader opened"
+        case .interest:
+            let n: String = rank.map { " (number \($0) in the feed)" } ?? ""
+            return (because.map { "ranked up: \($0)" } ?? "the feed's order, with the reader's interests") + n
+        case .outside:
+            return (because ?? "something outside the reader's usual") + (rank.map { " (number \($0) in the feed)" } ?? "")
         }
     }
 }

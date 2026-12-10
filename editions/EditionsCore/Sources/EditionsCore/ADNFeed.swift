@@ -18,6 +18,34 @@ public enum ADNFeed {
     /// adn.com's latest stories, newest first: read when the homepage feed can't be reached.
     public static let latest = URL(string: "https://www.adn.com/arc/outboundfeeds/rss/?outputType=xml")!
 
+    /// A section's feed: every section and subsection of adn.com has one, at its own path (ADN, Dec. 10, 2026:
+    /// "you can access every section by changing the pattern at the end"), with about four weeks of its stories
+    /// and their full text. "politics" or "arts/film-tv".
+    public static func sectionFeed(_ path: String) -> URL? {
+        URL(string: "https://www.adn.com/arc/outboundfeeds/editions/\(path)/")
+    }
+
+    /// The section feeds for the stories at these addresses, for The Rabbit Hole: each story's subsection, or its
+    /// section when it has none, in the order they first come. Not photo galleries (`visual`), which the feeds
+    /// leave empty.
+    public static func sectionPaths(_ links: [String]) -> [String] {
+        var paths: [String] = []
+        for link in links {
+            let (section, sub) = sections(link)
+            guard !section.isEmpty, section != "visual" else { continue }
+            let path = sub.isEmpty ? section : "\(section)/\(sub)"
+            if !paths.contains(path) { paths.append(path) }
+        }
+        return paths
+    }
+
+    /// The sections onboarding's slots draw on (`OnboardingSample.Slot`), when the homepage and the latest
+    /// stories don't have one of each kind: the last slot is arts and life for variant a, advice for b.
+    public static func sampleSections(_ variant: OnboardingSample.Variant) -> [String] {
+        ["politics", "outdoors-adventure", "sports", "opinions", "business-economy", "nation-world"]
+            + (variant == .a ? ["arts", "alaska-life"] : ["alaska-life/advice"])
+    }
+
     /// How the editions order a feed's stories.
     public enum Order: String, Sendable {
         /// The feed's own order: the homepage editors'.
@@ -115,11 +143,48 @@ public enum ADNFeed {
         var paras: [[Run]]
         var images: [(src: String, alt: String, width: Double, height: Double, at: Int)]
         var words: Int
+        /// The headline's words, for The Rabbit Hole (`titleWords`).
+        var titleWords: Set<String> = []
+        var published: Date?
     }
 
     public static func stories(from items: [Item], year: Int) -> [Story] {
+        stories(from: items, more: [], year: year).stories
+    }
+
+    /// The feed's stories, with The Rabbit Hole looking through the section feeds' stories (`more`) as well as
+    /// the feed's own; `extra`: the section feeds' stories that aren't in the feed, newest first, for The Rabbit
+    /// Hole to open in the app.
+    public static func stories(from items: [Item], more: [Item], year: Int) -> (stories: [Story], extra: [Story]) {
         let parsed = items.map(parse)
-        return parsed.map { story($0, all: parsed, year: year) }
+        var seen = Set(parsed.map { trimmedLink($0.item.link) })
+        var others: [Parsed] = []
+        for item in more where seen.insert(trimmedLink(item.link)).inserted {
+            others.append(parse(item))
+        }
+        others = newestFirst(others)
+        let all = parsed + others
+        var index: [String: Int] = [:]
+        for (k, p) in all.enumerated() where index[trimmedLink(p.item.link)] == nil {
+            index[trimmedLink(p.item.link)] = k
+        }
+        let wide = !others.isEmpty
+        let make = { (p: Parsed) in story(p, all: all, year: year, wide: wide, index: index) }
+        return (parsed.map(make), others.map(make))
+    }
+
+    /// Newest first, in their order where the dates are the same or missing.
+    static func newestFirst(_ list: [Parsed]) -> [Parsed] {
+        list.enumerated().sorted { a, b in
+            let da = a.element.published ?? .distantPast, db = b.element.published ?? .distantPast
+            return da != db ? da > db : a.offset < b.offset
+        }.map(\.element)
+    }
+
+    static func trimmedLink(_ link: String) -> String {
+        var l = link
+        while l.hasSuffix("/") { l.removeLast() }
+        return l
     }
 
     static func parse(_ item: Item) -> Parsed {
@@ -151,10 +216,11 @@ public enum ADNFeed {
             paras.append(r)
         }
         let words = paras.reduce(0) { $0 + plain($1).split(whereSeparator: \.isWhitespace).count }
-        return Parsed(item: item, section: section, sub: sub, paras: paras, images: images, words: words)
+        return Parsed(item: item, section: section, sub: sub, paras: paras, images: images, words: words,
+                      titleWords: titleWords(HTML.unescape(item.title)), published: date(item.pubDate))
     }
 
-    static func story(_ s: Parsed, all: [Parsed], year: Int) -> Story {
+    static func story(_ s: Parsed, all: [Parsed], year: Int, wide: Bool = false, index: [String: Int]? = nil) -> Story {
         var photos: [Photo] = []
         var images = s.images
         if images.isEmpty, !s.item.mediaURL.isEmpty {
@@ -186,7 +252,7 @@ public enum ADNFeed {
             paras: paras,
             breaks: bk,
             author: card,
-            related: related(s, all: all, year: year),
+            related: related(s, all: all, year: year, wide: wide, index: index),
             published: date(s.item.pubDate))
     }
 
@@ -323,7 +389,15 @@ public enum ADNFeed {
 
     // MARK: - The Rabbit Hole
 
-    static let stop = Set("the a an of to in for on and at as is are be with by from after before over its it new how what why who says said will can".split(separator: " ").map(String.init))
+    static let stop = Set(("the a an of to in for on and at as is are be with by from after before over its it new how what why who says said will can "
+        // Words in headlines on every subject: matched, they'd tie stories with nothing else in common, more
+        // so with the section feeds' weeks of stories.
+        + "your this that these those time more most than about into their there they them have been were could would "
+        + "first year years week weeks people photos watch letter letters opinion editorial")
+        .split(separator: " ").map(String.init))
+
+    /// Words in many of adn.com's headlines that still say something about the subject: half a word's weight.
+    static let common: Set<String> = ["alaska", "alaskan", "alaskans", "anchorage", "trump", "administration"]
 
     static func titleWords(_ t: String) -> Set<String> {
         let lower = t.lowercased()
@@ -331,16 +405,16 @@ public enum ADNFeed {
     }
 
     /// Stories to read next: first what the reporter linked in the story (newest first, the story's own
-    /// subsection first), then stories on the same subject in today's feed; with neither, the latest in the
-    /// story's own subsection (or, with none, its section), saying there's nothing more on the subject today
-    /// (feedback #73 and #79: "More in Alaska" was the section's first three stories, on other things). A story
-    /// in today's feed opens in the app.
-    static func related(_ s: Parsed, all: [Parsed], year: Int) -> Related {
-        func trimmed(_ link: String) -> String {
-            var l = link
-            while l.hasSuffix("/") { l.removeLast() }
-            return l
-        }
+    /// subsection first), then stories on the same subject in today's feed and the section feeds; with neither,
+    /// the latest in the story's own subsection (or, with none, its section), saying there's nothing more on the
+    /// subject (feedback #73 and #79: "More in Alaska" was the section's first three stories, on other things).
+    /// A story the phone has (in today's feed or a section feed) opens in the app.
+    ///
+    /// `wide`: `all` has the section feeds' stories too (about four weeks of each section), so "nothing more on
+    /// this" is about lately, not today. `index`: each story's place in `all`, by its address without the last
+    /// slash.
+    static func related(_ s: Parsed, all: [Parsed], year: Int, wide: Bool = false, index: [String: Int]? = nil) -> Related {
+        let trimmed = trimmedLink
         func meta(_ link: String) -> String {
             let (sec, sub) = sections(link)
             let date = dateOf(link, year: year)
@@ -353,7 +427,12 @@ public enum ADNFeed {
                 let h = trimmed(String(r.link.split(separator: "?", omittingEmptySubsequences: false).first ?? ""))
                 guard Pattern.storyLink.firstMatch(h + "/") != nil, !seen.contains(h), !h.contains("guidelines") else { continue }
                 seen.insert(h)
-                let hit = all.first { trimmed($0.item.link) == h }
+                let hit: Parsed?
+                if let index {
+                    hit = index[h].map { all[$0] }
+                } else {
+                    hit = all.first { trimmed($0.item.link) == h }
+                }
                 let (sec, sub) = sections(h + "/")
                 // Not in today's feed: a title from its address, or else the link's own words in the story
                 // (feedback #31); with neither, it's left out.
@@ -372,11 +451,11 @@ public enum ADNFeed {
             return a.order < b.order
         }
         var out = linked.prefix(3).map(\.item)
-        let tw = titleWords(HTML.unescape(s.item.title)).subtracting(stop)
+        let tw = s.titleWords.subtracting(stop)
         var candidates: [(score: Double, x: Parsed, order: Int)] = []
         for (k, x) in all.enumerated() where !seen.contains(trimmed(x.item.link)) {
             var score = !x.sub.isEmpty && x.sub == s.sub && x.section == s.section ? 2.0 : 0
-            score += 1.5 * Double(tw.intersection(titleWords(HTML.unescape(x.item.title))).count)
+            for w in tw.intersection(x.titleWords) { score += common.contains(w) ? 0.5 : 1.5 }
             if score >= 3 { candidates.append((score, x, k)) }
         }
         candidates.sort { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }
@@ -386,9 +465,10 @@ public enum ADNFeed {
         }
         var head = "Keep reading"
         if out.isEmpty {
-            let others: [Parsed] = all.filter { $0.section == s.section && $0.item.link != s.item.link }
+            let others: [Parsed] = newestFirst(all.filter { $0.section == s.section && $0.item.link != s.item.link })
             let mine: [Parsed] = s.sub.isEmpty ? [] : others.filter { $0.sub == s.sub }
-            head = "Nothing more on this today. The latest in " + (mine.isEmpty ? label(s.section, "") : label(s.section, s.sub))
+            head = "Nothing more on this \(wide ? "lately" : "today"). The latest in "
+                + (mine.isEmpty ? label(s.section, "") : label(s.section, s.sub))
             out = (mine.isEmpty ? others : mine).prefix(3).map {
                 Related.Item(title: HTML.unescape($0.item.title), meta: meta($0.item.link), href: $0.item.link,
                              why: "section", id: $0.item.link)
@@ -398,6 +478,17 @@ public enum ADNFeed {
     }
 
     static let months = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "Jun.", "Jul.", "Aug.", "Sep.", "Oct.", "Nov.", "Dec."]
+
+    /// The day in a story's address (adn.com/alaska-news/2026/12/04/…), at noon UTC; nil if it has none.
+    public static func addressDay(_ link: String) -> Date? {
+        guard let m = Pattern.dateParts.firstMatch(link) else { return nil }
+        let ns = link as NSString
+        guard let y = Int(ns.group(m, 1) ?? ""), let mo = Int(ns.group(m, 2) ?? ""), let d = Int(ns.group(m, 3) ?? "")
+        else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(from: DateComponents(year: y, month: mo, day: d, hour: 12))
+    }
 
     /// "Dec. 4" from a story's address, with the year when it isn't this year.
     static func dateOf(_ link: String, year: Int) -> String {

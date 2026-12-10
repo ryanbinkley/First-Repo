@@ -6,7 +6,8 @@ import XCTest
 /// separators and subheads. None of the text is real.
 final class ADNFeedTests: XCTestCase {
     static func item(_ path: String, title: String, creator: String = "Pat Example", paras: [String],
-                     imgs: [(at: Int, alt: String)] = [], media: Bool = false, description: String = "A made-up summary.") -> String {
+                     imgs: [(at: Int, alt: String)] = [], media: Bool = false, description: String = "A made-up summary.",
+                     date: String = "Fri, 04 Dec 2026 12:00:00 +0000") -> String {
         var html = ""
         var placed = 0
         func images(before k: Int) {
@@ -26,7 +27,7 @@ final class ADNFeedTests: XCTestCase {
         return """
         <item><title><![CDATA[\(title)]]></title><link>https://www.adn.com/\(path)</link>\
         <dc:creator><![CDATA[\(creator)]]></dc:creator><description><![CDATA[\(description)]]></description>\
-        <pubDate>Fri, 04 Dec 2026 12:00:00 +0000</pubDate><content:encoded><![CDATA[\(html)]]></content:encoded>\(mediaXML)</item>
+        <pubDate>\(date)</pubDate><content:encoded><![CDATA[\(html)]]></content:encoded>\(mediaXML)</item>
         """
     }
 
@@ -335,6 +336,115 @@ final class ADNFeedTests: XCTestCase {
         XCTAssertEqual(r.items[0].why, "section")
         // A subsection with nothing else today: the section's.
         XCTAssertEqual(stories[1].related.head, "Nothing more on this today. The latest in Alaska")
+    }
+
+    // MARK: - Section feeds
+
+    func testSectionFeedAddresses() throws {
+        XCTAssertEqual(ADNFeed.sectionFeed("politics")?.absoluteString,
+                       "https://www.adn.com/arc/outboundfeeds/editions/politics/")
+        XCTAssertEqual(ADNFeed.sectionFeed("arts/film-tv")?.absoluteString,
+                       "https://www.adn.com/arc/outboundfeeds/editions/arts/film-tv/")
+        let items = [
+            Self.item("alaska-news/anchorage/2026/12/04/made-up-a/", title: "A", paras: Self.plainParas),
+            Self.item("politics/2026/12/04/made-up-b/", title: "B", paras: Self.plainParas),
+            Self.item("visual/photos/2026/12/04/made-up-c/", title: "C", paras: Self.plainParas),
+            Self.item("alaska-news/anchorage/2026/12/03/made-up-d/", title: "D", paras: Self.plainParas),
+            Self.item("arts/film-tv/2026/12/04/made-up-e/", title: "E", paras: Self.plainParas),
+        ]
+        let stories = try ADNFeed.stories(Self.rss(items), year: 2026)
+        // Each subsection once, the section when there's none, and no photo galleries.
+        XCTAssertEqual(ADNFeed.sectionPaths(stories.map(\.link)), ["alaska-news/anchorage", "politics", "arts/film-tv"])
+        XCTAssertEqual(ADNFeed.sampleSections(.a).last, "alaska-life")
+        XCTAssertEqual(ADNFeed.sampleSections(.b).last, "alaska-life/advice")
+        XCTAssertTrue(ADNFeed.sampleSections(.a).contains("outdoors-adventure"))
+    }
+
+    func testAddressDay() {
+        let day = ADNFeed.addressDay("https://www.adn.com/alaska-news/anchorage/2026/12/04/made-up/")
+        XCTAssertEqual(day.map { Int($0.timeIntervalSince1970) }, 1_796_385_600, "Dec. 4, 2026, noon UTC")
+        XCTAssertNil(ADNFeed.addressDay("https://www.adn.com/about-us/"))
+    }
+
+    /// The section feeds give The Rabbit Hole weeks of each section's stories: the ones the reporter linked open
+    /// in the app, and stories on the same subject from before today come up.
+    func testTheRabbitHoleReachesIntoTheSectionFeeds() throws {
+        let link = #"<p>See &lt;a href="https://www.adn.com/alaska-news/2026/11/20/made-up-ferry-schedule/"&gt;this&lt;/a&gt;.</p>"#
+        let home = [
+            Self.item("alaska-news/2026/12/04/made-up-ferry-route/", title: "Glacier ferry route cut for winter",
+                      paras: [link] + Self.plainParas, imgs: [(0, "Made up.")]),
+            Self.item("sports/2026/12/04/made-up-race/", title: "Sled dog race moves north",
+                      paras: Self.plainParas, imgs: [(0, "Made up.")]),
+        ]
+        let section = [
+            // In the homepage feed too: once.
+            Self.item("alaska-news/2026/12/04/made-up-ferry-route/", title: "Glacier ferry route cut for winter",
+                      paras: Self.plainParas, date: "Fri, 04 Dec 2026 12:00:00 +0000"),
+            Self.item("alaska-news/2026/11/20/made-up-ferry-schedule/", title: "Winter schedule posted",
+                      paras: Self.plainParas, date: "Fri, 20 Nov 2026 12:00:00 +0000"),
+            Self.item("alaska-news/2026/11/25/made-up-ferry-glacier/", title: "Glacier ferry crews ready",
+                      paras: Self.plainParas, date: "Wed, 25 Nov 2026 12:00:00 +0000"),
+            Self.item("alaska-news/2026/12/01/made-up-bridge/", title: "Bridge paint dries",
+                      paras: Self.plainParas, date: "Tue, 01 Dec 2026 12:00:00 +0000"),
+        ]
+        let items = try ADNFeed.items(Self.rss(home))
+        let more = try ADNFeed.items(Self.rss(section))
+        let (stories, extra) = ADNFeed.stories(from: items, more: more, year: 2026)
+        XCTAssertEqual(stories.map(\.title), ["Glacier ferry route cut for winter", "Sled dog race moves north"])
+        // The section feed's other stories, newest first.
+        XCTAssertEqual(extra.map(\.title), ["Bridge paint dries", "Glacier ferry crews ready", "Winter schedule posted"])
+
+        let r = stories[0].related
+        XCTAssertEqual(r.head, "Keep reading")
+        XCTAssertEqual(r.items.map(\.title), ["Winter schedule posted", "Glacier ferry crews ready"])
+        XCTAssertEqual(r.items[0].why, "link")
+        XCTAssertEqual(r.items[0].id, extra[2].id, "the linked story is in a section feed: it opens in the app")
+        XCTAssertEqual(r.items[1].why, "topic")
+        XCTAssertEqual(r.items[1].id, extra[1].id)
+        XCTAssertEqual(r.items[1].meta, "Alaska · Nov. 25")
+        // The section feeds' stories have their own Rabbit Hole.
+        XCTAssertTrue(extra[1].related.items.contains { $0.id == stories[0].id })
+
+        // Without the section feeds, the linked story opens on adn.com.
+        let alone = try ADNFeed.stories(Self.rss(home), year: 2026)
+        XCTAssertEqual(alone[0].related.items.first?.id, "")
+    }
+
+    /// With the section feeds, "nothing more on this" covers weeks, not today; the latest come newest first.
+    func testNothingMoreLately() throws {
+        let home = [Self.item("alaska-news/crime-courts/2026/12/04/made-up-sentencing/", title: "Coach sentenced",
+                              paras: Self.plainParas)]
+        let section = [
+            Self.item("alaska-news/crime-courts/2026/11/30/made-up-appeal/", title: "Appeal filed",
+                      paras: Self.plainParas, date: "Mon, 30 Nov 2026 12:00:00 +0000"),
+            Self.item("alaska-news/crime-courts/2026/12/03/made-up-trial/", title: "Jury picked",
+                      paras: Self.plainParas, date: "Thu, 03 Dec 2026 12:00:00 +0000"),
+        ]
+        let (stories, _) = ADNFeed.stories(from: try ADNFeed.items(Self.rss(home)),
+                                           more: try ADNFeed.items(Self.rss(section)), year: 2026)
+        XCTAssertEqual(stories[0].related.head, "Nothing more on this lately. The latest in Crime & courts")
+        XCTAssertEqual(stories[0].related.items.map(\.title), ["Jury picked", "Appeal filed"])
+    }
+
+    /// Words in headlines on every subject don't tie stories together; Alaska and Anchorage count for half.
+    func testCommonHeadlineWords() throws {
+        let items = [
+            Self.item("alaska-news/anchorage/2026/12/04/made-up-plows/", title: "Anchorage plows clear Alaska roads",
+                      paras: Self.plainParas),
+            Self.item("arts/2026/12/04/made-up-choir/", title: "Anchorage choir sings across Alaska",
+                      paras: Self.plainParas),
+            Self.item("alaska-life/2026/12/04/made-up-garden/", title: "Your winter garden this year",
+                      paras: Self.plainParas),
+            Self.item("business-economy/2026/12/04/made-up-shops/", title: "Your favorite shops this year",
+                      paras: Self.plainParas),
+            Self.item("alaska-news/anchorage/2026/12/04/made-up-snow/", title: "Record snow buries Anchorage roads",
+                      paras: Self.plainParas),
+        ]
+        let stories = try ADNFeed.stories(Self.rss(items), year: 2026)
+        XCTAssertEqual(stories[0].related.items.map(\.title), ["Record snow buries Anchorage roads"],
+                       "the subsection, roads, and Anchorage for half: not the choir")
+        XCTAssertFalse(stories[2].related.items.contains { $0.why == "topic" },
+                       "your, this and year say nothing of the subject")
     }
 
     func testAnchorageFirst() throws {

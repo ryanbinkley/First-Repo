@@ -127,6 +127,15 @@ final class EditionStore {
     /// that's been tried.
     @ObservationIgnored private var latestForSample: [Story] = []
     @ObservationIgnored private var latestTried = false
+    /// The section feeds' stories for the sample's kinds of story (`ADNFeed.sampleSections`), newest first.
+    @ObservationIgnored private var sectionsForSample: [Story] = []
+    /// Each story's Rabbit Hole as the feed last made it, with the section feeds' stories once they've come
+    /// (`loadSections`): a story in the reader's edition was put there before they came.
+    private var latestRelated: [String: Related] = [:]
+    @ObservationIgnored private var sectionsLoading = false
+    /// The section feeds' stories that aren't on the homepage, for The Rabbit Hole to open (`loadSections`); they
+    /// stay with a new homepage feed until its own come.
+    @ObservationIgnored private var extras: [Story] = []
     /// The scenery behind the end of an edition (EditionsCore's `Scenery`): the list our CDP's art bank last gave,
     /// kept on the phone, and when it was fetched.
     private(set) var scenery: [Scenery] = []
@@ -259,10 +268,48 @@ final class EditionStore {
             await PhotoLab.shared.prepare(leads, within: 2.5)
             self.order = order
             use(fresh, from: .live(Date()))
+            // The section feeds for The Rabbit Hole come after: the edition doesn't wait for them.
+            Task { @MainActor in await self.loadSections() }
             return
         }
         // Keep what's on screen.
         offline = true
+        Task { @MainActor in await self.loadSections(cachedOnly: true) }
+    }
+
+    /// The Rabbit Hole for a story: as the feed last made it (with the section feeds' stories), or as the story
+    /// came.
+    func related(_ story: Story) -> Related { latestRelated[story.id] ?? story.related }
+
+    /// The section feeds of the homepage's stories (`ADNFeed.sectionPaths`, ADN's section feeds, Dec. 10, 2026)
+    /// for The Rabbit Hole: stories on the same subject from the last few weeks come up, and the stories the
+    /// reporter linked open in the app when a section feed has them. The editions stay as they are.
+    /// `cachedOnly`: the copies on the phone, without a connection.
+    @MainActor
+    func loadSections(cachedOnly: Bool = false) async {
+        guard live, !sectionsLoading, let home = try? Data(contentsOf: Self.feedFile) else { return }
+        sectionsLoading = true
+        defer { sectionsLoading = false }
+        guard let items = try? await Task.detached(priority: .utility, operation: { try ADNFeed.items(home) }).value
+        else { return }
+        let paths: [String] = ADNFeed.sectionPaths(items.map(\.link))
+        let datas: [Data] = await SectionFeeds.shared.data(paths, cachedOnly: cachedOnly)
+        guard !datas.isEmpty else { return }
+        let year: Int = ADNFeed.currentYear()
+        let built: (stories: [Story], extra: [Story]) = await Task.detached(priority: .utility) {
+            let more: [ADNFeed.Item] = datas.flatMap { (try? ADNFeed.items($0)) ?? [] }
+            return ADNFeed.stories(from: items, more: more, year: year)
+        }.value
+        var fresh: Feed = ADNFeed.feed(from: LeadArts.shared.kept(built.stories), order: order)
+        // Only for the feed on screen: one fetched meanwhile has its own sections to come.
+        guard fresh.morning.map(\.id) == feed.morning.map(\.id),
+              fresh.moreOfToday.map(\.id) == feed.moreOfToday.map(\.id) else { return }
+        extras = built.extra.filter { !($0.paras.isEmpty && $0.imgs.isEmpty) }
+        fresh.rabbitHole += extras
+        feed = fresh
+        var related: [String: Related] = [:]
+        for story in fresh.all where related[story.id] == nil { related[story.id] = story.related }
+        latestRelated = related
     }
 
     /// One feed's editions, saved on the phone for the next launch; nil if it can't be fetched or read.
@@ -296,10 +343,17 @@ final class EditionStore {
     /// stories fetched in its own time; the new ones go to More of Today. One made before (from the stories the
     /// phone had when it opened) is made again from these.
     private func use(_ fresh: Feed, from: FeedSource) {
+        var fresh = fresh
+        let have = Set(fresh.all.map(\.id))
+        fresh.rabbitHole += extras.filter { !have.contains($0.id) }
         feed = fresh
         source = from
-        // Readings of stories the app no longer has go (until there's a log of them to keep: edition-engine.md).
-        let ids = Set(library.map(\.id))
+        // Readings of stories the app no longer has go (until there's a log of them to keep: edition-engine.md),
+        // except those from the last five weeks, which a section feed can bring back to The Rabbit Hole.
+        let recent = Date().addingTimeInterval(-35 * 86400)
+        let ids = Set(library.map(\.id)).union(readings.keys.filter { id in
+            ADNFeed.addressDay(id).map { $0 > recent } ?? false
+        })
         readings = readings.filter { ids.contains($0.key) }
         days.keep(stories: ids)
         makeSample()
@@ -547,30 +601,43 @@ final class EditionStore {
     func prepareOnboarding() async {
         guard onboardingOpen, sample.isEmpty else { return }
         if live && !latestTried {
-            let request = URLRequest(url: ADNFeed.latest, cachePolicy: .reloadIgnoringLocalCacheData,
-                                     timeoutInterval: 15)
-            if let (data, response) = try? await URLSession.shared.data(for: request),
-               (response as? HTTPURLResponse)?.statusCode ?? 200 == 200,
-               let parsed = try? await Task.detached(priority: .userInitiated, operation: {
-                   try ADNFeed.stories(data)
-               }).value {
-                latestForSample = parsed
-            }
+            let variant: OnboardingSample.Variant = onboarding?.variant ?? .a
+            async let latest: Data? = Self.download(ADNFeed.latest, timeout: 15)
+            async let sections: [Data] = SectionFeeds.shared.data(ADNFeed.sampleSections(variant), timeout: 15)
+            let (latestData, sectionData) = await (latest, sections)
+            let year: Int = ADNFeed.currentYear()
+            let parsed: (latest: [Story], sections: [Story]) = await Task.detached(priority: .userInitiated) {
+                let latest: [Story] = latestData.flatMap { try? ADNFeed.stories($0, year: year) } ?? []
+                let items: [ADNFeed.Item] = sectionData.flatMap { (try? ADNFeed.items($0)) ?? [] }
+                // The section feeds' stories, once each, newest first.
+                return (latest, ADNFeed.stories(from: [], more: items, year: year).extra)
+            }.value
+            latestForSample = parsed.latest
+            sectionsForSample = parsed.sections
             latestTried = true
         }
         makeSample()
     }
 
+    /// A page from adn.com, or nil.
+    private static func download(_ url: URL, timeout: TimeInterval) async -> Data? {
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode ?? 200 == 200 else { return nil }
+        return data
+    }
+
     /// The 8 stories to rate (`OnboardingSample`), from the homepage's stories after its top three (they lead
-    /// every edition anyway), then adn.com's latest. Made once, from adn.com's stories just fetched (on the
-    /// reader's phone, never the demo stories), so it doesn't change while the reader rates.
+    /// every edition anyway), then adn.com's latest, then the section feeds' for the kinds still missing. Made
+    /// once, from adn.com's stories just fetched (on the reader's phone, never the demo stories), so it doesn't
+    /// change while the reader rates.
     private func makeSample() {
         guard onboardingOpen, sample.isEmpty, let o = onboarding else { return }
         if live {
             guard latestTried, case .live = source else { return }
         }
         let skip: Int = order == .editors ? Reader.topStories : 0
-        let pool: [Story] = feed.morning + feed.moreOfToday + latestForSample
+        let pool: [Story] = feed.morning + feed.moreOfToday + latestForSample + sectionsForSample
         sample = OnboardingSample.pick(from: pool, variant: o.variant, skip: skip)
             .map { SampleCard(story: $0.story, slot: $0.slot) }
         let photos: [Photo] = sample.compactMap { $0.story.imgs.first }

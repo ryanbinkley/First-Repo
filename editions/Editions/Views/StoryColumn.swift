@@ -514,7 +514,7 @@ struct RabbitHoleFace: View {
         let why = Set(related.items.map(\.why))
         if why.contains("link") && why.contains("topic") { return "From this story’s links, and more on the topic" }
         if why.contains("link") { return "Earlier coverage linked in this story" }
-        if why.contains("topic") { return "More on this topic today" }
+        if why.contains("topic") { return "More on this topic" }
         if !related.sub.isEmpty { return related.sub }
         return related.head.isEmpty ? "Also on adn.com today" : related.head
     }
@@ -526,12 +526,15 @@ struct RabbitHoleFace: View {
 /// away at the top as the screen goes dark.
 struct RabbitHoleSlot: View {
     @Environment(EditionMotion.self) private var motion
+    @Environment(EditionStore.self) private var store
     let story: Story
     let screen: ScreenSize
 
     var body: some View {
         let fold = currentFold
-        RabbitHoleFace(related: story.related, open: { next in motion.openRelated(next) })
+        // As the feed last made it: with the section feeds' stories once they've come.
+        let related: Related = store.related(story)
+        RabbitHoleFace(related: related, open: { next in motion.openRelated(next) })
             .opacity(fold == nil ? 1 : 0)
             .allowsHitTesting(fold == nil)
             .onGeometryChange(for: CGRect.self) { proxy in
@@ -542,7 +545,7 @@ struct RabbitHoleSlot: View {
             .overlay(alignment: .topLeading) {
                 if let fold, let end = motion.layout.end {
                     PaperFold(fold: fold, width: Double(end.width), height: Double(end.height)) {
-                        RabbitHoleFace(related: story.related)
+                        RabbitHoleFace(related: related)
                     }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)

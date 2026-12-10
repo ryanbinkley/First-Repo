@@ -27,7 +27,13 @@ lives in `editions/`, under the owner's personal Apple developer account for now
     today's feed). The Morning Edition is the newest 8 stories with a photo; More of today is the rest. The
     last feed fetched is kept for offline use, and saved and clipped stories are kept on the phone. Photos
     are fetched full-size, shrunk with ImageIO and cached.
-  - Next: the curated homepage feed's order, and the section feeds.
+  - Done since: the curated homepage feed's order (Dec. 6).
+  - Done (Dec. 10): the section feeds. Every section and subsection of adn.com has one, at
+    `/arc/outboundfeeds/editions/<section>/<subsection>/`, with about four weeks of stories and their full text.
+    After the homepage feed (the edition doesn't wait), the phone fetches the feeds of the homepage's subsections
+    (`ADNFeed.sectionPaths`, `SectionFeeds`: kept on the phone, fetched again at most hourly, downloaded again only
+    when changed) for The Rabbit Hole. Onboarding fetches the sections its kinds of story come from
+    (`ADNFeed.sampleSections`), for the kinds the homepage and the latest stories don't have.
 - Photo analysis on the phone with Apple's Vision framework: faces give a subject and its anchor, saliency a
   scene's region of interest, replacing the engine's Python analysis step.
 - Nothing from adn.com is stored in the repository; the phone fetches and caches.

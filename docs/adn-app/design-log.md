@@ -271,6 +271,11 @@ A running record of the owner's reactions and observations, so the pieces can be
   - Done (version 1): under "You're caught up.", one surprise a day's edition: words read, the streak, places read about, a reporter, the postcard to send, "How was today's edition?", saved for later, or the daylight; under it, when the next edition comes and the weather.
   - The postcard's link: "No link until launch, then we'll decide where it goes later." The message names the app without a link.
   - The end card report (reports.end_card_finishing and reports.end_card) added to the Editions database with the owner's yes.
+- **Section feeds** (Dec. 10, 2026). ADN: every section and subsection has a feed, at `/arc/outboundfeeds/editions/` plus the section's path (`politics/`, `arts/film-tv/`), about four weeks of stories with their full text. The owner had asked for them to give onboarding and The Rabbit Hole more stories to choose from.
+  - The Rabbit Hole looks through the section feeds of the homepage's subsections as well as the homepage: stories on the same subject from the last few weeks come up, and the stories the reporter linked open in the app when a section feed has them. On the day's homepage, the stories whose Rabbit Hole had only the latest in their section went from about half to 7 of 36.
+  - With weeks of headlines, words on every subject ("your", "this", "year", "letter") no longer count as a shared subject, and Alaska, Anchorage, Trump and administration count for half. With nothing on the subject, it says "Nothing more on this lately" and lists the subsection's latest, newest first; "More on this topic" drops "today".
+  - Onboarding: when the homepage and the latest stories don't have one of each kind, the section feeds for those kinds fill in (politics, the outdoors, sports, opinion, business, nation and world, and arts and life or advice).
+  - The outdoors feed in ADN's list (`outdoor-adventure`) is empty; adn.com's section is `outdoors-adventure`.
 
 ## What the owner liked
 

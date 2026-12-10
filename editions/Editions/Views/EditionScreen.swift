@@ -47,6 +47,10 @@ struct EditionScreen: View {
             .frame(width: screen.width, height: screen.height, alignment: .topLeading)
             .animation(.easeOut(duration: 0.3), value: store.loading)
             .ignoresSafeArea()
+            // Under onboarding, the edition is out of reach: VoiceOver doesn't read it, and its side cards
+            // don't answer for the buttons over them (build 182's UI test: Very, on the right, over the next
+            // story's card).
+            .accessibilityHidden(store.onboardingOpen)
             .onChange(of: place, initial: true) { _, now in
                 motion.setScreen(now.screen, safeTop: now.top)
             }

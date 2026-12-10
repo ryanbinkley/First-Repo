@@ -218,8 +218,8 @@ struct EndSurpriseView: View {
 /// ADN's logo, as a picture for the share sheet, with a line about the app.
 @MainActor
 enum Postcard {
-    /// Where a friend can get the app: the owner's call (the App Store's page once it's public). Until then, the
-    /// message names the app without a link.
+    /// Where a friend can get the app. The owner, Dec. 10, 2026: "No link until launch, then we'll decide where it
+    /// goes later." Until then, the message names the app without a link.
     static let appLink: String? = nil
 
     static var message: String {

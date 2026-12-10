@@ -257,6 +257,10 @@ A running record of the owner's reactions and observations, so the pieces can be
   - For two weeks after, a story about something the app knows little about yet ends with the same question, under the author card; it asks less as the answers come in. Your editions has "Rate stories again".
   - Each reader's version ("1a" or "1b") is kept with their events, to compare versions later.
 
+- **The answers' order** (Dec. 10, 2026). The owner: "Can you move the thumbs up to the right side and down to the left side?" Done: Not really (thumbs down) on the left, Somewhat in the middle, Very (thumbs up) on the right, in onboarding and at the end of stories.
+
+- **Each reader's mix, and what a story is about** (Dec. 10, 2026). Asked how each reader's algorithm will be built and tuned, the owner agreed the editors' order should start at a third of each story's score: "I think you're right that editors order contributes 1/3 the weight, at least to start, but make a note to verify that later." Then: "If we're not relying on tags, but rather story content, should we get more granular than just subject and place? If we're reading the story, we could come up with all kinds of ways to assess and categorize a story. Can you propose how to do that?" The proposal is in `edition-engine.md`, "Story profiles (proposed)".
+
 ## What the owner liked
 
 - The map idea at first (Dec. 2), then narrowed: it's fine **as a background or animation, not the main interface**.

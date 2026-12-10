@@ -3,6 +3,10 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 10, 2026 (the answers' order)**: the answers to "How interesting is this?" go Not really,
+  Somewhat, Very, left to right (thumbs down on the left, thumbs up on the right), in onboarding and at the
+  end of stories.
+
 - **0.1, Dec. 10, 2026 (notes on builds 170–176)**: from notes #73–#80. A head that reaches the top of the
   photo is no longer cut off at the top of the screen. A story read to its end isn't put in a later edition
   again (even if it wasn't long enough on screen to count as read). When a new edition is due and the phone

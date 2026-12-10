@@ -256,10 +256,12 @@ struct RatingButtons: View {
     let action: (Rating) -> Void
 
     static let height: Double = 48
+    /// Not really on the left, Very on the right (the owner, Dec. 10, 2026).
+    static let order: [Rating] = [.down, .meh, .up]
 
     var body: some View {
         HStack(spacing: 8) {
-            ForEach(Rating.allCases, id: \.self) { r in
+            ForEach(Self.order, id: \.self) { r in
                 button(r)
             }
         }

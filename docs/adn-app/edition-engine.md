@@ -228,6 +228,10 @@ Rules set by judgment, to check once testers' data comes in:
 - **Engagement:** the weights in thoroughness and promptness, and the line for "engaged".
 - **Edition size:** the rule for adding a story after More taps.
 - **Onboarding:** how many stories to rate, which ones, and how long the rating period runs.
+- **The editors' share of each story's score:** a third to start (the owner asked for this to be checked).
+  With a month of testers' data, replay their editions with the editors at a fifth, a third and a half, and
+  see which ranks the stories they read highest; also check that big news still reaches readers whose own
+  scores point away from it.
 - **Suggesting one edition:** how much weaker one edition must be, and for how long, before we suggest it.
 
 ## Why this story
@@ -251,6 +255,10 @@ note for that story, as a "Why this story" line beside the photo's framing reaso
      - a spread of sections and kinds of story, so the edition reads as the day's news;
      - one slot for something outside their usual, so the mix keeps learning and doesn't narrow.
    - A new reader starts from onboarding and the editors. Behavior counts more as their data grows.
+   - **The starting mix:** the editors' order is a third of each story's score, the reader's own (ratings,
+     then behavior) two-thirds (the owner, Dec. 10, 2026: "at least to start"; to verify, below). Version 1
+     of onboarding weighs one "Very" more than that (it puts a story ahead of every story not rated); the
+     third applies from stage 2.
 2. **Each reader's mix learned.** After each edition, the weights move a small step toward the source whose
    picks they read, within limits. The editors' judgment never drops below a floor.
 3. **Across readers, on the server.**
@@ -258,12 +266,79 @@ note for that story, as a "Why this story" line beside the photo's framing reaso
    - Compare edition sizes and onboarding versions.
    - Find what readers like this one read.
 
+## Story profiles (proposed, Dec. 10, 2026)
+
+The phone knows two things about a story now: its topic and its place, from its adn.com address and the
+places it names. That's enough for onboarding, but too coarse to learn a reader by: "politics" covers both
+the Legislature's budget fight and a city council race.
+
+**The proposal:** read each story once, on the server, when it's published, and write a profile of it from
+fixed lists of answers, the same profile for every reader. The phone gets the profiles with the stories, and
+each reader's taste is learned against the parts of the profile.
+
+### What a profile holds
+
+| Part | Examples | Why it matters |
+|---|---|---|
+| Subject, broad and specific | politics, then the state budget, the PFD, the Anchorage Assembly | "Politics" is too wide to learn from |
+| Storyline | the ongoing story it's a chapter of: a school district's budget gap, this year's Iditarod | A reader following a story gets each chapter; one who isn't doesn't get every update |
+| Places, finer | the town or neighborhood (Spenard, Wasilla, Bethel); where it happens and where it matters | Readers care about their own corner |
+| People and organizations | the Assembly, the school district, a coach, a musher, each with their role | Names readers follow |
+| Kind | breaking news, update, explainer, feature, profile, investigation, analysis, column, review, guide, obituary | Some readers love features; others want only the news |
+| Tone | serious or light, grim or hopeful | An edition's balance; readers who skip grim news |
+| Stakes for the reader | money (taxes, the PFD, prices), safety, getting around (closures, weather), none | "What affects me" may predict reading better than subject |
+| How long it lasts | today only, this week, lasting | Lasting stories spread across the day's editions (Decided, above) |
+| Depth | length, how dense with numbers | Readers who finish long stories, or don't |
+| Who it's for | parents, outdoors people, business owners, Alaska Native communities, newcomers | Audiences that cut across subjects |
+| Origin | staff, wire or contributor; the author | Known already |
+
+Start with six: subject (both levels), storyline, place, kind, tone and stakes. The rest come in only if
+they earn their place (below).
+
+### How it's made
+
+- **A job on the server**, in the Editions project, reads each new story: its headline, text, captions,
+  section, and the editors' tags where adn.com has them. Claude fills in the profile from the fixed lists,
+  with a one-line reason for each part, and the profile goes into the database. Story text stays on the
+  server, never in the public repo.
+- **The lists are ours**, so one story's profile compares with another's. The storyline is the one free
+  part: a new story is matched to the storylines already open before a new one is started.
+- **The phone's own reading** (the address and the places named) stays as the fallback when a story has no
+  profile yet.
+- **Checking:** 50 recent stories are profiled; the owner marks each part right or wrong on a page; the
+  instructions are fixed until the profiles agree with the owner. Then a spot check each week.
+- **Cost:** about 100 stories a day. With a large Claude model, roughly $3 to $4 a day; with a small one, a
+  few dollars a month. Both run on the same 50 stories, and the comparison decides.
+- **To settle first:** that ADN is fine with its stories' text going to Anthropic's API for this, and an API
+  key for the job.
+
+### How it shapes each reader's editions
+
+- Each part is something a reader has a score for, from their ratings and their behavior, as topics and
+  places are now.
+- **Fine parts lean on broad ones** while there's little to go on: reading three stories on the school budget
+  raises "the school budget" most, and education and Anchorage a little. A fine score counts on its own once
+  there's enough behind it, so a new reader isn't judged on one story.
+- **Storylines:** a reader who has read the earlier chapters gets the next one; one who has skipped two
+  chapters isn't given a third.
+- **"Why this story"** can say it plainly: "you've read every chapter of the school budget story", "you
+  read explainers to the end".
+- **Onboarding** can choose its 8 to cover kinds and tones, not only sections.
+- **An edition's spread** ("a spread of sections and kinds of story", above) uses the profile's kind and
+  tone.
+
+### Which parts earn their place
+
+Each part is tested by replay on testers' data: with it, are the stories they read ranked above the ones they
+skipped, better than without it? A part that doesn't help is left out of the ranking (kept in the profile,
+for the next test).
+
 ## Onboarding
 
 ### Version 1 (built, Dec. 10, 2026)
 
 - **First launch:** 8 stories as their edition cards over their photos, "How interesting is this?" (the owner's
-  words), answered Very, Somewhat or Not really. Back (or a swipe right) changes an answer; Skip goes on. Then
+  words), answered Not really, Somewhat or Very (left to right, thumbs down to thumbs up). Back (or a swipe right) changes an answer; Skip goes on. Then
   Your editions, then the first edition, already ranked by the answers.
 - **Which 8:** one each of politics, the outdoors, sports, a place outside Anchorage, opinion, business,
   national and world news, and last arts and food (version "1a") or an advice column ("1b"), half the readers

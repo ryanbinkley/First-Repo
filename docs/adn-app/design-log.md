@@ -238,6 +238,8 @@ A running record of the owner's reactions and observations, so the pieces can be
   - Each framing fixed in a feedback note was already recorded (`photo_reframed`, with the app's framing beside the one set by hand), but not how many photos the owner looked at without fixing them, so there was no rate.
   - Done: the phone records each photo it shows (`photo_shown`, once per photo and place each time the app starts, with whose framing it was). A report in the database, `reports.framing_trend`, gives per build: photos shown with the app's framing, framings fixed, fixes per 100 photos (and per 10 stories opened, for builds before the photo count), and how far off the app was for the photos fixed (the median move and change of zoom). Notes that say a framing worked are counted too. Claude updates a private build-by-build table after each round of framing notes.
 
+- **A tap closes gallery mode** (Dec. 10, 2026). The owner: "Can we add a gesture - a single tap, to exit gallery mode (in addition to the x )". Done: in gallery mode, a quick tap on the photo (moved less than 10 points, lifted within about a third of a second, no pinch) brings the story's text back, as the X does. Anything more still moves or zooms the photo.
+
 ## What the owner liked
 
 - The map idea at first (Dec. 2), then narrowed: it's fine **as a background or animation, not the main interface**.

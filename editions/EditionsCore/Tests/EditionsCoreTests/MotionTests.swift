@@ -94,6 +94,13 @@ final class MotionTests: XCTestCase {
         XCTAssertTrue(Motion.pastTheEnd(scroll: 5380, endTop: 5000, endHeight: 380))
     }
 
+    func testATapClosesGalleryModeAMoveDoesNot() {
+        XCTAssertTrue(Motion.closesGallery(dx: 2, dy: -3, seconds: 0.12, pinched: false))
+        XCTAssertFalse(Motion.closesGallery(dx: 14, dy: 0, seconds: 0.12, pinched: false), "a short move")
+        XCTAssertFalse(Motion.closesGallery(dx: 0, dy: 0, seconds: 0.8, pinched: false), "a press, held")
+        XCTAssertFalse(Motion.closesGallery(dx: 1, dy: 1, seconds: 0.2, pinched: true), "the end of a pinch")
+    }
+
     func testPhotoStops() {
         // A gap at 2000 in the column, its caption 80 tall: the caption lands (its bottom 110 above the bottom
         // of the 844 screen, 480 behind the card above) with the page at 2000 - (844 - 110 - 80 - 480).

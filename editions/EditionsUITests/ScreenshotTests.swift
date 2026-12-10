@@ -161,8 +161,8 @@ final class ScreenshotTests: XCTestCase {
         snap("12-more-of-today")
     }
 
-    /// Reading on to where a photo's caption is held, a tap on the photo opens gallery mode, and its X brings
-    /// the text back.
+    /// Reading on to where a photo's caption is held, a tap on the photo opens gallery mode, and its X, or a tap
+    /// on the photo, brings the text back.
     func testGalleryMode() throws {
         let app = launch()
         landAtAPhotoStop(app)
@@ -175,6 +175,12 @@ final class ScreenshotTests: XCTestCase {
         snap("14-gallery")
         close.tap()
         XCTAssertTrue(waitGone(close, timeout: 5), "The X didn't close gallery mode. \(describe(app))")
+        // A tap on the photo closes it too (the owner, Dec. 10, 2026).
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "Tapping the photo didn't open gallery mode again. \(describe(app))")
+        sleep(1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        XCTAssertTrue(waitGone(close, timeout: 5), "A tap on the photo didn't close gallery mode. \(describe(app))")
     }
 
     /// Where a photo's caption is held at its stop, a pinch opens gallery mode at once and zooms the photo:

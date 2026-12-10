@@ -3,6 +3,9 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 10, 2026 (tap to close gallery mode)**: in gallery mode, a tap on the photo closes it, as the X
+  does; a move or a pinch still moves or zooms the photo.
+
 - **0.1, Dec. 10, 2026 (framing trend)**: the phone records each photo it shows (once per photo and place
   each time the app starts), so framings fixed in feedback notes can be counted per photo seen, build by
   build, to see the automatic framing improve.

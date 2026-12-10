@@ -256,9 +256,10 @@ private struct StoryWindow: View {
 }
 
 /// Gallery mode: over the photo, one finger moves it (two zoom it: `StoryPinch`, on the whole story); a small X
-/// in the top corner brings the story's text back. The photo's caption stays where it holds in the story, at the
-/// bottom of the screen, whatever the photo does behind it (the owner, Dec. 6, 2026, feedback #40). The photo
-/// itself is drawn by StoryBackground, with `galleryZoom` and `galleryPan`.
+/// in the top corner, or a tap on the photo (the owner, Dec. 10, 2026), brings the story's text back. The
+/// photo's caption stays where it holds in the story, at the bottom of the screen, whatever the photo does
+/// behind it (the owner, Dec. 6, 2026, feedback #40). The photo itself is drawn by StoryBackground, with
+/// `galleryZoom` and `galleryPan`.
 private struct GalleryLayer: View {
     @Environment(EditionMotion.self) private var motion
     let screen: ScreenSize
@@ -266,6 +267,10 @@ private struct GalleryLayer: View {
     @State private var basePan: CGSize = .zero
     /// How far the finger had moved while a pinch was on: a pinch zooms, it doesn't move the photo.
     @State private var skipped: CGSize = .zero
+    /// When this touch began, and whether a pinch came during it: a quick touch that hardly moved, with no
+    /// pinch, is a tap, and closes gallery mode (`Motion.closesGallery`).
+    @State private var touchedAt: Date?
+    @State private var pinched = false
 
     var body: some View {
         if let k = motion.gallery {
@@ -305,6 +310,8 @@ private struct GalleryLayer: View {
             .transition(.opacity)
             .onAppear {
                 basePan = motion.galleryPan
+                touchedAt = nil
+                pinched = false
             }
             .onChange(of: motion.pinching) {
                 basePan = motion.galleryPan
@@ -315,7 +322,9 @@ private struct GalleryLayer: View {
     private var move: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
+                if touchedAt == nil { touchedAt = value.time }
                 if motion.pinching {
+                    pinched = true
                     skipped = value.translation
                     return
                 }
@@ -323,10 +332,20 @@ private struct GalleryLayer: View {
                 let y: Double = Double(basePan.height + value.translation.height - skipped.height)
                 motion.galleryPan = CGSize(width: x, height: y)
             }
-            .onEnded { _ in
+            .onEnded { value in
+                let seconds: Double = value.time.timeIntervalSince(touchedAt ?? value.time)
+                let tap: Bool = Motion.closesGallery(dx: Double(value.translation.width),
+                                                     dy: Double(value.translation.height),
+                                                     seconds: seconds, pinched: pinched || motion.pinching)
+                touchedAt = nil
+                pinched = false
+                skipped = .zero
+                if tap {
+                    motion.closeGallery()
+                    return
+                }
                 motion.settleGallery()
                 basePan = motion.galleryPan
-                skipped = .zero
             }
     }
 }

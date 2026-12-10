@@ -226,6 +226,15 @@ public enum Motion {
     /// A pinch opens gallery mode wherever a photo shows between the cards over at least this many points
     /// of the screen's height (the owner, Dec. 6, 2026, feedback #38), not only while its caption holds.
     public static let galleryRoom: Double = 180
+    /// In gallery mode a tap on the photo closes it, as the X does (the owner, Dec. 10, 2026): a touch that moved
+    /// less than `galleryTapSlop` points and lifted within `galleryTapSeconds`, with no pinch while it was down.
+    /// Anything more moves the photo.
+    public static let galleryTapSlop: Double = 10
+    public static let galleryTapSeconds: Double = 0.35
+
+    public static func closesGallery(dx: Double, dy: Double, seconds: Double, pinched: Bool) -> Bool {
+        !pinched && (dx * dx + dy * dy).squareRoot() < galleryTapSlop && seconds <= galleryTapSeconds
+    }
 
     /// The scroll position at which a photo's caption lands in its spot: rising `captionFollow` behind the
     /// card above, its bottom reaches `captionStopAbove` over the bottom of the screen, and holds there as the

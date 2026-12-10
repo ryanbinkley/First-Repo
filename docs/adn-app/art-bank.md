@@ -119,8 +119,8 @@ edition, we can use shots that evoke mid-day, or morning. And afternoon evening 
 - **What makes one:** Alaska landscape or sky with no people, no news event and nothing that dates it; it reads
   as morning or as evening at a glance; it still says something with the card over its lower half.
 - **The first set** (Dec. 10, 2026): the 10 end-of-the-road and end-of-the-day photos tried for the card, and 21
-  more from ADN's archive (sunrises, fog, mountains; sunsets, alpenglow, northern lights). The list is kept
-  with the others, outside this repo.
+  more from ADN's archive (sunrises, fog, mountains; sunsets, alpenglow, northern lights): 18 morning, 13
+  evening, loaded and approved that day. The list is kept with the others, outside this repo.
 - **On the phone:** fetched when the app starts and at most every six hours after, and kept for offline. Saved
   and Clippings keep a plain black end.
 

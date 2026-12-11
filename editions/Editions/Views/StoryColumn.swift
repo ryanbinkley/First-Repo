@@ -120,6 +120,7 @@ struct StoryCard: View, Equatable {
 }
 
 private struct StoryHeading: View {
+    @Environment(\.dynamicTypeSize) private var dynamicType
     let story: Story
 
     var body: some View {
@@ -134,9 +135,14 @@ private struct StoryHeading: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 12)
             }
-            // The byline, date and reading time, and under them Save for later and Clip: beside them, "Save for
-            // later" (the owner, Dec. 10, 2026) left the byline too narrow for a name on one line.
-            VStack(alignment: .leading, spacing: 10) {
+            // The byline, date and reading time, with Save for later and Clip across from them on the right, one
+            // over the other (the owner, Dec. 11, 2026: "move save for later and clip back to the right side, in
+            // the empty space across from author name/publish time"; side by side there, they left the byline too
+            // narrow for a name on one line). With the largest text sizes, they go under it.
+            let layout: AnyLayout = dynamicType.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+            layout {
                 VStack(alignment: .leading, spacing: 0) {
                     if !byline.isEmpty {
                         Text(byline)
@@ -147,13 +153,15 @@ private struct StoryHeading: View {
                     if let published = story.publishedLine() {
                         Text(published)
                             .textStyle(.byline, color: Theme.gray)
+                            .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("story-heading-published")
                     }
                     Text(meta)
                         .textStyle(.byline, color: Theme.gray)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                StoryPills(story: story)
+                StoryPills(story: story, stacked: !dynamicType.isAccessibilitySize)
             }
             .padding(.vertical, 10)
             .overlay(alignment: .top) { Rectangle().fill(Theme.rule).frame(height: 1) }
@@ -174,20 +182,32 @@ private struct StoryHeading: View {
 
 /// Save for later and Clip on the story's heading: round pills, as in the mockup, each with its words beside its
 /// icon (the owner, Dec. 6, 2026, feedback #45: the paperclip alone didn't say what it does; Dec. 10: "Save for
-/// later", not "Save").
+/// later", not "Save"). `stacked`: one over the other, the same width, across from the byline.
 private struct StoryPills: View {
     @Environment(EditionStore.self) private var store
     let story: Story
+    var stacked = false
 
     var body: some View {
+        let layout: AnyLayout = stacked
+            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 6))
+        layout {
+            pills
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder private var pills: some View {
         let saved = store.isSaved(story), clipped = store.isClipped(story)
-        HStack(spacing: 6) {
+        Group {
             Button { store.toggleSave(story) } label: {
                 HStack(spacing: 5) {
                     Image(systemName: saved ? "bookmark.fill" : "bookmark")
                     Text(saved ? "Saved for later" : "Save for later")
                 }
                 .padding(.horizontal, 14)
+                .frame(maxWidth: stacked ? .infinity : nil)
                 .frame(height: 40)
             }
             .buttonStyle(PillStyle(fill: saved ? Theme.savedFill : .white,
@@ -201,6 +221,7 @@ private struct StoryPills: View {
                     Text(clipped ? "Clipped" : "Clip")
                 }
                 .padding(.horizontal, 14)
+                .frame(maxWidth: stacked ? .infinity : nil)
                 .frame(height: 40)
             }
             .buttonStyle(PillStyle(fill: clipped ? Theme.clipFill : .white,
@@ -208,7 +229,6 @@ private struct StoryPills: View {
                                    ink: clipped ? Theme.clipInk : Theme.buttonInk))
             .accessibilityLabel(clipped ? "Clipped. Take it out of your Clippings Edition" : "Clip to your Clippings Edition")
         }
-        .fixedSize()
     }
 }
 

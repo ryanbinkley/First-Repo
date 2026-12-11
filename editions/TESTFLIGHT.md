@@ -3,6 +3,10 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **Waiting for the next build** (in the code, not yet on TestFlight; fold into the next build's line):
+  Save for later and Clip are back on the right of the story's heading, one over the other, across from the
+  byline, date and reading time.
+
 - **0.1, Dec. 10, 2026 (down The Rabbit Hole and back, linked stories in the app)**: The Rabbit Hole looks
   through the section feeds of the homepage's subsections too (about four weeks of stories): stories on the
   same subject from recent weeks, and the reporter's links open in the app when the phone has them.

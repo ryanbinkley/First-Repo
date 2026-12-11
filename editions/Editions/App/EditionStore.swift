@@ -534,7 +534,8 @@ final class EditionStore {
         let time: String = EditionSchedule.clock(calendar.component(.hour, from: next.start) * 60
             + calendar.component(.minute, from: next.start))
         let day: String = calendar.isDate(next.start, inSameDayAs: now) ? "" : " tomorrow"
-        return "Your \(next.edition.title) comes\(day) at \(time)."
+        // "4:00 p.m." ends the sentence: no second period (feedback #99).
+        return "Your \(next.edition.title) comes\(day) at \(time)" + (time.hasSuffix(".") ? "" : ".")
     }
 
     /// The edition due now, from adn.com's latest stories (or the stories the phone has, without a connection).

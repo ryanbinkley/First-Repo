@@ -339,6 +339,8 @@ public enum ADNFeed {
         "politics/": "Politics", "sports/uaa-athletics": "Sports · UAA", "outdoors-adventure/iditarod": "Iditarod",
         "arts/": "Things to do", "alaska-news/military": "Military", "alaska-news/aviation": "Aviation",
         "nation-world/": "Nation & world", "opinions/": "Opinion", "alaska-life/advice": "Life",
+        // A letter to the editor says Letter, not Opinion (the owner, Dec. 11, 2026, feedback #96).
+        "opinions/letters": "Letter",
         "business-economy/": "Business", "sports/national-sports": "Sports",
     ]
 
@@ -413,10 +415,12 @@ public enum ADNFeed {
         return (names, outlet)
     }
 
-    /// The author card, and the paragraphs without the contributor's tagline when it moved into the card.
+    /// The author card, and the paragraphs without the contributors' tagline when it moved into the card.
     /// Names come from the byline; a wire story's card names the news organization; a contributor's italic
-    /// tagline at the end of the piece ("Jane Doe is a teacher in Bethel.") becomes their bio. No card when
-    /// the byline is only an organization.
+    /// tagline at the end of the piece ("Jane Doe is a teacher in Bethel.") becomes their bio, and one naming
+    /// several contributors is shared out among them (`taglines`): the tagline is only in the card, not at the
+    /// end of the text as well (the owner, Dec. 10, 2026, feedback #84). No card when the byline is only an
+    /// organization.
     static func authorCard(_ creator: String, paras: [[Run]]) -> (AuthorCard?, [[Run]], String) {
         var paras = paras
         let (names, outlet) = splitByline(HTML.unescape(creator))
@@ -426,17 +430,84 @@ public enum ADNFeed {
                 let r = paras[k]
                 let t = plain(r).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard r.allSatisfy({ $0.italic || $0.text.trimmingCharacters(in: .whitespaces).isEmpty }) else { continue }
-                if let who = people.firstIndex(where: { t.hasPrefix($0.name) }), people[who].bio.isEmpty {
-                    people[who].bio = t.replacingOccurrences(of: "\\s+([.,])", with: "$1", options: .regularExpression)
-                    paras.remove(at: k)
-                    break
-                }
+                let bios: [Int: String] = taglines(t, names: people.map(\.name))
+                guard !bios.isEmpty, bios.keys.allSatisfy({ people[$0].bio.isEmpty }) else { continue }
+                for (who, bio) in bios { people[who].bio = bio }
+                paras.remove(at: k)
+                break
             }
         }
         let byline = cleanByline(creator)
         if people.isEmpty { return (nil, paras, byline) }
         return (AuthorCard(label: people.count > 1 ? "About the authors" : "About the author", people: people),
                 paras, byline)
+    }
+
+    /// Each contributor's part of a tagline, by their place in `names`: the tagline starts with one of them
+    /// (a title such as "Capt." before the name is fine), and each named after the first has their own part
+    /// from the "; " or the sentence before their name ("Jane Doe is a teacher; and John Roe is a nurse.").
+    /// Contributors named in one clause ("Jane Doe and John Roe are teachers.") share it: it's the first one's.
+    /// Empty when the paragraph doesn't start with a contributor.
+    static func taglines(_ text: String, names: [String]) -> [Int: String] {
+        let t = text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        var found: [(who: Int, at: String.Index, end: String.Index)] = names.enumerated().compactMap { i, name in
+            guard !name.isEmpty, let r = t.range(of: name) else { return nil }
+            return (i, r.lowerBound, r.upperBound)
+        }
+        found.sort { $0.at < $1.at }
+        guard let first = found.first else { return [:] }
+        // Before the first name, nothing but titles ("Capt.", "Lt. Col.").
+        let before = t[t.startIndex..<first.at].split(separator: " ")
+        guard before.count <= 3, before.allSatisfy({ $0.hasSuffix(".") && $0.count <= 6 }) else { return [:] }
+        // Where each part starts: the paragraph's start, then after a "; " or a sentence's end between one name
+        // and the next.
+        var starts: [(who: Int, at: String.Index)] = [(first.who, t.startIndex)]
+        for j in 1..<found.count {
+            if let cut = lastBreak(in: t, from: found[j - 1].end, to: found[j].at) {
+                starts.append((found[j].who, cut))
+            }
+        }
+        var bios: [Int: String] = [:]
+        for (j, s) in starts.enumerated() {
+            let end: String.Index = j + 1 < starts.count ? starts[j + 1].at : t.endIndex
+            var part = String(t[s.at..<end]).trimmingCharacters(in: .whitespaces)
+            if part.lowercased().hasPrefix("and ") { part = String(part.dropFirst(4)) }
+            part = part.replacingOccurrences(of: "\\s+([.,;])", with: "$1", options: .regularExpression)
+            while let last = part.last, last == ";" || last == "," { part.removeLast() }
+            part = part.trimmingCharacters(in: .whitespaces)
+            if let last = part.last, !".!?\"”".contains(last) { part += "." }
+            if !part.isEmpty { bios[s.who] = part }
+        }
+        return bios
+    }
+
+    /// Titles and initials that end in a period without ending a sentence.
+    private static let notSentenceEnds: Set<String> = [
+        "dr", "capt", "rep", "sen", "gov", "lt", "col", "sgt", "mr", "mrs", "ms", "rev", "prof", "st", "jr", "sr",
+        "gen", "maj", "cmdr", "adm", "u.s", "no", "inc", "co", "ret", "dept", "ph.d",
+    ]
+
+    /// Just after the last "; " or end of a sentence (". ", "! ", "? ") in `t` between `from` and `to`.
+    private static func lastBreak(in t: String, from: String.Index, to: String.Index) -> String.Index? {
+        guard from < to else { return nil }
+        var i = to
+        while i > from {
+            let prev = t.index(before: i)
+            let c = t[prev]
+            if c == " ", prev > from {
+                let mark = t[t.index(before: prev)]
+                if mark == ";" || mark == "!" || mark == "?" { return i }
+                if mark == "." {
+                    // The word before the period: a title or an initial doesn't end a sentence.
+                    let head = t[from..<t.index(before: prev)]
+                    let word = head.split(separator: " ").last.map(String.init)?.lowercased() ?? ""
+                    let bare = word.trimmingCharacters(in: CharacterSet(charactersIn: "(\"“"))
+                    if bare.count > 1 && !notSentenceEnds.contains(bare) { return i }
+                }
+            }
+            i = prev
+        }
+        return nil
     }
 
     // MARK: - The Rabbit Hole

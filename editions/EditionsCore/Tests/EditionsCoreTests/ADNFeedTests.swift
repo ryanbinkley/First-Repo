@@ -203,6 +203,32 @@ final class ADNFeedTests: XCTestCase {
         XCTAssertEqual(opinion.author?.people.first?.bio, "Robin Made-Up is a made-up teacher in a made-up town.")
         XCTAssertEqual(opinion.author?.label, "About the author")
 
+        // Feedback #84: a tagline naming several contributors, the first after a title, is shared out among them
+        // in the card, and isn't left at the end of the text; the paper's note after it stays.
+        let shared = "<p><i>Capt.</i><i><b> Robin Made-Up</b></i><i>, of Made-Up Bay, is a made-up captain; </i>"
+            + "<i><b>Lee Sample</b></i><i>, of Nowhere, is a made-up nurse;</i><i><b> </b></i><i>and </i>"
+            + "<i><b>Pat Example</b></i><i>, of Somewhere, is a made-up pilot.</i></p>"
+        let note = "<p><i>The made-up paper welcomes made-up viewpoints.</i></p>"
+        let several = try ADNFeed.stories(Self.rss([Self.item("opinions/2026/12/04/made-up/", title: "Made up",
+                                                              creator: "Robin Made-Up, Lee Sample and Pat Example",
+                                                              paras: Self.plainParas + [shared, note])]))[0]
+        XCTAssertEqual(several.paras.count, 9)
+        XCTAssertEqual(several.paras.last.map(ADNFeed.plain), "The made-up paper welcomes made-up viewpoints.")
+        XCTAssertEqual(several.author?.people.map(\.bio), [
+            "Capt. Robin Made-Up, of Made-Up Bay, is a made-up captain.",
+            "Lee Sample, of Nowhere, is a made-up nurse.",
+            "Pat Example, of Somewhere, is a made-up pilot.",
+        ])
+        // Sentences, a title in the middle, and two named in one clause, who share it.
+        XCTAssertEqual(ADNFeed.taglines("Robin Made-Up is a made-up captain. Dr. Lee Sample is a made-up nurse.",
+                                        names: ["Lee Sample", "Robin Made-Up"]),
+                       [1: "Robin Made-Up is a made-up captain.", 0: "Dr. Lee Sample is a made-up nurse."])
+        XCTAssertEqual(ADNFeed.taglines("Robin Made-Up and Lee Sample are made-up teachers.",
+                                        names: ["Robin Made-Up", "Lee Sample"]),
+                       [0: "Robin Made-Up and Lee Sample are made-up teachers."])
+        // Not a tagline: it doesn't start with a contributor.
+        XCTAssertEqual(ADNFeed.taglines("A made-up note thanks Robin Made-Up for the photos.", names: ["Robin Made-Up"]), [:])
+
         let org = try ADNFeed.stories(Self.rss([Self.item("alaska-news/2026/12/04/made-up/", title: "Made up",
                                                           creator: "Anchorage Daily News", paras: Self.plainParas)]))[0]
         XCTAssertNil(org.author)
@@ -231,6 +257,10 @@ final class ADNFeedTests: XCTestCase {
         XCTAssertEqual(ADNFeed.label("alaska-news", "anchorage"), "Anchorage")
         XCTAssertEqual(ADNFeed.label("alaska-news", "education"), "Alaska")
         XCTAssertEqual(ADNFeed.label("alaska-life", ""), "Alaska Life")
+        // Feedback #96: a letter to the editor is a Letter; an op-ed, Opinion.
+        XCTAssertEqual(ADNFeed.label("opinions", "letters"), "Letter")
+        XCTAssertEqual(ADNFeed.label("opinions", ""), "Opinion")
+        XCTAssertEqual(ADNFeed.label("opinions", "editorials"), "Opinion")
         XCTAssertEqual(ADNFeed.sections("https://www.adn.com/politics/2026/12/04/x/").1, "")
         XCTAssertEqual(ADNFeed.sections("https://www.adn.com/sports/uaa-athletics/2026/12/04/x/").1, "uaa-athletics")
         XCTAssertEqual(ADNFeed.dateOf("https://www.adn.com/politics/2026/12/04/x/", year: 2026), "Dec. 4")

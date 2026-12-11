@@ -445,9 +445,13 @@ private struct AuthorCardView: View {
                             .padding(.top, 4)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, k == 0 ? 12 : 16)
                 .overlay(alignment: .top) {
-                    if k > 0 { Rectangle().fill(Theme.rule).frame(height: 1).offset(y: -8) }
+                    // The rule between two people, the card's width, in the middle of the space between them
+                    // (feedback #84 and #88: it was over the last line of the one before, like a line through
+                    // their name).
+                    if k > 0 { Rectangle().fill(Theme.rule).frame(height: 1).offset(y: 8) }
                 }
             }
         }

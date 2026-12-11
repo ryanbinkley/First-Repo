@@ -284,6 +284,15 @@ struct EndCardContent {
     /// None on the main edition's "You're caught up" card: only More (the owner, Dec. 8, 2026).
     var secondary: String?
     var doSecondary: () -> Void = {}
+    /// The Saved Edition's and the Clippings Edition's buttons carry their symbols, as in the masthead (the owner,
+    /// Dec. 10, 2026, feedback #93).
+    var secondaryIcon: String {
+        switch secondary {
+        case "Saved Edition", "Your Saved Edition": return "bookmark"
+        case "Clippings Edition": return "paperclip"
+        default: return ""
+        }
+    }
     /// The day's surprise under the title (`EndSurpriseView`), and a line above the buttons: when the next
     /// edition comes, and the weather (docs/adn-app/end-card.md).
     var surprise = false
@@ -416,13 +425,18 @@ struct EndCardFace: View {
                 EndSurpriseView(plan: plan)
                     .padding(.top, 14)
             }
-            Spacer(minLength: 0)
-            if !end.footer.isEmpty {
+            if end.footer.isEmpty {
+                Spacer(minLength: 0)
+            } else {
+                // In the middle of the space between the surprise and More (the owner, Dec. 11, 2026, feedback
+                // #99).
+                Spacer(minLength: 12)
                 Text(end.footer)
                     .textStyle(.byline, color: Theme.gray)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("end-footer")
+                Spacer(minLength: 12)
             }
             let primary = VStack(spacing: 2) {
                 Text(end.primary)
@@ -436,8 +450,15 @@ struct EndCardFace: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(Theme.readFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            let secondary = Text(end.secondary ?? "")
-                .frame(maxWidth: .infinity, minHeight: 40)
+            let secondary = HStack(spacing: 6) {
+                if !end.secondaryIcon.isEmpty {
+                    Image(systemName: end.secondaryIcon)
+                        .font(.system(size: 13, weight: .semibold))
+                        .accessibilityHidden(true)
+                }
+                Text(end.secondary ?? "")
+            }
+            .frame(maxWidth: .infinity, minHeight: 40)
             let secondaryLook = CardButtonLook(fill: .white, border: Theme.buttonBorder, ink: Theme.buttonInk)
             if live {
                 Button(action: end.doPrimary) {
@@ -446,7 +467,7 @@ struct EndCardFace: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(end.primary)
                 .accessibilityHint(end.primarySub)
-                .padding(.top, 12)
+                .padding(.top, end.footer.isEmpty ? 12 : 0)
                 if end.secondary != nil {
                     Button(action: end.doSecondary) {
                         secondary
@@ -456,7 +477,7 @@ struct EndCardFace: View {
                 }
             } else {
                 primary
-                    .padding(.top, 12)
+                    .padding(.top, end.footer.isEmpty ? 12 : 0)
                 if end.secondary != nil {
                     secondary
                         .modifier(secondaryLook)

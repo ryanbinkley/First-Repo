@@ -3,6 +3,11 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **Waiting for the next build**: an edition has no stories more than three days old while there's
+  anything newer to fill it (the homepage keeps features from weeks before at the bottom of its list), and
+  More of Today never has them. adn.com's latest stories follow the homepage's, so there are more new
+  stories to draw from.
+
 - **0.1, Dec. 11, 2026 (Save for later and Clip across from the byline)**: Save for later and Clip are back
   on the right of the story's heading, one over the other, across from the byline, date and reading time.
 

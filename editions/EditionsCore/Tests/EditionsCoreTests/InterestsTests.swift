@@ -100,16 +100,34 @@ final class InterestsTests: XCTestCase {
         reader.toggleSave("s10")
         var i = Interests()
         for k in 1...3 { i.rate(story("r\(k)", "sports"), .up, at: now, source: "onboarding") }
-        let next = reader.nextEdition(all: fresh, fresh: fresh, interests: i)
+        let next = reader.nextEdition(all: fresh, fresh: fresh, interests: i, now: now)
         XCTAssertEqual(next.list.prefix(4).map(\.id), ["s1", "s2", "s3", "s10"])
         XCTAssertEqual(next.why[0].rule, .top)
         XCTAssertEqual(next.why[3].rule, .saved)
         XCTAssertEqual(next.list[4].id, "s12", "the sports story leads the rest")
         XCTAssertEqual(next.list.count, Reader.editionSize)
         // Without ratings, the feed's order, as before.
-        let plain = reader.nextEdition(all: fresh, fresh: fresh)
+        let plain = reader.nextEdition(all: fresh, fresh: fresh, now: now)
         XCTAssertEqual(plain.list[4].id, "s4")
         XCTAssertEqual(plain.why[4].rule, .feed)
+    }
+
+    /// Dec. 11, 2026: the homepage's features from weeks before, low on its list, were ranked up past the day's
+    /// news by the reader's interests ("there are old stories included in my edition"). They aren't now, while
+    /// there's anything newer.
+    func testInterestsDontRankUpAStoryMoreThanThreeDaysOld() {
+        var i = Interests()
+        for k in 1...3 { i.rate(story("r\(k)", "alaska-news/education"), .up, at: now, source: "onboarding") }
+        let fresh: [Story] = (1...6).map { story("n\($0)", "nation-world", byline: "Associated Press") }
+            + [story("old", "alaska-news/education", daysOld: 15), story("new", "alaska-news/education")]
+        let next = Reader().nextEdition(all: fresh, fresh: fresh, size: 7, interests: i, now: now)
+        XCTAssertEqual(next.list.count, 7)
+        XCTAssertFalse(next.list.map(\.id).contains("old"))
+        XCTAssertEqual(next.list[3].id, "new", "the new education story is ranked up")
+        // With one more place than new stories, it fills the last one.
+        let more = Reader().nextEdition(all: fresh, fresh: fresh, size: 8, interests: i, now: now)
+        XCTAssertEqual(more.list.last?.id, "old")
+        XCTAssertEqual(more.why.last?.rule, .older)
     }
 
     // MARK: - The first launch's sample

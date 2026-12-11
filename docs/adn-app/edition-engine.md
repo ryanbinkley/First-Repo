@@ -31,6 +31,10 @@ where to keep it, and how to turn it into each reader's editions.
      - what their behavior shows;
      - the editors' judgment, as homepage position.
 - **Read stories never come back** in an edition. *(Built.)*
+- **New means the last three days.** A story published more than three days before goes in an edition only
+  when nothing newer is left to fill it, at the end; never in More of Today, never as a top story. adn.com's
+  latest stories follow the homepage's, so there's more to draw from (the owner, Dec. 11, 2026: "there are
+  old stories included in my edition. Why is that?"). *(Built.)*
 - **Lasting content is spread across the day's editions.** Letters, advice columns and the like don't go
   stale by afternoon, so a reader of two editions gets them in both, not all at once: ten letters in the
   morning go five in the Early Edition and five in the Late; three advice columns go over the two editions.

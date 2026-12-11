@@ -136,6 +136,8 @@ final class EditionStore {
     /// The section feeds' stories that aren't on the homepage, for The Rabbit Hole to open (`loadSections`); they
     /// stay with a new homepage feed until its own come.
     @ObservationIgnored private var extras: [Story] = []
+    /// adn.com's latest stories fetched with the homepage's, which follow them in More of Today (`loadLive`).
+    @ObservationIgnored private var latestStories: [Story] = []
     /// The stories The Rabbit Hole looks through (the homepage's and the section feeds'), read once
     /// (`loadSections`), for the Rabbit Hole of the stories the story service brings.
     @ObservationIgnored private var shelf: ADNFeed.Shelf = .empty
@@ -281,15 +283,25 @@ final class EditionStore {
     // MARK: - adn.com
 
     /// Fetches adn.com's homepage feed, in the editors' order (when it doesn't answer, adn.com's latest stories,
-    /// Anchorage first), for the reader's edition and More of Today. Without a connection, the stories already
-    /// on screen stay (the last feed fetched, or the demo stories).
+    /// Anchorage first), for the reader's edition and More of Today; and adn.com's latest stories at the same
+    /// time, to follow the homepage's (`Feed.adding`): a reader who has read most of the homepage's still gets
+    /// an edition of new stories (Dec. 11, 2026). Without a connection, the stories already on screen stay (the
+    /// last feed fetched, or the demo stories).
     @MainActor
     func loadLive() async {
         guard live, !loading else { return }
         loading = true
         defer { loading = false }
+        let latest = Task { @MainActor in await self.fetchLatest() }
         for (url, order) in [(ADNFeed.homepage, ADNFeed.Order.editors), (ADNFeed.latest, ADNFeed.Order.anchorageFirst)] {
-            guard let fresh = await fetch(url, order: order) else { continue }
+            guard var fresh = await fetch(url, order: order) else { continue }
+            if order == .editors {
+                latestStories = await latest.value
+                fresh = fresh.adding(latestStories)
+            } else {
+                latest.cancel()
+                latestStories = []
+            }
             offline = false
             // The edition's first photos are analyzed before it shows, so they appear framed (PhotoLab); a
             // slow connection doesn't hold it up for more than a couple of seconds.
@@ -332,7 +344,7 @@ final class EditionStore {
             return (made.stories, made.extra, shelf)
         }.value
         shelf = built.shelf
-        var fresh: Feed = ADNFeed.feed(from: LeadArts.shared.kept(built.stories), order: order)
+        var fresh: Feed = ADNFeed.feed(from: LeadArts.shared.kept(built.stories), order: order).adding(latestStories)
         // Only for the feed on screen: one fetched meanwhile has its own sections to come.
         guard fresh.morning.map(\.id) == feed.morning.map(\.id),
               fresh.moreOfToday.map(\.id) == feed.moreOfToday.map(\.id) else { return }
@@ -379,6 +391,18 @@ final class EditionStore {
     /// A link tapped in the app (`Links`), and whether its story opened in the app or the page in the browser.
     func linkOpened(_ url: URL, inApp: Bool) {
         record("link_opened", story: readingNow, ["address": .text(url.absoluteString), "in_app": .flag(inApp)])
+    }
+
+    /// adn.com's latest stories, with lead art for those the feed gives no photo (as the homepage's); none if
+    /// they don't come within a few seconds.
+    @MainActor
+    private func fetchLatest() async -> [Story] {
+        guard let data = await Self.download(ADNFeed.latest, timeout: 8) else { return [] }
+        let year: Int = ADNFeed.currentYear()
+        guard let parsed = try? await Task.detached(priority: .userInitiated, operation: {
+            try ADNFeed.stories(data, year: year)
+        }).value else { return [] }
+        return await LeadArts.shared.filled(parsed)
     }
 
     /// One feed's editions, saved on the phone for the next launch; nil if it can't be fetched or read.
@@ -620,11 +644,13 @@ final class EditionStore {
     func showMoreOfToday() {
         // A More tap: the main measure of engagement, with finishing the edition (edition-engine.md).
         record("more_tapped", ["edition_size": .number(Double(stories.count))])
-        show(.moreOfToday, fresh: feed.moreOfToday, top: 0)
+        show(.moreOfToday, fresh: feed.moreOfToday, top: 0, older: false)
     }
 
-    /// The stories More of today would bring.
-    var moreOfTodayCount: Int { reader.nextEdition(all: library, fresh: feed.moreOfToday, top: 0).list.count }
+    /// The stories More of today would bring: none more than `Reader.newFor` old.
+    var moreOfTodayCount: Int {
+        reader.nextEdition(all: library, fresh: feed.moreOfToday, top: 0, older: false).list.count
+    }
 
     func showSaved() {
         let list: [Story] = reader.savedEdition(from: library)
@@ -859,8 +885,9 @@ final class EditionStore {
         persist()
     }
 
-    private func show(_ kind: EditionKind, fresh: [Story], top: Int) {
-        let next = reader.nextEdition(all: library, fresh: fresh, top: top, interests: onboarding?.interests)
+    private func show(_ kind: EditionKind, fresh: [Story], top: Int, older: Bool = true) {
+        let next = reader.nextEdition(all: library, fresh: fresh, top: top, interests: onboarding?.interests,
+                                      older: older)
         reader.begin(saved: next.saved, fresh: next.fresh)
         present(kind, next.list, why: next.why)
         persist()

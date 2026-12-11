@@ -154,6 +154,65 @@ final class ReaderTests: XCTestCase {
         XCTAssertEqual(ids(r.nextEdition(all: stories, fresh: fresh).fresh), ids(first.fresh))
     }
 
+    /// The owner, Dec. 11, 2026: "there are old stories included in my edition. Why is that? Are you out of
+    /// current stories to show me?" The homepage keeps features from weeks before low on its list. A story
+    /// more than three days old goes in an edition only when nothing newer is left, at the end, and never in
+    /// More of Today.
+    func testStoriesMoreThanThreeDaysOldOnlyFillWhatsLeft() {
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+        func story(_ id: String, daysAgo: Double) -> Story {
+            Story(id: id, title: id, published: now.addingTimeInterval(-daysAgo * 86400))
+        }
+        let feed: [Story] = [story("a", daysAgo: 0.2), story("b", daysAgo: 12), story("c", daysAgo: 1),
+                             story("d", daysAgo: 2.9), story("e", daysAgo: 15), story("f", daysAgo: 3.5),
+                             story("g", daysAgo: 0.5)]
+        let r = Reader()
+        let next = r.nextEdition(all: feed, fresh: feed, size: 6, now: now)
+        XCTAssertEqual(ids(next.list), ["a", "c", "d", "g", "b", "e"], "the new ones, then older ones to fill")
+        XCTAssertEqual(next.why, [Why(.top, rank: 1), Why(.top, rank: 3), Why(.top, rank: 4), Why(.feed, rank: 7),
+                                  Why(.older, rank: 2), Why(.older, rank: 5)])
+        XCTAssertEqual(next.why[4].line,
+                       "more than three days old, filling the edition: nothing newer left to show (number 2 in the feed)")
+        XCTAssertEqual(next.why[4].details, ["rule": .text("older"), "rank": .number(2)])
+        // Enough new ones: no older story.
+        XCTAssertEqual(ids(r.nextEdition(all: feed, fresh: feed, size: 4, now: now).list), ["a", "c", "d", "g"])
+        // More of Today: never an older one.
+        XCTAssertEqual(ids(r.nextEdition(all: feed, fresh: feed, top: 0, older: false, now: now).list),
+                       ["a", "c", "d", "g"])
+        // A saved story has its turn whatever its age.
+        var s = Reader()
+        s.toggleSave("e")
+        XCTAssertEqual(ids(s.nextEdition(all: feed, fresh: feed, size: 5, now: now).list), ["a", "c", "d", "e", "g"])
+    }
+
+    /// With no date from the feed, the day in the story's address; with neither, it counts as new.
+    func testAStorysAgeFromItsAddress() {
+        let now = Date(timeIntervalSince1970: 1_797_000_000)   // Dec. 11, 2026, 14:40 UTC
+        let old = Story(id: "o", title: "o", link: "https://www.adn.com/alaska-news/2026/11/30/a-story/")
+        let new = Story(id: "n", title: "n", link: "https://www.adn.com/alaska-news/2026/12/09/a-story/")
+        XCTAssertTrue(Reader.isOld(old, now: now))
+        XCTAssertFalse(Reader.isOld(new, now: now))
+        XCTAssertFalse(Reader.isOld(Story(id: "x", title: "x"), now: now))
+        // The feed's date first.
+        var dated = old
+        dated.published = now.addingTimeInterval(-3600)
+        XCTAssertFalse(Reader.isOld(dated, now: now))
+    }
+
+    /// adn.com's latest stories come after the homepage's, each once, so an edition has new ones to fill it.
+    func testTheLatestStoriesFollowTheHomepages() {
+        let photo = [Photo(src: "https://example.com/p.jpg")]
+        func story(_ id: String, photo has: Bool = true, text: Bool = true) -> Story {
+            Story(id: id, title: id, imgs: has ? photo : [], paras: text ? [[Run("Text.")]] : [])
+        }
+        let home = Feed(morning: [story("h1"), story("h2")], moreOfToday: [story("h3")], rabbitHole: [story("h4", photo: false)])
+        let feed = home.adding([story("h2"), story("l1"), story("l2", photo: false), story("h4"),
+                                story("l3", photo: false, text: false), story("l4")])
+        XCTAssertEqual(ids(feed.morning), ["h1", "h2"])
+        XCTAssertEqual(ids(feed.moreOfToday), ["h3", "l1", "l4"])
+        XCTAssertEqual(ids(feed.rabbitHole), ["h4", "l2"])
+    }
+
     func testRoundTripsThroughJSON() throws {
         var r = Reader()
         r.toggleSave("s1")

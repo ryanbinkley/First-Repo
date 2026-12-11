@@ -16,6 +16,19 @@ public struct Reader: Codable, Hashable, Sendable {
     public static let readAt = 2.0 / 3.0
     /// The homepage's top stories that lead every edition, read ones left out.
     public static let topStories = 3
+    /// A story published longer ago than this isn't new. The homepage keeps features from weeks before low on
+    /// its list, and the reader's interests could rank them up past the day's news (the owner, Dec. 11, 2026:
+    /// "there are old stories included in my edition. Why is that? Are you out of current stories to show
+    /// me?"). One goes in an edition only when nothing newer is left to fill it, never in More of Today.
+    public static let newFor: TimeInterval = 3 * 86400
+
+    /// When the story was published: the feed's date, else the day in its address; nil when neither says.
+    public static func published(_ story: Story) -> Date? { story.published ?? ADNFeed.addressDay(story.link) }
+
+    /// Published more than `newFor` before `now` (a story with no date counts as new).
+    public static func isOld(_ story: Story, now: Date) -> Bool {
+        published(story).map { now.timeIntervalSince($0) > newFor } ?? false
+    }
 
     /// Saved and clipped stories, numbered in the order the reader saved or clipped them.
     public private(set) var saved: [String: Int] = [:]
@@ -103,12 +116,18 @@ public struct Reader: Codable, Hashable, Sendable {
 
     /// The next edition, `size` stories: the first `top` new ones (the homepage's top stories, when `fresh` is
     /// in the homepage's order), then saved stories, then the other new ones. New stories come from `fresh`, in
-    /// the order they're recommended, leaving out any already shown or read. `saved` is every saved story in
-    /// the edition (each has had its turn), `fresh` the rest, `why` why each story in `list` is there.
+    /// the order they're recommended, leaving out any already shown or read, and any published more than
+    /// `newFor` before `now`: those fill what's left at the end, in the feed's order, when `older` (an Early,
+    /// Late or Daily Edition; not More of Today). `saved` is every saved story in the edition (each has had its
+    /// turn), `fresh` the rest, `why` why each story in `list` is there.
     public func nextEdition(all: [Story], fresh: [Story], top: Int = Reader.topStories,
-                            size: Int = Reader.editionSize, interests: Interests? = nil)
+                            size: Int = Reader.editionSize, interests: Interests? = nil,
+                            older: Bool = true, now: Date = Date())
         -> (saved: [Story], fresh: [Story], list: [Story], why: [Why]) {
-        let new: [Story] = fresh.filter { !shown.contains($0.id) && !read.contains($0.id) && !finished.contains($0.id) }
+        let unseen: [Story] = fresh.filter {
+            !shown.contains($0.id) && !read.contains($0.id) && !finished.contains($0.id)
+        }
+        let new: [Story] = unseen.filter { !Self.isOld($0, now: now) }
         let lead: [Story] = Array(new.prefix(min(top, size)))
         var ids = Set(lead.map(\.id))
         let c: [Story] = Array(carry(from: all).filter { !ids.contains($0.id) }.prefix(size - lead.count))
@@ -126,16 +145,21 @@ public struct Reader: Codable, Hashable, Sendable {
         } else {
             rest = Array(pool.prefix(room))
         }
-        let list: [Story] = lead + c + rest
+        // Nothing newer left: the older ones, in the feed's order.
+        let fill: [Story] = older
+            ? Array(unseen.filter { Self.isOld($0, now: now) && !ids.contains($0.id) }.prefix(room - rest.count))
+            : []
+        let list: [Story] = lead + c + rest + fill
         let savedHere: [Story] = list.filter { saved[$0.id] != nil }
         // Each story's place in the feed's order (1 is first).
         var rank: [String: Int] = [:]
         for (i, s) in fresh.enumerated() where rank[s.id] == nil { rank[s.id] = i + 1 }
-        let leadIDs = Set(lead.map(\.id)), carried = Set(c.map(\.id))
+        let leadIDs = Set(lead.map(\.id)), carried = Set(c.map(\.id)), filled = Set(fill.map(\.id))
         let why: [Why] = list.map { s in
             if leadIDs.contains(s.id) { return Why(.top, rank: rank[s.id]) }
             if carried.contains(s.id) { return Why(.saved) }
             if let w = ranked[s.id] { return w }
+            if filled.contains(s.id) { return Why(.older, rank: rank[s.id]) }
             return Why(.feed, rank: rank[s.id])
         }
         return (savedHere, list.filter { saved[$0.id] == nil }, list, why)
@@ -185,10 +209,12 @@ public struct Why: Codable, Hashable, Sendable {
         case interest
         /// The slot kept for something outside the reader's usual.
         case outside
+        /// Published more than `Reader.newFor` ago, filling the edition: nothing newer was left.
+        case older
     }
 
     public let rule: Rule
-    /// The story's place in the feed (1 is first), for `top`, `feed`, `interest` and `outside`.
+    /// The story's place in the feed (1 is first), for `top`, `feed`, `interest`, `outside` and `older`.
     public let rank: Int?
     /// What the reader's ratings said about it: "you rated politics interesting".
     public let because: String?
@@ -219,6 +245,9 @@ public struct Why: Codable, Hashable, Sendable {
             return (because.map { "ranked up: \($0)" } ?? "the feed's order, with the reader's interests") + n
         case .outside:
             return (because ?? "something outside the reader's usual") + (rank.map { " (number \($0) in the feed)" } ?? "")
+        case .older:
+            return "more than three days old, filling the edition: nothing newer left to show"
+                + (rank.map { " (number \($0) in the feed)" } ?? "")
         }
     }
 }

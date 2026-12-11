@@ -430,4 +430,17 @@ public struct Feed: Hashable, Sendable {
     }
 
     public func story(_ id: String) -> Story? { all.first { $0.id == id } }
+
+    /// With adn.com's latest stories after the homepage's, so an edition has new stories to fill it once the
+    /// reader has read most of the homepage's (Dec. 11, 2026): each one not already here goes in More of Today
+    /// after the homepage's when it has a photo, else where The Rabbit Hole can open it. A story with neither
+    /// text nor a photo is left out.
+    public func adding(_ more: [Story]) -> Feed {
+        var seen = Set(all.map(\.id))
+        var feed = self
+        for s in more where !(s.paras.isEmpty && s.imgs.isEmpty) && seen.insert(s.id).inserted {
+            if s.imgs.isEmpty { feed.rabbitHole.append(s) } else { feed.moreOfToday.append(s) }
+        }
+        return feed
+    }
 }

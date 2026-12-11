@@ -69,6 +69,8 @@ struct StoryColumn: View, Equatable {
         .coordinateSpace(.named(StoryColumn.space))
         // The stories it links to that the phone doesn't have, from the story service while the reader reads.
         .task(id: story.id) { await store.fetchLinks(of: story) }
+        // Its videos, when it didn't come in an edition (down The Rabbit Hole).
+        .task(id: story.id) { await store.fetchVideos([story]) }
     }
 
     /// The story's paragraphs split at its photo breaks.
@@ -167,6 +169,8 @@ private struct StoryHeading: View {
             .overlay(alignment: .top) { Rectangle().fill(Theme.rule).frame(height: 1) }
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.rule).frame(height: 1) }
             .padding(.top, 16)
+            // Its videos, each a button that opens the player over the app (feedback #94).
+            StoryVideos(story: story)
         }
     }
 

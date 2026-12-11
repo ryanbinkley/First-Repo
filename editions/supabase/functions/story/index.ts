@@ -8,14 +8,20 @@
 // as its events). Answers an RSS feed with the stories it found; one it can't find, or that isn't a story, is
 // left out. Each story is kept (stories.copies) and used for a month (`keepFor`).
 //
+// POST {"videos": [addresses]}: the videos in those stories, which the feeds leave out, for the phone's player
+// (the owner, Dec. 11, 2026, feedback #94). Answers {"videos": {address: [video, …]}} with the stories that have
+// any (convert.ts's `Video`). The phone asks for its edition's stories when it makes the edition, and for a story
+// it opens. The same copies: one made before videos came is made again (`format`).
+//
 // Settings (the function's secrets): ARC_CONTENT_API, the content API's story address (".../content/v4/"), and
 // ARC_API_TOKEN, its read-only key, both from ADN. SUPABASE_URL and SUPABASE_DB_URL are the project's own.
 
 import postgres from "npm:postgres@3.4.5";
-import { feed, item, keepFor, pathOf, storyAddress } from "./convert.ts";
+import { feed, format, item, keepFor, pathOf, storyAddress, videosOf } from "./convert.ts";
 
-/** At most this many stories in one request: a story's links. */
+/** At most this many stories in one request: a story's links, or an edition's stories (a Daily Edition's 16). */
 const most = 12;
+const mostVideos = 20;
 /** The content API's answer, at most (ms). */
 const timeout = 8000;
 
@@ -73,21 +79,23 @@ Deno.serve(async (req) => {
   const token = Deno.env.get("ARC_API_TOKEN");
   if (!contentAPI?.startsWith("https://") || !token) return answer(503, "The story service isn't set up yet");
 
-  const asked = await req.json().then((b) => (Array.isArray(b?.urls) ? b.urls : [])).catch(() => []);
-  const addresses = [...new Set(asked.filter((u: unknown) => typeof u === "string").map(storyAddress))]
+  const body = await req.json().catch(() => null);
+  const forVideos = Array.isArray(body?.videos);
+  const asked: unknown[] = forVideos ? body.videos : Array.isArray(body?.urls) ? body.urls : [];
+  const addresses = [...new Set(asked.filter((u): u is string => typeof u === "string").map(storyAddress))]
     .filter((a): a is string => a !== null)
-    .slice(0, most);
+    .slice(0, forVideos ? mostVideos : most);
   if (addresses.length === 0) return answer(400, "No adn.com story addresses");
 
   const kept: Copy[] = await sql`
     select address, status, item, fetched_at from stories.copies where address in ${sql(addresses)}`;
   const now = Date.now();
-  const fresh = new Map(
-    kept.filter((c) => now - c.fetched_at.getTime() < keepFor(c.address, c.status, now)).map((c) => [c.address, c]),
-  );
+  const current = (c: Copy) =>
+    now - c.fetched_at.getTime() < keepFor(c.address, c.status, now) && (c.item === null || c.item.includes(format));
+  const fresh = new Map(kept.filter(current).map((c) => [c.address, c]));
   const stale = new Map(kept.map((c) => [c.address, c]));
 
-  // The rest from the content API, all at once (a story's links, at most 12).
+  // The rest from the content API, all at once (at most 12 links, or an edition of 20 for videos).
   const fetched = (await Promise.all(addresses.filter((a) => !fresh.has(a)).map((a) => fetchStory(a, contentAPI, token))))
     .filter((f): f is Found => f !== null);
   if (fetched.length > 0) {
@@ -96,15 +104,26 @@ Deno.serve(async (req) => {
       on conflict (address) do update
         set status = excluded.status, item = excluded.item, fetched_at = now()`;
   }
-  await sql`
-    update stories.copies set asked_at = now(), asks = asks + 1 where address in ${sql(addresses)}`;
+  // `asks` counts the times a story was wanted to read; asking for videos only keeps the copy.
+  if (forVideos) {
+    await sql`update stories.copies set asked_at = now() where address in ${sql(addresses)}`;
+  } else {
+    await sql`update stories.copies set asked_at = now(), asks = asks + 1 where address in ${sql(addresses)}`;
+  }
   // Copies no one has asked for in 30 days go, now and then.
   if (Math.random() < 0.02) await sql`delete from stories.copies where asked_at < now() - interval '30 days'`;
 
   const found = new Map<string, string | null>();
   for (const f of fetched) found.set(f.address, f.item);
-  const items = addresses
-    .map((a) => (found.has(a) ? found.get(a) : (fresh.get(a) ?? stale.get(a))?.item) ?? null)
-    .filter((it): it is string => it !== null);
+  const itemOf = (a: string) => (found.has(a) ? found.get(a) : (fresh.get(a) ?? stale.get(a))?.item) ?? null;
+  if (forVideos) {
+    const videos: Record<string, unknown> = {};
+    for (const a of addresses) {
+      const list = videosOf(itemOf(a) ?? "");
+      if (list.length > 0) videos[a] = list;
+    }
+    return answer(200, JSON.stringify({ videos }), "application/json; charset=utf-8");
+  }
+  const items = addresses.map(itemOf).filter((it): it is string => it !== null);
   return answer(200, feed(items), "application/rss+xml; charset=utf-8");
 });

@@ -48,6 +48,7 @@ batches: when the app opens or goes to the background, and every 50 events.
 | `rabbit_hole_back` | the way back to the edition, on a story down The Rabbit Hole | `place` (`top`: the card above the story; `bottom`: the one under the author's card) |
 | `linked_stories` | the story service answered for the stories a story links to that the phone didn't have | `asked`, `found` |
 | `link_opened` | a link tapped in the app | `address`, `in_app` (the story opened in the app; false: the page opened in the browser inside the app) |
+| `video_played` | the reader opened a story's video in the player | `seconds` (its length), `stream` (`hls`, or `mp4`) |
 | `story_left` | the reader leaves it | `read`, `furthest`, `words`, `seconds`, `seconds_reading`, `pace`, `counts_as_read`, `finished` |
 | `story_read` | it first counts as read (two-thirds of it read) | `words` |
 | `saved`, `unsaved`, `clipped`, `unclipped` | Save or Clip | |
@@ -92,6 +93,15 @@ that links to them (`EditionStore.fetchLinks`), at most 12 at a time, signed in 
 - **Its settings**, the function's secrets (Edge Functions, Secrets, in the dashboard), both from ADN:
   `ARC_CONTENT_API`, the content API's story address, and `ARC_API_TOKEN`, its read-only key. Without them
   the function answers that it isn't set up, and links open in the browser inside the app, as before.
+- **Videos** (feedback #94): adn.com's feeds leave a story's videos out. `{"videos": [addresses]}` answers the
+  videos in those stories (at most 20 at a time) from the same copies: each video's adaptive stream, an MP4 of
+  at most 720 lines, its picture and its length (`videos` in `convert.ts`, kept in a comment at the end of the
+  copy's item, which the app's reader passes over). The phone asks for its edition's stories as it makes the
+  edition, and for a story it opens down The Rabbit Hole (`EditionStore.fetchVideos`); a story with a video
+  gets a "Watch the video" button under its byline, which opens the system's player over the app. Copies made
+  before videos came (without `<!--editions:2-->` at their end) are made again when asked for. Checked on Dec.
+  11, 2026 against a local database and the content API: eight homepage stories in 0.6 seconds, 5 ms from the
+  copies; the two with the day's video (the video post and the story it came with) answered it.
 - **Deploying:** `supabase functions deploy story --no-verify-jwt`, or through the management API.
 
 ## Who can do what

@@ -231,6 +231,13 @@ public enum CDP {
         return request(c, "functions/v1/story", body: body, session: s)
     }
 
+    /// The videos in these stories (at most 20 at a time: an edition's), from the story service: the feeds leave
+    /// them out (`Video`).
+    public static func videos(_ c: Config, _ s: Session, addresses: [String]) -> URLRequest {
+        let body: Data = (try? JSONSerialization.data(withJSONObject: ["videos": addresses])) ?? Data()
+        return request(c, "functions/v1/story", body: body, session: s)
+    }
+
     /// A time as the database reads it: "2026-12-06T20:44:29.123Z".
     static func time(_ d: Date) -> String {
         let f = DateFormatter()

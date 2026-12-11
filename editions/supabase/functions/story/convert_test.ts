@@ -2,7 +2,10 @@
 // or later reads TypeScript as is; earlier, add --experimental-strip-types). Deno runs them too.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addressDay, body, cdata, creator, escape, feed, item, pathOf, keepFor, rfc822, storyAddress } from "./convert.ts";
+import {
+  addressDay, body, cdata, creator, escape, feed, format, item, keepFor, pathOf, rfc822, storyAddress, video, videos,
+  videosOf,
+} from "./convert.ts";
 
 const image = (id: string, caption: string, extra: Record<string, unknown> = {}) => ({
   type: "image",
@@ -121,7 +124,9 @@ test("a whole story as an item, and the feed around it", () => {
   assert.ok(it.includes("<pubDate>Thu, 05 Mar 2026 01:02:03 +0000</pubDate>"));
   assert.ok(it.includes('<media:content type="image/jpeg" url="https://www.adn.com/resizer/v2/PROMOPHOTO000000000000000.JPG?auth=abc123">'));
   assert.ok(it.includes('<media:credit role="author" scheme="urn:ebu">Pat Example / ADN</media:credit>'));
-  assert.ok(it.endsWith("</media:content></item>"));
+  assert.ok(it.endsWith("</media:content><!--editions:2--></item>"), "the format it was made in, last");
+  assert.ok(it.includes(format));
+  assert.deepEqual(videosOf(it), [], "no videos");
   const rss = feed([it]);
   assert.ok(rss.startsWith('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"'));
   assert.ok(rss.includes("<channel>") && rss.endsWith("</channel></rss>"));
@@ -137,4 +142,60 @@ test("not a story, or not one the app can open", () => {
     first_publish_date: undefined, promo_items: {} })!;
   assert.ok(plain.includes("<description><![CDATA[From the description.]]></description>"));
   assert.ok(!plain.includes("<pubDate>") && !plain.includes("<media:content"));
+});
+
+// Made-up videos, shaped like the content API's.
+const clip = (id: string, extra: Record<string, unknown> = {}) => ({
+  type: "video",
+  _id: id,
+  headlines: { basic: "A made-up clip " },
+  description: { basic: "Watch above: a made-up moose -- on a bridge." },
+  duration: 125_400,
+  promo_image: { url: `https://example.com/posters/${id}.jpg` },
+  streams: [
+    { stream_type: "ts", height: 360, bitrate: 600, url: `https://example.com/${id}/mobile.m3u8` },
+    { stream_type: "ts", height: 480, bitrate: 1200, url: `https://example.com/${id}/master.m3u8` },
+    { stream_type: "ts", height: 1080, bitrate: 5400, url: `https://example.com/${id}/hlsv4_master.m3u8` },
+    { stream_type: "mp4", height: 360, bitrate: 600, url: `https://example.com/${id}/file_640x360.mp4` },
+    { stream_type: "mp4", height: 720, bitrate: 2000, url: `https://example.com/${id}/file_1280x720.mp4` },
+    { stream_type: "mp4", height: 1080, bitrate: 5400, url: `https://example.com/${id}/file_1920x1080.mp4` },
+  ],
+  ...extra,
+});
+
+test("a video: the adaptive stream, an MP4 of at most 720 lines, its picture and length", () => {
+  assert.deepEqual(video(clip("v1")), {
+    title: "A made-up clip",
+    hls: "https://example.com/v1/hlsv4_master.m3u8",
+    mp4: "https://example.com/v1/file_1280x720.mp4",
+    poster: "https://example.com/posters/v1.jpg",
+    seconds: 125,
+    caption: "Watch above: a made-up moose -- on a bridge.",
+  });
+  // Only MP4s, all bigger than 720 lines: the smallest. Nothing on https: nothing to play.
+  const big = video(clip("v2", { streams: [{ stream_type: "mp4", height: 1080, url: "https://example.com/big.mp4" }] }))!;
+  assert.equal(big.hls, "");
+  assert.equal(big.mp4, "https://example.com/big.mp4");
+  assert.equal(video(clip("v3", { streams: [{ stream_type: "mp4", height: 360, url: "http://example.com/a.mp4" }] })), null);
+  assert.equal(video(image("NOTAVIDEO", "A photo.")), null);
+});
+
+test("a story's videos: the lead first, then the text's, each once; kept with its item", () => {
+  const withVideos = {
+    ...story,
+    promo_items: { ...story.promo_items, lead_art: clip("lead") },
+    content_elements: [clip("lead"), { type: "text", content: "Made-up words." }, clip("later")],
+  };
+  assert.deepEqual(videos(withVideos).map((v) => v.hls), [
+    "https://example.com/lead/hlsv4_master.m3u8", "https://example.com/later/hlsv4_master.m3u8",
+  ]);
+  const it = item(withVideos)!;
+  const start = it.indexOf("<!--videos:") + "<!--videos:".length;
+  const note = it.slice(start, it.indexOf("-->", start));
+  assert.ok(note.includes("-\\u002d") && !note.includes("--"), "the caption's -- isn't in the comment as is");
+  assert.ok(it.includes("a made-up moose -\\u002d on a bridge"));
+  assert.deepEqual(videosOf(it), videos(withVideos));
+  assert.ok(it.endsWith(format + "</item>"));
+  assert.deepEqual(videosOf("<item></item>"), []);
+  assert.deepEqual(videosOf("<item><!--videos:not json--></item>"), []);
 });

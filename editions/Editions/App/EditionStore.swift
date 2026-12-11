@@ -138,6 +138,9 @@ final class EditionStore {
     @ObservationIgnored private var extras: [Story] = []
     /// adn.com's latest stories fetched with the homepage's, which follow them in More of Today (`loadLive`).
     @ObservationIgnored private var latestStories: [Story] = []
+    /// The videos in the stories, by story ID, from the story service (`fetchVideos`), and the addresses asked.
+    private(set) var videos: [String: [Video]] = [:]
+    @ObservationIgnored private var videosAsked: Set<String> = []
     /// The stories The Rabbit Hole looks through (the homepage's and the section feeds'), read once
     /// (`loadSections`), for the Rabbit Hole of the stories the story service brings.
     @ObservationIgnored private var shelf: ADNFeed.Shelf = .empty
@@ -926,7 +929,42 @@ final class EditionStore {
         let others: [Photo] = list.flatMap { $0.imgs.dropFirst() }
         Task { @MainActor in
             PhotoLab.shared.want(leads + others)
+            // And the videos in its stories, before the reader opens them.
+            await self.fetchVideos(list)
         }
+    }
+
+    /// The videos in these stories, from the story service (adn.com's feeds leave them out; the owner, Dec. 11,
+    /// 2026, feedback #94): for an edition's stories as it's made, and for a story the reader opens (one from
+    /// The Rabbit Hole). Each story is asked about once while the app runs; again later if the service didn't
+    /// answer.
+    @MainActor
+    func fetchVideos(_ stories: [Story]) async {
+        guard live else { return }
+        var ask: [String] = []
+        var ids: [String: String] = [:]
+        for s in stories where s.link.hasPrefix("https://www.adn.com/") && ADNFeed.addressDay(s.link) != nil {
+            let address: String = Video.address(s.link)
+            guard !videosAsked.contains(address), ids[address] == nil else { continue }
+            ids[address] = s.id
+            ask.append(address)
+        }
+        ask = Array(ask.prefix(20))
+        guard !ask.isEmpty else { return }
+        videosAsked.formUnion(ask)
+        guard let data = await EventRecorder.shared.videos(ask) else {
+            videosAsked.subtract(ask)
+            return
+        }
+        for (address, list) in Video.parse(data) {
+            if let id = ids[address] { videos[id] = list }
+        }
+    }
+
+    /// A video the reader opened in the player (`VideoPlayer`).
+    func videoPlayed(_ video: Video, story: Story) {
+        record("video_played", story: story.id, ["seconds": .number(Double(video.seconds)),
+                                                 "stream": .text(video.hls.isEmpty ? "mp4" : "hls")])
     }
 
     /// A photo on screen behind the edition's card or a story's (`place`), recorded once each time the app

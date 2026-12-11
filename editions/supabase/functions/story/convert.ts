@@ -164,6 +164,78 @@ export function promo(ans: Ans): Picture | null {
   return picture(basic?.promo_items?.basic);
 }
 
+/** A video in a story, for the phone's player (the owner, Dec. 11, 2026, feedback #94: "sometimes we have video
+ *  in stories. Can you build a video player that pops up over top of the app to view it?"): its adaptive stream
+ *  (`hls`), an MP4 of at most 720 lines for when that can't play, the picture shown before it plays, and how long
+ *  it is. The feeds leave videos out. */
+export type Video = { title: string; hls: string; mp4: string; poster: string; seconds: number; caption: string };
+
+function secure(u: unknown): string {
+  return typeof u === "string" && u.startsWith("https://") ? u : "";
+}
+
+/** One of the content API's videos, or null when it has nothing the phone can play. */
+export function video(el: Ans | undefined): Video | null {
+  if (el?.type !== "video") return null;
+  const streams: Ans[] = Array.isArray(el.streams) ? el.streams : [];
+  const bitrate = (s: Ans) => Number(s?.bitrate) || 0;
+  const lines = (s: Ans) => Number(s?.height) || 0;
+  const hls = streams.filter((s) => s?.stream_type === "ts" && /\.m3u8(\?|$)/.test(secure(s?.url)));
+  // A master playlist (every size, the player picks), the biggest first; else the biggest playlist.
+  const master = hls.filter((s) => /master\.m3u8/.test(s.url)).sort((a, b) => bitrate(b) - bitrate(a))[0];
+  const best = master ?? [...hls].sort((a, b) => bitrate(b) - bitrate(a))[0];
+  const mp4s = streams.filter((s) => s?.stream_type === "mp4" && secure(s?.url)).sort((a, b) => lines(b) - lines(a));
+  const mp4 = mp4s.find((s) => lines(s) <= 720) ?? mp4s[mp4s.length - 1];
+  const out: Video = {
+    title: typeof el.headlines?.basic === "string" ? el.headlines.basic.trim() : "",
+    hls: secure(best?.url),
+    mp4: secure(mp4?.url),
+    poster: secure(el.promo_image?.url) || secure(el.promo_items?.basic?.url),
+    seconds: Math.round((Number(el.duration) || 0) / 1000),
+    caption: typeof el.description?.basic === "string" ? el.description.basic.trim() : "",
+  };
+  return out.hls || out.mp4 ? out : null;
+}
+
+/** The story's videos: its lead video first, then those in its text, each once. */
+export function videos(ans: Ans): Video[] {
+  const els: Ans[] = [ans?.promo_items?.lead_art, ans?.promo_items?.basic,
+    ...(Array.isArray(ans?.content_elements) ? ans.content_elements : [])];
+  const seen = new Set<string>();
+  const out: Video[] = [];
+  for (const el of els) {
+    const v = video(el);
+    if (!v) continue;
+    const key = typeof el._id === "string" ? el._id : v.hls || v.mp4;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(v);
+  }
+  return out;
+}
+
+/** What every item made since videos came says at its end: a copy without it was made before, and is made again. */
+export const format = "<!--editions:2-->";
+
+/** The videos, kept with the item in a comment the phone's reader passes over. */
+function videoNote(list: Video[]): string {
+  if (list.length === 0) return "";
+  // "--" can't be in a comment; JSON reads "-\u002d" as the same two characters.
+  return `<!--videos:${JSON.stringify(list).replaceAll("--", "-\\u002d")}-->`;
+}
+
+/** The videos kept in an item (`item`). */
+export function videosOf(it: string): Video[] {
+  const m = /<!--videos:([\s\S]*?)-->/.exec(it);
+  if (!m) return [];
+  try {
+    const list = JSON.parse(m[1]);
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
 /** One story as an RSS item, or null for anything that isn't a published story (a gallery, a video, a page). */
 export function item(ans: Ans): string | null {
   if (ans?.type !== "story") return null;
@@ -186,7 +258,7 @@ export function item(ans: Ans): string | null {
       (p.credit ? `<media:credit role="author" scheme="urn:ebu">${escape(p.credit)}</media:credit>` : "") +
       `</media:content>`;
   }
-  return out + "</item>";
+  return out + videoNote(videos(ans)) + format + "</item>";
 }
 
 /** Items in a feed the app's reader takes, like adn.com's own. */

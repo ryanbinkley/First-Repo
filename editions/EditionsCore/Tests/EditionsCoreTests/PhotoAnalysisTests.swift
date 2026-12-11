@@ -319,7 +319,7 @@ final class PhotoAnalysisTests: XCTestCase {
     func testLargeTypeIsShownWhole() {
         let crowd: [Face] = (0..<5).map { Face(x: 0.1 + Double($0) * 0.16, y: 0.15, w: 0.1, h: 0.07) }
         let title = Thing(x: 0.02, y: 0.66, w: 0.9, h: 0.1)
-        let cover = PhotoAnalysis.analyze(photo(), Detections(faces: crowd, text: [title]))
+        let cover = PhotoAnalysis.analyze(photo(), Detections(faces: crowd, text: [title], lines: [title]))
         XCTAssertTrue(cover.whole)
         XCTAssertTrue(cover.why.contains { $0.hasPrefix("large type across it") }, cover.why.joined(separator: " | "))
 

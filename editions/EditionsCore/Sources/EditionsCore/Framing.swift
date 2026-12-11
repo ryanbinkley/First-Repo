@@ -96,6 +96,10 @@ public enum Framing {
     /// A caption's height for the open space in a story, about three lines (the caption is measured only when
     /// it's drawn).
     public static let storyCaption: Double = 90
+    /// In a story, a photo smaller than the open space is centered there, leaning this share of the way toward
+    /// having what it's about in the middle (the owner, feedback #87; of their framings in stories from build 166
+    /// to 199, the eight of photos smaller than the open space fit a quarter best).
+    public static let storyLean: Double = 0.25
 
     /// The open space in a story at a photo's break: from where the cards start at the top of the screen down to
     /// the photo's caption, which stops `Motion.captionStopAbove` over the bottom of the screen.
@@ -520,8 +524,9 @@ public enum Framing {
         } else if !full {
             let open = storyOpening(screen)
             let want: Double = (open.top + open.bottom) / 2 - (r.y0 + r.y1) / 2 * dh
+            let centered: Double = (open.top + open.bottom) / 2 - dh / 2
             let middle: Double = dh >= open.bottom - open.top ? clamp(want, open.bottom - dh, open.top)
-                                                              : clamp(want, open.top, open.bottom - dh)
+                : clamp(centered + storyLean * (want - centered), open.top, open.bottom - dh)
             storyY = max(oy, middle)
         }
         return PhotoFrame(

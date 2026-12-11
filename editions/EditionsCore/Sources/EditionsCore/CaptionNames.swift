@@ -23,7 +23,8 @@ extension PhotoAnalysis {
         let ns = caption as NSString
         var out: [Named] = []
         for run in runs(words(caption)) {
-            guard let words = name(run), let first = words.first, let last = words.last else { continue }
+            guard let words = name(run), !words.contains(where: \.quoted), let first = words.first,
+                  let last = words.last else { continue }
             let before: Int = max(0, first.start - 30)
             let lead: String = ns.substring(with: NSRange(location: before, length: first.start - before))
             if creditWords.firstMatch(lead) != nil { continue }
@@ -61,17 +62,25 @@ extension PhotoAnalysis {
         var start: Int
         var end: Int
         var breaks: Bool
+        /// Inside a quotation of more than one word: a title ("The Long Made-Up Night"), not a name (feedback #85).
+        var quoted: Bool = false
     }
 
     static func words(_ caption: String) -> [Word] {
         let ns = caption as NSString
         var out: [Word] = []
+        var inQuote = false
         for m in wordPattern.matches(caption) {
             var a: Int = m.range.location, b: Int = m.range.location + m.range.length
             var breaks = false
-            while a < b, leading.contains(ns.character(at: a)) { a += 1 }
+            var opens = false, closes = false
+            while a < b, leading.contains(ns.character(at: a)) {
+                if doubleQuotes.contains(ns.character(at: a)) { opens = true }
+                a += 1
+            }
             while b > a {
                 let c: unichar = ns.character(at: b - 1)
+                if doubleQuotes.contains(c) { closes = true }
                 if breaking.contains(c) {
                     breaks = true
                 } else if apostrophes.contains(c), b - 2 >= a, esses.contains(ns.character(at: b - 2)) {
@@ -102,7 +111,10 @@ extension PhotoAnalysis {
                 b -= 2
                 text = String(text.dropLast(2))
             }
-            out.append(Word(text: text, start: a, end: b, breaks: breaks))
+            let quoted: Bool = inQuote || (opens && !closes)
+            if opens && !closes { inQuote = true }
+            if closes { inQuote = false }
+            out.append(Word(text: text, start: a, end: b, breaks: breaks, quoted: quoted))
         }
         return out
     }
@@ -161,6 +173,7 @@ extension PhotoAnalysis {
     private static let leading: Set<unichar> = Set("(\"“‘'[".utf16)
     private static let breaking: Set<unichar> = Set(",;:!?)]".utf16)
     private static let quotes: Set<unichar> = Set("\"”’'“‘".utf16)
+    private static let doubleQuotes: Set<unichar> = Set("\"“”".utf16)
     private static let apostrophes: Set<unichar> = Set("'’".utf16)
     private static let esses: Set<unichar> = Set("sS".utf16)
 

@@ -202,9 +202,15 @@ public enum PhotoAnalysis {
     typealias Box = (x0: Double, y0: Double, x1: Double, y1: Double)
 
     /// The photo with what the phone found: kind, region, subject, group and reasons (`why`).
-    public static func analyze(_ photo: Photo, _ d: Detections, settings s: AnalysisSettings = .standard) -> Photo {
+    public static func analyze(_ photo: Photo, _ found: Detections, settings s: AnalysisSettings = .standard) -> Photo {
         var out = photo
         var why: [String] = []
+        var d = found
+        d.text = lettering(found, settings: s)
+        if d.text.count < found.text.count {
+            let n: Int = found.text.count - d.text.count
+            why.append("\(n) patch\(n == 1 ? "" : "es") taken for text that the text reader couldn't read: not lettering")
+        }
         let faces = d.faces
         var pick = mainSubject(faces, settings: s, why: &why)
         // Everyone the caption names is shown (the owner, Dec. 7, 2026, feedback #57, #67, #70): as many of the
@@ -250,9 +256,19 @@ public enum PhotoAnalysis {
             if named.count >= 2 {
                 for f in named { keep = union(keep, headAndShoulders(f)) }
                 label = "the people the caption names"
-            } else if let k = keep {
-                // Keeping someone else whole never pushes the main person off the screen (feedback #57).
-                keep = union(k, headAndShoulders(main))
+            } else {
+                if let k = keep {
+                    // Keeping someone else whole never pushes the main person off the screen (feedback #57).
+                    keep = union(k, headAndShoulders(main))
+                }
+                // The caption names more people than there are faces (feedback #85: two people, one face
+                // hidden): what stands out around the face found holds the others too, kept whole.
+                if names.count >= 2, faces.count < names.count, let o = around(main, d.objects, settings: s) {
+                    keep = union(keep, (o.x, o.y, o.x + o.w, o.y + o.h))
+                    label = "the people the caption names"
+                    why.append("the caption names \(names.count) people and \(faces.count) face\(faces.count == 1 ? " is" : "s are") "
+                               + "found: what stands out around it (x \(f2(o.x))–\(f2(o.x + o.w))) is kept whole")
+                }
             }
         } else if !out.fill, let people = scenePeople(faces, settings: s) {
             // People in a scene (dancers, a crowd greeting someone): they and where the eye goes are all on the
@@ -296,6 +312,12 @@ public enum PhotoAnalysis {
             out.mainY = o.midY
             why.append("no people or animals; an object stands out at x \(f2(o.x))–\(f2(o.x + o.w)): it's the focus, "
                        + "kept whole")
+            // With a focus it isn't a texture: it doesn't fill the screen, so there's setting around the focus
+            // (feedback #89, #95: the owner zoomed two such photos out to 54–57%).
+            if out.fill {
+                out.fill = false
+                why.append("with a focus, not a texture: it doesn't fill the screen")
+            }
         }
         if let k = keep {
             out.keep = [max(0, k.x0), max(0, k.y0), min(1, k.x1), min(1, k.y1)]
@@ -328,6 +350,27 @@ public enum PhotoAnalysis {
     }
 
     // MARK: - Heads, the caption's subject, grids of portraits, stock abstracts
+
+    /// The object that stands out around a face, wider than the face's head and shoulders and not the whole photo:
+    /// where the people a caption names are when their faces aren't found (feedback #85).
+    static func around(_ face: Face, _ objects: [Detections.Thing], settings s: AnalysisSettings) -> Detections.Thing? {
+        let body = headAndShoulders(face)
+        return objects.filter { o in
+            o.confidence >= 0.5 && o.w <= 0.9 && o.w > body.x1 - body.x0
+                && face.midX >= o.x && face.midX <= o.x + o.w && face.midY >= o.y && face.midY <= o.y + o.h
+        }.max { $0.confidence < $1.confidence }
+    }
+
+    /// The text finder's pieces that are lettering. With a piece at least `letterHeight` tall the phone runs the
+    /// text reader too; a tall piece it reads nothing in (no line it read overlaps it) isn't lettering (feedback #89, #92, #95: patches of three
+    /// photos were taken for type, and the photos were shown whole, as a poster or a map).
+    static func lettering(_ d: Detections, settings s: AnalysisSettings) -> [Detections.Thing] {
+        d.text.filter { t in
+            t.h < s.letterHeight || d.lines.contains { l in
+                l.x < t.x + t.w && t.x < l.x + l.w && l.y < t.y + t.h && t.y < l.y + l.h
+            }
+        }
+    }
 
     /// The lettering not to cut in the middle of a word (feedback #28): each big line
     /// of text the text finder or the text reader found, as [x0, x1, x0, x1, …] fractions of the width.

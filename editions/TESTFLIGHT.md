@@ -11,7 +11,11 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
   that card no longer runs through a name. On the end cards, the Saved Edition and Clippings Edition buttons
   have their symbols, and the line about the next edition and the weather is centered between the surprise
   and More. A story with a video has a "Watch the video" button under its byline that opens the player over
-  the app (once the story service is updated).
+  the app (once the story service is updated). Photo framing: a photo isn't taken for a poster or a map
+  because of patches that look like type but have nothing in them to read, and one with something that stands
+  out isn't filled to the screen as a texture; when a caption names more people than there are faces, what
+  stands out around the face is kept on the screen; and in a story, a photo smaller than the space above the
+  caption is more nearly centered in it.
 
 - **0.1, Dec. 11, 2026 (Save for later and Clip across from the byline)**: Save for later and Clip are back
   on the right of the story's heading, one over the other, across from the byline, date and reading time.

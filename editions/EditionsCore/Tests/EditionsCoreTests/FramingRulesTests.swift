@@ -556,4 +556,111 @@ final class FramingRulesTests: XCTestCase {
                                              Detections(faces: [face], bodies: [body]))
         XCTAssertEqual(speaking.mainX!, 0.685, accuracy: 1e-9)
     }
+
+    // MARK: - The owner's notes on builds 197 and 199 (feedback #85, #87, #89, #92, #95)
+
+    /// #92 and #95: a tall patch the text finder took for type, which the text reader read nothing in (a dish's
+    /// texture, made up here), made the photo "a cover, poster or graphic", shown whole and small. It isn't lettering.
+    /// With a line read in it, it's still large type.
+    func testATallPatchTheReaderReadsNothingInIsntType() {
+        let photo = Photo(src: "demo:dish", width: 6000, height: 4000)
+        let patch = Thing(x: 0.22, y: 0, w: 0.59, h: 0.79)
+        let platter = Thing(x: 0.14, y: 0.37, w: 0.78, h: 0.46, confidence: 0.73)
+        let plates = Thing(x: 0.28, y: 0, w: 0.37, h: 0.24, confidence: 0.34)
+        let p = PhotoAnalysis.analyze(photo, Detections(objects: [platter, plates], text: [patch]))
+        XCTAssertFalse(p.whole)
+        XCTAssertFalse(Framing.frame(p, on: phone).whole)
+        XCTAssertTrue(p.why.contains("1 patch taken for text that the text reader couldn't read: not lettering"),
+                      p.why.joined(separator: " | "))
+        XCTAssertFalse(p.why.contains { $0.hasPrefix("large type across it") }, p.why.joined(separator: " | "))
+        let read = Thing(x: 0.3, y: 0.1, w: 0.45, h: 0.12)
+        let cover = PhotoAnalysis.analyze(photo, Detections(objects: [platter, plates], text: [patch], lines: [read]))
+        XCTAssertTrue(cover.whole)
+        XCTAssertTrue(cover.why.contains { $0.hasPrefix("large type across it") }, cover.why.joined(separator: " | "))
+    }
+
+    /// #89: five patches of "text" over four ninths of a made-up photo of an outdoor event made it a map; the two
+    /// tall ones (a building's columns) had nothing in them the reader could read. Three small ones aren't a map.
+    func testPatchesTheReaderReadsNothingInDontMakeAMap() {
+        let photo = Photo(src: "demo:event", width: 5800, height: 3950)
+        let small: [Thing] = [Thing(x: 0.54, y: 0.03, w: 0.02, h: 0.03), Thing(x: 0.24, y: 0.67, w: 0.06, h: 0.04),
+                              Thing(x: 0.8, y: 0.8, w: 0.05, h: 0.03)]
+        let tall: [Thing] = [Thing(x: 0.41, y: 0.17, w: 0.24, h: 0.09), Thing(x: 0.41, y: 0.28, w: 0.22, h: 0.12)]
+        let p = PhotoAnalysis.analyze(photo, Detections(text: small + tall))
+        XCTAssertFalse(p.whole, p.why.joined(separator: " | "))
+        XCTAssertTrue(p.why.contains("2 patches taken for text that the text reader couldn't read: not lettering"),
+                      p.why.joined(separator: " | "))
+        // Read, they're lettering again, and the five pieces over four ninths are a map.
+        let map = PhotoAnalysis.analyze(photo, Detections(text: small + tall, lines: tall))
+        XCTAssertTrue(map.whole, map.why.joined(separator: " | "))
+    }
+
+    /// #89 and #95: detail all over a photo makes it a texture, which fills the screen; but with an object that
+    /// stands out (a speaker, an animal) it isn't one: it's zoomed out, so there's
+    /// setting around the focus.
+    func testATextureWithAFocusDoesntFillTheScreen() {
+        let photo = Photo(src: "demo:seafloor", width: 1620, height: 1080)
+        let even: [Double] = Array(repeating: 0.5, count: 24)
+        let animal = Thing(x: 0.37, y: 0.28, w: 0.31, h: 0.25, confidence: 0.45)
+        let plain = PhotoAnalysis.analyze(photo, Detections(edges: even))
+        XCTAssertTrue(plain.fill)
+        let p = PhotoAnalysis.analyze(photo, Detections(edges: even, objects: [animal]))
+        XCTAssertFalse(p.fill)
+        XCTAssertEqual(p.keepLabel, "the main object")
+        XCTAssertTrue(p.why.contains("with a focus, not a texture: it doesn't fill the screen"), p.why.joined(separator: " | "))
+        let f = Framing.frame(p, on: phone)
+        XCTAssertFalse(f.fillsScreen)
+        XCTAssertLessThan(f.scale, Framing.frame(plain, on: phone).scale)
+    }
+
+    /// #85: the caption names two people and only one face is found (the other's is hidden). The object
+    /// that stands out around the face takes in both, and is kept on the screen. A film's title in quotes isn't
+    /// a third name.
+    func testTheCaptionNamesTwoAndOneFaceIsFound() {
+        let caption = "A made-up still of Pat Example (left) and Lee Sample from the film “The Long Made-Up Night.”"
+        XCTAssertEqual(PhotoAnalysis.captionNames(caption).map(\.name), ["Pat Example", "Lee Sample"])
+        let face = Face(x: 0.56, y: 0.28, w: 0.08, h: 0.14, sharpness: 600)
+        let body = Thing(x: 0.44, y: 0.17, w: 0.32, h: 0.77)
+        let both = Thing(x: 0.16, y: 0.19, w: 0.62, h: 0.81, confidence: 0.8)
+        let photo = Photo(src: "demo:pair", width: 4600, height: 2600, caption: caption)
+        let p = PhotoAnalysis.analyze(photo, Detections(faces: [face], bodies: [body], objects: [both]))
+        XCTAssertEqual(p.keep[0], 0.16, accuracy: 1e-9)
+        XCTAssertEqual(p.keep[2], 0.78, accuracy: 1e-9)
+        XCTAssertEqual(p.keepLabel, "the people the caption names")
+        XCTAssertTrue(p.why.contains { $0.hasPrefix("the caption names 2 people and 1 face is found") }, p.why.joined(separator: " | "))
+        let f = Framing.frame(p, on: phone)
+        for d in [f.driftXMin, 0, f.driftXMax] {
+            XCTAssertGreaterThanOrEqual(f.x + d + 0.16 * f.width, -1e-6, "drift \(d)")
+            XCTAssertLessThanOrEqual(f.x + d + 0.78 * f.width, phone.width + 1e-6, "drift \(d)")
+        }
+        // Before, centered on the face, the other person was off the screen.
+        let before = PhotoAnalysis.analyze(photo, Detections(faces: [face], bodies: [body]))
+        let g = Framing.frame(before, on: phone)
+        XCTAssertLessThan(g.x + 0.16 * g.width, 0)
+        // A caption that names one person doesn't widen it.
+        let one = PhotoAnalysis.analyze(Photo(src: "demo:pair", width: 4600, height: 2600,
+                                              caption: "Pat Example looks out over a made-up bay."),
+                                        Detections(faces: [face], bodies: [body], objects: [both]))
+        XCTAssertEqual(one.keep[0], 0.44, accuracy: 0.05)
+    }
+
+    /// #87: a photo made smaller than the story's open space (so no one is cut by the screen's sides), its
+    /// subject at its top. Putting the subject in the middle left the photo low, just over the caption; the owner
+    /// wanted it higher and more centered. It's centered in the open space, leaning a quarter of the way toward the
+    /// subject in the middle.
+    func testASmallPhotoInAStoryIsCenteredInTheOpenSpace() {
+        let photo = Photo(src: "demo:award", width: 4000, height: 3000, kind: .subject, roi: [0.65, 0, 0.92, 0.36],
+                          anchorX: 0.78, anchorY: 0.14, mainX: 0.78, mainY: 0.14, solo: true,
+                          keep: [0.04, 0.04, 0.88, 0.92], keepLabel: "the people")
+        let f = Framing.frame(photo, on: phone)
+        let open = Framing.storyOpening(phone)
+        XCTAssertLessThan(f.height, open.bottom - open.top)
+        let middle: Double = (open.top + open.bottom) / 2
+        let centered: Double = middle - f.height / 2
+        let subjectInMiddle: Double = middle - 0.18 * f.height
+        XCTAssertEqual(f.storyY, centered + Framing.storyLean * (subjectInMiddle - centered), accuracy: 1e-6)
+        XCTAssertLessThan(f.storyY, subjectInMiddle - 50, "higher than with the subject in the middle")
+        XCTAssertGreaterThanOrEqual(f.storyY, open.top)
+        XCTAssertLessThanOrEqual(f.storyY + f.height, open.bottom)
+    }
 }

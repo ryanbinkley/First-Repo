@@ -58,11 +58,11 @@ jobs:
   ios:
     name: Build and UI test (iOS simulator)
     needs: core
-    # Apple-chip Macs again (Dec. 12, 2026): the Intel pool twice gave up on the job after 15 minutes ("not
-    # acquired by Runner of type hosted even after multiple attempts"). Both pools have been short of Macs in
-    # Dec. 2026 (Dec. 10: the Apple-chip pool never picked jobs up; GitHub: "Due to capacity constraints, jobs
-    # targeting macOS arm64 runners may experience longer queue times"); switch back if this one stalls.
-    runs-on: macos-15
+    # GitHub's macOS 26 Macs (Dec. 12, 2026): neither macOS 15 pool, Intel or Apple-chip, picked the job up in
+    # four hours (each try given up after 15 minutes: "not acquired by Runner of type hosted even after multiple
+    # attempts"), and the macOS 26 pool took the TestFlight upload at once. Both macOS 15 pools have been short
+    # of Macs in Dec. 2026; macos-15-intel or macos-15 are the ones to go back to if this one stalls.
+    runs-on: macos-26
     # 80: with the onboarding test, the UI test plus the newest Xcode's build passed an hour (Dec. 10, 2026).
     timeout-minutes: 80
     steps:
@@ -160,8 +160,7 @@ jobs:
     # and a failing simulator test still marks the commit failed.
     needs: core
     if: contains(github.event.head_commit.message, '[testflight]') || inputs.testflight
-    # GitHub's newest Macs (Dec. 12, 2026): neither the Intel nor the Apple-chip macOS 15 pool gave this job a
-    # Mac in four hours (nine tries). It builds with the newest Xcode installed, as before.
+    # The same Macs as the simulator test (above). It builds with the newest Xcode installed, as before.
     runs-on: macos-26
     timeout-minutes: 60
     env:

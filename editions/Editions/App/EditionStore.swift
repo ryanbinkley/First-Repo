@@ -1,0 +1,1192 @@
+import EditionsCore
+import Foundation
+import Observation
+
+/// Which edition is on screen.
+enum EditionKind: Equatable {
+    /// The reader's Early, Late or Daily Edition.
+    case main(EditionSchedule.Edition)
+    case moreOfToday, saved, clippings
+
+    var title: String {
+        switch self {
+        case .main(let e): return e.title
+        case .moreOfToday: return "More of Today"
+        case .saved: return "Saved Edition"
+        case .clippings: return "Clippings Edition"
+        }
+    }
+
+    /// Its name in our CDP's records.
+    var record: String {
+        switch self {
+        case .main(let e): return e.rawValue
+        case .moreOfToday: return "more_of_today"
+        case .saved: return "saved"
+        case .clippings: return "clippings"
+        }
+    }
+
+    var isMain: Bool {
+        if case .main = self { return true }
+        return false
+    }
+}
+
+/// The reader's Early, Late or Daily Edition, kept on the phone until the next one's time: between editions, the
+/// app shows the last edition's unread stories (edition-engine.md).
+struct MainEdition: Codable {
+    var id: UUID
+    var edition: EditionSchedule.Edition
+    /// The time it's for: the reader's latest edition time when it was made.
+    var slot: EditionSchedule.Slot
+    var stories: [Story]
+    var why: [Why]
+    /// The saved stories that led it.
+    var led: [String]
+    /// When the stories it was made from were fetched (nil: the demo stories).
+    var fetched: Date?
+}
+
+/// Where the stories on screen came from.
+enum FeedSource: Equatable {
+    /// The made-up demo stories: the first launch before adn.com answers, no connection, or the UI test.
+    case demo
+    /// adn.com's feed (the homepage's, or the latest stories when the homepage feed didn't answer), fetched
+    /// at this time.
+    case live(Date)
+    /// The last feed the phone fetched, from this time, while it can't reach adn.com.
+    case saved(Date)
+}
+
+/// A story to rate in onboarding, and the kind of story it stands for (nil: a stand-in for a kind the feed
+/// didn't have).
+struct SampleCard: Identifiable {
+    let story: Story
+    let slot: OnboardingSample.Slot?
+    var id: String { story.id }
+}
+
+/// The app's state: the stories it has, the edition on screen, and the reader's saved, clipped and read
+/// stories (kept on the phone). The rules themselves live in EditionsCore's `Reader`.
+///
+/// Stories come from adn.com's feed. Saved and clipped stories are kept on the phone too, so they stay in
+/// the Saved and Clippings editions after they leave the feed.
+@Observable
+final class EditionStore {
+    private(set) var feed: Feed
+    private(set) var source: FeedSource = .demo
+    /// The feed's order: the homepage editors', or Anchorage first for adn.com's latest stories.
+    private(set) var order: ADNFeed.Order = .editors
+    private(set) var loading = false
+    /// The last try at adn.com didn't work.
+    private(set) var offline = false
+    private(set) var reader: Reader
+    private(set) var kind: EditionKind = .main(.early)
+    /// When the reader's editions come, and which come with a reminder.
+    private(set) var schedule: EditionSchedule
+    /// The reader's edition now, kept until the next one's time.
+    private var main: MainEdition?
+    /// The "Your editions" sheet is open (from the edition's name on the masthead, or once to introduce the
+    /// editions and their reminders).
+    var settingsOpen = false
+    private(set) var settingsIntro = false
+    private(set) var stories: [Story] = []
+    /// The page on screen: a story's index, or `stories.count` for the edition's end. It goes back to the first
+    /// story in the same change that brings a new edition, so the pager never shows the new edition at the old
+    /// page (after More of today, its end instead of its first story).
+    var page = 0
+    /// Counts editions shown, so the pager starts afresh with each.
+    private(set) var edition = 0
+    /// Saved and clipped stories, whatever feed they came from.
+    private var kept: [Story] = []
+    /// How far into each story the reader got, and how much they read (`Reading`). Kept out of observation:
+    /// it changes as the reader scrolls, and only the moment a story counts as read touches what's drawn.
+    @ObservationIgnored private var readings: [String: Reading] = [:]
+    /// The story the reader is in now, and since when (seconds).
+    @ObservationIgnored private var readingNow: String?
+    @ObservationIgnored private var openedAt: Double?
+    /// The edition on screen as recorded for our CDP (EventRecorder), and why each of its stories is there.
+    @ObservationIgnored private(set) var editionID = UUID()
+    @ObservationIgnored private var why: [String: Why] = [:]
+    /// The reader has started on the edition on screen: moved past its first card or opened a story. It's kept
+    /// as it is then, even if it was made from stories fetched before its time (feedback #77).
+    @ObservationIgnored private var started = false
+    /// Photos recorded as shown since the app started (`photoShown`), by place and address.
+    @ObservationIgnored private var photosShown: Set<String> = []
+    /// Where the reader is with onboarding (EditionsCore's `Onboarding`): the first launch's 8 stories to rate,
+    /// then, for two weeks, the same question at the end of stories. Their answers rank their editions.
+    private(set) var onboarding: Onboarding?
+    /// The first launch's rating cards are on screen (`OnboardingScreen`).
+    private(set) var onboardingOpen = false
+    /// The stories to rate, made once there are stories from adn.com (`OnboardingSample`).
+    private(set) var sample: [SampleCard] = []
+    /// The card on screen in onboarding, for feedback notes.
+    @ObservationIgnored var sampleShown: SampleCard?
+    /// adn.com's latest stories, fetched for the sample (more kinds of story than the homepage's), and whether
+    /// that's been tried.
+    @ObservationIgnored private var latestForSample: [Story] = []
+    @ObservationIgnored private var latestTried = false
+    /// The section feeds' stories for the sample's kinds of story (`ADNFeed.sampleSections`), newest first.
+    @ObservationIgnored private var sectionsForSample: [Story] = []
+    /// Each story's Rabbit Hole as the feed last made it, with the section feeds' stories once they've come
+    /// (`loadSections`): a story in the reader's edition was put there before they came.
+    private var latestRelated: [String: Related] = [:]
+    @ObservationIgnored private var sectionsLoading = false
+    /// The section feeds' stories that aren't on the homepage, for The Rabbit Hole to open (`loadSections`); they
+    /// stay with a new homepage feed until its own come.
+    @ObservationIgnored private var extras: [Story] = []
+    /// adn.com's latest stories fetched with the homepage's, which follow them in More of Today (`loadLive`).
+    @ObservationIgnored private var latestStories: [Story] = []
+    /// The videos in the stories, by story ID, from the story service (`fetchVideos`), and the addresses asked.
+    private(set) var videos: [String: [Video]] = [:]
+    @ObservationIgnored private var videosAsked: Set<String> = []
+    /// The stories The Rabbit Hole looks through (the homepage's and the section feeds'), read once
+    /// (`loadSections`), for the Rabbit Hole of the stories the story service brings.
+    @ObservationIgnored private var shelf: ADNFeed.Shelf = .empty
+    /// Stories a story links to that the feeds don't have, from the story service while the reader is in the
+    /// story (`fetchLinks`), and the addresses asked for since the app started.
+    @ObservationIgnored private var linked: [Story] = []
+    @ObservationIgnored private var linksAsked: Set<String> = []
+    /// The scenery behind the end of an edition (EditionsCore's `Scenery`): the list our CDP's art bank last gave,
+    /// kept on the phone, and when it was fetched.
+    private(set) var scenery: [Scenery] = []
+    @ObservationIgnored private var sceneryFetched: Date?
+    /// The end card's surprise (docs/adn-app/end-card.md): the reader's reading day by day on this phone, the
+    /// surprise picked for each edition's end (once, the first time it's drawn), the last one shown, the
+    /// postcards collected, the editions rated, and the weather.
+    @ObservationIgnored private var days = ReadingDays()
+    @ObservationIgnored private var endPlans: [UUID: EndPlan] = [:]
+    @ObservationIgnored private var lastSurprise: EndSurprise?
+    @ObservationIgnored private(set) var postcards: [String] = []
+    private(set) var editionRatings: [String: Rating] = [:]
+    private(set) var weather: [Weather.Period] = []
+    @ObservationIgnored private var weatherFetched: Date?
+    @ObservationIgnored private var forecastURL: URL?
+    /// The end card on screen since; editions read to their end today.
+    @ObservationIgnored private var endShownAt: Date?
+    @ObservationIgnored private var finishedEditions: Set<UUID> = []
+
+    private let defaults: UserDefaults
+    /// Reading adn.com, not the UI test's demo stories.
+    let live: Bool
+    private static let readerKey = "reader.v1"
+    private static let scheduleKey = "schedule.v1"
+    private static let editionKey = "edition.v1"
+    private static let introKey = "editions.intro.v1"
+    private static let keptKey = "kept.v1"
+    private static let readingsKey = "readings.v1"
+    private static let orderKey = "feed.order"
+    private static let onboardingKey = "onboarding.v1"
+    private static let sceneryKey = "scenery.v1"
+    private static let daysKey = "readingDays.v1"
+    private static let lastSurpriseKey = "endSurprise.last"
+    private static let postcardsKey = "postcards.v1"
+    private static let editionRatingsKey = "editionRatings.v1"
+    /// The share of end cards shown plain, to measure the surprises against: none while testing, a tenth once
+    /// the app is public (docs/adn-app/end-card.md).
+    static let endHoldOut: Double = 0
+    /// The town for the weather and the daylight: Anchorage, until readers can choose theirs.
+    static let town = Town.anchorage
+    /// adn.com's feed as last fetched, so the app opens on real stories even before it's online.
+    private static var feedFile: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("adn-feed.xml")
+    }
+
+    /// `live`: read adn.com's feed (false for the UI test, which uses the demo stories).
+    init(feed: Feed, defaults: UserDefaults, live: Bool) {
+        self.feed = feed
+        self.defaults = defaults
+        self.live = live
+        if let data = defaults.data(forKey: Self.readerKey),
+           let saved = try? JSONDecoder().decode(Reader.self, from: data) {
+            reader = saved
+        } else {
+            reader = Reader()
+        }
+        if let data = defaults.data(forKey: Self.keptKey),
+           let saved = try? JSONDecoder().decode([Story].self, from: data) {
+            kept = saved
+        }
+        if let data = defaults.data(forKey: Self.readingsKey),
+           let saved = try? JSONDecoder().decode([String: Reading].self, from: data) {
+            readings = saved
+        }
+        schedule = defaults.data(forKey: Self.scheduleKey)
+            .flatMap { try? JSONDecoder().decode(EditionSchedule.self, from: $0) } ?? EditionSchedule()
+        main = defaults.data(forKey: Self.editionKey).flatMap { try? JSONDecoder().decode(MainEdition.self, from: $0) }
+        onboarding = defaults.data(forKey: Self.onboardingKey)
+            .flatMap { try? JSONDecoder().decode(Onboarding.self, from: $0) }
+        days = defaults.data(forKey: Self.daysKey).flatMap { try? JSONDecoder().decode(ReadingDays.self, from: $0) }
+            ?? ReadingDays()
+        lastSurprise = defaults.string(forKey: Self.lastSurpriseKey).flatMap { EndSurprise(rawValue: $0) }
+        postcards = defaults.stringArray(forKey: Self.postcardsKey) ?? []
+        editionRatings = defaults.data(forKey: Self.editionRatingsKey)
+            .flatMap { try? JSONDecoder().decode([String: Rating].self, from: $0) } ?? [:]
+        if live {
+            scenery = defaults.data(forKey: Self.sceneryKey)
+                .flatMap { try? JSONDecoder().decode([Scenery].self, from: $0) } ?? []
+        }
+        // Stories already been to the end of, from before that was kept (feedback #74), and stories opened, from
+        // before that was kept (each has its reading).
+        for (id, r) in readings where r.finished { reader.markFinished(id) }
+        for id in readings.keys { reader.markOpened(id) }
+        // A reader who hasn't been through onboarding (a new one, or a tester's phone from before it) starts
+        // with it; the edition is made under it, and again from their answers.
+        if live && !(onboarding?.isFinished ?? false) { onboardingOpen = true }
+        if live, let saved = Self.savedFeed(defaults) {
+            self.feed = saved.feed
+            order = saved.order
+            source = .saved(saved.date)
+        }
+        showEdition()
+        keepOffline()
+        if onboardingOpen {
+            beginOnboarding(again: false)
+        } else if let o = onboarding {
+            EventRecorder.shared.setOnboarding(o.label)
+        }
+    }
+
+    var title: String { kind.title }
+
+    /// Every story the app has: today's, the reader's saved and clipped ones, their edition's, and the stories
+    /// their stories link to (from the story service).
+    var library: [Story] {
+        var seen = Set<String>()
+        return (feed.all + kept + (main?.stories ?? []) + linked).filter { seen.insert($0.id).inserted }
+    }
+
+    func story(_ id: String) -> Story? { library.first { $0.id == id } }
+
+    /// The reader took the way back from a story down The Rabbit Hole (`place`: the card above the story, or the
+    /// one under the author's card).
+    func leftRabbitHole(_ story: Story, place: String) {
+        record("rabbit_hole_back", story: story.id, ["place": .text(place)])
+    }
+
+    /// The story at this address, if the phone has it (a query, a fragment and the last slash aside).
+    func story(at url: URL) -> Story? {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        parts.query = nil
+        parts.fragment = nil
+        guard let address = parts.string else { return nil }
+        func trimmed(_ link: String) -> String {
+            var l = link
+            while l.hasSuffix("/") { l.removeLast() }
+            return l
+        }
+        let key: String = trimmed(address)
+        return library.first { trimmed($0.link) == key }
+    }
+
+    func isSaved(_ story: Story) -> Bool { reader.isSaved(story.id) }
+    func isClipped(_ story: Story) -> Bool { reader.isClipped(story.id) }
+    var savedCount: Int { reader.savedEdition(from: library).count }
+    var clippingsCount: Int { reader.clippingsEdition(from: library).count }
+
+    // MARK: - adn.com
+
+    /// Fetches adn.com's homepage feed, in the editors' order (when it doesn't answer, adn.com's latest stories,
+    /// Anchorage first), for the reader's edition and More of Today; and adn.com's latest stories at the same
+    /// time, to follow the homepage's (`Feed.adding`): a reader who has read most of the homepage's still gets
+    /// an edition of new stories (Dec. 11, 2026). Without a connection, the stories already on screen stay (the
+    /// last feed fetched, or the demo stories).
+    @MainActor
+    func loadLive() async {
+        guard live, !loading else { return }
+        loading = true
+        defer { loading = false }
+        let latest = Task { @MainActor in await self.fetchLatest() }
+        for (url, order) in [(ADNFeed.homepage, ADNFeed.Order.editors), (ADNFeed.latest, ADNFeed.Order.anchorageFirst)] {
+            guard var fresh = await fetch(url, order: order) else { continue }
+            if order == .editors {
+                latestStories = await latest.value
+                fresh = fresh.adding(latestStories)
+            } else {
+                latest.cancel()
+                latestStories = []
+            }
+            offline = false
+            // The edition's first photos are analyzed before it shows, so they appear framed (PhotoLab); a
+            // slow connection doesn't hold it up for more than a couple of seconds.
+            let leads: [Photo] = fresh.morning.prefix(3).compactMap { $0.imgs.first }
+            await PhotoLab.shared.prepare(leads, within: 2.5)
+            self.order = order
+            use(fresh, from: .live(Date()))
+            // The section feeds for The Rabbit Hole come after: the edition doesn't wait for them.
+            Task { @MainActor in await self.loadSections() }
+            return
+        }
+        // Keep what's on screen.
+        offline = true
+        Task { @MainActor in await self.loadSections(cachedOnly: true) }
+    }
+
+    /// The Rabbit Hole for a story: as the feed last made it (with the section feeds' stories), or as the story
+    /// came.
+    func related(_ story: Story) -> Related { latestRelated[story.id] ?? story.related }
+
+    /// The section feeds of the homepage's stories (`ADNFeed.sectionPaths`, ADN's section feeds, Dec. 10, 2026)
+    /// for The Rabbit Hole: stories on the same subject from the last few weeks come up, and the stories the
+    /// reporter linked open in the app when a section feed has them. The editions stay as they are.
+    /// `cachedOnly`: the copies on the phone, without a connection.
+    @MainActor
+    func loadSections(cachedOnly: Bool = false) async {
+        guard live, !sectionsLoading, let home = try? Data(contentsOf: Self.feedFile) else { return }
+        sectionsLoading = true
+        defer { sectionsLoading = false }
+        guard let items = try? await Task.detached(priority: .utility, operation: { try ADNFeed.items(home) }).value
+        else { return }
+        let paths: [String] = ADNFeed.sectionPaths(items.map(\.link))
+        let datas: [Data] = await SectionFeeds.shared.data(paths, cachedOnly: cachedOnly)
+        guard !datas.isEmpty else { return }
+        let year: Int = ADNFeed.currentYear()
+        let built: (stories: [Story], extra: [Story], shelf: ADNFeed.Shelf) = await Task.detached(priority: .utility) {
+            let more: [ADNFeed.Item] = datas.flatMap { (try? ADNFeed.items($0)) ?? [] }
+            let shelf: ADNFeed.Shelf = ADNFeed.shelf(items: items, more: more)
+            let made: (stories: [Story], extra: [Story]) = ADNFeed.stories(on: shelf, year: year)
+            return (made.stories, made.extra, shelf)
+        }.value
+        shelf = built.shelf
+        var fresh: Feed = ADNFeed.feed(from: LeadArts.shared.kept(built.stories), order: order).adding(latestStories)
+        // Only for the feed on screen: one fetched meanwhile has its own sections to come.
+        guard fresh.morning.map(\.id) == feed.morning.map(\.id),
+              fresh.moreOfToday.map(\.id) == feed.moreOfToday.map(\.id) else { return }
+        extras = built.extra.filter { !($0.paras.isEmpty && $0.imgs.isEmpty) }
+        fresh.rabbitHole += extras
+        feed = fresh
+        var related: [String: Related] = [:]
+        for story in fresh.all where related[story.id] == nil { related[story.id] = story.related }
+        latestRelated = related
+    }
+
+    /// The stories this story links to that the phone doesn't have (older than the section feeds' four weeks,
+    /// or in a section it didn't fetch), from the story service while the reader is in it, with their photos
+    /// framed ahead: a tap on the link opens the story in the app, in the app's own format, rather than in the
+    /// browser (the owner, Dec. 10, 2026: "I like on the fly … Especially if we load the stories while the user
+    /// is reading, that will cover the processing time"). Each address is asked for once while the app runs;
+    /// one the service couldn't answer, again the next time.
+    @MainActor
+    func fetchLinks(of story: Story) async {
+        guard live else { return }
+        let wanted: [String] = ADNFeed.storyLinks(story).filter { address in
+            !linksAsked.contains(address) && URL(string: address).flatMap { self.story(at: $0) } == nil
+        }
+        guard !wanted.isEmpty else { return }
+        let ask: [String] = Array(wanted.prefix(12))
+        linksAsked.formUnion(ask)
+        guard let data = await EventRecorder.shared.linkedStories(ask) else {
+            linksAsked.subtract(ask)
+            return
+        }
+        let shelf: ADNFeed.Shelf = self.shelf
+        let year: Int = ADNFeed.currentYear()
+        let found: [Story] = await Task.detached(priority: .utility) { () -> [Story] in
+            guard let items = try? ADNFeed.items(data) else { return [] }
+            return ADNFeed.stories(from: items, shelf: shelf, year: year)
+        }.value
+        let have = Set(library.map(\.id))
+        let new: [Story] = found.filter { !have.contains($0.id) && !($0.paras.isEmpty && $0.imgs.isEmpty) }
+        linked += new
+        PhotoLab.shared.want(new.compactMap { $0.imgs.first })
+        record("linked_stories", story: story.id, ["asked": .number(Double(ask.count)), "found": .number(Double(new.count))])
+    }
+
+    /// A link tapped in the app (`Links`), and whether its story opened in the app or the page in the browser.
+    func linkOpened(_ url: URL, inApp: Bool) {
+        record("link_opened", story: readingNow, ["address": .text(url.absoluteString), "in_app": .flag(inApp)])
+    }
+
+    /// adn.com's latest stories, with lead art for those the feed gives no photo (as the homepage's); none if
+    /// they don't come within a few seconds.
+    @MainActor
+    private func fetchLatest() async -> [Story] {
+        guard let data = await Self.download(ADNFeed.latest, timeout: 8) else { return [] }
+        let year: Int = ADNFeed.currentYear()
+        guard let parsed = try? await Task.detached(priority: .userInitiated, operation: {
+            try ADNFeed.stories(data, year: year)
+        }).value else { return [] }
+        return await LeadArts.shared.filled(parsed)
+    }
+
+    /// One feed's editions, saved on the phone for the next launch; nil if it can't be fetched or read.
+    @MainActor
+    private func fetch(_ url: URL, order: ADNFeed.Order) async -> Feed? {
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode ?? 200 == 200,
+              let parsed = try? await Task.detached(priority: .userInitiated, operation: {
+                  try ADNFeed.stories(data)
+              }).value else { return nil }
+        // Stories the feed gives no photo: their lead art from adn.com (feedback #41).
+        let stories: [Story] = await LeadArts.shared.filled(parsed)
+        let fresh = ADNFeed.feed(from: stories, order: order)
+        guard !fresh.morning.isEmpty else { return nil }
+        try? data.write(to: Self.feedFile, options: .atomic)
+        defaults.set(order.rawValue, forKey: Self.orderKey)
+        return fresh
+    }
+
+    /// Fetches the feed again when it's more than `age` seconds old (coming back to the app later).
+    @MainActor
+    func refresh(olderThan age: TimeInterval) async {
+        switch source {
+        case .live(let date) where Date().timeIntervalSince(date) < age: return
+        default: await loadLive()
+        }
+    }
+
+    /// New stories from adn.com. The reader's edition stays until the next one's time once it's made from
+    /// stories fetched in its own time; the new ones go to More of Today. One made before (from the stories the
+    /// phone had when it opened) is made again from these.
+    private func use(_ fresh: Feed, from: FeedSource) {
+        var fresh = fresh
+        let have = Set(fresh.all.map(\.id))
+        fresh.rabbitHole += extras.filter { !have.contains($0.id) }
+        feed = fresh
+        source = from
+        // Readings of stories the app no longer has go (until there's a log of them to keep: edition-engine.md),
+        // except those from the last five weeks, which a section feed can bring back to The Rabbit Hole.
+        let recent = Date().addingTimeInterval(-35 * 86400)
+        let ids = Set(library.map(\.id)).union(readings.keys.filter { id in
+            ADNFeed.addressDay(id).map { $0 > recent } ?? false
+        })
+        readings = readings.filter { ids.contains($0.key) }
+        days.keep(stories: ids)
+        makeSample()
+        let due: EditionSchedule.Slot = schedule.slot(at: Date())
+        if let m = main, m.slot == due, let f = m.fetched, f >= m.slot.start { return }
+        // One the reader has started on stays: a story they were about to read isn't swapped for another
+        // (feedback #77). The new stories go to More of Today.
+        if let m = main, m.slot == due, started, kind.isMain { return }
+        startEdition(due, replacing: main?.slot == due)
+    }
+
+    /// The reader's edition was made from stories fetched before its time, and adn.com's new ones are on their
+    /// way: it will be made again from them, so the screen says it's getting today's stories rather than show
+    /// stories about to change (feedback #77).
+    var editionWaiting: Bool {
+        guard live, loading, kind.isMain, let m = main, m.slot == schedule.slot(at: Date()) else { return false }
+        guard let f = m.fetched else { return true }
+        return f < m.slot.start
+    }
+
+    /// When the stories on screen were fetched (nil: the demo stories).
+    private var fetchedAt: Date? {
+        switch source {
+        case .demo: return nil
+        case .live(let date), .saved(let date): return date
+        }
+    }
+
+    private static func savedFeed(_ defaults: UserDefaults) -> (feed: Feed, order: ADNFeed.Order, date: Date)? {
+        // A feed saved before the homepage feed was the latest stories'.
+        let order = defaults.string(forKey: orderKey).flatMap(ADNFeed.Order.init(rawValue:)) ?? .anchorageFirst
+        guard let data = try? Data(contentsOf: feedFile), let parsed = try? ADNFeed.stories(data) else { return nil }
+        let feed = ADNFeed.feed(from: LeadArts.shared.kept(parsed), order: order)
+        guard !feed.morning.isEmpty else { return nil }
+        let date = (try? FileManager.default.attributesOfItem(atPath: feedFile.path)[.modificationDate]) as? Date
+        return (feed, order, date ?? Date())
+    }
+
+    // MARK: - Editions
+
+    /// The reader's edition: the one they have, while it's the latest due (its stories they haven't read);
+    /// otherwise the one due now.
+    func showEdition() {
+        let due: EditionSchedule.Slot = schedule.slot(at: Date())
+        if let m = main, m.slot == due {
+            let unread: [(Story, Why)] = zip(m.stories, m.why).filter { !reader.isRead($0.0.id) }
+            present(.main(m.edition), unread.map { $0.0 }, why: unread.map { $0.1 }, resuming: m.id)
+        } else {
+            startEdition(due, replacing: false)
+        }
+    }
+
+    /// A new edition for `slot`: the homepage's top three stories the reader hasn't read, then saved stories
+    /// that haven't had their turn, then the homepage's other stories, leaving out any read, opened or swiped
+    /// past (`Reader`); 8 stories, or 16 in a Daily Edition. `replacing`: it takes the place of the reader's
+    /// edition before that one's time is up (made from stories fetched before its time, or a new plan), so that
+    /// one's saved stories get their turn back.
+    private func startEdition(_ slot: EditionSchedule.Slot, replacing: Bool) {
+        if replacing, let m = main { reader.undo(led: m.led) }
+        // In its own edition's place, the cards seen haven't been swiped past yet.
+        reader.resetShown(passing: !replacing)
+        let next = reader.nextEdition(all: library, fresh: feed.morning + feed.moreOfToday, top: Reader.topStories,
+                                      size: slot.edition.size, interests: onboarding?.interests)
+        reader.begin(saved: next.saved, fresh: next.fresh)
+        present(.main(slot.edition), next.list, why: next.why)
+        main = MainEdition(id: editionID, edition: slot.edition, slot: slot, stories: next.list, why: next.why,
+                           led: next.saved.map(\.id), fetched: fetchedAt)
+        saveEdition()
+        persist()
+    }
+
+    /// A new edition has come since the reader's (by their times).
+    var editionDue: Bool { main?.slot != schedule.slot(at: Date()) }
+
+    /// The edition due now, when it's a new one.
+    var newEdition: EditionSchedule.Edition? { editionDue ? schedule.slot(at: Date()).edition : nil }
+
+    /// The reader's edition's name ("Late Edition").
+    var mainTitle: String { (main?.edition ?? schedule.slot(at: Date()).edition).title }
+
+    /// When the next edition comes: "Your Late Edition comes at 5:00 p.m."
+    var nextLine: String {
+        let now = Date()
+        let next: EditionSchedule.Slot = schedule.next(after: now)
+        let calendar: Calendar = .current
+        let time: String = EditionSchedule.clock(calendar.component(.hour, from: next.start) * 60
+            + calendar.component(.minute, from: next.start))
+        let day: String = calendar.isDate(next.start, inSameDayAs: now) ? "" : " tomorrow"
+        // "4:00 p.m." ends the sentence: no second period (feedback #99).
+        return "Your \(next.edition.title) comes\(day) at \(time)" + (time.hasSuffix(".") ? "" : ".")
+    }
+
+    /// The edition due now, from adn.com's latest stories (or the stories the phone has, without a connection).
+    @MainActor
+    func openNewEdition() async {
+        // A tap on a reminder brings the app back too: the load under way brings the edition.
+        guard !loading else { return }
+        await loadLive()
+        if editionDue || !kind.isMain { showEdition() }
+    }
+
+    /// Back to the app: a new edition if one has come (a reminder, or the reader's time), otherwise new stories
+    /// for More of Today when the ones the app has are more than an hour old.
+    @MainActor
+    func becameActive() async {
+        // Back on the end card: its time on screen starts again.
+        if page == stories.count && endShownAt == nil && !stories.isEmpty { endShownAt = Date() }
+        keepOffline()
+        if editionDue {
+            await openNewEdition()
+        } else {
+            await refresh(olderThan: 3600)
+        }
+        await loadScenery()
+        await loadWeather()
+    }
+
+    /// The scenery from our CDP's art bank (`Scenery`), when the app starts and then at most every six hours;
+    /// kept on the phone for when it's offline. Not for the UI test's demo stories.
+    @MainActor
+    func loadScenery() async {
+        guard live else { return }
+        if let t = sceneryFetched, Date().timeIntervalSince(t) < 6 * 3600 { return }
+        sceneryFetched = Date()
+        guard let list = await EventRecorder.shared.scenery() else {
+            sceneryFetched = nil
+            return
+        }
+        if list != scenery { scenery = list }
+        if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: Self.sceneryKey) }
+    }
+
+    /// The photo behind the edition's end card: scenery in the light of the edition, morning for the Early and
+    /// evening for the Late, a different one each day (`Scenery.pick`). None for the Saved and Clippings
+    /// editions, or before the list has come.
+    var endPhoto: Photo? { endScenery?.photo }
+
+    /// The scenery behind the end card (`endPhoto`).
+    var endScenery: Scenery? {
+        let edition: EditionSchedule.Edition?
+        let date: Date
+        switch kind {
+        case .main(let e):
+            edition = e
+            date = main?.slot.start ?? Date()
+        case .moreOfToday:
+            edition = nil
+            date = Date()
+        case .saved, .clippings:
+            return nil
+        }
+        return Scenery.pick(scenery, light: Scenery.light(for: edition, at: date), on: date)
+    }
+
+    /// The reader's editions, times and reminders. A new plan (two editions or one) brings its edition now; a
+    /// new time brings the edition then, unless it makes another edition due now.
+    func setSchedule(_ s: EditionSchedule) {
+        guard s != schedule else { return }
+        let before: EditionSchedule = schedule
+        schedule = s
+        if let data = try? JSONEncoder().encode(s) { defaults.set(data, forKey: Self.scheduleKey) }
+        var d: [String: EventValue] = ["plan": .text(s.plan.rawValue),
+                                       "reminders": .text(s.reminders.map(\.rawValue).sorted().joined(separator: ","))]
+        for (e, at) in s.editions { d[e.rawValue] = .text(EditionSchedule.clock(at)) }
+        record("editions_changed", d)
+        EventRecorder.shared.setSchedule(s, reminders: nil)
+        let due: EditionSchedule.Slot = s.slot(at: Date())
+        guard var m = main, s.plan == before.plan else {
+            startEdition(due, replacing: true)
+            return
+        }
+        guard m.slot != due else { return }
+        if due.start > m.slot.start && due.edition != m.edition {
+            startEdition(due, replacing: false)
+        } else {
+            // The same edition at another time: it stays until the next edition's time.
+            m.slot = due
+            main = m
+            saveEdition()
+        }
+    }
+
+    /// Once, on the reader's phone: the settings sheet, saying what's new, so they can set their times and allow
+    /// the reminders.
+    func introduceEditions() {
+        guard live, !onboardingOpen, !defaults.bool(forKey: Self.introKey) else { return }
+        defaults.set(true, forKey: Self.introKey)
+        settingsIntro = true
+        settingsOpen = true
+    }
+
+    func openSettings() {
+        settingsIntro = false
+        settingsOpen = true
+    }
+
+    func showMoreOfToday() {
+        // A More tap: the main measure of engagement, with finishing the edition (edition-engine.md).
+        record("more_tapped", ["edition_size": .number(Double(stories.count))])
+        show(.moreOfToday, fresh: feed.moreOfToday, top: 0, older: false)
+    }
+
+    /// The stories More of today would bring: none more than `Reader.newFor` old.
+    var moreOfTodayCount: Int {
+        reader.nextEdition(all: library, fresh: feed.moreOfToday, top: 0, older: false).list.count
+    }
+
+    func showSaved() {
+        let list: [Story] = reader.savedEdition(from: library)
+        present(.saved, list, why: list.map { _ in Why(.list) })
+    }
+
+    func showClippings() {
+        let list: [Story] = reader.clippingsEdition(from: library)
+        present(.clippings, list, why: list.map { _ in Why(.list) })
+    }
+
+    func toggleSave(_ story: Story) {
+        reader.toggleSave(story.id)
+        record(reader.isSaved(story.id) ? "saved" : "unsaved", story: story.id)
+        persist()
+    }
+
+    func toggleClip(_ story: Story) {
+        reader.toggleClip(story.id)
+        record(reader.isClipped(story.id) ? "clipped" : "unclipped", story: story.id)
+        persist()
+    }
+
+    // MARK: - Onboarding
+
+    /// Onboarding from the start: the first launch's (`again`: false), or the reader's "Rate stories again" in
+    /// Your editions. Ratings already given stay (a story rated again replaces its rating), and so does the
+    /// time it was first finished until it's finished again.
+    func beginOnboarding(again: Bool) {
+        let o: Onboarding = onboarding ?? Onboarding(variant: .of(live ? Tester.phone : "demo"))
+        onboarding = o
+        saveOnboarding()
+        sample = []
+        sampleShown = nil
+        settingsOpen = false
+        onboardingOpen = true
+        record("onboarding_started", ["onboarding": .text(o.label), "again": .flag(again)])
+        makeSample()
+    }
+
+    /// adn.com's latest stories as well as the homepage's, for the sample to rate; then the sample.
+    @MainActor
+    func prepareOnboarding() async {
+        guard onboardingOpen, sample.isEmpty else { return }
+        if live && !latestTried {
+            let variant: OnboardingSample.Variant = onboarding?.variant ?? .a
+            async let latest: Data? = Self.download(ADNFeed.latest, timeout: 15)
+            async let sections: [Data] = SectionFeeds.shared.data(ADNFeed.sampleSections(variant), timeout: 15)
+            let (latestData, sectionData) = await (latest, sections)
+            let year: Int = ADNFeed.currentYear()
+            let parsed: (latest: [Story], sections: [Story]) = await Task.detached(priority: .userInitiated) {
+                let latest: [Story] = latestData.flatMap { try? ADNFeed.stories($0, year: year) } ?? []
+                let items: [ADNFeed.Item] = sectionData.flatMap { (try? ADNFeed.items($0)) ?? [] }
+                // The section feeds' stories, once each, newest first.
+                return (latest, ADNFeed.stories(from: [], more: items, year: year).extra)
+            }.value
+            latestForSample = parsed.latest
+            sectionsForSample = parsed.sections
+            latestTried = true
+        }
+        makeSample()
+    }
+
+    /// A page from adn.com, or nil.
+    private static func download(_ url: URL, timeout: TimeInterval) async -> Data? {
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode ?? 200 == 200 else { return nil }
+        return data
+    }
+
+    /// The 8 stories to rate (`OnboardingSample`), from the homepage's stories after its top three (they lead
+    /// every edition anyway), then adn.com's latest, then the section feeds' for the kinds still missing. Made
+    /// once, from adn.com's stories just fetched (on the reader's phone, never the demo stories), so it doesn't
+    /// change while the reader rates.
+    private func makeSample() {
+        guard onboardingOpen, sample.isEmpty, let o = onboarding else { return }
+        if live {
+            guard latestTried, case .live = source else { return }
+        }
+        let skip: Int = order == .editors ? Reader.topStories : 0
+        let pool: [Story] = feed.morning + feed.moreOfToday + latestForSample + sectionsForSample
+        sample = OnboardingSample.pick(from: pool, variant: o.variant, skip: skip)
+            .map { SampleCard(story: $0.story, slot: $0.slot) }
+        let photos: [Photo] = sample.compactMap { $0.story.imgs.first }
+        Task { @MainActor in
+            PhotoLab.shared.want(photos)
+        }
+    }
+
+    /// The reader's answer to "How interesting is this?": on onboarding's cards (`source` "onboarding", with
+    /// the card's `slot` and `position`) or at the end of a story ("story_end").
+    func rate(_ story: Story, _ rating: Rating, source: String, slot: OnboardingSample.Slot? = nil,
+              position: Int? = nil) {
+        guard var o = onboarding else { return }
+        o.interests.rate(story, rating, source: source)
+        onboarding = o
+        saveOnboarding()
+        let t = StoryTraits(story)
+        var d: [String: EventValue] = [
+            "rating": .text(rating.rawValue), "source": .text(source), "topic": .text(t.topic.rawValue),
+            "place": .text(t.place.rawValue), "wire": .flag(t.wire), "onboarding": .text(o.label),
+        ]
+        if let slot { d["slot"] = .text(slot.rawValue) }
+        if let position { d["position"] = .number(Double(position)) }
+        record("story_rated", story: story.id, d)
+    }
+
+    func rating(_ story: Story) -> Rating? { onboarding?.interests.rating(for: story.id) }
+
+    /// Whether the story ends with "How interesting is this?" (`Onboarding.asksAtEnd`).
+    func asksAtEnd(_ story: Story) -> Bool { onboarding?.asksAtEnd(of: story) ?? false }
+
+    /// The reader has rated the stories and chosen their editions: their edition, made again from their answers.
+    func finishOnboarding() {
+        guard var o = onboarding, onboardingOpen else { return }
+        o.finishedAt = Date()
+        onboarding = o
+        saveOnboarding()
+        let rated: Int = sample.filter { o.interests.rating(for: $0.story.id) != nil }.count
+        record("onboarding_finished", ["onboarding": .text(o.label), "rated": .number(Double(rated)),
+                                       "shown": .number(Double(sample.count))])
+        EventRecorder.shared.setOnboarding(o.label)
+        Task { await EventRecorder.shared.send() }
+        // Its last step was the reader's editions and reminders: no need to introduce them again.
+        defaults.set(true, forKey: Self.introKey)
+        onboardingOpen = false
+        sample = []
+        sampleShown = nil
+        let due: EditionSchedule.Slot = schedule.slot(at: Date())
+        startEdition(due, replacing: main?.slot == due)
+    }
+
+    /// No connection, so no stories to rate: the reader goes on to the edition the phone has, and onboarding
+    /// comes again next time the app starts.
+    func postponeOnboarding() {
+        guard onboardingOpen else { return }
+        record("onboarding_postponed")
+        onboardingOpen = false
+        let due: EditionSchedule.Slot = schedule.slot(at: Date())
+        startEdition(due, replacing: main?.slot == due)
+    }
+
+    private func saveOnboarding() {
+        guard let o = onboarding, let data = try? JSONEncoder().encode(o) else { return }
+        defaults.set(data, forKey: Self.onboardingKey)
+    }
+
+    /// The page on screen: a swipe on the edition, or reading on to the next story. Recorded when it changes:
+    /// a card seen and not opened is a story swiped past, which doesn't come back in a later edition (a top-three
+    /// story gets one more turn; `Reader`).
+    func turn(to i: Int) {
+        let changed: Bool = i != page
+        let wasEnd: Bool = page == stories.count
+        page = i
+        guard changed else { return }
+        started = true
+        if wasEnd { leaveEndCard() }
+        if stories.indices.contains(i) {
+            record("card_shown", story: stories[i].id, ["position": .number(Double(i))])
+            reader.markSeen(stories[i].id)
+            persist()
+            if let lead = stories[i].imgs.first { photoShown(lead, story: stories[i].id, place: "edition") }
+        } else if i == stories.count {
+            reachedEnd()
+        }
+    }
+
+    /// Why a story is in the edition on screen, for feedback notes.
+    func whyLine(_ story: Story) -> String? { why[story.id]?.line }
+
+    /// The screen shows a story's text from `top` to `bottom` (fractions of the text; either can be past its
+    /// ends). Only touches the state when the story first counts as read, so scrolling doesn't redraw every
+    /// view that reads it.
+    func look(_ story: Story, top: Double, bottom: Double) {
+        let now: Double = Date().timeIntervalSinceReferenceDate
+        if readingNow != story.id {
+            started = true
+            if let id = readingNow { leave(id, at: now) }
+            readingNow = story.id
+            openedAt = now
+            // Its place in the edition, or a detour (a Rabbit Hole story).
+            var place: [String: EventValue] = ["detour": .flag(true)]
+            if let at = stories.firstIndex(where: { $0.id == story.id }) { place = ["position": .number(Double(at))] }
+            record("story_opened", story: story.id, place)
+            // Opened, read or not: it isn't put in an edition again (feedback #97 and #98).
+            if reader.markOpened(story.id) { persist() }
+        }
+        var r: Reading = readings[story.id] ?? Reading(words: story.wordCount)
+        r.look(top: top, bottom: bottom, at: now)
+        readings[story.id] = r
+        countIfRead(story.id)
+    }
+
+    /// The reader has left the story they were in (back to the edition, on to another story, or out of the app).
+    func leaveStory() {
+        guard let id = readingNow else { return }
+        leave(id, at: Date().timeIntervalSinceReferenceDate)
+        readingNow = nil
+    }
+
+    /// How far into a story the reader got and how much they read, for feedback notes.
+    func readingSummary(_ story: Story) -> String? { readings[story.id]?.summary }
+
+    private func leave(_ id: String, at time: Double) {
+        readings[id]?.leave(at: time)
+        countIfRead(id)
+        // The words read (all visits so far): what's new counts toward today (the end card's numbers).
+        if let r = readings[id] {
+            days.credit(story: id, wordsRead: Int((r.read * Double(r.words)).rounded()), seconds: r.seconds, on: today)
+            saveDays()
+        }
+        // Been to its end: not put in an edition again, read or not (feedback #74).
+        if readings[id]?.finished == true, reader.markFinished(id) { persist() }
+        if let r = readings[id] {
+            // How much of it was read (all visits so far), and this visit's time.
+            var d: [String: EventValue] = [
+                "read": .rounded(r.read), "furthest": .rounded(r.furthest), "words": .number(Double(r.words)),
+                "seconds_reading": .rounded(r.seconds, 1), "counts_as_read": .flag(r.isRead), "finished": .flag(r.finished),
+            ]
+            if let t0 = openedAt { d["seconds"] = .rounded(time - t0, 1) }
+            if let p = r.pace { d["pace"] = .number(p.rounded()) }
+            record("story_left", story: id, d)
+        }
+        openedAt = nil
+        if let data = try? JSONEncoder().encode(readings) {
+            defaults.set(data, forKey: Self.readingsKey)
+        }
+    }
+
+    private func countIfRead(_ id: String) {
+        guard let r = readings[id], r.isRead, !reader.isRead(id) else { return }
+        reader.markRead(id)
+        days.storyRead(place: story(id).map { StoryTraits($0).place }, on: today)
+        saveDays()
+        record("story_read", story: id, ["words": .number(Double(r.words))])
+        persist()
+    }
+
+    private func show(_ kind: EditionKind, fresh: [Story], top: Int, older: Bool = true) {
+        let next = reader.nextEdition(all: library, fresh: fresh, top: top, interests: onboarding?.interests,
+                                      older: older)
+        reader.begin(saved: next.saved, fresh: next.fresh)
+        present(kind, next.list, why: next.why)
+        persist()
+    }
+
+    /// `resuming`: the reader's edition, back on screen (recorded once, when it was made).
+    private func present(_ next: EditionKind, _ list: [Story], why reasons: [Why], resuming id: UUID? = nil) {
+        leaveEndCard()
+        kind = next
+        stories = list
+        page = 0
+        edition += 1
+        started = false
+        why = [:]
+        for (s, w) in zip(list, reasons) where why[s.id] == nil { why[s.id] = w }
+        if onboardingOpen {
+            // Made under onboarding, and made again from the reader's answers: not one they saw.
+            editionID = id ?? UUID()
+        } else if let id {
+            editionID = id
+            record("edition_resumed", ["kind": .text(next.record), "size": .number(Double(list.count))])
+        } else {
+            // Recorded with why each story is there ("Why this story"), and its first card shown.
+            editionID = UUID()
+            EventRecorder.shared.edition(EditionRecord(id: editionID, kind: next.record, stories: list.map(\.id),
+                                                       why: reasons))
+            record("edition_started", ["kind": .text(next.record), "size": .number(Double(list.count))])
+        }
+        if let first = list.first, !onboardingOpen {
+            record("card_shown", story: first.id, ["position": .number(0)])
+            reader.markSeen(first.id)
+            if let lead = first.imgs.first { photoShown(lead, story: first.id, place: "edition") }
+        }
+        // The photos, analyzed in the order they'll be seen: each story's first photo, then the rest.
+        let leads: [Photo] = list.compactMap { $0.imgs.first }
+        let others: [Photo] = list.flatMap { $0.imgs.dropFirst() }
+        Task { @MainActor in
+            PhotoLab.shared.want(leads + others)
+            // And the videos in its stories, before the reader opens them.
+            await self.fetchVideos(list)
+        }
+    }
+
+    /// The videos in these stories, from the story service (adn.com's feeds leave them out; the owner, Dec. 11,
+    /// 2026, feedback #94): for an edition's stories as it's made, and for a story the reader opens (one from
+    /// The Rabbit Hole). Each story is asked about once while the app runs; again later if the service didn't
+    /// answer.
+    @MainActor
+    func fetchVideos(_ stories: [Story]) async {
+        guard live else { return }
+        var ask: [String] = []
+        var ids: [String: String] = [:]
+        for s in stories where s.link.hasPrefix("https://www.adn.com/") && ADNFeed.addressDay(s.link) != nil {
+            let address: String = Video.address(s.link)
+            guard !videosAsked.contains(address), ids[address] == nil else { continue }
+            ids[address] = s.id
+            ask.append(address)
+        }
+        ask = Array(ask.prefix(20))
+        guard !ask.isEmpty else { return }
+        videosAsked.formUnion(ask)
+        guard let data = await EventRecorder.shared.videos(ask) else {
+            videosAsked.subtract(ask)
+            return
+        }
+        for (address, list) in Video.parse(data) {
+            if let id = ids[address] { videos[id] = list }
+        }
+    }
+
+    /// A video the reader opened in the player (`VideoPlayer`).
+    func videoPlayed(_ video: Video, story: Story) {
+        record("video_played", story: story.id, ["seconds": .number(Double(video.seconds)),
+                                                 "stream": .text(video.hls.isEmpty ? "mp4" : "hls")])
+    }
+
+    /// A photo on screen behind the edition's card or a story's (`place`), recorded once each time the app
+    /// starts: with the reframings in feedback notes (`photo_reframed`), how often the automatic framing needed
+    /// fixing, build by build (the owner, Dec. 10, 2026; the `framing_trend` view). `framing` says whose framing
+    /// was shown: "auto", "hand" (set in a note, or from the art bank) or "plain" (not analyzed yet).
+    func photoShown(_ photo: Photo, story: String, place: String) {
+        guard live, photo.src.hasPrefix("http") else { return }
+        let key: String = place + " " + photo.src
+        guard !photosShown.contains(key) else { return }
+        photosShown.insert(key)
+        let lab: PhotoLab = PhotoLab.shared
+        let shown: Photo = lab.photo(photo)
+        let framing: String = shown.hand != nil ? "hand" : (lab.analyzed[photo.src] != nil ? "auto" : "plain")
+        record("photo_shown", story: story, ["photo": .text(photo.src), "place": .text(place),
+                                            "kind": .text(shown.kind.rawValue), "framing": .text(framing)])
+    }
+
+    // MARK: The end card's surprise (docs/adn-app/end-card.md)
+
+    private var today: Int { ReadingDays.dayNumber(Date(), calendar: .current) }
+
+    private func saveDays() {
+        if let data = try? JSONEncoder().encode(days) { defaults.set(data, forKey: Self.daysKey) }
+    }
+
+    /// The reporter to meet at the end: one of the edition's staff, with a headshot and a bio; one whose story
+    /// the reader read first.
+    private func reporterToMeet() -> (person: AuthorCard.Person, story: Story)? {
+        let staff: [(person: AuthorCard.Person, story: Story)] = stories.compactMap { s in
+            guard let p = s.author?.people.first(where: { !$0.bio.isEmpty && !$0.img.isEmpty && $0.org.isEmpty })
+            else { return nil }
+            return (p, s)
+        }
+        return staff.first { reader.isRead($0.story.id) } ?? staff.first
+    }
+
+    /// The end card's plan for the edition on screen: its surprise, picked the first time its end is drawn and
+    /// kept. Only the day's editions have one (not More of today, Saved or Clippings).
+    func endPlan() -> EndPlan? {
+        guard case .main = kind else { return nil }
+        if let p = endPlans[editionID] { return p }
+        let n = today
+        let d = days.day(n)
+        let scene: Scenery? = endScenery
+        let meet = reporterToMeet()
+        var f = EndCardFacts()
+        f.wordsToday = d.words
+        f.secondsToday = d.seconds
+        f.storiesToday = d.stories
+        f.placesToday = d.places.compactMap { StoryTraits.Place(rawValue: $0) }
+        f.streak = days.streak(today: n)
+        f.streakMilestone = days.streakMilestone(today: n)
+        f.wordMilestone = days.wordMilestone(today: n)
+        f.reporter = meet != nil
+        f.postcard = scene != nil
+        f.rated = editionRatings[editionID.uuidString] != nil
+        f.saved = savedCount
+        f.daylight = true
+        let pick = EndCardPick.pick(f, last: lastSurprise, seed: EndCardPick.seed(editionID.uuidString),
+                                    holdOut: Self.endHoldOut)
+        let plan = EndPlan(surprise: pick.surprise, candidates: pick.candidates, heldOut: pick.heldOut, facts: f,
+                           reporter: meet?.person, reporterStory: meet?.story.title, scenery: scene)
+        endPlans[editionID] = plan
+        return plan
+    }
+
+    /// The reader reached the end card: the day counts toward the streak, the postcard is collected, and what it
+    /// showed is recorded (with the surprises it could have shown, to compare them fairly).
+    private func reachedEnd() {
+        let n = today
+        if finishedEditions.insert(editionID).inserted {
+            days.editionFinished(on: n)
+            saveDays()
+        }
+        let read: Int = stories.filter { reader.isRead($0.id) }.count
+        var d: [String: EventValue] = ["size": .number(Double(stories.count)), "read": .number(Double(read)),
+                                       "words_today": .number(Double(days.day(n).words)),
+                                       "streak": .number(Double(days.streak(today: n)))]
+        if let plan = endPlan() {
+            d["surprise"] = .text(plan.surprise?.rawValue ?? "none")
+            d["candidates"] = .text(plan.candidates.map(\.rawValue).joined(separator: ","))
+            d["held_out"] = .flag(plan.heldOut)
+            if let s = plan.surprise {
+                lastSurprise = s
+                defaults.set(s.rawValue, forKey: Self.lastSurpriseKey)
+            }
+            if let scene = plan.scenery, !postcards.contains(scene.id) {
+                postcards.append(scene.id)
+                defaults.set(postcards, forKey: Self.postcardsKey)
+            }
+        }
+        record("edition_end", d)
+        endShownAt = Date()
+    }
+
+    /// The reader left the end card (for another card, another edition or another app): how long it was on screen.
+    func leaveEndCard() {
+        guard let t = endShownAt else { return }
+        endShownAt = nil
+        record("end_card_left", ["seconds": .rounded(Date().timeIntervalSince(t), 1),
+                                 "surprise": .text(endPlans[editionID]?.surprise?.rawValue ?? "none")])
+    }
+
+    /// A tap on the end card: its surprise's button, or More.
+    func endTapped(_ action: String) {
+        record("end_card_tapped", ["action": .text(action),
+                                   "surprise": .text(endPlans[editionID]?.surprise?.rawValue ?? "none")])
+    }
+
+    /// Today's reading, the streak and today's milestones, as the end card is drawn.
+    var readingToday: ReadingDays.Day { days.day(today) }
+    var streakNow: Int { days.streak(today: today) }
+    var streakMilestoneToday: Bool { days.streakMilestone(today: today) }
+    var wordMilestoneToday: Int? { days.wordMilestone(today: today) }
+
+    /// The postcard's number in the reader's collection, and how many there are.
+    func postcardNumber(_ scene: Scenery) -> (number: Int, of: Int) {
+        let n: Int = (postcards.firstIndex(of: scene.id).map { $0 + 1 }) ?? postcards.count + 1
+        return (n, max(scenery.count, n))
+    }
+
+    /// The share sheet closed after a postcard: sent (and with which app) or not.
+    func postcardShared(_ scene: Scenery, app: String?, completed: Bool) {
+        record("postcard_sent", ["photo": .text(scene.id), "app": .text(app ?? ""), "completed": .flag(completed)])
+    }
+
+    /// The reader's answer to "How was today's edition?" (it can be changed).
+    func editionRating() -> Rating? { editionRatings[editionID.uuidString] }
+
+    func rateEdition(_ r: Rating) {
+        editionRatings[editionID.uuidString] = r
+        // The last 60 editions' answers are enough to show the one on screen.
+        if editionRatings.count > 60, let oldest = editionRatings.keys.sorted().first { editionRatings[oldest] = nil }
+        if let data = try? JSONEncoder().encode(editionRatings) { defaults.set(data, forKey: Self.editionRatingsKey) }
+        let read: Int = stories.filter { reader.isRead($0.id) }.count
+        record("edition_rated", ["rating": .text(r.rawValue), "size": .number(Double(stories.count)),
+                                 "read": .number(Double(read))])
+    }
+
+    /// The weather now in the town (the National Weather Service's forecast), or nil.
+    var weatherLine: String? {
+        Weather.current(weather, now: Date()).map { Weather.line($0, in: Self.town) }
+    }
+
+    /// The forecast, when the app starts and then at most every hour. Not for the UI test's demo stories.
+    @MainActor
+    func loadWeather() async {
+        guard live else { return }
+        if let t = weatherFetched, Date().timeIntervalSince(t) < 3600 { return }
+        weatherFetched = Date()
+        if forecastURL == nil, let (data, response) = try? await URLSession.shared.data(for: Weather.points(Self.town)),
+           (response as? HTTPURLResponse)?.statusCode == 200 {
+            forecastURL = Weather.forecastURL(data)
+        }
+        guard let url = forecastURL,
+              let (data, response) = try? await URLSession.shared.data(for: Weather.request(url)),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let periods = Weather.periods(data) else {
+            weatherFetched = nil
+            return
+        }
+        weather = periods
+    }
+
+    private func record(_ kind: String, story: String? = nil, _ data: [String: EventValue] = [:]) {
+        EventRecorder.shared.record(kind, story: story, edition: editionID, data)
+    }
+
+    private func saveEdition() {
+        guard let m = main, let data = try? JSONEncoder().encode(m) else { return }
+        defaults.set(data, forKey: Self.editionKey)
+    }
+
+    private func persist() {
+        if let data = try? JSONEncoder().encode(reader) {
+            defaults.set(data, forKey: Self.readerKey)
+        }
+        let keep = library.filter { reader.isSaved($0.id) || reader.isClipped($0.id) }
+        if keep.map(\.id) != kept.map(\.id) {
+            kept = keep
+            if let data = try? JSONEncoder().encode(keep) {
+                defaults.set(data, forKey: Self.keptKey)
+            }
+            keepOffline()
+        }
+    }
+
+    /// Saved and clipped stories read offline (the owner, Dec. 8, 2026): their text is kept with them, and their
+    /// photos and writers' headshots are kept on the phone where iOS doesn't clear them. Called as they change
+    /// and each time the app comes back, to fetch what couldn't be fetched without a connection.
+    func keepOffline() {
+        guard live else { return }
+        let stories: [Story] = kept
+        Task { @MainActor in
+            var urls: [URL] = []
+            for s in stories {
+                let srcs: [String] = s.imgs.map(\.src) + (Authors.shared.card(for: s)?.people.map(\.img) ?? [])
+                urls += srcs.filter { $0.hasPrefix("http") }.compactMap { URL(string: $0) }
+            }
+            await ImageLoader.shared.keep(urls)
+        }
+    }
+}
+
+/// What an edition's end card shows (`EditionStore.endPlan`): its surprise, the others it could have shown,
+/// whether it was held out (plain, to measure against), and what the surprise needs.
+struct EndPlan: Equatable {
+    var surprise: EndSurprise?
+    var candidates: [EndSurprise]
+    var heldOut: Bool
+    var facts: EndCardFacts
+    var reporter: AuthorCard.Person?
+    var reporterStory: String?
+    var scenery: Scenery?
+}

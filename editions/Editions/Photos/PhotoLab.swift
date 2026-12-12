@@ -1,0 +1,308 @@
+import CryptoKit
+import EditionsCore
+import SwiftUI
+import UIKit
+import Vision
+
+/// The phone's photo analysis (the owner, Dec. 5, 2026: framing that understands the photo, without making the
+/// reader wait). Each photo from adn.com is analyzed once, as it downloads, before it's on screen: Apple's
+/// Vision finds the faces, how sharp each is, where the eye goes, people's whole bodies, cats and dogs, the
+/// objects that stand out, and text (a map's labels); EditionsCore's `PhotoAnalysis` decides who or what the
+/// photo is about (with the caption's help), what mustn't be cut, and says why; `Framing` places it. What Vision
+/// found is kept on the phone, so a photo is only analyzed once; the rules run again each time (they're quick,
+/// and a new build's rules apply at once).
+///
+/// The first photos of a new edition are analyzed before the edition shows; the rest in the order they'll be
+/// seen. A photo whose analysis isn't done yet is framed on its middle.
+@Observable
+final class PhotoLab {
+    static let shared = PhotoLab()
+
+    /// Photos with what the analysis found, by address.
+    private(set) var analyzed: [String: Photo] = [:]
+    /// The same photos, read without being watched: for a story's layout, decided once as it opens, which
+    /// mustn't be laid out again each time another photo's analysis lands.
+    @ObservationIgnored private(set) var settled: [String: Photo] = [:]
+    /// What Vision found in each, for feedback notes (to replay the analysis exactly).
+    @ObservationIgnored private(set) var found: [String: Detections] = [:]
+    @ObservationIgnored private var queue: [Photo] = []
+    @ObservationIgnored private var queued: Set<String> = []
+    @ObservationIgnored private var running = false
+
+    /// Framings set by hand on this phone, in a feedback note (`HandFraming`), by address: shown instead of the
+    /// automatic ones.
+    private(set) var hands: [String: HandFraming] = [:]
+    @ObservationIgnored private var handsNow: [String: HandFraming] = [:]
+    /// Off for the UI test (the demo stories): framings set by hand aren't kept.
+    @ObservationIgnored private var keepsHands = true
+
+    /// Bump when what Vision is asked changes, so photos are analyzed again.
+    private static let version = 4
+
+    init() {
+        if let data = try? Data(contentsOf: Self.handsFile),
+           let saved = try? JSONDecoder().decode([String: HandFraming].self, from: data) {
+            hands = saved
+            handsNow = saved
+        }
+    }
+
+    /// The photo with what the analysis found, or as it came until the analysis is done; with its framing set
+    /// by hand, if it has one (its own, or one set on this phone).
+    func photo(_ p: Photo) -> Photo {
+        var out: Photo = analyzed[p.src] ?? p
+        out.hand = p.hand ?? hands[p.src]
+        return out
+    }
+
+    /// The same, without a view that reads it being drawn again when an analysis lands.
+    func photoNow(_ p: Photo) -> Photo {
+        var out: Photo = settled[p.src] ?? p
+        out.hand = p.hand ?? handsNow[p.src]
+        return out
+    }
+
+    /// The photo with what the analysis found and its automatic framing: none set by hand.
+    func automatic(_ p: Photo) -> Photo {
+        var out: Photo = analyzed[p.src] ?? p
+        out.hand = nil
+        return out
+    }
+
+    /// Keeps a framing set by hand for this photo on this phone (nil: back to the automatic framing).
+    func setHand(_ hand: HandFraming?, for src: String) {
+        hands[src] = hand
+        handsNow[src] = hand
+        guard keepsHands else { return }
+        if let data = try? JSONEncoder().encode(hands) {
+            try? data.write(to: Self.handsFile, options: .atomic)
+        }
+    }
+
+    /// The UI test starts with none, and keeps none.
+    func forgetHandsForDemo() {
+        keepsHands = false
+        hands = [:]
+        handsNow = [:]
+    }
+
+    private static var handsFile: URL {
+        let dir: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("hand-framings.v1.json")
+    }
+
+    /// Analyze these photos, in this order, after the ones already waiting (or before them, `first`: one
+    /// already waiting moves up). One whose analysis failed (it couldn't be downloaded) is tried again.
+    @MainActor
+    func want(_ photos: [Photo], first: Bool = false) {
+        var add: [Photo] = []
+        for p in photos where Self.analyzable(p) && analyzed[p.src] == nil {
+            if queued.contains(p.src) {
+                // Waiting: moved up. Being analyzed now: left alone.
+                guard first, let i = queue.firstIndex(where: { $0.src == p.src }) else { continue }
+                queue.remove(at: i)
+            }
+            queued.insert(p.src)
+            add.append(p)
+        }
+        if first {
+            queue.insert(contentsOf: add, at: 0)
+        } else {
+            queue.append(contentsOf: add)
+        }
+        if !running, !queue.isEmpty {
+            running = true
+            Task { @MainActor in
+                await self.work()
+            }
+        }
+    }
+
+    /// Waits for these photos' analyses, for at most `seconds`: the first photos of a new edition, so they
+    /// appear framed rather than moving into place.
+    @MainActor
+    func prepare(_ photos: [Photo], within seconds: Double) async {
+        want(photos, first: true)
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline, photos.contains(where: { queued.contains($0.src) }) {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+    }
+
+    @MainActor
+    private func work() async {
+        while !queue.isEmpty {
+            let p = queue.removeFirst()
+            if let detections = await Self.detections(for: p) {
+                found[p.src] = detections
+                let photo = PhotoAnalysis.analyze(p, detections)
+                settled[p.src] = photo
+                analyzed[p.src] = photo
+            }
+            queued.remove(p.src)
+        }
+        running = false
+    }
+
+    private static func analyzable(_ p: Photo) -> Bool {
+        p.src.hasPrefix("http")
+    }
+
+    // MARK: - Vision
+
+    /// What Vision found in the photo: kept on the phone, or found now (the photo is fetched through the same
+    /// loader the screen uses, so it's downloaded once).
+    private static func detections(for p: Photo) async -> Detections? {
+        guard let url = URL(string: p.src) else { return nil }
+        let file = folder.appendingPathComponent(name(url))
+        if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data),
+           saved.version == version {
+            return saved.detections
+        }
+        guard let image = await ImageLoader.shared.image(url), let cg = image.cgImage else { return nil }
+        let found: Detections? = await Task.detached(priority: .utility) { PhotoLab.detect(cg) }.value
+        if let found, let data = try? JSONEncoder().encode(Saved(version: version, detections: found)) {
+            try? data.write(to: file, options: .atomic)
+        }
+        return found
+    }
+
+    private struct Saved: Codable {
+        let version: Int
+        let detections: Detections
+    }
+
+    private static let folder: URL = {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("analysis", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }()
+
+    private static func name(_ url: URL) -> String {
+        SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined() + ".json"
+    }
+
+    /// Faces (with how sharp each is), the attention map, the edge grid, bodies, animals, objects and text, on
+    /// the photo at 1024 pixels. The last four are each asked for on their own: one that fails leaves the rest.
+    private static func detect(_ photo: CGImage) -> Detections? {
+        guard let image = scaled(photo, longest: 1024) else { return nil }
+        let faces = VNDetectFaceRectanglesRequest()
+        let attention = VNGenerateAttentionBasedSaliencyImageRequest()
+        let handler = VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])
+        do {
+            try handler.perform([faces, attention])
+        } catch {
+            return nil
+        }
+        let W = Double(image.width), H = Double(image.height)
+        var list: [Detections.Face] = []
+        for o in faces.results ?? [] {
+            let b: CGRect = o.boundingBox
+            // Vision measures from the bottom-left; the analysis from the top-left.
+            let x = Double(b.minX), y = 1 - Double(b.maxY), w = Double(b.width), h = Double(b.height)
+            let crop = CGRect(x: x * W, y: y * H, width: w * W, height: h * H).integral
+            let sharp: Double = PhotoAnalysis.sharpness(gray: gray(image, crop: crop, width: 64, height: 64), size: 64)
+            list.append(Detections.Face(x: x, y: y, w: w, h: h, confidence: Double(o.confidence), sharpness: sharp))
+        }
+        var map: (values: [Double], columns: Int, rows: Int) = ([], 0, 0)
+        if let buffer = attention.results?.first?.pixelBuffer {
+            map = read(buffer)
+        }
+        let gw = 192
+        let gh = max(3, Int((Double(gw) * H / W).rounded()))
+        let edges = PhotoAnalysis.edgeGrid(gray: gray(image, crop: nil, width: gw, height: gh), width: gw, height: gh)
+        var out = Detections(faces: list, saliency: map.values, columns: map.columns, rows: map.rows, edges: edges)
+        // Plain bars along its sides, and, if it's pictures put side by side, each big face's picture: on the
+        // photo at 1024 pixels, so a thin gutter between pictures isn't lost.
+        let full: [UInt8] = gray(image, crop: nil, width: image.width, height: image.height)
+        out.padding = PhotoAnalysis.padding(gray: full, width: image.width, height: image.height) ?? []
+        out.cells = PhotoAnalysis.cells(gray: full, width: image.width, height: image.height, faces: list)
+
+        let people = VNDetectHumanRectanglesRequest()
+        people.upperBodyOnly = false
+        if (try? handler.perform([people])) != nil {
+            out.bodies = (people.results ?? []).map { thing($0.boundingBox, $0.confidence) }
+        }
+        let animals = VNRecognizeAnimalsRequest()
+        if (try? handler.perform([animals])) != nil {
+            out.animals = (animals.results ?? []).map { o in
+                thing(o.boundingBox, o.confidence, o.labels.first?.identifier ?? "")
+            }
+        }
+        let objectness = VNGenerateObjectnessBasedSaliencyImageRequest()
+        if (try? handler.perform([objectness])) != nil {
+            let objects: [VNRectangleObservation] = objectness.results?.first?.salientObjects ?? []
+            out.objects = objects.map { thing($0.boundingBox, $0.confidence) }
+        }
+        let text = VNDetectTextRectanglesRequest()
+        if (try? handler.perform([text])) != nil {
+            out.text = (text.results ?? []).map { thing($0.boundingBox, $0.confidence) }
+        }
+        // With large text, Vision's text reader too: it finds big display type that the text finder can miss,
+        // so the framing doesn't cut it in the middle of a word (feedback #28).
+        // Only then: reading is slower than finding.
+        let big: Double = AnalysisSettings.standard.letterHeight
+        if out.text.contains(where: { $0.h >= big }) {
+            let reader = VNRecognizeTextRequest()
+            reader.recognitionLevel = .accurate
+            reader.usesLanguageCorrection = false
+            reader.minimumTextHeight = Float(big * 0.6)
+            if (try? handler.perform([reader])) != nil {
+                out.lines = (reader.results ?? []).map { thing($0.boundingBox, $0.confidence) }
+            }
+        }
+        return out
+    }
+
+    /// A box Vision found, measured from the top-left as the analysis does (Vision measures from the bottom-left).
+    private static func thing(_ b: CGRect, _ confidence: VNConfidence, _ label: String = "") -> Detections.Thing {
+        Detections.Thing(x: Double(b.minX), y: 1 - Double(b.maxY), w: Double(b.width), h: Double(b.height),
+                         confidence: Double(confidence), label: label)
+    }
+
+    /// The picture at no more than `longest` pixels on its longest side.
+    private static func scaled(_ image: CGImage, longest: Int) -> CGImage? {
+        let k: Double = min(1, Double(longest) / Double(max(image.width, image.height)))
+        let w = max(1, Int(Double(image.width) * k)), h = max(1, Int(Double(image.height) * k))
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return ctx.makeImage()
+    }
+
+    /// A part of the picture (or all of it), in grey, at `width` by `height`, row by row from the top.
+    private static func gray(_ image: CGImage, crop: CGRect?, width: Int, height: Int) -> [UInt8] {
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        let source: CGImage = crop.flatMap { image.cropping(to: $0) } ?? image
+        pixels.withUnsafeMutableBytes { raw in
+            guard let ctx = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
+            ctx.interpolationQuality = .medium
+            ctx.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return pixels
+    }
+
+    /// Vision's attention map (a small grey picture of floats), row by row from the top.
+    private static func read(_ buffer: CVPixelBuffer) -> (values: [Double], columns: Int, rows: Int) {
+        guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_OneComponent32Float else { return ([], 0, 0) }
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return ([], 0, 0) }
+        let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer)
+        let perRow = CVPixelBufferGetBytesPerRow(buffer)
+        var out = [Double](repeating: 0, count: w * h)
+        for y in 0..<h {
+            let row = base.advanced(by: y * perRow).assumingMemoryBound(to: Float32.self)
+            for x in 0..<w {
+                out[y * w + x] = Double(row[x])
+            }
+        }
+        return (out, w, h)
+    }
+}

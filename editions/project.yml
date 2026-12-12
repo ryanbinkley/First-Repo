@@ -1,0 +1,84 @@
+# XcodeGen spec. CI runs `xcodegen generate` here to make Editions.xcodeproj (not committed), so the app
+# builds without anyone opening Xcode, as Deets does.
+name: Editions
+options:
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/Editions.xcconfig
+  Release: Config/Editions.xcconfig
+packages:
+  EditionsCore:
+    path: EditionsCore
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    # Warn about expressions that take the compiler long to type-check (one stalled the CI build for an hour).
+    OTHER_SWIFT_FLAGS: "$(inherited) -Xfrontend -warn-long-expression-type-checking=300 -Xfrontend -warn-long-function-bodies=500"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Editions:
+    type: application
+    platform: iOS
+    sources: [Editions]
+    dependencies:
+      - package: EditionsCore
+    info:
+      path: Editions/Info.plist
+      properties:
+        CFBundleDisplayName: ADN Editions
+        # Without these XcodeGen writes a fixed 1.0 (1), and App Store Connect needs a new build number each upload.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        ITSAppUsesNonExemptEncryption: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # Keep the approved look when built with the iOS 26 SDK (no Liquid Glass for now).
+        UIDesignRequiresCompatibility: true
+        # Where the Feedback button sends notes (for testing): set only in TestFlight builds, from CI's
+        # FEEDBACK_TOKEN secret (Config/Editions.xcconfig). Empty elsewhere: notes stay on the phone.
+        FeedbackToken: $(FEEDBACK_TOKEN)
+        FeedbackRepo: $(FEEDBACK_REPO)
+        # Our own CDP (editions/supabase): where the phone sends what the reader does (Config/Editions.xcconfig).
+        CDPURL: $(CDP_URL)
+        CDPKey: $(CDP_KEY)
+        # adn.com's fonts (Editions/Fonts, SIL Open Font License).
+        UIAppFonts:
+          - PTSerif-Regular.ttf
+          - PTSerif-Bold.ttf
+          - PTSerif-Italic.ttf
+          - PTSerif-BoldItalic.ttf
+          - Lato-Regular.ttf
+          - Lato-Bold.ttf
+          - Lato-Italic.ttf
+          - Lato-BoldItalic.ttf
+    settings:
+      base:
+        PRODUCT_NAME: Editions
+        PRODUCT_BUNDLE_IDENTIFIER: $(EDITIONS_BUNDLE_ID)
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        # CI's TestFlight build signs manually with an App Store profile; see .github/workflows/editions-ios.yml.
+        PROVISIONING_PROFILE_SPECIFIER: $(EDITIONS_PROFILE)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  EditionsUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [EditionsUITests]
+    dependencies:
+      - target: Editions
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(EDITIONS_BUNDLE_ID).uitests
+        TEST_TARGET_NAME: Editions
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Editions:
+    build:
+      targets:
+        Editions: all
+        EditionsUITests: [test]
+    test:
+      targets: [EditionsUITests]

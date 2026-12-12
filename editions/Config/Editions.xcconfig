@@ -1,0 +1,20 @@
+// The bundle ID registered for ADN Editions in the Apple Developer portal (see docs/APPLE_SETUP.md), all
+// lowercase. It must match the portal exactly. (The TestFlight build also uses Apple's spelling if they differ.)
+EDITIONS_BUNDLE_ID = com.ryanbinkley.adneditions
+
+// The provisioning profile for manual signing. Empty means Xcode picks one (automatic signing); CI's
+// TestFlight build sets it to the App Store profile it creates.
+EDITIONS_PROFILE =
+
+// Where the Feedback button sends notes: the private feedback repo and a key that can write to it. Empty here,
+// so builds keep notes on the phone. CI's TestFlight build writes Secrets.xcconfig (never committed) from the
+// FEEDBACK_TOKEN secret.
+FEEDBACK_TOKEN =
+FEEDBACK_REPO =
+// Our own CDP (editions/supabase): the Editions project's address and its publishable key, which is meant to be
+// in the app (it only lets a phone sign in as a guest and send its own data). "/$()/" because "//" starts a
+// comment here. Empty in a build means it records on the phone but sends nothing.
+CDP_URL = https:/$()/eetimlvehccxzxdxjxgh.supabase.co
+CDP_KEY = sb_publishable_9ZIwx0jeiMTw_IX_Lnjl_A_b7JqtrXD
+
+#include? "Secrets.xcconfig"

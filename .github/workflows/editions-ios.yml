@@ -58,9 +58,11 @@ jobs:
   ios:
     name: Build and UI test (iOS simulator)
     needs: core
-    # Intel Macs: in Dec. 2026 the Apple-chip (arm64) pool was often full and jobs were never picked up (GitHub:
-    # "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times").
-    runs-on: macos-15-intel
+    # Apple-chip Macs again (Dec. 12, 2026): the Intel pool twice gave up on the job after 15 minutes ("not
+    # acquired by Runner of type hosted even after multiple attempts"). Both pools have been short of Macs in
+    # Dec. 2026 (Dec. 10: the Apple-chip pool never picked jobs up; GitHub: "Due to capacity constraints, jobs
+    # targeting macOS arm64 runners may experience longer queue times"); switch back if this one stalls.
+    runs-on: macos-15
     # 80: with the onboarding test, the UI test plus the newest Xcode's build passed an hour (Dec. 10, 2026).
     timeout-minutes: 80
     steps:
@@ -158,8 +160,8 @@ jobs:
     # and a failing simulator test still marks the commit failed.
     needs: core
     if: contains(github.event.head_commit.message, '[testflight]') || inputs.testflight
-    # Intel Macs: in Dec. 2026 the Apple-chip (arm64) pool was often full and jobs were never picked up.
-    runs-on: macos-15-intel
+    # The same Macs as the simulator test (above).
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

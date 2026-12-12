@@ -22,8 +22,8 @@ where to keep it, and how to turn it into each reader's editions.
   1. **The homepage's top three stories the reader hasn't read**, whatever else is saved or scored. Big news
      comes first, even when it's three stories on one event. *(Built.)*
      - A top-three story the reader swiped past on the edition (never opened) can lead one more edition; after
-       that it doesn't come back. One they opened doesn't come back as a top story. *(To be built with the
-       Early and Late editions.)* To revisit with tester data: see below.
+       that it doesn't come back. One they opened doesn't come back as a top story. *(Built Dec. 12, 2026.)*
+       To revisit with tester data: see below.
   2. **Saved stories** from the last edition. A saved story gets one turn in an edition. If it isn't read
      there, it leaves the editions and stays in the Saved Edition. *(Built.)*
   3. **The mix** of three sources, each reader's own:
@@ -31,6 +31,10 @@ where to keep it, and how to turn it into each reader's editions.
      - what their behavior shows;
      - the editors' judgment, as homepage position.
 - **Read stories never come back** in an edition. *(Built.)*
+- **Stories seen don't keep coming back.** A story whose card the reader saw and swiped past isn't put in a
+  later edition or in More of Today (a top-three story gets one more turn: above). One they opened isn't put
+  in an edition again, read or not. A card they never got to doesn't count. (The owner, Dec. 12, 2026, on two
+  features in three editions running: "Why do they keep coming up.") *(Built.)*
 - **New means the last three days.** A story published more than three days before goes in an edition only
   when nothing newer is left to fill it, at the end; never in More of Today, never as a top story. adn.com's
   latest stories follow the homepage's, so there's more to draw from (the owner, Dec. 11, 2026: "there are
@@ -406,7 +410,7 @@ for the next test).
    - a reminder when each is ready, on or off for each, at the reader's times; *(built)*
    - their names on the masthead and end card; *(built)*
    - between editions, the last edition's unread stories, then More of Today; *(built)*
-   - the top-three repeat rule;
+   - the top-three repeat rule, and stories swiped past or opened not coming back; *(built)*
    - letters and advice columns spread across the day's editions.
 
    The reader chooses in onboarding, and can change it from the masthead. *(Built: Your editions is

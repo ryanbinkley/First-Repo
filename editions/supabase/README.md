@@ -64,7 +64,7 @@ batches: when the app opens or goes to the background, and every 50 events.
 | `onboarding_postponed` | no connection for the stories to rate: on to the edition, onboarding again next launch | |
 | `photo_reframed` | a tester reframes a photo by hand in a feedback note | `photo`, `place` (`edition` or `story`), `screen`, `photo_size`, `kind`, `region`; the framing chosen (`zoom`, `focus_x`, `focus_y`, or `back_to_app`) beside the app's own (`app_zoom`, `app_focus_x`, `app_focus_y`, `app_fills`) and its `reasons` |
 
-A card shown and not opened is a story swiped past (for the top-three repeat rule).
+A card shown and not opened is a story swiped past: the phone doesn't put it in a later edition, except a top-three story, which can lead one more.
 
 ## Reports
 

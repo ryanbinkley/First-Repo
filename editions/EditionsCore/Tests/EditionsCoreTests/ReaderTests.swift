@@ -213,12 +213,99 @@ final class ReaderTests: XCTestCase {
         XCTAssertEqual(ids(feed.rabbitHole), ["h4", "l2"])
     }
 
+    /// The owner, Dec. 6, 2026, built after feedback #91, #97 and #98 (two weeks-old features in three editions
+    /// running): a story whose card the reader saw and swiped past isn't put in a later edition.
+    func testAStorySwipedPastDoesntComeBack() {
+        var r = Reader()
+        let first = r.nextEdition(all: stories, fresh: fresh)
+        r.begin(saved: first.saved, fresh: first.fresh)
+        // They saw the first five cards (the top three and two more) and stopped there.
+        for id in ["s9", "s10", "s11", "s12", "s13"] { r.markSeen(id) }
+        r.resetShown()
+        let next = r.nextEdition(all: stories, fresh: fresh)
+        XCTAssertEqual(ids(next.list), ["s9", "s10", "s11", "s14", "s15", "s16", "s17", "s18"],
+                       "the top three lead once more; s12 and s13 are gone; the cards never reached come back")
+        XCTAssertEqual(r.passed, ["s9": 1, "s10": 1, "s11": 1, "s12": 1, "s13": 1])
+        XCTAssertEqual(r.seen, [])
+    }
+
+    /// "if it's a top 3 story, and they swiped past it (never entered story mode) then we can show it one more
+    /// time."
+    func testATopStorySwipedPastLeadsOneMoreEditionOnly() {
+        var r = Reader()
+        for _ in 0..<2 {
+            let e = r.nextEdition(all: stories, fresh: fresh)
+            r.begin(saved: e.saved, fresh: e.fresh)
+            r.markSeen("s9")
+            r.resetShown()
+        }
+        let next = r.nextEdition(all: stories, fresh: fresh)
+        XCTAssertEqual(ids(Array(next.list.prefix(3))), ["s10", "s11", "s12"],
+                       "swiped past twice: the next one up leads")
+        XCTAssertFalse(ids(next.list).contains("s9"))
+    }
+
+    func testATopStoryGivenOneMoreTurnSaysSo() {
+        var r = Reader()
+        r.markSeen("s10")
+        r.resetShown()
+        let next = r.nextEdition(all: stories, fresh: fresh)
+        XCTAssertEqual(next.why[1], Why(.top, rank: 2, because: "swiped past before: one more turn"))
+        XCTAssertEqual(next.why[1].line,
+                       "top story 2 on the homepage, not read yet; swiped past before: one more turn")
+        XCTAssertEqual(next.why[0].line, "top story 1 on the homepage, not read yet")
+    }
+
+    /// Opened, read or not: not put in an edition again, as a top story or otherwise.
+    func testAStoryOpenedIsntPutInAnEditionAgain() {
+        var r = Reader()
+        XCTAssertTrue(r.markOpened("s9"))
+        XCTAssertFalse(r.markOpened("s9"))
+        r.markOpened("s14")
+        r.markSeen("s9")
+        r.markSeen("s14")
+        r.resetShown()
+        let next = r.nextEdition(all: stories, fresh: fresh)
+        XCTAssertEqual(ids(next.list), ["s10", "s11", "s12", "s13", "s15", "s16", "s17", "s18"])
+        XCTAssertEqual(r.passed, [:], "opened isn't swiped past")
+    }
+
+    /// An edition made again in its own time (from stories fetched before its time, or a new plan): the cards
+    /// seen in the one it replaces haven't been swiped past yet.
+    func testCardsSeenInAnEditionReplacedArentSwipedPast() {
+        var r = Reader()
+        let first = r.nextEdition(all: stories, fresh: fresh)
+        r.begin(saved: first.saved, fresh: first.fresh)
+        r.markSeen("s9")
+        r.markSeen("s12")
+        r.resetShown(passing: false)
+        XCTAssertEqual(ids(r.nextEdition(all: stories, fresh: fresh).list), ids(first.list))
+        XCTAssertEqual(r.seen, ["s9", "s12"], "counted when the next edition comes")
+        r.resetShown()
+        XCTAssertEqual(r.passed, ["s9": 1, "s12": 1])
+    }
+
+    /// Swiped past is swiped past, however new it is; and More of Today leaves out what was swiped past too.
+    func testMoreOfTodayLeavesOutStoriesSwipedPast() {
+        var r = Reader()
+        r.markSeen("s9")
+        r.markSeen("s10")
+        r.resetShown()
+        XCTAssertEqual(ids(Array(r.nextEdition(all: stories, fresh: fresh, top: 0, older: false).list.prefix(2))),
+                       ["s11", "s12"])
+    }
+
     func testRoundTripsThroughJSON() throws {
         var r = Reader()
         r.toggleSave("s1")
         r.toggleClip("s2")
         r.markRead("s3")
         r.markFinished("s4")
+        r.markOpened("s5")
+        r.markSeen("s6")
+        r.markSeen("s7")
+        r.resetShown()
+        r.markSeen("s8")
         let back = try JSONDecoder().decode(Reader.self, from: JSONEncoder().encode(r))
         XCTAssertEqual(back, r)
     }

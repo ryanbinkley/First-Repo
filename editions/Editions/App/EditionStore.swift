@@ -227,8 +227,10 @@ final class EditionStore {
             scenery = defaults.data(forKey: Self.sceneryKey)
                 .flatMap { try? JSONDecoder().decode([Scenery].self, from: $0) } ?? []
         }
-        // Stories already been to the end of, from before that was kept (feedback #74).
+        // Stories already been to the end of, from before that was kept (feedback #74), and stories opened, from
+        // before that was kept (each has its reading).
         for (id, r) in readings where r.finished { reader.markFinished(id) }
+        for id in readings.keys { reader.markOpened(id) }
         // A reader who hasn't been through onboarding (a new one, or a tester's phone from before it) starts
         // with it; the edition is made under it, and again from their answers.
         if live && !(onboarding?.isFinished ?? false) { onboardingOpen = true }
@@ -503,13 +505,14 @@ final class EditionStore {
     }
 
     /// A new edition for `slot`: the homepage's top three stories the reader hasn't read, then saved stories
-    /// that haven't had their turn, then the homepage's other stories, leaving out any read; 8 stories, or 16 in
-    /// a Daily Edition. `replacing`: it takes the place of the reader's edition before that one's time is up
-    /// (made from stories fetched before its time, or a new plan), so that one's saved stories get their turn
-    /// back.
+    /// that haven't had their turn, then the homepage's other stories, leaving out any read, opened or swiped
+    /// past (`Reader`); 8 stories, or 16 in a Daily Edition. `replacing`: it takes the place of the reader's
+    /// edition before that one's time is up (made from stories fetched before its time, or a new plan), so that
+    /// one's saved stories get their turn back.
     private func startEdition(_ slot: EditionSchedule.Slot, replacing: Bool) {
         if replacing, let m = main { reader.undo(led: m.led) }
-        reader.resetShown()
+        // In its own edition's place, the cards seen haven't been swiped past yet.
+        reader.resetShown(passing: !replacing)
         let next = reader.nextEdition(all: library, fresh: feed.morning + feed.moreOfToday, top: Reader.topStories,
                                       size: slot.edition.size, interests: onboarding?.interests)
         reader.begin(saved: next.saved, fresh: next.fresh)
@@ -804,7 +807,8 @@ final class EditionStore {
     }
 
     /// The page on screen: a swipe on the edition, or reading on to the next story. Recorded when it changes:
-    /// a card seen and not opened is a story swiped past (for the top-three repeat rule).
+    /// a card seen and not opened is a story swiped past, which doesn't come back in a later edition (a top-three
+    /// story gets one more turn; `Reader`).
     func turn(to i: Int) {
         let changed: Bool = i != page
         let wasEnd: Bool = page == stories.count
@@ -814,6 +818,8 @@ final class EditionStore {
         if wasEnd { leaveEndCard() }
         if stories.indices.contains(i) {
             record("card_shown", story: stories[i].id, ["position": .number(Double(i))])
+            reader.markSeen(stories[i].id)
+            persist()
             if let lead = stories[i].imgs.first { photoShown(lead, story: stories[i].id, place: "edition") }
         } else if i == stories.count {
             reachedEnd()
@@ -837,6 +843,8 @@ final class EditionStore {
             var place: [String: EventValue] = ["detour": .flag(true)]
             if let at = stories.firstIndex(where: { $0.id == story.id }) { place = ["position": .number(Double(at))] }
             record("story_opened", story: story.id, place)
+            // Opened, read or not: it isn't put in an edition again (feedback #97 and #98).
+            if reader.markOpened(story.id) { persist() }
         }
         var r: Reading = readings[story.id] ?? Reading(words: story.wordCount)
         r.look(top: top, bottom: bottom, at: now)
@@ -922,6 +930,7 @@ final class EditionStore {
         }
         if let first = list.first, !onboardingOpen {
             record("card_shown", story: first.id, ["position": .number(0)])
+            reader.markSeen(first.id)
             if let lead = first.imgs.first { photoShown(lead, story: first.id, place: "edition") }
         }
         // The photos, analyzed in the order they'll be seen: each story's first photo, then the rest.

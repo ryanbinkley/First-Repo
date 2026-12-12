@@ -6,7 +6,8 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
 - **Waiting for the next build**: an edition has no stories more than three days old while there's
   anything newer to fill it (the homepage keeps features from weeks before at the bottom of its list), and
   More of Today never has them. adn.com's latest stories follow the homepage's, so there are more new
-  stories to draw from. A letter to the editor says Letter. Contributors' taglines move from the end of an
+  stories to draw from. A story you swiped past on the edition, or opened, doesn't come back in a later
+  edition; one of the homepage's top three can lead one more edition first. A letter to the editor says Letter. Contributors' taglines move from the end of an
   op-ed into "About the authors", one each when the tagline names several; the rule between two people in
   that card no longer runs through a name. On the end cards, the Saved Edition and Clippings Edition buttons
   have their symbols, and the line about the next edition and the weather is centered between the surprise

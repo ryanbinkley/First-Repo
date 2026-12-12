@@ -71,7 +71,8 @@ jobs:
         run: |
           # On GitHub's Intel Macs, Xcode 26 with an iOS 26 simulator couldn't start UI tests ("Timed out waiting for
           # AX loaded notification"); Xcode 16 with an iOS 18 simulator runs them. The newest Xcode still builds
-          # the app below, and TestFlight builds with it.
+          # the app below, and TestFlight builds with it. The macOS 26 Macs have no Xcode 16, so there it's the newest
+          # Xcode: on those (Apple-chip) Macs, Xcode 26.6 with an iPhone 17 on iOS 26.5 runs the UI tests (Dec. 12).
           XCODE=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
           if [ -z "$XCODE" ]; then
             XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)

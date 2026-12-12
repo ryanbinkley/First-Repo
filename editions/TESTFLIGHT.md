@@ -3,20 +3,20 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
-- **Waiting for the next build**: an edition has no stories more than three days old while there's
-  anything newer to fill it (the homepage keeps features from weeks before at the bottom of its list), and
-  More of Today never has them. adn.com's latest stories follow the homepage's, so there are more new
-  stories to draw from. A story you swiped past on the edition, or opened, doesn't come back in a later
-  edition; one of the homepage's top three can lead one more edition first. A letter to the editor says Letter. Contributors' taglines move from the end of an
-  op-ed into "About the authors", one each when the tagline names several; the rule between two people in
-  that card no longer runs through a name. On the end cards, the Saved Edition and Clippings Edition buttons
-  have their symbols, and the line about the next edition and the weather is centered between the surprise
-  and More. A story with a video has a "Watch the video" button under its byline that opens the player over
-  the app. Photo framing: a photo isn't taken for a poster or a map
-  because of patches that look like type but have nothing in them to read, and one with something that stands
-  out isn't filled to the screen as a texture; when a caption names more people than there are faces, what
-  stands out around the face is kept on the screen; and in a story, a photo smaller than the space above the
-  caption is more nearly centered in it.
+- **0.1, Dec. 12, 2026 (stories don't keep coming back, videos)**: An edition has no stories more than three
+  days old while there's anything newer to fill it (the homepage keeps features from weeks before at the
+  bottom of its list), and More of Today never has them. adn.com's latest stories follow the homepage's, so
+  there are more new stories to draw from. A story you swiped past on the edition, or opened, doesn't come
+  back in a later edition; one of the homepage's top three can lead one more edition first. A letter to the
+  editor says Letter. Contributors' taglines move from the end of an op-ed into "About the authors", one each
+  when the tagline names several; the rule between two people in that card no longer runs through a name. On
+  the end cards, the Saved Edition and Clippings Edition buttons have their symbols, and the line about the
+  next edition and the weather is centered between the surprise and More. A story with a video has a "Watch
+  the video" button under its byline that opens the player over the app. Photo framing: a photo isn't taken
+  for a poster or a map because of patches that look like type but have nothing in them to read, and one with
+  something that stands out isn't filled to the screen as a texture; when a caption names more people than
+  there are faces, what stands out around the face is kept on the screen; and in a story, a photo smaller than
+  the space above the caption is more nearly centered in it.
 
 - **0.1, Dec. 11, 2026 (Save for later and Clip across from the byline)**: Save for later and Clip are back
   on the right of the story's heading, one over the other, across from the byline, date and reading time.

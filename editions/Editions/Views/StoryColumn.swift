@@ -67,6 +67,7 @@ struct StoryColumn: View, Equatable {
         }
         .padding(.horizontal, Theme.sideMargin)
         .coordinateSpace(.named(StoryColumn.space))
+        .environment(\.inStoryColumn, true)
         // The stories it links to that the phone doesn't have, from the story service while the reader reads.
         .task(id: story.id) { await store.fetchLinks(of: story) }
         // Its videos, when it didn't come in an edition (down The Rabbit Hole).
@@ -189,6 +190,7 @@ private struct StoryHeading: View {
 /// later", not "Save"). `stacked`: one over the other, the same width, across from the byline.
 private struct StoryPills: View {
     @Environment(EditionStore.self) private var store
+    @Environment(\.inStoryColumn) private var inColumn
     let story: Story
     var stacked = false
 
@@ -200,6 +202,7 @@ private struct StoryPills: View {
             pills
         }
         .fixedSize()
+        .tourTarget(.pills, if: inColumn)
     }
 
     @ViewBuilder private var pills: some View {
@@ -314,6 +317,7 @@ private struct PhotoGap: View {
         let opacity = captionOpacity(offset: offset)
         Color.clear
             .frame(height: height)
+            .tourTarget(.photo(index))
             .onGeometryChange(for: Double.self) { proxy in
                 Double(proxy.frame(in: .global).minY)
             } action: { y in
@@ -525,6 +529,7 @@ struct RabbitHoleBack: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .tourTarget(.rabbitHoleBack, if: place == "top")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Down The Rabbit Hole. \(back)")
             .accessibilityAddTraits(.isButton)

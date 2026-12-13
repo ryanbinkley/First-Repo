@@ -49,6 +49,11 @@ struct OnboardingScreen: View {
             noteShown()
         }
         .onChange(of: step) { noteShown() }
+        // For the tutorial: its first steps are on the rating cards.
+        .onChange(of: !choosing && !store.sample.isEmpty, initial: true) { _, shown in
+            store.ratingCardsShown = shown
+        }
+        .onDisappear { store.ratingCardsShown = false }
     }
 
     /// Until adn.com's stories are in: getting them, or, without a connection, a way on to the edition.
@@ -118,6 +123,7 @@ struct OnboardingScreen: View {
                 next()
             }
             .frame(width: Motion.cardWidth)
+            .tourTarget(.rateButtons)
             .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
             .position(x: screen.width / 2, y: place.buttonsTop + RatingButtons.height / 2)
             // For testing: a note with a screenshot (Editions/Feedback).

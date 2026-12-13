@@ -123,6 +123,12 @@ final class EditionStore {
     private(set) var sample: [SampleCard] = []
     /// The card on screen in onboarding, for feedback notes.
     @ObservationIgnored var sampleShown: SampleCard?
+    /// Onboarding's rating cards are on screen (not its waiting screen or its last step, the reader's editions).
+    var ratingCardsShown = false
+    /// The first-run tutorial (EditionsCore's `Tour`): the tour's step, and the tips already shown.
+    private(set) var tour: Tour = .off
+    /// The tip on screen (`TourOverlay`), if any.
+    private(set) var tipShowing: Tour.Tip?
     /// adn.com's latest stories, fetched for the sample (more kinds of story than the homepage's), and whether
     /// that's been tried.
     @ObservationIgnored private var latestForSample: [Story] = []
@@ -178,6 +184,7 @@ final class EditionStore {
     private static let readingsKey = "readings.v1"
     private static let orderKey = "feed.order"
     private static let onboardingKey = "onboarding.v1"
+    private static let tourKey = "tour.v1"
     private static let sceneryKey = "scenery.v1"
     private static let daysKey = "readingDays.v1"
     private static let lastSurpriseKey = "endSurprise.last"
@@ -234,6 +241,10 @@ final class EditionStore {
         // A reader who hasn't been through onboarding (a new one, or a tester's phone from before it) starts
         // with it; the edition is made under it, and again from their answers.
         if live && !(onboarding?.isFinished ?? false) { onboardingOpen = true }
+        // The tutorial: a new reader's from the welcome on onboarding's first card; a reader from before it, from
+        // the welcome on their edition, without the rating step. Not in the UI tests (`useTour`).
+        tour = defaults.data(forKey: Self.tourKey).flatMap { try? JSONDecoder().decode(Tour.self, from: $0) }
+            ?? (live ? Tour(newReader: onboardingOpen) : .off)
         if live, let saved = Self.savedFeed(defaults) {
             self.feed = saved.feed
             order = saved.order
@@ -646,6 +657,7 @@ final class EditionStore {
     func openSettings() {
         settingsIntro = false
         settingsOpen = true
+        tourDid(.openedSettings)
     }
 
     func showMoreOfToday() {
@@ -764,6 +776,7 @@ final class EditionStore {
         if let slot { d["slot"] = .text(slot.rawValue) }
         if let position { d["position"] = .number(Double(position)) }
         record("story_rated", story: story.id, d)
+        if source == "onboarding" { tourDid(.rated) }
     }
 
     func rating(_ story: Story) -> Rating? { onboarding?.interests.rating(for: story.id) }
@@ -787,6 +800,8 @@ final class EditionStore {
         onboardingOpen = false
         sample = []
         sampleShown = nil
+        ratingCardsShown = false
+        leftOnboarding()
         let due: EditionSchedule.Slot = schedule.slot(at: Date())
         startEdition(due, replacing: main?.slot == due)
     }
@@ -797,8 +812,84 @@ final class EditionStore {
         guard onboardingOpen else { return }
         record("onboarding_postponed")
         onboardingOpen = false
+        ratingCardsShown = false
+        leftOnboarding()
         let due: EditionSchedule.Slot = schedule.slot(at: Date())
         startEdition(due, replacing: main?.slot == due)
+    }
+
+    // MARK: - The tutorial
+
+    /// The UI tests: no tutorial, unless the test is about it (`-tour`; `newReader` with onboarding).
+    func useTour(_ t: Tour) {
+        tour = t
+        tipShowing = nil
+        saveTour()
+    }
+
+    /// Show me, Next or Start reading.
+    func tourNext() {
+        guard let s = tour.step else { return }
+        tour.next()
+        recordTour(s, "next")
+    }
+
+    /// Skip the tour (tips still come).
+    func tourSkip() {
+        guard let s = tour.step else { return }
+        tour.skip()
+        recordTour(s, "skipped")
+    }
+
+    /// The reader did what the step on screen shows them how to do: on to the next step.
+    func tourDid(_ action: Tour.Action) {
+        guard let s = tour.step else { return }
+        tour.did(action)
+        if tour.step != s { recordTour(s, "done") }
+    }
+
+    /// A step on screen for the first time (each time it comes back, as after a story, it's the same step).
+    func tourShown(_ s: Tour.Step) {
+        record("tour_step", ["step": .text(s.rawValue), "action": .text("shown")])
+    }
+
+    /// A tip on screen: shown once, so it won't come again whatever happens next.
+    func showTip(_ tip: Tour.Tip) {
+        guard tour.wants(tip), tipShowing == nil else { return }
+        tour.saw(tip)
+        tipShowing = tip
+        saveTour()
+        record("tour_tip", ["tip": .text(tip.rawValue), "action": .text("shown")])
+    }
+
+    /// Got it; or the reader did what it says (tapped the photo, went back), or left (`how` "gone").
+    func closeTip(_ how: String) {
+        guard let tip = tipShowing else { return }
+        tipShowing = nil
+        record("tour_tip", ["tip": .text(tip.rawValue), "action": .text(how)])
+    }
+
+    /// No more tips.
+    func noMoreTips() {
+        tour.noMoreTips()
+        saveTour()
+        closeTip("no_more_tips")
+    }
+
+    private func leftOnboarding() {
+        tour.leftOnboarding()
+        saveTour()
+    }
+
+    private func recordTour(_ s: Tour.Step, _ action: String) {
+        saveTour()
+        record("tour_step", ["step": .text(s.rawValue), "action": .text(action),
+                             "skipped": .flag(tour.skipped), "done": .flag(tour.isDone)])
+    }
+
+    private func saveTour() {
+        guard let data = try? JSONEncoder().encode(tour) else { return }
+        defaults.set(data, forKey: Self.tourKey)
     }
 
     private func saveOnboarding() {

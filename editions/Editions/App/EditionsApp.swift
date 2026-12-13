@@ -26,7 +26,10 @@ struct EditionsApp: App {
         }
         let store = EditionStore(feed: DemoStories.feed, defaults: defaults, live: !demo)
         // `-onboarding` (a UI test): the first launch's rating cards, with the demo stories.
-        if demo && ProcessInfo.processInfo.arguments.contains("-onboarding") { store.beginOnboarding(again: false) }
+        let args: [String] = ProcessInfo.processInfo.arguments
+        if demo && args.contains("-onboarding") { store.beginOnboarding(again: false) }
+        // `-tour` (a UI test): the first-run tutorial, a new reader's with `-onboarding`.
+        if demo && args.contains("-tour") { store.useTour(Tour(newReader: args.contains("-onboarding"))) }
         _store = State(initialValue: store)
         // A tap on an edition's reminder opens the edition due now.
         UNUserNotificationCenter.current().delegate = ReminderDelegate.shared

@@ -346,6 +346,81 @@ final class ScreenshotTests: XCTestCase {
         snap("23-after-onboarding")
     }
 
+    /// The first-run tutorial, a new reader's: the welcome and the rating step on onboarding's first card, then
+    /// on the edition how stories are picked, swiping, opening a story (and the Save and Clip tip in it), and
+    /// where to change the editions. A step goes on with Next, or with the reader doing what it shows, through
+    /// the spotlight.
+    func testTour() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-still", "-onboarding", "-tour"]
+        app.launch()
+        let title = app.staticTexts["tour-title"]
+        let primary = app.buttons["tour-primary"]
+        XCTAssertTrue(tourCard(app, "Today’s news, in two short editions", timeout: 15),
+                      "The tour's welcome didn't show. \(describe(app))")
+        XCTAssertTrue(app.buttons["tour-secondary"].exists, "No way to skip the tour. \(describe(app))")
+        snap("24-tour-welcome")
+        tapWhenReady(primary)
+        XCTAssertTrue(tourCard(app, "What interests you?"), "No rating step. \(describe(app))")
+        snap("25-tour-rate")
+        // Rating the story, in the spotlight, is the step done.
+        let count = app.staticTexts["onboarding-count"]
+        tapWhenReady(app.buttons["rate-up"])
+        XCTAssertTrue(waitLabel(count, "Story 2 of 8"), "Very didn't go through the spotlight: \(count.label). \(describe(app))")
+        XCTAssertTrue(waitGone(title, timeout: 5), "The rating step stayed. \(describe(app))")
+        for n in 2...8 {
+            tapWhenReady(app.buttons["rate-meh"])
+            if n < 8 {
+                XCTAssertTrue(waitLabel(count, "Story \(n + 1) of 8"), "Somewhat didn't go on. \(describe(app))")
+            }
+        }
+        let done = app.buttons["edition-settings-done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "No editions step after 8 stories. \(describe(app))")
+        done.tap()
+        // On the edition.
+        XCTAssertTrue(tourCard(app, "How stories are picked", timeout: 10),
+                      "The tour didn't go on on the edition. \(describe(app))")
+        snap("26-tour-chosen")
+        tapWhenReady(primary)
+        XCTAssertTrue(tourCard(app, "Swipe for the next story"), "No swipe step. \(describe(app))")
+        snap("27-tour-swipe")
+        // A swipe on the card in the spotlight moves on, and the step with it.
+        let card = app.staticTexts["story-title-0"]
+        let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -app.frame.width * 0.7, dy: 0)))
+        XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-1"], in: app, timeout: 5),
+                      "Swiping the card in the spotlight didn't move on. \(describe(app))")
+        XCTAssertTrue(tourCard(app, "Swipe up to read"), "No swipe-up step. \(describe(app))")
+        // Tapping the card opens the story.
+        tapCenter(app.staticTexts["story-title-1"])
+        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 10),
+                      "Tapping the card in the spotlight didn't open the story. \(describe(app))")
+        XCTAssertTrue(tourCard(app, "Save it, or clip it", timeout: 8), "No Save and Clip tip. \(describe(app))")
+        snap("28-tour-tip")
+        tapWhenReady(primary)
+        XCTAssertTrue(waitGone(title, timeout: 5), "Got it didn't close the tip. \(describe(app))")
+        drag(app, from: CGVector(dx: 0.5, dy: 0.2), to: CGVector(dx: 0.5, dy: 0.97))
+        XCTAssertTrue(waitOnScreen(app.staticTexts["story-title-1"], in: app, timeout: 5),
+                      "Pulling down didn't close the story. \(describe(app))")
+        // The last step: the edition's name opens Your editions, which is the tour done.
+        XCTAssertTrue(tourCard(app, "Change when editions come", timeout: 8), "No last step. \(describe(app))")
+        XCTAssertEqual(primary.label, "Start reading")
+        snap("29-tour-settings")
+        tapWhenReady(app.buttons["edition-settings"])
+        let daily = app.buttons["One a day"]
+        XCTAssertTrue(daily.waitForExistence(timeout: 5), "The editions sheet didn't open. \(describe(app))")
+        done.tap()
+        XCTAssertTrue(waitGone(daily, timeout: 5), "Done didn't close the sheet. \(describe(app))")
+        sleep(2)
+        XCTAssertFalse(title.exists, "The tour came back after its last step. \(describe(app))")
+    }
+
+    /// Waits for the tutorial's card with `heading` on screen.
+    private func tourCard(_ app: XCUIApplication, _ heading: String, timeout: TimeInterval = 5) -> Bool {
+        let card = app.staticTexts.matching(NSPredicate(format: "identifier == 'tour-title' AND label == %@", heading))
+        return card.firstMatch.waitForExistence(timeout: timeout)
+    }
+
     /// Waits up to 5 seconds for an element's label.
     private func waitLabel(_ element: XCUIElement, _ label: String) -> Bool {
         let deadline = Date().addingTimeInterval(5)

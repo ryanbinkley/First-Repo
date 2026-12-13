@@ -60,6 +60,10 @@ struct EditionScreen: View {
             }
         }
         .animation(.easeInOut(duration: 0.45), value: store.onboardingOpen)
+        // The first-run tutorial, over everything, onboarding too (`TourOverlay`).
+        .overlayPreferenceValue(TourTargets.self) { targets in
+            TourOverlay(targets: targets)
+        }
         .onChange(of: store.edition) {
             motion.reset()
         }
@@ -282,6 +286,7 @@ private struct EditionSlot: View {
                 EditionCardFace(story: motion.stories[index], index: index, live: motion.isIdle)
                     .contentShape(Rectangle())
                     .onTapGesture { motion.openStory(index) }
+                    .tourTarget(.card)
             } else {
                 EndCardFace(live: motion.isIdle)
             }
@@ -367,6 +372,7 @@ private struct Masthead: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .tourTarget(.editionName)
                 .accessibilityIdentifier("edition-settings")
                 .accessibilityLabel("\(label.capitalized). Your editions and reminders")
             }
@@ -374,6 +380,7 @@ private struct Masthead: View {
             VStack(alignment: .trailing, spacing: 3) {
                 Text(counter)
                     .font(TextStyle.label.font)
+                    .tourTarget(.counter)
                 ForEach(links) { link in
                     Button {
                         if motion.canUseEdition { link.action() }

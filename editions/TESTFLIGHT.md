@@ -3,6 +3,12 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 13, 2026 (the first-run tour)**: A short tour the first time the app opens: what Editions is, how
+  stories are picked, swiping, opening a story, and where to change the editions, with a spotlight on each and
+  Skip tour on every card. A new reader starts it on onboarding's first card, with a step on rating; a tester
+  who's been through onboarding gets it on their edition. Then three tips, once each: Save and Clip, photos, and
+  the way back from The Rabbit Hole. What's in the spotlight can be used: rating, swiping or opening the card,
+  tapping the edition's name, tapping a photo.
 - **0.1, Dec. 13, 2026 (no story counts)**: Your editions says when the editions come, without how many stories
   each has.
 - **0.1, Dec. 12, 2026 (stories don't keep coming back, videos)**: An edition has no stories more than three

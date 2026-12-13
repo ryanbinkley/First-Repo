@@ -3,6 +3,8 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 13, 2026 (no story counts)**: Your editions says when the editions come, without how many stories
+  each has.
 - **0.1, Dec. 12, 2026 (stories don't keep coming back, videos)**: An edition has no stories more than three
   days old while there's anything newer to fill it (the homepage keeps features from weeks before at the
   bottom of its list), and More of Today never has them. adn.com's latest stories follow the homepage's, so

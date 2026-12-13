@@ -100,9 +100,9 @@ struct EditionSettings: View {
     private var hoursNote: String {
         switch schedule.plan {
         case .two:
-            return "The Early Edition comes between 7 and 11 a.m., the Late Edition between 3 and 7 p.m., 8 stories each."
+            return "The Early Edition comes between 7 and 11 a.m., the Late Edition between 3 and 7 p.m."
         case .daily:
-            return "16 stories, once a day: in the morning, between 7 and 11, or the afternoon, between 3 and 7."
+            return "Once a day: in the morning, between 7 and 11, or the afternoon, between 3 and 7."
         }
     }
 

@@ -458,7 +458,8 @@ private struct PadBackdrop: View {
                         .opacity(k == photo ? 1 : 0)
                 }
             }
-            .blur(radius: 30)
+            // Opaque: a blur fades out at its edges, and the deck showed through at the top of the screen.
+            .blur(radius: 30, opaque: true)
             .overlay { Color.black.opacity(0.42) }
             .contentShape(Rectangle())
             .onTapGesture { close() }
@@ -596,8 +597,13 @@ private struct PadTextCard: View {
         }
         .padding(EdgeInsets(top: story == nil ? 34 : 40, leading: 44, bottom: 22, trailing: 44))
         .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
-        .background(Theme.paper, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .shadow(color: .black.opacity(0.4), radius: 17, y: 14)
+        .background {
+            // The shadow on the card alone: on the whole view, SwiftUI shades each line of text (a halo on the
+            // paper, in the first iPad screenshots, Dec. 13, 2026).
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Theme.paper)
+                .shadow(color: .black.opacity(0.4), radius: 17, y: 14)
+        }
     }
 
     private func byline(_ story: Story) -> String {
@@ -778,7 +784,7 @@ struct PadPhoto: View {
                     CroppedPicture(photo: photo, crop: f.crop, width: f.width * cover, height: f.height * cover)
                         .frame(width: box.width, height: box.height)
                         .clipped()
-                        .blur(radius: 28)
+                        .blur(radius: 28, opaque: true)
                         .overlay { Color.black.opacity(0.35) }
                 }
                 CroppedPicture(photo: photo, crop: f.crop, width: f.width, height: f.height)

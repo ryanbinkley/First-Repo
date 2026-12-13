@@ -3,6 +3,9 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 13, 2026 (the iPad, a second build)**: On the iPad, the story's text no longer has a gray halo
+  around each line (the card's shadow is on the card alone), and the edition's cards no longer show faintly at
+  the top of the screen while a story is open. The first story card reaches past the bottom of the screen.
 - **0.1, Dec. 13, 2026 (the iPad)**: The app runs on iPad too, the same app as on the phone. In landscape it
   has its own layout: the story's photo fills the screen and the cards stand in a deck down the right side.
   Drag the deck up or down, or tap the card above or below, to move through the edition. Tap the card in front,

@@ -69,6 +69,51 @@ final class ScreenshotTests: XCTestCase {
     }
 
     /// Tapping the card at the side moves to that story; tapping the one on the other side comes back.
+    /// The iPad in landscape: the deck on the right; the card in front opens into the details on the left and the
+    /// story card on the right, and a tap outside them goes back (CI runs it on an iPad; elsewhere it's skipped).
+    func testPadLandscape() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only on an iPad")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = launch()
+        XCTAssertGreaterThan(app.frame.width, app.frame.height, "Not in landscape. \(describe(app))")
+        let first = app.staticTexts["story-title-0"]
+        XCTAssertGreaterThan(first.frame.minX, app.frame.width * 0.5,
+                             "The card in front isn't in the deck on the right. \(describe(app))")
+        sleep(2)
+        snap("pad-01-edition")
+
+        // Up the deck: the next story comes to the front.
+        let second = app.staticTexts["story-title-1"]
+        drag(app, from: CGVector(dx: 0.8, dy: 0.72), to: CGVector(dx: 0.8, dy: 0.32))
+        XCTAssertTrue(second.waitForExistence(timeout: 5),
+                      "Dragging the deck up didn't bring the next story to the front. \(describe(app))")
+        sleep(1)
+        snap("pad-02-deck")
+
+        // Open it.
+        tapCenter(second)
+        let heading = app.staticTexts["pad-story-heading"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5), "The story didn't open. \(describe(app))")
+        XCTAssertGreaterThan(heading.frame.minX, app.frame.width * 0.35,
+                             "The story card isn't on the right. \(describe(app))")
+        sleep(2)
+        snap("pad-03-story")
+
+        // Scroll to the lead photo in its break, then on until its caption holds under the window.
+        drag(app, from: CGVector(dx: 0.7, dy: 0.85), to: CGVector(dx: 0.7, dy: 0.25))
+        sleep(2)
+        snap("pad-04-photo")
+        drag(app, from: CGVector(dx: 0.7, dy: 0.8), to: CGVector(dx: 0.7, dy: 0.5))
+        sleep(2)
+        snap("pad-05-caption")
+
+        // Back to the edition: a tap outside the cards.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.5)).tap()
+        XCTAssertTrue(waitGone(heading, timeout: 5), "A tap outside the cards didn't close the story. \(describe(app))")
+        sleep(1)
+        snap("pad-06-back")
+    }
+
     func testTapSideCards() throws {
         let app = launch()
         let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next story'")).firstMatch

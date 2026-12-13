@@ -146,6 +146,42 @@ jobs:
               | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::Newest Xcode: ${line:0:900}"; done
             exit 1
           fi
+      - name: Run the iPad test (landscape)
+        # The iPad's own layout, on an iPad simulator turned to landscape, with its screenshots (Dec. 13, 2026).
+        timeout-minutes: 30
+        env:
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/editions/screenshots
+        run: |
+          set -o pipefail
+          MAJOR=$(xcrun --sdk iphonesimulator --show-sdk-version | cut -d. -f1)
+          PICK='[.devices | to_entries | sort_by(.key) | reverse[] | select(.key | test("iOS-" + $m + "-"))
+                 | .value[] | select(.name | test($n))][0].udid'
+          UDID=$(xcrun simctl list devices available -j | jq -r --arg m "$MAJOR" --arg n "^iPad Air" "$PICK")
+          if [ -z "$UDID" ] || [ "$UDID" = "null" ]; then
+            UDID=$(xcrun simctl list devices available -j | jq -r --arg m "$MAJOR" --arg n "^iPad" "$PICK")
+          fi
+          if [ -z "$UDID" ] || [ "$UDID" = "null" ]; then
+            echo "::warning::No iPad simulator on this Mac: the iPad test didn't run"
+            exit 0
+          fi
+          NAME=$(xcrun simctl list devices available -j | jq -r --arg u "$UDID" \
+            '.devices | to_entries[] | .key as $k | .value[] | select(.udid == $u) | "\(.name), \($k | sub(".*SimRuntime\\."; ""))"')
+          echo "::notice::iPad simulator: $NAME."
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          sleep 20
+          xcodebuild test \
+            -project Editions.xcodeproj -scheme Editions \
+            -destination "id=$UDID" \
+            -only-testing:EditionsUITests/ScreenshotTests/testPadLandscape \
+            -resultBundlePath build/Pad.xcresult \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/pad.log \
+            | grep --line-buffered -E "error:|Test Case|TEST|BUILD|^ +t = " || true
+          if ! grep -q "TEST SUCCEEDED" build/pad.log; then
+            grep -E "error:|failed|Failing tests|Testing failed" build/pad.log | awk '!seen[$0]++' | head -10 \
+              | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::iPad: ${line:0:900}"; done
+            exit 1
+          fi
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4

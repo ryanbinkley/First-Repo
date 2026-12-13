@@ -50,7 +50,7 @@ struct PadScreen: View {
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
         .contentShape(Rectangle())
-        .simultaneousGesture(deckDrag(pad), including: reading == nil ? .all : .subviews)
+        .simultaneousGesture(deckDrag(pad), including: reading == nil ? GestureMask.all : GestureMask.subviews)
         .onChange(of: touching) { _, now in
             // A drag the system cancelled never ends: the deck settles back (after onEnded, had it come).
             if !now {

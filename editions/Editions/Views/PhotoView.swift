@@ -97,7 +97,7 @@ struct PhotoView: View {
 
 /// The picture, or the part of it that `crop` names ([left, top, right, bottom] fractions; empty for all of it:
 /// the picture inside plain bars, a grid's portrait), drawn at `width` by `height`.
-private struct CroppedPicture: View {
+struct CroppedPicture: View {
     let photo: Photo
     let crop: [Double]
     let width: Double

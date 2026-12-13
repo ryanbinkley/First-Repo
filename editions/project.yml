@@ -35,6 +35,13 @@ targets:
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # The iPad turns every way (and App Store Connect requires it of an iPad app that can share the screen):
+        # landscape has its own layout (PadScreen), portrait and Split View the phone's.
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         # Keep the approved look when built with the iOS 26 SDK (no Liquid Glass for now).
         UIDesignRequiresCompatibility: true
         # Where the Feedback button sends notes (for testing): set only in TestFlight builds, from CI's
@@ -58,7 +65,8 @@ targets:
       base:
         PRODUCT_NAME: Editions
         PRODUCT_BUNDLE_IDENTIFIER: $(EDITIONS_BUNDLE_ID)
-        TARGETED_DEVICE_FAMILY: "1"
+        # iPhone and iPad: one app (the owner, Dec. 13, 2026).
+        TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         # CI's TestFlight build signs manually with an App Store profile; see .github/workflows/editions-ios.yml.
         PROVISIONING_PROFILE_SPECIFIER: $(EDITIONS_PROFILE)

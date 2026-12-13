@@ -3,6 +3,16 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 13, 2026 (the iPad)**: The app runs on iPad too, the same app as on the phone. In landscape it
+  has its own layout: the story's photo fills the screen and the cards stand in a deck down the right side.
+  Drag the deck up or down, or tap the card above or below, to move through the edition. Tap the card in front,
+  or swipe it left, to read: it flies to the left and grows into the story's details (section, headline,
+  byline, when it was published, reading time, Save for later and Clip, the author, Down the Rabbit Hole) while
+  the story card rises on the right, and the photo comes into a window behind it. Scrolling, each photo shows in
+  its break, its caption held just under the window until the next card covers it. Pull down at the top, or tap
+  outside the cards, to go back; scroll on past the end, or tap the card there, for the next story. Stories
+  from Down the Rabbit Hole open in place. In portrait and in Split View, the phone's layout, larger. The tour
+  doesn't show in the iPad's landscape layout.
 - **0.1, Dec. 13, 2026 (the first-run tour)**: A short tour the first time the app opens: what Editions is, how
   stories are picked, swiping, opening a story, and where to change the editions, with a spotlight on each and
   Skip tour on every card. A new reader starts it on onboarding's first card, with a step on rating; a tester

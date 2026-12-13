@@ -10,6 +10,8 @@ struct EditionScreen: View {
     @Environment(EditionMotion.self) private var motion
     /// Still willing to wait for new stories before showing the edition the phone has.
     @State private var patient = true
+    /// An iPad in landscape: its own layout (`PadScreen`).
+    @State private var pad = false
 
     var body: some View {
         GeometryReader { outer in
@@ -18,9 +20,13 @@ struct EditionScreen: View {
                                     height: Double(outer.size.height + insets.top + insets.bottom))
             let place = ScreenPlace(screen: screen, top: Double(insets.top), bottom: Double(insets.bottom))
             ZStack(alignment: .topLeading) {
-                EditionLayer(screen: screen, safeTop: place.top)
-                StoryLayer(screen: screen, safeTop: place.top, safeBottom: place.bottom)
-                BlackCover()
+                if PadLayout.fits(screen) {
+                    PadScreen(screen: screen, safeTop: place.top)
+                } else {
+                    EditionLayer(screen: screen, safeTop: place.top)
+                    StoryLayer(screen: screen, safeTop: place.top, safeBottom: place.bottom)
+                    BlackCover()
+                }
                 // The first launch, or an edition about to be made again from new stories (for up to 8 seconds:
                 // after that, the one the phone has).
                 if store.loading && (store.source == .demo || (store.editionWaiting && patient)) {
@@ -49,6 +55,10 @@ struct EditionScreen: View {
             .ignoresSafeArea()
             .onChange(of: place, initial: true) { _, now in
                 motion.setScreen(now.screen, safeTop: now.top)
+                let wide: Bool = PadLayout.fits(now.screen)
+                // Turned to the iPad's layout: the phone's story, if one was open, closes.
+                if wide && !pad && motion.story != nil { motion.reset() }
+                pad = wide
             }
         }
         .background(Color.black)
@@ -60,9 +70,12 @@ struct EditionScreen: View {
             }
         }
         .animation(.easeInOut(duration: 0.45), value: store.onboardingOpen)
-        // The first-run tutorial, over everything, onboarding too (`TourOverlay`).
+        // The first-run tutorial, over everything, onboarding too (`TourOverlay`). It shows the phone's
+        // gestures: not on the iPad's layout.
         .overlayPreferenceValue(TourTargets.self) { targets in
-            TourOverlay(targets: targets)
+            if !pad {
+                TourOverlay(targets: targets)
+            }
         }
         .onChange(of: store.edition) {
             motion.reset()
@@ -321,7 +334,7 @@ private struct EditionSlot: View {
 
 /// adn.com's logo with "Editions" beside it and the edition's name under it; on the right, where the reader is
 /// in the edition and the ways to the Saved and Clippings editions (or back to today's).
-private struct Masthead: View {
+struct Masthead: View {
     @Environment(EditionStore.self) private var store
     @Environment(EditionMotion.self) private var motion
     let screen: ScreenSize

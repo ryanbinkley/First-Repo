@@ -122,7 +122,7 @@ struct StoryCard: View, Equatable {
     }
 }
 
-private struct StoryHeading: View {
+struct StoryHeading: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
     let story: Story
 
@@ -256,7 +256,7 @@ private struct PillStyle: ButtonStyle {
 
 /// Story text in adn.com's styles: paragraphs in Lato 20/32, subheads in PT Serif bold 28/36.4, 24 points
 /// after each, links in adn.com's link color, underlined.
-private struct Passage: View {
+struct Passage: View {
     let paragraphs: [[Run]]
 
     var body: some View {
@@ -419,7 +419,7 @@ private struct StoryAuthor: View {
 
 /// Who wrote the story, after its last card: adn.com's author block (the name in PT Serif bold in its link
 /// color, the bio in PT Serif), with a staff writer's headshot in a circle beside their name, as in the mockup.
-private struct AuthorCardView: View {
+struct AuthorCardView: View {
     @Environment(\.openURL) private var openURL
     let card: AuthorCard
 

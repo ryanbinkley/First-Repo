@@ -502,7 +502,7 @@ private struct PadColumn: View {
                 Color.clear.frame(height: pad.columnTop)
                 ForEach(passages.indices, id: \.self) { k in
                     PadTextCard(story: k == 0 ? story : nil, paragraphs: passages[k], pad: pad,
-                                minHeight: k == 0 ? pad.firstCardMinHeight - pad.columnTop : 0)
+                                minHeight: k == 0 ? pad.firstCardMinHeight : 0)
                         .zIndex(1)
                     if k < passages.count - 1 {
                         gap(k)

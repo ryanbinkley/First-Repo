@@ -100,7 +100,7 @@ public struct PadLayout: Hashable, Sendable {
     public var columnWidth: Double { screen.width - columnX }
     public var storyCardWidth: Double { columnWidth - 36 * k }
     public var columnTop: Double { 40 * k }
-    /// The story card covers the screen below its top (the mockup's 800 of 820).
+    /// The story card covers the screen below its top, past the bottom (the mockup's 800, from 40 down).
     public var firstCardMinHeight: Double { screen.height - 20 * k }
 
     /// The photo's window, above its caption: the story card's width, the mockup's 680 by 440, its middle a

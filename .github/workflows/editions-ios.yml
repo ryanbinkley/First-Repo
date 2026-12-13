@@ -147,8 +147,11 @@ jobs:
             exit 1
           fi
       - name: Run the iPad test (landscape)
-        # The iPad's own layout, on an iPad simulator turned to landscape, with its screenshots (Dec. 13, 2026).
-        timeout-minutes: 30
+        # The iPad's own layout, on an iPad simulator turned to landscape, with its screenshots (Dec. 13, 2026). It
+        # runs even when the iPhone test above fails (on GitHub's Intel Macs the simulator sometimes can't start
+        # UI tests: "Timed out while loading Accessibility"), and tries once more if that happens to it.
+        if: ${{ !cancelled() && steps.sim.outcome == 'success' }}
+        timeout-minutes: 35
         env:
           TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/editions/screenshots
         run: |
@@ -167,16 +170,31 @@ jobs:
           NAME=$(xcrun simctl list devices available -j | jq -r --arg u "$UDID" \
             '.devices | to_entries[] | .key as $k | .value[] | select(.udid == $u) | "\(.name), \($k | sub(".*SimRuntime\\."; ""))"')
           echo "::notice::iPad simulator: $NAME."
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          sleep 20
-          xcodebuild test \
-            -project Editions.xcodeproj -scheme Editions \
-            -destination "id=$UDID" \
-            -only-testing:EditionsUITests/ScreenshotTests/testPadLandscape \
-            -resultBundlePath build/Pad.xcresult \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/pad.log \
-            | grep --line-buffered -E "error:|Test Case|TEST|BUILD|^ +t = " || true
+          mkdir -p screenshots build
+          for TRY in 1 2; do
+            xcrun simctl boot "$UDID" || true
+            xcrun simctl bootstatus "$UDID" -b
+            sleep 30
+            rm -rf build/Pad.xcresult
+            xcodebuild test \
+              -project Editions.xcodeproj -scheme Editions \
+              -destination "id=$UDID" \
+              -only-testing:EditionsUITests/ScreenshotTests/testPadLandscape \
+              -resultBundlePath build/Pad.xcresult \
+              CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/pad.log \
+              | grep --line-buffered -E "error:|Test Case|TEST|BUILD|^ +t = " || true
+            grep -q "Timed out while loading Accessibility\|Timed out waiting for AX" build/pad.log || break
+            echo "The simulator couldn't start the UI test; trying once more"
+            xcrun simctl shutdown "$UDID" || true
+          done
+          # The screenshots, small, in the log (where they can be read without the artifact store).
+          for f in screenshots/pad-*.png; do
+            [ -f "$f" ] || continue
+            sips -Z 900 -s format jpeg -s formatOptions 70 "$f" --out "build/$(basename "$f" .png).jpg" >/dev/null
+            echo "SHOT-BEGIN $(basename "$f" .png)"
+            base64 -i "build/$(basename "$f" .png).jpg" | fold -w 76
+            echo "SHOT-END"
+          done
           if ! grep -q "TEST SUCCEEDED" build/pad.log; then
             grep -E "error:|failed|Failing tests|Testing failed" build/pad.log | awk '!seen[$0]++' | head -10 \
               | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::iPad: ${line:0:900}"; done

@@ -15,6 +15,11 @@ on:
         description: Upload to TestFlight
         type: boolean
         default: false
+      mac:
+        description: GitHub's Macs to run on (when the usual ones are short)
+        type: choice
+        options: [default, macos-15, macos-26, macos-15-intel]
+        default: default
 
 concurrency:
   # A newer push replaces a build in progress, but never cuts off a TestFlight upload: those runs (a
@@ -58,11 +63,12 @@ jobs:
   ios:
     name: Build and UI test (iOS simulator)
     needs: core
-    # GitHub's macOS 26 Macs (Dec. 12, 2026): neither macOS 15 pool, Intel or Apple-chip, picked the job up in
-    # four hours (each try given up after 15 minutes: "not acquired by Runner of type hosted even after multiple
-    # attempts"), and the macOS 26 pool took the TestFlight upload at once. Both macOS 15 pools have been short
-    # of Macs in Dec. 2026; macos-15-intel or macos-15 are the ones to go back to if this one stalls.
-    runs-on: macos-26
+    # GitHub's Macs have been short in Dec. 2026, one pool and then another: on Dec. 12 neither macOS 15 pool,
+    # Intel or Apple-chip, picked the job up in four hours (each try given up after 15 minutes: "not acquired by
+    # Runner of type hosted even after multiple attempts") while the macOS 26 pool took it at once; on Dec. 13
+    # the macOS 26 pool didn't, three times. The Apple-chip macOS 15 Macs by default; a manual run can pick
+    # another pool ("mac").
+    runs-on: ${{ (inputs.mac == '' || inputs.mac == 'default' || inputs.mac == null) && 'macos-15' || inputs.mac }}
     # 80: with the onboarding test, the UI test plus the newest Xcode's build passed an hour (Dec. 10, 2026).
     timeout-minutes: 80
     steps:
@@ -161,8 +167,9 @@ jobs:
     # and a failing simulator test still marks the commit failed.
     needs: core
     if: contains(github.event.head_commit.message, '[testflight]') || inputs.testflight
-    # The same Macs as the simulator test (above). It builds with the newest Xcode installed, as before.
-    runs-on: macos-26
+    # The macOS 26 Macs (or the pool a manual run picks: see the simulator test above). It builds with the newest
+    # Xcode installed, as before.
+    runs-on: ${{ (inputs.mac == '' || inputs.mac == 'default' || inputs.mac == null) && 'macos-26' || inputs.mac }}
     timeout-minutes: 60
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

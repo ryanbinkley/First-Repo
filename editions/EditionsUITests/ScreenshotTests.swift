@@ -365,7 +365,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(count.waitForExistence(timeout: 15), "Onboarding didn't open. \(describe(app))")
         XCTAssertTrue(app.staticTexts["onboarding-question"].exists, "No question. \(describe(app))")
         XCTAssertTrue(waitLabel(count, "Story 1 of 8"), "Not 8 stories to rate: \(count.label). \(describe(app))")
-        XCTAssertTrue(app.buttons["rate-up"].isHittable, "Very can't be tapped. \(describe(app))")
+        XCTAssertTrue(waitHittable(app.buttons["rate-up"]), "Very can't be tapped. \(describe(app))")
         snap("20-onboarding")
         tapWhenReady(app.buttons["rate-up"])
         XCTAssertTrue(waitLabel(count, "Story 2 of 8"), "Very didn't go on: \(count.label). \(describe(app))")
@@ -473,6 +473,16 @@ final class ScreenshotTests: XCTestCase {
             usleep(200_000)
         }
         return element.label == label
+    }
+
+    /// Whether accessibility says the element can be hit, within 5 seconds: a slow simulator (Intel, Dec. 13, 2026)
+    /// still had the first onboarding card's buttons coming in as its count showed.
+    private func waitHittable(_ element: XCUIElement) -> Bool {
+        let deadline = Date().addingTimeInterval(5)
+        while !element.isHittable && Date() < deadline {
+            usleep(250_000)
+        }
+        return element.isHittable
     }
 
     /// Taps a button once accessibility says it can be hit (up to 5 seconds), at its middle: one run found the

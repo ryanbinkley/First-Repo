@@ -146,60 +146,6 @@ jobs:
               | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::Newest Xcode: ${line:0:900}"; done
             exit 1
           fi
-      - name: Run the iPad test (landscape)
-        # The iPad's own layout, on an iPad simulator turned to landscape, with its screenshots (Dec. 13, 2026). It
-        # runs even when the iPhone test above fails (on GitHub's Intel Macs the simulator sometimes can't start
-        # UI tests: "Timed out while loading Accessibility"), and tries once more if that happens to it.
-        if: ${{ !cancelled() && steps.sim.outcome == 'success' }}
-        timeout-minutes: 35
-        env:
-          TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/editions/screenshots
-        run: |
-          set -o pipefail
-          MAJOR=$(xcrun --sdk iphonesimulator --show-sdk-version | cut -d. -f1)
-          PICK='[.devices | to_entries | sort_by(.key) | reverse[] | select(.key | test("iOS-" + $m + "-"))
-                 | .value[] | select(.name | test($n))][0].udid'
-          UDID=$(xcrun simctl list devices available -j | jq -r --arg m "$MAJOR" --arg n "^iPad Air" "$PICK")
-          if [ -z "$UDID" ] || [ "$UDID" = "null" ]; then
-            UDID=$(xcrun simctl list devices available -j | jq -r --arg m "$MAJOR" --arg n "^iPad" "$PICK")
-          fi
-          if [ -z "$UDID" ] || [ "$UDID" = "null" ]; then
-            echo "::warning::No iPad simulator on this Mac: the iPad test didn't run"
-            exit 0
-          fi
-          NAME=$(xcrun simctl list devices available -j | jq -r --arg u "$UDID" \
-            '.devices | to_entries[] | .key as $k | .value[] | select(.udid == $u) | "\(.name), \($k | sub(".*SimRuntime\\."; ""))"')
-          echo "::notice::iPad simulator: $NAME."
-          mkdir -p screenshots build
-          for TRY in 1 2; do
-            xcrun simctl boot "$UDID" || true
-            xcrun simctl bootstatus "$UDID" -b
-            sleep 30
-            rm -rf build/Pad.xcresult
-            xcodebuild test \
-              -project Editions.xcodeproj -scheme Editions \
-              -destination "id=$UDID" \
-              -only-testing:EditionsUITests/ScreenshotTests/testPadLandscape \
-              -resultBundlePath build/Pad.xcresult \
-              CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/pad.log \
-              | grep --line-buffered -E "error:|Test Case|TEST|BUILD|^ +t = " || true
-            grep -q "Timed out while loading Accessibility\|Timed out waiting for AX" build/pad.log || break
-            echo "The simulator couldn't start the UI test; trying once more"
-            xcrun simctl shutdown "$UDID" || true
-          done
-          # The screenshots, small, in the log (where they can be read without the artifact store).
-          for f in screenshots/pad-*.png; do
-            [ -f "$f" ] || continue
-            sips -Z 900 -s format jpeg -s formatOptions 70 "$f" --out "build/$(basename "$f" .png).jpg" >/dev/null
-            echo "SHOT-BEGIN $(basename "$f" .png)"
-            base64 -i "build/$(basename "$f" .png).jpg" | fold -w 76
-            echo "SHOT-END"
-          done
-          if ! grep -q "TEST SUCCEEDED" build/pad.log; then
-            grep -E "error:|failed|Failing tests|Testing failed" build/pad.log | awk '!seen[$0]++' | head -10 \
-              | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::iPad: ${line:0:900}"; done
-            exit 1
-          fi
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -212,6 +158,122 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: editions-xcodebuild-log
+          path: editions/build/*.log
+
+  ipad:
+    name: iPad UI test (landscape)
+    needs: core
+    # The iPad's own layout (Dec. 13, 2026), on an iPad simulator turned to landscape, with its screenshots, on a
+    # Mac of its own: a fresh iPad simulator took 10 minutes to boot the first time ("Waiting on Data Migration"),
+    # so it boots while the app builds.
+    runs-on: ${{ (inputs.mac == '' || inputs.mac == 'default' || inputs.mac == null) && 'macos-15' || inputs.mac }}
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Xcode 16 for the simulator test
+        run: |
+          # On GitHub's Intel Macs, Xcode 26 with an iOS 26 simulator couldn't start UI tests ("Timed out waiting for
+          # AX loaded notification"); Xcode 16 with an iOS 18 simulator runs them. The newest Xcode still builds
+          # the app below, and TestFlight builds with it. The macOS 26 Macs have no Xcode 16, so there it's the newest
+          # Xcode: on those (Apple-chip) Macs, Xcode 26.6 with an iPhone 17 on iOS 26.5 runs the UI tests (Dec. 12).
+          XCODE=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
+          if [ -z "$XCODE" ]; then
+            XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
+          fi
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Boot an iPad simulator and build
+        id: pad
+        timeout-minutes: 40
+        run: |
+          set -o pipefail
+          MAJOR=$(xcrun --sdk iphonesimulator --show-sdk-version | cut -d. -f1)
+          PICK='[.devices | to_entries | sort_by(.key) | reverse[] | select(.key | test("iOS-" + $m + "-"))
+                 | .value[] | select(.name | test($n))][0].udid'
+          UDID=$(xcrun simctl list devices available -j | jq -r --arg m "$MAJOR" --arg n "^iPad Air" "$PICK")
+          if [ -z "$UDID" ] || [ "$UDID" = "null" ]; then
+            UDID=$(xcrun simctl list devices available -j | jq -r --arg m "$MAJOR" --arg n "^iPad" "$PICK")
+          fi
+          if [ -z "$UDID" ] || [ "$UDID" = "null" ]; then
+            echo "::error::No iPad simulator on this Mac"
+            exit 1
+          fi
+          NAME=$(xcrun simctl list devices available -j | jq -r --arg u "$UDID" \
+            '.devices | to_entries[] | .key as $k | .value[] | select(.udid == $u) | "\(.name), \($k | sub(".*SimRuntime\\."; ""))"')
+          echo "::notice::iPad simulator: $NAME. $(xcodebuild -version | head -1)."
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+          mkdir -p build
+          xcodebuild build-for-testing \
+            -project Editions.xcodeproj -scheme Editions \
+            -destination "id=$UDID" -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/pad-build.log | grep --line-buffered -E "error:|BUILD" || true
+          if ! grep -q "TEST BUILD SUCCEEDED" build/pad-build.log; then
+            grep -E "error:" build/pad-build.log | awk '!seen[$0]++' | head -10 \
+              | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::iPad: ${line:0:900}"; done
+            exit 1
+          fi
+          # Fully up before testing (a cold simulator can make the test runner time out).
+          xcrun simctl bootstatus "$UDID" -b | grep --line-buffered -v "Elapsed" || true
+          sleep 30
+      - name: Run the iPad test
+        timeout-minutes: 25
+        env:
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/editions/screenshots
+        run: |
+          set -o pipefail
+          UDID="${{ steps.pad.outputs.udid }}"
+          mkdir -p screenshots build
+          # On GitHub's Intel Macs the simulator sometimes can't start UI tests ("Timed out while loading
+          # Accessibility"): once more if so.
+          for TRY in 1 2; do
+            rm -rf build/Pad.xcresult
+            xcodebuild test-without-building \
+              -project Editions.xcodeproj -scheme Editions \
+              -destination "id=$UDID" -derivedDataPath build/dd \
+              -only-testing:EditionsUITests/ScreenshotTests/testPadLandscape \
+              -resultBundlePath build/Pad.xcresult \
+              CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/pad.log \
+              | grep --line-buffered -E "error:|Test Case|Test Suite|TEST|Testing|Restarting|^ +t = " || true
+            grep -q "Timed out while loading Accessibility\|Timed out waiting for AX" build/pad.log || break
+            echo "The simulator couldn't start the UI test; trying once more"
+            xcrun simctl shutdown "$UDID" || true
+            xcrun simctl boot "$UDID" || true
+            xcrun simctl bootstatus "$UDID" -b | grep --line-buffered -v "Elapsed" || true
+            sleep 30
+          done
+          if ! grep -q "TEST EXECUTE SUCCEEDED\|TEST SUCCEEDED" build/pad.log; then
+            grep -E "error:|failed|Failing tests|Testing failed" build/pad.log | awk '!seen[$0]++' | head -10 \
+              | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::iPad: ${line:0:900}"; done
+            exit 1
+          fi
+      - name: Print the screenshots into the log
+        # Small, where they can be read without the artifact store.
+        if: ${{ !cancelled() }}
+        run: |
+          for f in screenshots/pad-*.png; do
+            [ -f "$f" ] || continue
+            sips -Z 900 -s format jpeg -s formatOptions 70 "$f" --out "build/$(basename "$f" .png).jpg" >/dev/null
+            echo "SHOT-BEGIN $(basename "$f" .png)"
+            base64 -i "build/$(basename "$f" .png).jpg" | fold -w 76
+            echo "SHOT-END"
+          done
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editions-ipad-screenshots
+          path: editions/screenshots
+          if-no-files-found: ignore
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editions-ipad-log
           path: editions/build/*.log
 
   testflight:

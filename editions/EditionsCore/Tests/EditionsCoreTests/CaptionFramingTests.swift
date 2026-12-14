@@ -209,6 +209,80 @@ final class CaptionFramingTests: XCTestCase {
         XCTAssertEqual(f.scale, span / 3914, accuracy: 1e-9)
     }
 
+    // MARK: - Owner's framings on builds 199–207 (feedback #103–#105)
+
+    /// #103: eight people standing in a row for a picture, a landscape around them where the eye also goes.
+    /// Before, six or more made a crowd, and the framing kept the people and where the eye goes, zoomed out to
+    /// about a third of the fill size; the owner framed edge to edge on the group. Now they're a group standing
+    /// together, kept whole, and the photo is framed on them.
+    func testAGroupStandingTogetherIsFramedOnThem() {
+        let bodies: [Thing] = (0..<8).map { i in
+            Thing(x: 0.16 + Double(i) * 0.061, y: 0.54 + Double(i % 3) * 0.03, w: 0.075, h: 0.37 + Double(i % 4) * 0.02,
+                  confidence: 0.7)
+        }
+        let faces = [Face(x: 0.30, y: 0.58, w: 0.025, h: 0.04, confidence: 0.7, sharpness: 300),
+                     Face(x: 0.47, y: 0.57, w: 0.024, h: 0.04, confidence: 0.7, sharpness: 280)]
+        let map = eyeMap([(0.25, 0.35, 0.12, 0.1, 0.7), (0.45, 0.65, 0.15, 0.12, 0.8)])
+        let photo = Photo(src: "demo:riders", width: 3000, height: 2000, caption: "Made-up riders pause on a made-up ride.")
+        let p = PhotoAnalysis.analyze(photo, Detections(faces: faces, saliency: map, columns: 34, rows: 34, bodies: bodies))
+        XCTAssertEqual(p.kind, .scene)
+        XCTAssertTrue(p.why.contains { $0.contains("a group standing together") }, p.why.joined(separator: " | "))
+        XCTAssertLessThan(p.keep[2] - p.keep[0], 0.56, "the group, not where the eye goes too")
+        let f = Framing.frame(p, on: phone)
+        for b in bodies { onScreen(f, b.x, b.x + b.w, "a rider at x \(b.x)") }
+        let cover: Double = max(phone.width / 3000, phone.height / 2000)
+        XCTAssertGreaterThan(f.scale / cover, 0.5, "framed on the group (the owner's framing: 58%)")
+        // People at many depths, of many heights, are still a crowd.
+        let heights: [Double] = [0.30, 0.5, 0.36, 0.45, 0.32, 0.48, 0.4, 0.34]
+        let crowd: [Thing] = heights.enumerated().map { i, h in
+            Thing(x: 0.12 + Double(i) * 0.07, y: 0.3 + Double(i % 2) * 0.2, w: 0.06, h: h)
+        }
+        let c = PhotoAnalysis.analyze(photo, Detections(faces: faces, saliency: map, columns: 34, rows: 34, bodies: crowd))
+        XCTAssertTrue(c.why.contains { $0.contains("a crowd") }, c.why.joined(separator: " | "))
+    }
+
+    /// #104: no one found; the object that stood out most ran off the photo's corner (a stick's shaft), and the
+    /// framing went to it, away from the blade and the puck the caption is about. One wholly inside the photo
+    /// is the focus now.
+    func testAnObjectThePhotosEdgeCutsIsntTheFocus() {
+        let shaft = Thing(x: 0.52, y: 0.01, w: 0.47, h: 0.42, confidence: 0.6)
+        let blade = Thing(x: 0.12, y: 0.43, w: 0.36, h: 0.2, confidence: 0.5)
+        let photo = Photo(src: "demo:puck", width: 1300, height: 960, caption: "A made-up player handles the puck.")
+        let p = PhotoAnalysis.analyze(photo, Detections(objects: [shaft, blade]))
+        XCTAssertEqual(p.anchorX!, 0.30, accuracy: 1e-9)
+        let f = Framing.frame(p, on: phone)
+        onScreen(f, 0.12, 0.48, "the blade and the puck")
+        // On its own, the shaft is still the focus.
+        XCTAssertEqual(PhotoAnalysis.analyze(photo, Detections(objects: [shaft])).anchorX!, 0.755, accuracy: 1e-9)
+    }
+
+    /// #105 (and #76, #61): no one in it, and something big stands out, a building across most of the photo. It
+    /// was framed at 75% of the fill size, less than half the photo's width on the screen; the owner zoomed out
+    /// to show the building. Now it's kept on the screen, up to 80% of the photo's width, centered on it.
+    func testSomethingBigThatStandsOutIsShown() {
+        let photo = Photo(src: "demo:building", width: 1600, height: 1200, caption: "A made-up office building is seen on Thursday.")
+        let cover: Double = max(phone.width / 1600, phone.height / 1200)
+        let building = Thing(x: 0.01, y: 0.07, w: 0.96, h: 0.76, confidence: 0.8)
+        let p = PhotoAnalysis.analyze(photo, Detections(objects: [building]))
+        XCTAssertEqual(p.keepLabel, "what stands out")
+        let f = Framing.frame(p, on: phone)
+        onScreen(f, 0.09, 0.89, "80% of the photo's width")
+        XCTAssertLessThan(f.scale / cover, 0.5, "zoomed out (the owner's framing: 44%)")
+        // A smaller one: all of it, centered on it.
+        let smaller = Thing(x: 0.15, y: 0.1, w: 0.68, h: 0.6, confidence: 0.75)
+        let g = Framing.frame(PhotoAnalysis.analyze(photo, Detections(objects: [smaller])), on: phone)
+        onScreen(g, 0.15, 0.83, "the building")
+        XCTAssertEqual(g.x + 0.49 * g.width, phone.width / 2, accuracy: 2)
+        // As big as the photo itself, it says nothing about where to look: framed as before, from above the
+        // window to below the card.
+        let page = Thing(x: 0.02, y: 0.03, w: 0.95, h: 0.93, confidence: 0.9)
+        let q = PhotoAnalysis.analyze(photo, Detections(objects: [page]))
+        XCTAssertEqual(q.keep, [])
+        let story = FrameLayout.story(phone)
+        let span: Double = (story.cardTop + story.cardHeight / 2 + 45) - (story.windowTop - 20)
+        XCTAssertEqual(Framing.frame(q, on: phone).scale, span / 1200, accuracy: 1e-9)
+    }
+
     // MARK: - Charts
 
     /// #63: a chart whose caption doesn't say it's one; the text finder found only three bits of lettering, the

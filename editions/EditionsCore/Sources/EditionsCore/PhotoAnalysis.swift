@@ -156,6 +156,13 @@ public struct AnalysisSettings: Hashable, Sendable {
     public var livingCrowd = 6
     public var livingWide = 0.5
     public var livingEdge = 0.01
+    /// People standing together for a picture (a team, a family, a cycling group) aren't a crowd, however many
+    /// (the owner, feedback #103: eight in a row, framed edge to edge on them): of much the same height (the
+    /// shortest at least `lineUpHeight` of the tallest), their tops within `lineUpTops` of the photo's height of
+    /// each other, shoulder to shoulder (no gap between two wider than `lineUpGap` of one of them).
+    public var lineUpHeight = 0.7
+    public var lineUpTops = 0.12
+    public var lineUpGap = 0.25
     /// A person whose face is badly blurred (its sharpness under `blurredFace`; faces in focus in adn.com's
     /// photos measure 200 and up) is in the background, behind glass or in motion: not kept whole (feedback #21).
     public var blurredFace = 90.0
@@ -163,6 +170,21 @@ public struct AnalysisSettings: Hashable, Sendable {
     /// `objectWidth` of the width and between `objectArea.lowerBound` and `.upperBound` of the photo.
     public var objectWidth = 0.55
     public var objectArea = 0.01...0.35
+    /// An object within `objectEdge` of the photo's edge runs on past it: part of something bigger (a stick's
+    /// shaft from the corner), not the focus if one wholly inside the photo stands out too (feedback #104).
+    public var objectEdge = 0.025
+    /// Something big that stands out, too big to be such a focus (wider than `objectWidth` or over
+    /// `objectArea.upperBound` of the photo, but not as big as the photo itself, at most `bigArea` of it), found
+    /// with at least `bigConfidence`: a building, a structure. The photo is about all of it, so it's on the
+    /// screen, the photo zoomed out for it, up to `bigShare` of the photo's width (the owner zoomed out four such
+    /// scenes from 75% of the fill size to 44–67%, feedback #61, #76, #105, and framed two on it almost edge to
+    /// edge; none of the scenes they kept or praised had one). Not over a compact object that stands out unless
+    /// found with `bigOver` times its confidence (the owner: "The truck needs to be the focal point", feedback #3),
+    /// nor in a photo with lettering, which has its own rule (feedback #28).
+    public var bigArea = 0.8
+    public var bigConfidence = 0.5
+    public var bigShare = 0.8
+    public var bigOver = 1.5
     /// A map, chart or diagram (shown whole; the owner: "maps and diagrams usually need to be shown full size
     /// to understand them"): no faces, and at least `graphicText` pieces of text over at least
     /// `graphicSpread` of the image's ninths; or a caption that says so (`PhotoAnalysis.captionGraphic`).
@@ -273,13 +295,16 @@ public enum PhotoAnalysis {
         } else if !out.fill, let people = scenePeople(faces, settings: s) {
             // People in a scene (dancers, a crowd greeting someone): they and where the eye goes are all on the
             // screen, the photo zoomed out for them (the owner's framings, feedback #60 and #68).
+            // A group standing together (feedback #103) is what the photo is about: framed on them alone.
+            let group: Bool = beings?.group ?? false
             var box: Box = union(keep, headAndShoulders(people[0]))
             for f in people.dropFirst() { box = union(box, headAndShoulders(f)) }
-            if let r = Photo.box(out.roi) { box = union(box, r) }
+            if !group, let r = Photo.box(out.roi) { box = union(box, r) }
             keep = box
             label = "the people in the scene"
-            why.append("\(people.count) people in the scene, in focus and of much the same size: they and where the eye "
-                       + "goes are kept on the screen (x \(f2(max(0, box.x0)))–\(f2(min(1, box.x1))))")
+            why.append("\(people.count) people in the scene, in focus and of much the same size: they "
+                       + (group ? "and the group they stand with" : "and where the eye goes")
+                       + " are kept on the screen (x \(f2(max(0, box.x0)))–\(f2(min(1, box.x1))))")
         }
         let place: String? = pick == nil ? captionPlace(photo.caption) : nil
         if place == nil, let beings, beings.people > 0, !beings.animals.isEmpty {
@@ -303,6 +328,15 @@ public enum PhotoAnalysis {
             } else {
                 why.append("the caption puts its subject at \(place): framed toward that side")
             }
+        } else if keep == nil, pick == nil, !out.fill, d.bodies.isEmpty, d.animals.isEmpty, let o = bigObject(d, settings: s) {
+            let half: Double = min(o.w, s.bigShare) / 2
+            keep = (max(0, o.midX - half), o.y, min(1, o.midX + half), o.y + o.h)
+            label = "what stands out"
+            out.anchorX = o.midX
+            out.mainX = o.midX
+            why.append("no people or animals; something big stands out at x \(f2(o.x))–\(f2(o.x + o.w)) (a building or "
+                       + "the like): the photo is about all of it, kept on the screen"
+                       + (o.w > s.bigShare ? " (\(percent(s.bigShare)) of the photo's width at most)" : ""))
         } else if keep == nil, pick == nil, d.bodies.isEmpty, d.animals.isEmpty, let o = mainObject(d, settings: s) {
             keep = (o.x, o.y, o.x + o.w, o.y + o.h)
             label = "the main object"
@@ -510,7 +544,7 @@ public enum PhotoAnalysis {
     /// In a scene, a person mostly outside `region` (where the eye goes) is a bystander at its side: not kept
     /// whole (the owner, Dec. 7, 2026, feedback #59 and #60).
     static func living(_ d: Detections, region: Box? = nil, settings s: AnalysisSettings, why: inout [String])
-        -> (box: Box, label: String, animals: [Detections.Thing], people: Int)? {
+        -> (box: Box, label: String, animals: [Detections.Thing], people: Int, group: Bool)? {
         var things: [(thing: Detections.Thing, animal: Bool)] = d.bodies.map { ($0, false) }
         things += d.animals.map { ($0, true) }
         guard !things.isEmpty else { return nil }
@@ -563,9 +597,14 @@ public enum PhotoAnalysis {
                        + "not kept whole")
         }
         if big.isEmpty { return nil }
-        if big.count >= s.livingCrowd {
+        let group: Bool = big.count >= s.livingCrowd && lineUp(big.filter { !$0.animal }.map(\.thing), settings: s)
+            && !big.contains { $0.animal }
+        if big.count >= s.livingCrowd, !group {
             why.append("\(big.count) people or animals: a crowd, they can't all be kept whole")
             return nil
+        }
+        if group {
+            why.append("\(big.count) people side by side, of much the same height: a group standing together, not a crowd")
         }
         var box: Box?
         for t in big {
@@ -584,7 +623,7 @@ public enum PhotoAnalysis {
         guard let b = box else { return nil }
         let how: String = big.count == 1 ? "1 person or animal" : "\(big.count) people or animals"
         why.append("\(how) to keep whole (\(label), x \(f2(b.x0))–\(f2(b.x1)))")
-        return (b, label, big.filter { $0.animal }.map { $0.thing }, people)
+        return (b, label, big.filter { $0.animal }.map { $0.thing }, people, group)
     }
 
     /// A person with animals: they're all the subject, centered together rather than on the person's face. The
@@ -617,14 +656,44 @@ public enum PhotoAnalysis {
                    + "goes around the animals), not on the person alone")
     }
 
+    /// People standing together for a picture: of much the same height, their tops level, side by side.
+    static func lineUp(_ people: [Detections.Thing], settings s: AnalysisSettings) -> Bool {
+        guard people.count >= 2 else { return false }
+        let heights: [Double] = people.map(\.h), tops: [Double] = people.map(\.y)
+        guard let tallest = heights.max(), let shortest = heights.min(), tallest > 0,
+              shortest >= s.lineUpHeight * tallest,
+              let high = tops.min(), let low = tops.max(), low - high <= s.lineUpTops else { return false }
+        let row: [Detections.Thing] = people.sorted { $0.x < $1.x }
+        let widths: [Double] = row.map(\.w).sorted()
+        let typical: Double = widths[widths.count / 2]
+        for (a, b) in zip(row, row.dropFirst()) where b.x - (a.x + a.w) > s.lineUpGap * typical {
+            return false
+        }
+        return true
+    }
+
+    /// Something big that stands out, too big to be a compact focus but not the whole photo: a building.
+    static func bigObject(_ d: Detections, settings s: AnalysisSettings) -> Detections.Thing? {
+        guard d.text.isEmpty, d.lines.isEmpty else { return nil }
+        let big = d.objects.filter { o in
+            let area: Double = o.w * o.h
+            return (o.w > s.objectWidth || area > s.objectArea.upperBound) && area <= s.bigArea && o.confidence >= s.bigConfidence
+        }.max { $0.confidence < $1.confidence }
+        guard let big else { return nil }
+        if let compact = mainObject(d, settings: s), big.confidence < s.bigOver * compact.confidence { return nil }
+        return big
+    }
+
     /// The object that stands out most, if one is compact enough to be a subject.
     static func mainObject(_ d: Detections, settings s: AnalysisSettings) -> Detections.Thing? {
         let candidates = d.objects.filter { o in
             let area: Double = o.w * o.h
             return o.w <= s.objectWidth && s.objectArea.contains(area)
         }
+        let e: Double = s.objectEdge
+        let inside = candidates.filter { o in o.x >= e && o.y >= e && o.x + o.w <= 1 - e && o.y + o.h <= 1 - e }
         var best: Detections.Thing?
-        for o in candidates {
+        for o in inside.isEmpty ? candidates : inside {
             guard let b = best else {
                 best = o
                 continue

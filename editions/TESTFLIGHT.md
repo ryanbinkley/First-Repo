@@ -3,6 +3,10 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 14, 2026 (the iPad: smaller cards)**: On the iPad in landscape, the edition's cards are 40% smaller,
+  and the deck shows two cards above the one in front and two below, the further ones smaller and fainter.
+  A tap on any of them goes to it. The photo behind has more open space on the left for its subject. The
+  cards behind the story's details card stay as they were.
 - **0.1, Dec. 14, 2026 (feedback without a name)**: A feedback note saves without a name: Save comes on as soon
   as there's a note or a reframed photo. The name is optional, and each device's notes are told apart by
   its own ID.

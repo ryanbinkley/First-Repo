@@ -130,7 +130,7 @@ struct PadScreen: View {
             }
     }
 
-    /// A tap on the card above or below the one in front.
+    /// A tap on a card above or below the one in front.
     private func go(to i: Int) {
         guard reading == nil, Date().timeIntervalSince(lastDrag) > 0.35 else { return }
         withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
@@ -282,8 +282,8 @@ private struct PadShades: View {
     }
 }
 
-/// The deck: the card in front full size, two above and two below it, smaller and fainter, then the end card.
-/// The phone's cards, drawn larger.
+/// The deck: the card in front full size, two above and two below it, smaller and fainter, then the end card
+/// (and a third each way, coming in as the deck is dragged). The phone's cards, drawn at `PadLayout.cardScale`.
 private struct PadDeck: View {
     @Environment(EditionStore.self) private var store
     let pad: PadLayout
@@ -296,8 +296,8 @@ private struct PadDeck: View {
     var body: some View {
         let idx: Int = store.page
         let n: Int = store.stories.count
-        let lo: Int = max(0, idx - 2)
-        let hi: Int = max(lo, min(n, idx + 2))
+        let lo: Int = max(0, idx - 3)
+        let hi: Int = max(lo, min(n, idx + 3))
         ZStack(alignment: .topLeading) {
             ForEach(lo...hi, id: \.self) { i in
                 slot(i, idx: idx, n: n)
@@ -341,12 +341,12 @@ private struct PadDeck: View {
             }
             .contentShape(Rectangle())
             .onTapGesture {
-                if abs(side) == 1 { go(i) }
+                if abs(side) <= 2 { go(i) }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label(i, side: side, n: n))
             .accessibilityAddTraits(.isButton)
-            .accessibilityHidden(abs(side) > 1 || store.onboardingOpen)
+            .accessibilityHidden(abs(side) > 2 || store.onboardingOpen)
         }
     }
 

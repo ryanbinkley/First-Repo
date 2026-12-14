@@ -24,7 +24,7 @@ public struct PadRect: Hashable, Sendable {
 /// drawn on a 1180 by 820 screen and scaled to the iPad's.
 ///
 /// The edition: the story's photo fills the screen; the cards stand upright in a deck down the right side, the
-/// one in front full size, the ones above and below it smaller. Opened, the card flies to the left and grows
+/// one in front full size, two above and two below it smaller and fainter. Opened, the card flies to the left and grows
 /// into the story's details (section, headline, byline, when it was published, the author, Down the Rabbit
 /// Hole), while the story card rises on the right over the photo, which is reframed behind it into a window
 /// above the caption. As the reader scrolls, each photo shows in its break, its caption held under the window.
@@ -48,16 +48,18 @@ public struct PadLayout: Hashable, Sendable {
 
     // MARK: The edition's deck
 
-    /// The phone's edition card, drawn this much larger in the deck: 400 points wide on the mockup's screen.
-    public var cardScale: Double { 400 * k / Motion.cardWidth }
+    /// The phone's edition card, drawn at this scale in the deck: 240 points wide on the mockup's screen (the
+    /// owner, Dec. 14, 2026: "I think the cards on edition view are too large. Make them 40% smaller. It's ok if
+    /// a third and fourth card are visible in the stack"; the mockup's were 400).
+    public var cardScale: Double { 240 * k / Motion.cardWidth }
     public var cardWidth: Double { Motion.cardWidth * cardScale }
     public var cardHeight: Double { Motion.cardHeight * cardScale }
 
     /// The middle of the card in front: 56 points from the right edge, halfway down.
     public var deckX: Double { screen.width - 56 * k - cardWidth / 2 }
     public var deckY: Double { screen.height / 2 }
-    /// From one card's middle to the next one's.
-    public var deckStep: Double { cardHeight * 0.84 }
+    /// From the middle of the card in front to the next one's. Further out, the cards close up (`cardPose`).
+    public var deckStep: Double { cardHeight * 0.7 }
     /// Where the deck starts: the photo's open part is to the left of it.
     public var deckLeft: Double { deckX - cardWidth / 2 - 24 * k }
     /// Behind the edition, where a photo's subject goes: left of the deck, under the masthead.
@@ -66,12 +68,24 @@ public struct PadLayout: Hashable, Sendable {
     }
 
     /// A card `rel` steps from the one in front (negative: above it), as in the mockup: upright, in a straight
-    /// column, smaller and fainter further away.
+    /// column, smaller and fainter further away. The second card out on each side shows past the first, closer
+    /// to it, and the third only just, so the deck stays on the screen: two cards above the one in front and two
+    /// below.
     public func cardPose(_ rel: Double) -> (y: Double, scale: Double, opacity: Double, z: Double) {
         let a: Double = abs(rel)
         let scale: Double = max(0.6, 1 - 0.18 * a)
-        let opacity: Double = max(0, min(1, 1.25 - 0.5 * a))
-        return (deckY + rel * deckStep, scale, opacity, 100 - a * 10)
+        let opacity: Double = max(0, min(1, 1 - 0.25 * a))
+        // How far out, in steps: one to the first card, then closer.
+        let reach: Double
+        if a <= 1 {
+            reach = a
+        } else if a <= 2 {
+            reach = 1 + (a - 1) * 0.59
+        } else {
+            reach = 1.59 + (a - 2) * 0.43
+        }
+        let way: Double = rel < 0 ? -1 : 1
+        return (deckY + way * reach * deckStep, scale, opacity, 100 - a * 10)
     }
 
     /// Drags of at least this far, or as fast, move the deck a card (as in the mockup: 70 points, 0.45 points
@@ -153,9 +167,11 @@ public struct PadLayout: Hashable, Sendable {
     /// it, like they are in the edition view"). They're smaller, and the one before peeks out above the details
     /// card, the one after below it. Two away, a card is tucked out of sight behind, ready to come out.
     /// `rel`: the cards from the open story's (not 0; negative is up the edition, before it).
+    /// The scale is the deck card's: these are 0.88 of the details card's width (0.8 two away), whatever the
+    /// deck's size.
     public func stackPose(_ rel: Int) -> (y: Double, scale: Double, opacity: Double, z: Double) {
         let a: Int = abs(rel)
-        let scale: Double = a <= 1 ? 0.88 : 0.8
+        let scale: Double = (a <= 1 ? 0.88 : 0.8) * infoCard.width / cardWidth
         let half: Double = cardHeight * scale / 2
         let peek: Double = a <= 1 ? stackPeek : 0
         let y: Double = rel < 0 ? infoCard.y - peek + half : infoCard.maxY + peek - half

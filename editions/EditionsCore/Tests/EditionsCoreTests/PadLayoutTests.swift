@@ -17,11 +17,12 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertFalse(PadLayout.fits(.mockup))
     }
 
-    /// The mockup's places: the card in front 400 wide, 56 from the right edge, halfway down; the details
-    /// card at 40, 400 wide; the story's column from 464, its cards 680 wide; the window 680 by 440 at 136.
+    /// The mockup's places: the card in front 56 from the right edge, halfway down, 240 wide (the mockup's 400,
+    /// 40% smaller: the owner, Dec. 14, 2026); the details card at 40, 400 wide; the story's column from 464,
+    /// its cards 680 wide; the window 680 by 440 at 136.
     func testMockupPlaces() {
         XCTAssertEqual(pad.k, 1)
-        XCTAssertEqual(pad.cardWidth, 400, accuracy: 1e-9)
+        XCTAssertEqual(pad.cardWidth, 240, accuracy: 1e-9)
         XCTAssertEqual(pad.deckX + pad.cardWidth / 2, 1124, accuracy: 1e-9)
         XCTAssertEqual(pad.deckY, 410)
         XCTAssertEqual(pad.infoCard, PadRect(x: 40, y: 40, width: 400, height: 740))
@@ -47,7 +48,9 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertGreaterThan(mini.deckLeft, mini.infoCard.maxX)
     }
 
-    /// Upright, in a straight column: smaller and fainter away from the front, gone two and a half away.
+    /// Upright, in a straight column: smaller and fainter away from the front. Two cards show above the one in
+    /// front and two below ("It's ok if a third and fourth card are visible in the stack"), each showing past
+    /// the one before it, all on the screen; the third out only just; gone four away.
     func testCardPoses() {
         let front = pad.cardPose(0)
         XCTAssertEqual(front.y, 410)
@@ -59,8 +62,26 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertEqual(below.opacity, 0.75, accuracy: 1e-9)
         XCTAssertLessThan(below.z, front.z)
         XCTAssertEqual(pad.cardPose(-1).y, 410 - pad.deckStep)
-        XCTAssertEqual(pad.cardPose(2.5).opacity, 0)
+        XCTAssertEqual(pad.cardPose(2).opacity, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(pad.cardPose(4).opacity, 0)
         XCTAssertEqual(pad.cardPose(3).scale, 0.6)
+        func ends(_ rel: Double) -> (top: Double, bottom: Double) {
+            let p = pad.cardPose(rel)
+            let half: Double = pad.cardHeight * p.scale / 2
+            return (p.y - half, p.y + half)
+        }
+        // Each card out shows at least 60 points past the one before it, and two away is still on the screen.
+        XCTAssertGreaterThan(ends(1).bottom - ends(0).bottom, 60)
+        XCTAssertGreaterThan(ends(2).bottom - ends(1).bottom, 60)
+        XCTAssertGreaterThan(ends(-1).top, 0)
+        XCTAssertLessThan(ends(-2).top, ends(-1).top - 60)
+        XCTAssertGreaterThanOrEqual(ends(-2).top, 0)
+        XCTAssertLessThanOrEqual(ends(2).bottom, pad.screen.height)
+        // Further out is further out, a drag moving a card smoothly.
+        XCTAssertLessThan(pad.cardPose(1.5).y, pad.cardPose(2).y)
+        XCTAssertLessThan(pad.cardPose(2).y, pad.cardPose(2.5).y)
+        XCTAssertEqual(pad.cardPose(1.999).y, pad.cardPose(2).y, accuracy: 0.5)
+        XCTAssertEqual(pad.cardPose(1.001).y, pad.cardPose(1).y, accuracy: 0.5)
     }
 
     /// Up past 70 points (or a flick) is the next story, down the previous; less springs back.
@@ -80,10 +101,11 @@ final class PadLayoutTests: XCTestCase {
         let card = pad.infoCard
         let before = pad.stackPose(-1)
         let after = pad.stackPose(1)
-        let half: Double = pad.cardHeight * 0.88 / 2
+        let half: Double = pad.cardHeight * before.scale / 2
         XCTAssertEqual(before.y - half, card.y - 22, accuracy: 1e-9)
         XCTAssertEqual(after.y + half, card.maxY + 22, accuracy: 1e-9)
-        XCTAssertEqual(before.scale, 0.88)
+        // 0.88 of the details card's width, whatever the deck's size.
+        XCTAssertEqual(pad.cardWidth * before.scale, card.width * 0.88, accuracy: 1e-9)
         XCTAssertEqual(after.opacity, 1)
         XCTAssertLessThan(after.z, 100)
         // The rest of them is behind the details card.
@@ -96,7 +118,8 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertEqual(gone.opacity, 0)
         XCTAssertLessThanOrEqual(gone.y + pad.cardHeight * gone.scale / 2, card.maxY)
         XCTAssertLessThan(gone.z, after.z)
-        XCTAssertGreaterThanOrEqual(pad.stackPose(-2).y - pad.cardHeight * 0.8 / 2, card.y)
+        let up = pad.stackPose(-2)
+        XCTAssertGreaterThanOrEqual(up.y - pad.cardHeight * up.scale / 2, card.y)
     }
 
     /// Pulled down past the details' top far enough (or flicked) and let go: the story before. Pushed up past

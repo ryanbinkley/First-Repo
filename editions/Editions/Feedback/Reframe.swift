@@ -142,13 +142,13 @@ struct ReframeView: View {
                     .frame(width: w.width, height: 44 * pad.k)
                     .offset(x: w.x, y: pad.captionStop)
             } else {
-                ForEach([-1, 1, 0], id: \.self) { rel in
+                ForEach([-2, 2, -1, 1, 0], id: \.self) { rel in
                     let pose = pad.cardPose(Double(rel))
                     let cw: Double = pad.cardWidth * pose.scale
                     let ch: Double = pad.cardHeight * pose.scale
                     cover(label: rel == 0 ? "Story card" : "")
                         .frame(width: cw, height: ch)
-                        .opacity(rel == 0 ? 1 : 0.6)
+                        .opacity(rel == 0 ? 1 : (abs(rel) == 1 ? 0.6 : 0.4))
                         .offset(x: pad.deckX - cw / 2, y: pose.y - ch / 2)
                 }
             }

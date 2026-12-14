@@ -125,6 +125,8 @@ struct StoryCard: View, Equatable {
 struct StoryHeading: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
     let story: Story
+    /// The videos whose buttons are left out: on the iPad, the first plays in the photo's window.
+    var videosFrom: Int = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -171,7 +173,7 @@ struct StoryHeading: View {
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.rule).frame(height: 1) }
             .padding(.top, 16)
             // Its videos, each a button that opens the player over the app (feedback #94).
-            StoryVideos(story: story)
+            StoryVideos(story: story, from: videosFrom)
         }
     }
 

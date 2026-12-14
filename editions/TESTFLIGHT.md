@@ -10,6 +10,12 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
   its details while the story on the right fades into it. While pulling, the story that letting go opens shows
   in the space the pull opens. A tap on the card peeking out above or below does the same. Back to the edition,
   the deck is at the story you were reading.
+  A story's video, on the iPad, plays in its photo's place: the photo in its window has a play symbol over it
+  with the video's length, and a tap plays the video right there, inside the photo's frame, with the system's
+  controls (and its button to go full screen). The rest of the screen stays as it is. It pauses when the cards
+  are scrolled over it, stops when the story closes, and the photo comes back when it ends. The Watch the video
+  button is gone from the details card (a second video, if a story has one, keeps its button there). On the
+  phone, videos still open from their button.
 - **0.1, Dec. 14, 2026 (framing notes, cards with more to read)**: A story card with no subhead whose first
   sentence is only a few words (a scoreboard's day) shows more of the story's opening, a paragraph to a line.
   Photo framing, from the owner's reframings: people standing together for a picture, however many, are framed

@@ -509,6 +509,10 @@ private struct PadColumn: View {
 
     var body: some View {
         let passages: [[[Run]]] = StoryColumn.passages(story)
+        let video: Video? = (store.videos[story.id] ?? []).first { $0.url != nil }
+        // A story with a video has the lead photo's break after its first card, where the video plays, even if
+        // its text has no other.
+        let breaks: Int = max(passages.count - 1, video == nil ? 0 : 1)
         ScrollView(.vertical) {
             VStack(spacing: 0) {
                 Color.clear.frame(height: pad.columnTop)
@@ -516,8 +520,8 @@ private struct PadColumn: View {
                     PadTextCard(story: k == 0 ? story : nil, paragraphs: passages[k], pad: pad,
                                 minHeight: k == 0 ? pad.firstCardMinHeight : 0)
                         .zIndex(1)
-                    if k < passages.count - 1 {
-                        gap(k)
+                    if k < breaks {
+                        gap(k, video: k == 0 ? video : nil)
                     }
                 }
                 nextCard
@@ -541,12 +545,13 @@ private struct PadColumn: View {
     }
 
     @ViewBuilder
-    private func gap(_ k: Int) -> some View {
+    private func gap(_ k: Int, video: Video?) -> some View {
         let photo: Photo? = story.imgs.indices.contains(k) ? story.imgs[k] : nil
-        if let photo, PhotoLab.shared.photoNow(photo).abstract {
+        if video == nil, let photo, PhotoLab.shared.photoNow(photo).abstract {
             Color.clear.frame(height: 16 * pad.k)
         } else {
-            PadGap(index: k, photo: photo, pad: pad, report: report)
+            PadGap(index: k, photo: photo, pad: pad, report: report, video: video,
+                   played: { v in store.videoPlayed(v, story: story) })
         }
     }
 
@@ -637,6 +642,10 @@ private struct PadGap: View {
     let photo: Photo?
     let pad: PadLayout
     let report: (Int, Double) -> Void
+    /// The story's video, in the lead photo's break: it plays in the window, seen through the break as the
+    /// photo is (`PadWindowVideo`).
+    var video: Video? = nil
+    var played: (Video) -> Void = { _ in }
     @State private var top: Double = 10_000
 
     var body: some View {
@@ -654,6 +663,11 @@ private struct PadGap: View {
                 report(index, y + height / 2)
             }
             .overlay(alignment: .top) {
+                if let video {
+                    windowVideo(video, height: height)
+                }
+            }
+            .overlay(alignment: .top) {
                 if let photo, !photo.captionLine.isEmpty {
                     Text(photo.captionLine)
                         .font(.custom("PTSerif-Italic", fixedSize: 15))
@@ -668,6 +682,20 @@ private struct PadGap: View {
                         .accessibilityLabel("Photo: \(photo.captionLine)")
                 }
             }
+    }
+
+    /// The video's play symbol, then the video, where the window is on the screen: seen through the break, as
+    /// the photo is, and under the cards as they scroll over it.
+    private func windowVideo(_ video: Video, height: Double) -> some View {
+        let w: PadRect = pad.window
+        // How much of the window the break leaves uncovered.
+        let open: Double = max(0, min(top + height, w.maxY) - max(top, w.y)) / max(1, w.height)
+        return PadWindowVideo(video: video, size: CGSize(width: w.width, height: w.height), corner: 12 * pad.k,
+                              k: pad.k, covered: open < 0.25, played: { played(video) })
+            .offset(y: w.y - top)
+            .frame(width: w.width, height: height, alignment: .top)
+            .clipped()
+            .contentShape(Rectangle())
     }
 }
 
@@ -949,7 +977,8 @@ private struct PadDetails: View {
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
-                StoryHeading(story: story)
+                // Its first video plays in the photo's window, not from a button here (the owner, Dec. 14, 2026).
+                StoryHeading(story: story, videosFrom: 1)
                 if let card = Authors.shared.card(for: story), !card.people.isEmpty {
                     AuthorCardView(card: card)
                         .padding(.horizontal, -22)

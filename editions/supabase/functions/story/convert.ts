@@ -75,7 +75,7 @@ export function rfc822(iso: string): string {
     `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())} +0000`;
 }
 
-type Picture = { src: string; caption: string; credit: string; width: number; height: number };
+export type Picture = { src: string; caption: string; credit: string; width: number; height: number };
 
 /** A photo's address on adn.com's resizer (full size, as in the feeds), its caption and credit and size. */
 export function picture(el: Ans | undefined): Picture | null {
@@ -112,7 +112,8 @@ function img(p: Picture): string {
 
 /** The story's text as the feeds write it: photos as `<img>`, paragraphs as `<p>`, subheads as `<h2>`–`<h4>`.
  *  Lists and quotes become paragraphs; embeds keep their code in a paragraph, as in the feeds (the app leaves
- *  them out); video, galleries, dividers and links to other stories are left out. */
+ *  them out); video, galleries, dividers and links to other stories are left out (a gallery's photos are kept
+ *  apart, `photos`). */
 export function body(elements: Ans[] | undefined): string {
   let out = "";
   for (const el of elements ?? []) {
@@ -214,8 +215,32 @@ export function videos(ans: Ans): Video[] {
   return out;
 }
 
-/** What every item made since videos came says at its end: a copy without it was made before, and is made again. */
-export const format = "<!--editions:2-->";
+/** A gallery's photos, in its order; none for anything else. */
+export function gallery(el: Ans | undefined): Picture[] {
+  if (el?.type !== "gallery" || !Array.isArray(el.content_elements)) return [];
+  return el.content_elements.map(picture).filter((p: Picture | null): p is Picture => p !== null);
+}
+
+/** The photos of the story's galleries, which the feeds leave out (the owner, Dec. 12, 2026, feedback #100: "We
+ *  need a way to view photo galleries like this"): its lead gallery first, then those in its text, each photo
+ *  once. A gallery page is its own gallery. Fewer than two is no gallery. */
+export function photos(ans: Ans): Picture[] {
+  const els: Ans[] = [ans?.type === "gallery" ? ans : undefined, ans?.promo_items?.lead_art, ans?.promo_items?.basic,
+    ...(Array.isArray(ans?.content_elements) ? ans.content_elements : [])];
+  const seen = new Set<string>();
+  const out: Picture[] = [];
+  for (const el of els) {
+    for (const p of gallery(el)) {
+      if (seen.has(p.src)) continue;
+      seen.add(p.src);
+      out.push(p);
+    }
+  }
+  return out.length >= 2 ? out : [];
+}
+
+/** What every item made since galleries came says at its end: a copy without it was made before, and is made again. */
+export const format = "<!--editions:3-->";
 
 /** The videos, kept with the item in a comment the phone's reader passes over. */
 function videoNote(list: Video[]): string {
@@ -224,9 +249,14 @@ function videoNote(list: Video[]): string {
   return `<!--videos:${JSON.stringify(list).replaceAll("--", "-\\u002d")}-->`;
 }
 
-/** The videos kept in an item (`item`). */
-export function videosOf(it: string): Video[] {
-  const m = /<!--videos:([\s\S]*?)-->/.exec(it);
+/** A gallery's photos, kept with the item the same way. */
+function photoNote(list: Picture[]): string {
+  if (list.length === 0) return "";
+  return `<!--photos:${JSON.stringify(list).replaceAll("--", "-\\u002d")}-->`;
+}
+
+function noted(it: string, name: string): any[] {
+  const m = new RegExp(`<!--${name}:([\\s\\S]*?)-->`).exec(it);
   if (!m) return [];
   try {
     const list = JSON.parse(m[1]);
@@ -236,29 +266,42 @@ export function videosOf(it: string): Video[] {
   }
 }
 
-/** One story as an RSS item, or null for anything that isn't a published story (a gallery, a video, a page). */
+/** The videos kept in an item (`item`). */
+export function videosOf(it: string): Video[] {
+  return noted(it, "videos");
+}
+
+/** The gallery photos kept in an item (`item`). */
+export function photosOf(it: string): Picture[] {
+  return noted(it, "photos");
+}
+
+/** One story as an RSS item, or null for anything that isn't a published story or gallery (a video, a page). A
+ *  gallery page is a story of its photos. */
 export function item(ans: Ans): string | null {
-  if (ans?.type !== "story") return null;
+  if (ans?.type !== "story" && ans?.type !== "gallery") return null;
   const path = ans.canonical_url || ans.website_url;
   if (typeof path !== "string") return null;
   const link = storyAddress(site + path);
   const title = ans.headlines?.basic;
   if (!link || typeof title !== "string" || !title.trim()) return null;
   const dek = ans.subheadlines?.basic || ans.description?.basic || "";
+  const pics = photos(ans);
   const when = rfc822(ans.display_date || ans.first_publish_date || ans.publish_date || "");
   let out = `<item><title>${cdata(title)}</title><link>${escape(link)}</link>` +
     `<guid isPermaLink="true">${escape(link)}</guid><dc:creator>${cdata(creator(ans))}</dc:creator>` +
     `<description>${cdata(dek)}</description>`;
   if (when) out += `<pubDate>${when}</pubDate>`;
-  out += `<content:encoded>${cdata(body(ans.content_elements))}</content:encoded>`;
-  const p = promo(ans);
+  const text = ans.type === "gallery" ? "" : body(ans.content_elements);
+  out += `<content:encoded>${cdata(text)}</content:encoded>`;
+  const p = promo(ans) ?? pics[0] ?? null;
   if (p) {
     out += `<media:content type="image/jpeg" url="${escape(p.src)}">` +
       `<media:description type="plain">${cdata(p.caption)}</media:description>` +
       (p.credit ? `<media:credit role="author" scheme="urn:ebu">${escape(p.credit)}</media:credit>` : "") +
       `</media:content>`;
   }
-  return out + videoNote(videos(ans)) + format + "</item>";
+  return out + videoNote(videos(ans)) + photoNote(pics) + format + "</item>";
 }
 
 /** Items in a feed the app's reader takes, like adn.com's own. */

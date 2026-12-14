@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  addressDay, body, cdata, creator, escape, feed, format, item, keepFor, pathOf, rfc822, storyAddress, video, videos,
-  videosOf,
+  addressDay, body, cdata, creator, escape, feed, format, gallery, item, keepFor, pathOf, photos, photosOf, rfc822,
+  storyAddress, video, videos, videosOf,
 } from "./convert.ts";
 
 const image = (id: string, caption: string, extra: Record<string, unknown> = {}) => ({
@@ -124,7 +124,7 @@ test("a whole story as an item, and the feed around it", () => {
   assert.ok(it.includes("<pubDate>Thu, 05 Mar 2026 01:02:03 +0000</pubDate>"));
   assert.ok(it.includes('<media:content type="image/jpeg" url="https://www.adn.com/resizer/v2/PROMOPHOTO000000000000000.JPG?auth=abc123">'));
   assert.ok(it.includes('<media:credit role="author" scheme="urn:ebu">Pat Example / ADN</media:credit>'));
-  assert.ok(it.endsWith("</media:content><!--editions:2--></item>"), "the format it was made in, last");
+  assert.ok(it.endsWith("</media:content><!--editions:3--></item>"), "the format it was made in, last");
   assert.ok(it.includes(format));
   assert.deepEqual(videosOf(it), [], "no videos");
   const rss = feed([it]);
@@ -133,7 +133,7 @@ test("a whole story as an item, and the feed around it", () => {
 });
 
 test("not a story, or not one the app can open", () => {
-  assert.equal(item({ ...story, type: "gallery" }), null);
+  assert.equal(item({ ...story, type: "video" }), null);
   assert.equal(item({ ...story, headlines: { basic: " " } }), null);
   assert.equal(item({ ...story, canonical_url: "/about/", website_url: "/about/" }), null);
   assert.equal(item({}), null);
@@ -198,4 +198,52 @@ test("a story's videos: the lead first, then the text's, each once; kept with it
   assert.ok(it.endsWith(format + "</item>"));
   assert.deepEqual(videosOf("<item></item>"), []);
   assert.deepEqual(videosOf("<item><!--videos:not json--></item>"), []);
+});
+
+// A made-up gallery, shaped like the content API's.
+const album = (id: string, n: number) => ({
+  type: "gallery",
+  _id: id,
+  headlines: { basic: "A made-up album" },
+  content_elements: Array.from({ length: n }, (_, k) =>
+    image(`${id}PHOTO${String(k).padStart(2, "0")}`, `Made-up photo ${k + 1} of the day. (Pat Example / ADN)`)),
+});
+
+test("a story's galleries: the lead first, then the text's, each photo once; kept with its item", () => {
+  assert.deepEqual(gallery({ type: "image" }), []);
+  assert.equal(gallery(album("A", 3)).length, 3);
+  const withGallery = {
+    ...story,
+    promo_items: { ...story.promo_items, lead_art: album("LEAD", 3) },
+    content_elements: [{ type: "text", content: "Made-up words." }, album("LEAD", 3), album("LATER", 2)],
+  };
+  const list = photos(withGallery);
+  assert.deepEqual(list.map((p) => p.src.split("/").pop()!.split(".")[0]),
+    ["LEADPHOTO00", "LEADPHOTO01", "LEADPHOTO02", "LATERPHOTO00", "LATERPHOTO01"]);
+  assert.equal(list[0].caption, "Made-up photo 1 of the day. (Pat Example / ADN)");
+  assert.equal(list[0].width, 3000);
+  const it = item(withGallery)!;
+  assert.deepEqual(photosOf(it), list);
+  assert.ok(!body(withGallery.content_elements).includes("PHOTO"), "the text leaves the galleries out");
+  assert.ok(it.endsWith(format + "</item>"));
+  // One photo is no gallery.
+  assert.deepEqual(photos({ ...story, content_elements: [album("ONE", 1)] }), []);
+  assert.deepEqual(photosOf("<item></item>"), []);
+});
+
+test("a gallery page is a story of its photos", () => {
+  const page = {
+    ...album("PAGE", 4),
+    canonical_url: "/visual/photos/2026/03/04/in-photos-a-made-up-day/",
+    website_url: "/visual/photos/2026/03/04/in-photos-a-made-up-day/",
+    headlines: { basic: "In photos: a made-up day" },
+    description: { basic: "Scenes from a made-up day." },
+    display_date: "2026-03-05T01:02:03.456Z",
+    credits: { by: [{ name: "Pat Example" }] },
+  };
+  const it = item(page)!;
+  assert.ok(it.includes("<link>https://www.adn.com/visual/photos/2026/03/04/in-photos-a-made-up-day/</link>"));
+  assert.ok(it.includes("<content:encoded><![CDATA[]]></content:encoded>"));
+  assert.ok(it.includes('url="https://www.adn.com/resizer/v2/PAGEPHOTO00.JPG?auth=abc123"'), "its first photo as the lead");
+  assert.equal(photosOf(it).length, 4);
 });

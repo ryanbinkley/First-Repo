@@ -3,6 +3,12 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 14, 2026 (framing notes, cards with more to read)**: A story card with no subhead whose first
+  sentence is only a few words (a scoreboard's day) shows more of the story's opening, a paragraph to a line.
+  Photo framing, from the owner's reframings: people standing together for a picture, however many, are framed
+  on the group, not zoomed out for the scene around them; something big that stands out, such as a building,
+  is shown across the screen, up to most of the photo's width, centered on it; and an object that runs off the
+  photo's edge isn't the focus when another, wholly inside the photo, stands out too.
 - **0.1, Dec. 14, 2026 (the iPad: subjects on the left, reframing)**: On the iPad in landscape, each photo
   behind the edition is framed for the open space left of the deck: it covers the screen from the left edge to
   the cards, with what it's about in the middle of that space, and under the cards a blurred copy fills in

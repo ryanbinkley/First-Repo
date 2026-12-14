@@ -107,11 +107,37 @@ final class ScreenshotTests: XCTestCase {
         sleep(2)
         snap("pad-05-caption")
 
+        // Reframing the photo in its window from a feedback note: the iPad's window and caption, not the phone's.
+        reframeOnPad(app, "pad-07-reframe-story")
+
         // Back to the edition: a tap outside the cards.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.5)).tap()
         XCTAssertTrue(waitGone(heading, timeout: 5), "A tap outside the cards didn't close the story. \(describe(app))")
         sleep(1)
         snap("pad-06-back")
+
+        // Reframing the edition's photo: the deck down the right side, the open space on the left.
+        reframeOnPad(app, "pad-08-reframe-edition")
+    }
+
+    /// From a feedback note, the reframing screen on the iPad, snapped; then it and the note are cancelled.
+    private func reframeOnPad(_ app: XCUIApplication, _ name: String) {
+        let button = app.buttons["Feedback"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "No feedback button. \(describe(app))")
+        tapWhenReady(button)
+        let reframe = app.buttons["feedback-reframe"]
+        XCTAssertTrue(reframe.waitForExistence(timeout: 5), "No button to reframe the photo. \(describe(app))")
+        reframe.tap()
+        let cancel = app.buttons["reframe-cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "The reframing screen didn't open. \(describe(app))")
+        sleep(1)
+        snap(name)
+        cancel.tap()
+        XCTAssertTrue(waitGone(cancel, timeout: 5), "Cancel didn't close the reframing screen. \(describe(app))")
+        let close = app.buttons["Cancel"].firstMatch
+        if close.waitForExistence(timeout: 3) { close.tap() }
+        XCTAssertTrue(waitGone(reframe, timeout: 5), "The feedback note didn't close. \(describe(app))")
+        sleep(1)
     }
 
     func testTapSideCards() throws {

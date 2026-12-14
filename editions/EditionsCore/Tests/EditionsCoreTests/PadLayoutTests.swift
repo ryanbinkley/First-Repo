@@ -82,38 +82,84 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertEqual(pad.photoIndex(gapMids: [-900, 100, 800]), 1)
     }
 
-    /// A landscape photo whose subject fits covers the screen, its subject moved into the open part left of
-    /// the deck; one whose subject is too big for it is shown smaller over a blurred copy; a map is whole.
+    /// A landscape photo whose subject fits covers the screen from its left edge to the deck, its subject's
+    /// middle in the middle of the open part (the owner, Dec. 14, 2026: "framings on the iPad need to gravitate
+    /// to the open space on the left"), the rest under the deck left to the blurred copy; one whose subject is
+    /// too big for that is shown smaller over the blurred copy; a map is whole.
     func testFraming() {
         let open = PadRect(x: 0, y: 100, width: pad.deckLeft, height: 620)
         let small = Photo(src: "demo:1", width: 1600, height: 1067, roi: [0.55, 0.3, 0.75, 0.6])
         let f = PadFraming.frame(small, box: pad.screen, open: open)
-        XCTAssertTrue(f.fillsScreen)
-        XCTAssertLessThanOrEqual(f.x, 0)
-        XCTAssertGreaterThanOrEqual(f.x + f.width, 1180 - 1e-9)
-        XCTAssertLessThanOrEqual(f.y, 0)
+        XCTAssertLessThanOrEqual(f.x, 1e-9)
+        XCTAssertGreaterThanOrEqual(f.x + f.width, pad.deckLeft - 1e-9)
+        XCTAssertLessThanOrEqual(f.y, 1e-9)
         XCTAssertGreaterThanOrEqual(f.y + f.height, 820 - 1e-9)
-        // Zoomed in just enough to bring the subject into the open part, left of the deck.
+        // The subject in the middle of the open part, left of the deck: not under the cards.
+        XCTAssertEqual(f.x + 0.65 * f.width, open.midX, accuracy: 1)
         XCTAssertLessThanOrEqual(f.x + 0.75 * f.width, pad.deckLeft + 0.5)
         XCTAssertGreaterThanOrEqual(f.x + 0.55 * f.width, -0.5)
+        // The photo ends under the deck: a blurred copy fills the rest.
+        XCTAssertFalse(f.fillsScreen)
         XCTAssertLessThanOrEqual(f.scale, 1180.0 / 1600.0 * 1.6 * 1.05)
-        // A subject too wide for the open part: smaller, over the blurred copy, moved left as far as it goes.
+        // A subject on the left already: the photo reaches across the screen.
+        let left = Photo(src: "demo:7", width: 1600, height: 1067, roi: [0.15, 0.3, 0.4, 0.7])
+        let l = PadFraming.frame(left, box: pad.screen, open: open)
+        XCTAssertTrue(l.fillsScreen)
+        XCTAssertLessThanOrEqual(l.x + 0.4 * l.width, pad.deckLeft + 0.5)
+        // A subject too wide for the open part: smaller, over the blurred copy, inside the open part.
         let wide = Photo(src: "demo:6", width: 1600, height: 1067, roi: [0.1, 0.2, 0.95, 0.8])
         let v = PadFraming.frame(wide, box: pad.screen, open: open)
         XCTAssertFalse(v.fillsScreen)
-        XCTAssertEqual(v.x, 0, accuracy: 1e-9)
+        XCTAssertGreaterThanOrEqual(v.x + 0.1 * v.width, -0.5)
+        XCTAssertLessThanOrEqual(v.x + 0.95 * v.width, pad.deckLeft + 0.5)
 
         let tall = Photo(src: "demo:2", width: 1067, height: 1600, roi: [0.1, 0.05, 0.9, 0.95])
         let g = PadFraming.frame(tall, box: pad.screen, open: open)
         XCTAssertFalse(g.fillsScreen)
         XCTAssertLessThanOrEqual(g.height, 820 + 1e-9)
         XCTAssertGreaterThanOrEqual(g.y, -1e-9)
+        XCTAssertLessThanOrEqual(g.x + g.width, pad.deckLeft + 0.5)
 
         let map = Photo(src: "demo:3", width: 1000, height: 1000, whole: true)
         let m = PadFraming.frame(map, box: ScreenSize(width: 680, height: 440))
         XCTAssertEqual(m.height, 440, accuracy: 1e-9)
         XCTAssertEqual(m.x, 120, accuracy: 1e-9)
         XCTAssertTrue(m.whole)
+        // On the edition, a map is whole in the open part.
+        let e = PadFraming.frame(map, box: pad.screen, open: open)
+        XCTAssertLessThanOrEqual(e.x + e.width, pad.deckLeft + 1e-9)
+        XCTAssertGreaterThanOrEqual(e.y, 100 - 1e-9)
+    }
+
+    /// A framing set by hand on the iPad: its zoom is of the size covering the part left of the deck, and its
+    /// point sits in the middle of the open part; the iPad's reframing reads a frame back the same way, moves
+    /// with the finger, and stops at the edges.
+    func testHandFraming() {
+        let open = PadRect(x: 0, y: 100, width: pad.deckLeft, height: 620)
+        var p = Photo(src: "demo:8", width: 1600, height: 1067, roi: [0.4, 0.3, 0.6, 0.6])
+        p.hand = HandFraming(zoom: 1.2, focusX: 0.5, focusY: 0.45)
+        let f = PadFraming.frame(p, box: pad.screen, open: open)
+        let cover: Double = max(pad.deckLeft / 1600, 820 / 1067)
+        XCTAssertEqual(f.scale, cover * 1.2, accuracy: 1e-9)
+        XCTAssertEqual(f.x + 0.5 * f.width, open.midX, accuracy: 1e-6)
+        XCTAssertEqual(f.y + 0.45 * f.height, open.midY, accuracy: 1e-6)
+        // Read back as it was set.
+        let back = PadFraming.handFraming(of: f, box: pad.screen, open: open)
+        XCTAssertEqual(back.zoom, 1.2, accuracy: 1e-9)
+        XCTAssertEqual(back.focusX, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(back.focusY, 0.45, accuracy: 1e-9)
+        // A drag of 30 points to the right moves the photo 30 points.
+        var q = p
+        q.hand = PadFraming.moved(p.hand!, dx: 30, dy: 0, p, box: pad.screen, open: open)
+        XCTAssertEqual(PadFraming.frame(q, box: pad.screen, open: open).x, f.x + 30, accuracy: 1e-6)
+        // Dragged far right, it stops with its left edge at the screen's.
+        let far = PadFraming.moved(p.hand!, dx: 5000, dy: 0, p, box: pad.screen, open: open)
+        let settled = PadFraming.settled(far, p, box: pad.screen, open: open)
+        q.hand = settled
+        XCTAssertEqual(PadFraming.frame(q, box: pad.screen, open: open).x, 0, accuracy: 1e-6)
+        // Zoomed out, no further than the whole photo in the part left of the deck.
+        let out = PadFraming.zoomed(p.hand!, by: 0.01, p, box: pad.screen, open: open)
+        XCTAssertEqual(out.zoom * cover * 1600, pad.deckLeft, accuracy: 1e-6)
     }
 
     /// In the story's window, a landscape photo fills it.

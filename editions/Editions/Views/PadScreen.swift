@@ -223,19 +223,13 @@ private struct PadEditionPhotos: View {
         ZStack(alignment: .topLeading) {
             Color(hex: 0x0B0B0B)
             ForEach([base, base + 1], id: \.self) { i in
-                PadPhoto(photo: photo(i), box: pad.screen, open: openPart)
+                PadPhoto(photo: photo(i), box: pad.screen, open: pad.editionOpen)
                     .opacity(i == base ? 1 : frac)
                     .transition(.opacity)
             }
         }
         .frame(width: pad.screen.width, height: pad.screen.height, alignment: .topLeading)
         .allowsHitTesting(false)
-    }
-
-    /// The part of the screen left of the deck and under the masthead, where the photo's subject goes.
-    private var openPart: PadRect {
-        let top: Double = 110 * pad.k
-        return PadRect(x: 0, y: top, width: pad.deckLeft, height: pad.screen.height - top - 30 * pad.k)
     }
 
     private func photo(_ i: Int) -> Photo? {
@@ -340,6 +334,7 @@ private struct PadDeck: View {
 /// the right, and the details card on the left.
 private struct PadStoryLayer: View {
     @Environment(EditionStore.self) private var store
+    @Environment(EditionMotion.self) private var motion
     @Environment(\.openURL) private var openURL
     let pad: PadLayout
     let reading: PadReading
@@ -375,6 +370,11 @@ private struct PadStoryLayer: View {
             if story.imgs.indices.contains(k) {
                 store.photoShown(story.imgs[k], story: story.id, place: "pad story")
             }
+            // For a feedback note: the story open and the photo in the window.
+            motion.padReading = EditionMotion.PadOpen(story: story, photo: k)
+        }
+        .onDisappear {
+            if motion.padReading?.story.id == story.id { motion.padReading = nil }
         }
     }
 
@@ -772,6 +772,8 @@ struct PadPhoto: View {
     let photo: Photo?
     let box: ScreenSize
     var open: PadRect? = nil
+    /// Off while reframing by hand: the photo follows the finger.
+    var animates: Bool = true
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -792,11 +794,11 @@ struct PadPhoto: View {
                         if f.fillsScreen || f.whole {
                             Rectangle()
                         } else {
-                            EdgeFade(height: f.height)
+                            PadEdgeFade(frame: f, box: box)
                         }
                     }
                     .offset(x: f.x, y: f.y)
-                    .animation(.easeInOut(duration: 0.6), value: f)
+                    .animation(animates ? .easeInOut(duration: 0.6) : nil, value: f)
             }
         }
         .frame(width: box.width, height: box.height, alignment: .topLeading)
@@ -805,5 +807,32 @@ struct PadPhoto: View {
             if let photo { PhotoLab.shared.want([photo], first: true) }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// The edges of a photo that end inside its box faded into the blurred copy behind it: behind the edition, the
+/// right edge of a photo that ends under the deck.
+struct PadEdgeFade: View {
+    let frame: PhotoFrame
+    let box: ScreenSize
+
+    var body: some View {
+        let fx: Double = min(0.3, EdgeFade.fade / max(1, frame.width))
+        let fy: Double = min(0.3, EdgeFade.fade / max(1, frame.height))
+        let left: Bool = frame.x > 0.5
+        let right: Bool = frame.x + frame.width < box.width - 0.5
+        let top: Bool = frame.y > 0.5
+        let bottom: Bool = frame.y + frame.height < box.height - 0.5
+        Self.ramp(fx, start: left, end: right, startPoint: .leading, endPoint: .trailing)
+            .mask { Self.ramp(fy, start: top, end: bottom, startPoint: .top, endPoint: .bottom) }
+    }
+
+    private static func ramp(_ f: Double, start: Bool, end: Bool, startPoint: UnitPoint,
+                             endPoint: UnitPoint) -> LinearGradient {
+        LinearGradient(stops: [.init(color: start ? .clear : .black, location: 0),
+                               .init(color: .black, location: f),
+                               .init(color: .black, location: 1 - f),
+                               .init(color: end ? .clear : .black, location: 1)],
+                       startPoint: startPoint, endPoint: endPoint)
     }
 }

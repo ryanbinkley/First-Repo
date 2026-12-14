@@ -81,6 +81,13 @@ final class EditionMotion {
     /// Stories the reader has gone past, for the progress line.
     private(set) var passed: Set<String> = []
 
+    /// The story open on the iPad's landscape layout (`PadScreen`), and the photo in its window: what a feedback
+    /// note is about there.
+    struct PadOpen {
+        var story: Story
+        var photo: Int
+    }
+    @ObservationIgnored var padReading: PadOpen?
     @ObservationIgnored private var leg: (k: Int, from: Motion.Pose, to: Motion.Pose, at: Date)?
     @ObservationIgnored private var rng = SystemRandomNumberGenerator()
     private let animator = Animator()
@@ -679,6 +686,9 @@ final class EditionMotion {
     /// or the edition's.
     func feedbackPhoto() -> Photo? {
         if store.onboardingOpen { return store.sampleShown?.story.imgs.first }
+        if let r = padOpenNow {
+            return r.story.imgs.indices.contains(r.photo) ? r.story.imgs[r.photo] : nil
+        }
         if let s = story {
             let k: Int = gallery ?? storyPhoto
             return s.imgs.indices.contains(k) ? s.imgs[k] : nil
@@ -698,8 +708,16 @@ final class EditionMotion {
             // Onboarding's photo fills the screen as the edition's does.
             return ReframeTarget(photo: p, inStory: false, storyID: c.story.id, editionID: store.editionID)
         }
+        if let r = padOpenNow {
+            return ReframeTarget(photo: p, inStory: true, storyID: r.story.id, editionID: store.editionID)
+        }
         let id: String = story?.id ?? (stories.indices.contains(idx) ? stories[idx].id : "")
         return ReframeTarget(photo: p, inStory: story != nil, storyID: id, editionID: store.editionID)
+    }
+
+    /// The story open on the iPad's landscape layout, while that's the layout on screen.
+    private var padOpenNow: PadOpen? {
+        PadLayout.fits(screen) ? padReading : nil
     }
 
     /// Onboarding's card on screen: the story, the kind of story it stands for, what the app made of it, the
@@ -741,6 +759,10 @@ final class EditionMotion {
             return lines
         }
         lines.append(.init(key: "Edition", value: store.title))
+        if PadLayout.fits(screen) {
+            lines += padLines()
+            return lines
+        }
         if let s = story {
             let k: Int = gallery ?? storyPhoto
             lines.append(.init(key: "Where", value: gallery != nil ? "gallery mode" : "reading a story"))
@@ -845,6 +867,83 @@ final class EditionMotion {
         if zoom != 1 || pan != .zero {
             out.append(.init(key: "Gallery", value: "zoom \(Self.f2(zoom)), moved \(Int(pan.width)), \(Int(pan.height))"))
         }
+        if !p.caption.isEmpty { out.append(.init(key: "Caption", value: p.caption)) }
+        return out
+    }
+
+    /// Where the app was on the iPad's landscape layout: the story open, or the edition's card in front.
+    private func padLines() -> [FeedbackItem.Line] {
+        var lines: [FeedbackItem.Line] = [.init(key: "Layout", value: "the iPad's, in landscape")]
+        if let r = padReading {
+            let s: Story = r.story
+            lines.append(.init(key: "Where", value: "reading a story"))
+            lines.append(.init(key: "Story", value: s.title))
+            lines.append(.init(key: "Story id", value: s.id))
+            if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
+            if let rs = store.readingSummary(s) { lines.append(.init(key: "Reading", value: rs)) }
+            if s.imgs.indices.contains(r.photo) {
+                lines += padPhotoLines(s.imgs[r.photo], number: r.photo, of: s.imgs.count, inStory: true)
+            }
+        } else if stories.indices.contains(idx) {
+            let s: Story = stories[idx]
+            lines.append(.init(key: "Where", value: "the edition, story \(idx + 1) of \(count)"))
+            lines.append(.init(key: "Story", value: s.title))
+            lines.append(.init(key: "Story id", value: s.id))
+            if let rs = store.readingSummary(s) { lines.append(.init(key: "Reading", value: rs)) }
+            if let w = store.whyLine(s) { lines.append(.init(key: "Why this story", value: w)) }
+            if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
+            if let p = s.imgs.first {
+                lines += padPhotoLines(p, number: 0, of: s.imgs.count, inStory: false)
+            }
+        } else {
+            lines.append(.init(key: "Where", value: "the end of the edition"))
+            if let end = store.endPhoto {
+                lines += padPhotoLines(end, number: 0, of: 1, inStory: false)
+            }
+        }
+        return lines
+    }
+
+    /// A photo's part of a feedback note on the iPad: the region kept in view and the iPad's framing of it,
+    /// behind the edition (subject left of the deck) or in the story's window.
+    private func padPhotoLines(_ photo: Photo, number k: Int, of n: Int, inStory: Bool) -> [FeedbackItem.Line] {
+        let p: Photo = PhotoLab.shared.photo(photo)
+        let pad = PadLayout(screen: screen)
+        let box: ScreenSize = inStory ? ScreenSize(width: pad.window.width, height: pad.window.height) : screen
+        let f: PhotoFrame = PadFraming.frame(p, box: box, open: inStory ? nil : pad.editionOpen)
+        let r = p.region
+        var out: [FeedbackItem.Line] = []
+        out.append(.init(key: "Photo", value: "\(k + 1) of \(n), \(Int(p.width)) x \(Int(p.height)), \(p.kind)"))
+        out.append(.init(key: "Photo source", value: p.src))
+        let analysis: String = p.why.isEmpty ? (p.src.hasPrefix("http") ? "not analyzed yet: framed on its middle"
+                                                                         : "made-up photo: its region is set by hand")
+                                             : p.why.joined(separator: "; ")
+        out.append(.init(key: "Analysis", value: analysis))
+        if let h = p.hand { out.append(.init(key: "Framed by hand", value: h.line)) }
+        let region: String = "x \(Self.f2(r.x0))-\(Self.f2(r.x1)), y \(Self.f2(r.y0))-\(Self.f2(r.y1))"
+        out.append(.init(key: "Region kept in view", value: region))
+        var how: String = inStory ? "over a blurred copy" : "subject left of the deck, a blurred copy past the photo"
+        if f.whole {
+            how = "whole, on black"
+        } else if f.fillsScreen {
+            how = inStory ? "fills the window" : "fills the screen"
+        }
+        let place: String = inStory ? " in the story's window (\(Int(box.width)) x \(Int(box.height)))" : ""
+        out.append(.init(key: "iPad framing", value: "scale \(Self.f3(f.scale)), at \(Int(f.x)), \(Int(f.y)), "
+            + "\(Int(f.width)) x \(Int(f.height)), \(how)\(place)"))
+        // The part of the photo in view: in the window, or left of the deck.
+        let right: Double = inStory ? box.width : pad.deckLeft
+        var x0: Double = max(0, -f.x / f.width), x1: Double = min(1, (right - f.x) / f.width)
+        var y0: Double = max(0, -f.y / f.height), y1: Double = min(1, (box.height - f.y) / f.height)
+        if let c = Photo.box(f.crop) {
+            let cw: Double = c.x1 - c.x0, ch: Double = c.y1 - c.y0
+            x0 = c.x0 + x0 * cw
+            x1 = c.x0 + x1 * cw
+            y0 = c.y0 + y0 * ch
+            y1 = c.y0 + y1 * ch
+        }
+        out.append(.init(key: inStory ? "Part of the photo in the window" : "Part of the photo left of the deck",
+                         value: "x \(Self.f3(x0))-\(Self.f3(x1)), y \(Self.f3(y0))-\(Self.f3(y1))"))
         if !p.caption.isEmpty { out.append(.init(key: "Caption", value: p.caption)) }
         return out
     }

@@ -3,6 +3,13 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 14, 2026 (the iPad: swipe the details card)**: On the iPad in landscape, with a story open, the
+  edition cards of the stories before and after it stand behind its details card on the left, one peeking out
+  above it and one below, as in the deck. Pull the details card down past its top, or up past its end, and let
+  go (a quick swipe does it too): the story before or after opens, its card rising into place and growing into
+  its details while the story on the right fades into it. While pulling, the story that letting go opens shows
+  in the space the pull opens. A tap on the card peeking out above or below does the same. Back to the edition,
+  the deck is at the story you were reading.
 - **0.1, Dec. 14, 2026 (framing notes, cards with more to read)**: A story card with no subhead whose first
   sentence is only a few words (a scoreboard's day) shows more of the story's opening, a paragraph to a line.
   Photo framing, from the owner's reframings: people standing together for a picture, however many, are framed

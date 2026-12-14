@@ -79,6 +79,7 @@ final class ScreenshotTests: XCTestCase {
         let first = app.staticTexts["story-title-0"]
         XCTAssertGreaterThan(first.frame.minX, app.frame.width * 0.5,
                              "The card in front isn't in the deck on the right. \(describe(app))")
+        let firstTitle: String = first.label
         sleep(2)
         snap("pad-01-edition")
 
@@ -109,6 +110,19 @@ final class ScreenshotTests: XCTestCase {
 
         // Reframing the photo in its window from a feedback note: the iPad's window and caption, not the phone's.
         reframeOnPad(app, "pad-07-reframe-story")
+
+        // The details card on the left, pulled down past its top and let go: the story before, the first
+        // (the owner, Dec. 14, 2026: "swiping up or down on the sidebar card (on the left) takes you to the next
+        // or previous story").
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        sleep(2)
+        let turned = app.staticTexts["pad-story-heading"].firstMatch
+        XCTAssertTrue(turned.waitForExistence(timeout: 5), "No story after the pull. \(describe(app))")
+        XCTAssertEqual(turned.label, firstTitle,
+                       "Pulling the details card down didn't open the story before. \(describe(app))")
+        snap("pad-09-previous-story")
 
         // Back to the edition: a tap outside the cards.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.5)).tap()

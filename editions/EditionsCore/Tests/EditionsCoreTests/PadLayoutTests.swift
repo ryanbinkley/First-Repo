@@ -74,6 +74,71 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertEqual(PadLayout.rubberBand(-90, atStart: false, atEnd: true), -30)
     }
 
+    /// While a story is open, the cards before and after it stand behind its details card, smaller: the one
+    /// before shows 22 points above it, the one after 22 below; two away, they're out of sight behind it.
+    func testStackPoses() {
+        let card = pad.infoCard
+        let before = pad.stackPose(-1)
+        let after = pad.stackPose(1)
+        let half: Double = pad.cardHeight * 0.88 / 2
+        XCTAssertEqual(before.y - half, card.y - 22, accuracy: 1e-9)
+        XCTAssertEqual(after.y + half, card.maxY + 22, accuracy: 1e-9)
+        XCTAssertEqual(before.scale, 0.88)
+        XCTAssertEqual(after.opacity, 1)
+        XCTAssertLessThan(after.z, 100)
+        // The rest of them is behind the details card.
+        XCTAssertGreaterThan(before.y + half, card.y + 100)
+        XCTAssertLessThan(after.y - half, card.maxY - 100)
+        // On the screen.
+        XCTAssertGreaterThanOrEqual(before.y - half, 0)
+        XCTAssertLessThanOrEqual(after.y + half, pad.screen.height)
+        let gone = pad.stackPose(2)
+        XCTAssertEqual(gone.opacity, 0)
+        XCTAssertLessThanOrEqual(gone.y + pad.cardHeight * gone.scale / 2, card.maxY)
+        XCTAssertLessThan(gone.z, after.z)
+        XCTAssertGreaterThanOrEqual(pad.stackPose(-2).y - pad.cardHeight * 0.8 / 2, card.y)
+    }
+
+    /// Pulled down past the details' top far enough (or flicked) and let go: the story before. Pushed up past
+    /// their end: the one after. Scrolling within them, or a short slow pull, stays.
+    func testPullingTheDetailsCard() {
+        func pulled(_ offsets: [Double], content: Double = 1200, every dt: Double = 1.0 / 60) -> PadPull {
+            var p = PadPull()
+            for (n, y) in offsets.enumerated() {
+                p.scrolled(offset: y, content: content, visible: 740, at: 10 + Double(n) * dt)
+            }
+            return p
+        }
+        func letGo(_ p: PadPull, after offsets: Int, dt: Double = 1.0 / 60) -> Int {
+            p.turn(pad, at: 10 + Double(offsets - 1) * dt + 0.01)
+        }
+        // Past the top, far: the story before.
+        let down = pulled(stride(from: 0.0, through: -70, by: -5).map { $0 })
+        XCTAssertEqual(down.amount, 70)
+        XCTAssertEqual(letGo(down, after: 15), -1)
+        // Past the end (460 is the end of 1200 on a card 740 high), far: the story after.
+        let up = pulled(stride(from: 400.0, through: 530, by: 10).map { $0 })
+        XCTAssertEqual(up.amount, -70, accuracy: 1e-9)
+        XCTAssertEqual(letGo(up, after: 14), 1)
+        // Details that fit on the card: pushed up is past the end.
+        let fits = pulled([0, 20, 40, 60, 70], content: 500)
+        XCTAssertEqual(letGo(fits, after: 5), 1)
+        // Within the details: nothing.
+        let within = pulled([100, 200, 300, 400])
+        XCTAssertEqual(within.amount, 0)
+        XCTAssertEqual(letGo(within, after: 4), 0)
+        // A short pull, held still before letting go: stays.
+        var held = pulled([0, -10, -20, -30])
+        held.scrolled(offset: -30, content: 1200, visible: 740, at: 10.5)
+        XCTAssertEqual(held.turn(pad, at: 10.6), 0)
+        // A short flick, still going: turns.
+        let flick = pulled([0, -8, -16, -24])
+        XCTAssertEqual(letGo(flick, after: 4), -1)
+        // Pulled far and brought back before letting go: stays.
+        let back = pulled([0, -40, -80, -60, -40, -20, -10])
+        XCTAssertEqual(letGo(back, after: 7), 0)
+    }
+
     /// The window shows the photo whose break is nearest its middle.
     func testPhotoIndex() {
         XCTAssertEqual(pad.photoIndex(gapMids: []), 0)

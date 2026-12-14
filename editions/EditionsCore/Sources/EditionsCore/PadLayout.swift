@@ -145,6 +145,79 @@ public struct PadLayout: Hashable, Sendable {
     public var pullToClose: Double { 90 * k }
     /// Scrolled this far past its end, the next story in the edition opens.
     public var pushToNext: Double { 60 * k }
+
+    // MARK: The stack on the left
+
+    /// While a story is open, the edition cards of the stories before and after it stand behind its details
+    /// card (the owner, Dec. 14, 2026: "Maybe the sidebar card also has the story cards from those stories behind
+    /// it, like they are in the edition view"). They're smaller, and the one before peeks out above the details
+    /// card, the one after below it. Two away, a card is tucked out of sight behind, ready to come out.
+    /// `rel`: the cards from the open story's (not 0; negative is up the edition, before it).
+    public func stackPose(_ rel: Int) -> (y: Double, scale: Double, opacity: Double, z: Double) {
+        let a: Int = abs(rel)
+        let scale: Double = a <= 1 ? 0.88 : 0.8
+        let half: Double = cardHeight * scale / 2
+        let peek: Double = a <= 1 ? stackPeek : 0
+        let y: Double = rel < 0 ? infoCard.y - peek + half : infoCard.maxY + peek - half
+        return (y, scale, a <= 1 ? 1 : 0, 100 - Double(a) * 10)
+    }
+
+    /// How much of the cards before and after shows past the details card.
+    public var stackPeek: Double { 22 * k }
+
+    /// The details card pulled down past its top, or pushed up past its end, this far and let go: the story
+    /// before or after it opens. Or a quick flick: at least `turnFlick` past, still moving outward at
+    /// `turnFlickSpeed` points a second.
+    public var turnPull: Double { 56 * k }
+    public var turnFlick: Double { 16 * k }
+    public static let turnFlickSpeed: Double = 300
+}
+
+/// The details card on the left pulled past either end while a story is open on the iPad (the owner, Dec. 14,
+/// 2026: "swiping up or down on the sidebar card (on the left) takes you to the next or previous story"). The
+/// details scroll on their own, so a swipe that scrolls them doesn't turn; a pull past their top or end does,
+/// as the story card on the right closes when pulled past its top. Details that fit on the card can't scroll,
+/// so there any swipe up or down pulls past an end.
+public struct PadPull: Sendable {
+    /// How far past the top (positive: pulled down) or the end (negative: pushed up), in points.
+    public private(set) var amount: Double = 0
+    private var recent: [Sample] = []
+
+    private struct Sample: Sendable {
+        var time: Double
+        var amount: Double
+    }
+
+    public init() {}
+
+    /// The details scrolled: `offset` from their top (negative past it), `content` their height, `visible` the
+    /// card's, at `time` (seconds).
+    public mutating func scrolled(offset: Double, content: Double, visible: Double, at time: Double) {
+        let past: Double = offset - max(0, content - visible)
+        if offset < 0 {
+            amount = -offset
+        } else if past > 0 {
+            amount = -past
+        } else {
+            amount = 0
+        }
+        recent.append(Sample(time: time, amount: amount))
+        recent.removeAll { $0.time < time - 0.2 }
+    }
+
+    /// Let go at `time`: the stories to move by (-1 the one before, 1 the one after, 0 to stay).
+    public func turn(_ pad: PadLayout, at time: Double) -> Int {
+        let a: Double = abs(amount)
+        guard a > 0 else { return 0 }
+        let way: Int = amount > 0 ? -1 : 1
+        if a >= pad.turnPull { return way }
+        guard a >= pad.turnFlick else { return 0 }
+        // How fast it was still going outward in the last tenth of a second.
+        let lately: [Sample] = recent.filter { $0.time >= time - 0.1 }
+        guard let first = lately.first, let last = lately.last, last.time - first.time > 0.008 else { return 0 }
+        let outward: Double = (last.amount - first.amount) * (amount > 0 ? 1 : -1)
+        return outward / (last.time - first.time) >= PadLayout.turnFlickSpeed ? way : 0
+    }
 }
 
 /// Framing on the iPad. Behind the edition, the photo's subject goes in the open space left of the deck (the

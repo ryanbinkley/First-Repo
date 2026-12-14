@@ -10,7 +10,8 @@ import SwiftUI
 /// it's reframed behind into a window. As the story scrolls, each photo shows in its break, its caption held
 /// just under the window until the next card covers it ("the caption should be sticky when it hits the right
 /// spot", the owner, Dec. 13). Pull down at the top, or tap outside the cards, to go back; scroll on past the
-/// end for the next story in the edition.
+/// end for the next story in the edition. Swipe the details card down or up for the story before or after (the
+/// owner, Dec. 14): their edition cards stand behind it, and the one swiped to rises into its place.
 ///
 /// The rest is the phone's: the store, the masthead, the edition and end cards, the settings, onboarding and
 /// feedback. In portrait and in Split View the phone's layout is used (`PadLayout.fits`).
@@ -30,6 +31,8 @@ struct PadScreen: View {
     @State private var shown = false
     @State private var fading = false
     @State private var closing = false
+    /// The story is changing to the one before or after it: black behind while one fades into the other.
+    @State private var turning = false
 
     var body: some View {
         let pad = PadLayout(screen: screen)
@@ -40,12 +43,20 @@ struct PadScreen: View {
             PadDeck(pad: pad, dragY: dragY, dragging: dragging, held: heldCard,
                     open: { i in open(i) }, go: { i in go(to: i) })
             if let reading {
-                PadStoryLayer(pad: pad, reading: reading, flown: flown, shown: shown, fading: fading,
+                if turning {
+                    Color.black
+                        .allowsHitTesting(false)
+                }
+                PadStoryLayer(pad: pad, reading: reading, shown: shown,
                               appeared: { appeared() },
                               close: { close(fade: false) },
-                              readOn: { readOn() },
-                              detour: { s in detour(to: s) })
+                              readOn: { readOn() })
                     .id(reading.story.id)
+                    .transition(.opacity)
+                PadInfoStack(pad: pad, reading: reading, flown: flown, fading: fading,
+                             turnable: !closing && !turning,
+                             turn: { step in turn(step) },
+                             detour: { s in detour(to: s) })
             }
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
@@ -185,6 +196,24 @@ struct PadScreen: View {
             withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) {
                 store.turn(to: min(store.stories.count, store.page + 1))
             }
+        }
+    }
+
+    /// Swiped on the details card: the story `step` before or after this one in the edition. Its card rises into
+    /// the details card's place as this one's goes back behind, the story on the right fading into it, and the
+    /// edition turns to it, so it's that card that flies back into the deck.
+    private func turn(_ step: Int) {
+        guard let r = reading, let i = r.index, flown, !closing, !turning else { return }
+        let j: Int = i + step
+        guard store.stories.indices.contains(j) else { return }
+        store.leaveStory()
+        turning = true
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) {
+            reading = PadReading(story: store.stories[j], index: j)
+            store.turn(to: j)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            turning = false
         }
     }
 
@@ -330,21 +359,17 @@ private struct PadDeck: View {
 
 // MARK: - The story
 
-/// The story open: its photo blurred behind everything and framed in the window, the story card scrolling on
-/// the right, and the details card on the left.
+/// The story open: its photo blurred behind everything and framed in the window, and the story card scrolling
+/// on the right. The details card on the left is `PadInfoStack`'s.
 private struct PadStoryLayer: View {
     @Environment(EditionStore.self) private var store
     @Environment(EditionMotion.self) private var motion
-    @Environment(\.openURL) private var openURL
     let pad: PadLayout
     let reading: PadReading
-    let flown: Bool
     let shown: Bool
-    let fading: Bool
     let appeared: () -> Void
     let close: () -> Void
     let readOn: () -> Void
-    let detour: (Story) -> Void
 
     @State private var photo = 0
     @State private var gaps = PadGaps()
@@ -361,8 +386,6 @@ private struct PadStoryLayer: View {
                 .frame(width: pad.columnWidth, height: pad.screen.height, alignment: .topLeading)
                 .offset(x: pad.columnX, y: shown ? 0 : 80 * pad.k)
                 .opacity(shown ? 1 : 0)
-            PadInfoCard(pad: pad, reading: reading, flown: flown, open: { item in openRelated(item) })
-                .opacity(fading ? 0 : 1)
         }
         .frame(width: pad.screen.width, height: pad.screen.height, alignment: .topLeading)
         .onAppear { appeared() }
@@ -411,18 +434,6 @@ private struct PadStoryLayer: View {
         }
     }
 
-    /// A story from Down the Rabbit Hole: read here if the phone has it, otherwise on adn.com.
-    private func openRelated(_ item: Related.Item) {
-        var found: Story? = item.id.isEmpty ? nil : store.story(item.id)
-        let url: URL? = URL(string: item.href)
-        if found == nil, let url { found = store.story(at: url) }
-        if let found {
-            detour(found)
-        } else if let url {
-            store.linkOpened(url, inApp: false)
-            openURL(url)
-        }
-    }
 }
 
 /// Where the photos' breaks are on the screen, by photo. Not watched: only the photo it picks is.
@@ -660,37 +671,263 @@ private struct PadGap: View {
     }
 }
 
-/// The story's details on the left: the edition card, flown from the deck and grown. While it flies, the card
-/// from the deck fades into the details.
-private struct PadInfoCard: View {
+/// The stack on the left while a story is open: its details card, with the edition cards of the stories before
+/// and after it standing behind (the owner, Dec. 14, 2026: "swiping up or down on the sidebar card (on the left)
+/// takes you to the next or previous story. Maybe the sidebar card also has the story cards from those stories
+/// behind it, like they are in the edition view"). Pull the details down past their top, or up past their end,
+/// and let go (`PadPull`): the story before or after opens, its card rising into the details card's place and
+/// growing into its details, as this one's shrinks back into its edition card and goes behind. A tap on the card
+/// showing above or below does the same. A story from Down the Rabbit Hole has no cards behind it.
+private struct PadInfoStack: View {
+    @Environment(EditionStore.self) private var store
+    @Environment(\.openURL) private var openURL
     let pad: PadLayout
     let reading: PadReading
     let flown: Bool
+    let fading: Bool
+    let turnable: Bool
+    let turn: (Int) -> Void
+    let detour: (Story) -> Void
+
+    var body: some View {
+        let stories: [Story] = store.stories
+        let cards: [PadStackItem] = items(stories)
+        ZStack(alignment: .topLeading) {
+            ForEach(cards) { c in
+                PadStackCard(pad: pad, story: c.story, index: c.index, rel: c.rel, flown: flown,
+                             before: c.rel == 0 ? title(stories, c.index.map { $0 - 1 }) : nil,
+                             after: c.rel == 0 ? title(stories, c.index.map { $0 + 1 }) : nil,
+                             open: { item in openRelated(item) },
+                             turn: { step in if turnable { turn(step) } })
+            }
+        }
+        .frame(width: pad.screen.width, height: pad.screen.height, alignment: .topLeading)
+        .opacity(fading ? 0 : 1)
+    }
+
+    /// The open story's card and, for a story in the edition, the two before it and the two after.
+    private func items(_ stories: [Story]) -> [PadStackItem] {
+        guard let i = reading.index, stories.indices.contains(i) else {
+            return [PadStackItem(story: reading.story, index: reading.index, rel: 0)]
+        }
+        let lo: Int = max(0, i - 2)
+        let hi: Int = min(stories.count - 1, i + 2)
+        return (lo...hi).map { j in PadStackItem(story: stories[j], index: j, rel: j - i) }
+    }
+
+    private func title(_ stories: [Story], _ j: Int?) -> String? {
+        guard let j, stories.indices.contains(j) else { return nil }
+        return stories[j].title
+    }
+
+    /// A story from Down the Rabbit Hole: read here if the phone has it, otherwise on adn.com.
+    private func openRelated(_ item: Related.Item) {
+        var found: Story? = item.id.isEmpty ? nil : store.story(item.id)
+        let url: URL? = URL(string: item.href)
+        if found == nil, let url { found = store.story(at: url) }
+        if let found {
+            detour(found)
+        } else if let url {
+            store.linkOpened(url, inApp: false)
+            openURL(url)
+        }
+    }
+}
+
+/// A card in the stack: the story, its place in the edition (nil from Down the Rabbit Hole), and how many cards
+/// it is from the open story's.
+private struct PadStackItem: Identifiable {
+    let story: Story
+    let index: Int?
+    let rel: Int
+    var id: String { story.id }
+}
+
+/// Where the details are pulled to, as they scroll. Not watched: `PadStackCard.pull` is.
+private final class PadPullTracker {
+    var pull = PadPull()
+}
+
+/// A card in the stack. The open story's is its details card: flown from the deck, the edition card on its face
+/// fading into the details as it grows (and back, as it flies back). The others are the stories' edition cards,
+/// smaller, behind it (`PadLayout.stackPose`).
+private struct PadStackCard: View {
+    let pad: PadLayout
+    let story: Story
+    let index: Int?
+    let rel: Int
+    let flown: Bool
+    /// The stories before and after the open one (nil at either end of the edition, from Down the Rabbit Hole,
+    /// and for the cards behind).
+    let before: String?
+    let after: String?
     let open: (Related.Item) -> Void
+    let turn: (Int) -> Void
+
+    /// How far the details are pulled past an end (`PadPull.amount`): changes only while they are, so only this
+    /// card is drawn again as they're pulled.
+    @State private var pull: Double = 0
+    @State private var tracker = PadPullTracker()
+
+    private static let details: AnyTransition = .asymmetric(
+        insertion: AnyTransition.opacity.animation(.easeInOut(duration: 0.3).delay(0.22)),
+        removal: AnyTransition.opacity.animation(.easeOut(duration: 0.12)))
 
     var body: some View {
         let r: PadRect = pad.infoCard
-        let w: Double = flown ? r.width : pad.cardWidth
-        let h: Double = flown ? r.height : pad.cardHeight
-        let x: Double = flown ? r.midX : pad.deckX
-        let y: Double = flown ? r.midY : pad.deckY
+        let grown: Bool = rel == 0 && flown
+        let place: PadStackPlace = self.place
+        let w: Double = grown ? r.width : pad.cardWidth
+        let h: Double = grown ? r.height : pad.cardHeight
+        // The cards behind sit closer to it than it does to the photo.
+        let shade: Double = rel == 0 ? 0.45 : 0.3
+        let blur: Double = rel == 0 ? 20 : 12
+        let drop: Double = rel == 0 ? 16 : 8
         ZStack(alignment: .topLeading) {
             Theme.paper
-            EditionCardFace(story: reading.story, index: reading.index ?? 0, icons: false)
+            EditionCardFace(story: story, index: index ?? 0, icons: false)
                 .scaleEffect(pad.cardScale, anchor: .topLeading)
                 .frame(width: pad.cardWidth, height: pad.cardHeight, alignment: .topLeading)
-                .opacity(flown ? 0 : 1)
+                .opacity(grown ? 0 : 1)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-            PadDetails(story: reading.story, pad: pad, open: open)
-                .frame(width: r.width, height: r.height, alignment: .topLeading)
-                .opacity(flown ? 1 : 0)
-                .animation(.easeInOut(duration: 0.3).delay(flown ? 0.28 : 0), value: flown)
+            if rel == 0 {
+                PadDetails(story: story, pad: pad, open: open, scrolled: { s in scrolled(s) },
+                           released: { released() })
+                    .frame(width: r.width, height: r.height, alignment: .topLeading)
+                    .opacity(grown ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.3).delay(grown ? 0.28 : 0), value: grown)
+                    .transition(Self.details)
+            }
         }
         .frame(width: w, height: h, alignment: .topLeading)
+        .overlay { if grown { hints } }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .shadow(color: .black.opacity(0.45), radius: 20, y: 16)
-        .position(x: x, y: y)
+        .shadow(color: .black.opacity(shade), radius: blur, y: drop)
+        .onChange(of: rel) {
+            tracker.pull = PadPull()
+            pull = 0
+        }
+        // Before it's placed: placed, it takes the whole screen, and would catch every tap.
+        .modifier(PadStackCardRole(rel: rel, title: story.title, flown: flown, before: before, after: after,
+                                   turn: turn))
+        .scaleEffect(place.scale)
+        // The cards behind come out once the details card has landed, and go first as it flies back. (Only
+        // their opacity: the details card's own fly follows the open's and the close's animations.)
+        .animation(.easeInOut(duration: 0.3).delay(flown ? 0.3 : 0)) { $0.opacity(place.opacity) }
+        .position(x: place.x, y: place.y)
+        .zIndex(place.z)
+    }
+
+    /// The details scrolled. Only a pull past either end changes what's watched.
+    private func scrolled(_ s: PadScroll) {
+        tracker.pull.scrolled(offset: s.offset, content: s.content, visible: s.visible,
+                              at: Date().timeIntervalSinceReferenceDate)
+        let now: Double = before == nil && after == nil ? 0 : tracker.pull.amount
+        if now != pull { pull = now }
+    }
+
+    /// The finger has left the details: far enough (or fast enough) past an end, the story before or after.
+    private func released() {
+        let step: Int = tracker.pull.turn(pad, at: Date().timeIntervalSinceReferenceDate)
+        if (step < 0 && before != nil) || (step > 0 && after != nil) { turn(step) }
+    }
+
+    /// Where it is: the open story's on the left (or, before it has flown or once it's on its way back, in front
+    /// in the deck); the others behind it.
+    private var place: PadStackPlace {
+        let r: PadRect = pad.infoCard
+        if rel == 0 {
+            return flown ? PadStackPlace(x: r.midX, y: r.midY, scale: 1, opacity: 1, z: 100)
+                : PadStackPlace(x: pad.deckX, y: pad.deckY, scale: 1, opacity: 1, z: 100)
+        }
+        let pose = pad.stackPose(rel)
+        return PadStackPlace(x: r.midX, y: pose.y, scale: pose.scale, opacity: flown ? pose.opacity : 0, z: pose.z)
+    }
+
+    /// While the details are pulled past their top (or end): the story that letting go opens, in the space the
+    /// pull opens above them (or below), clearer the further it goes.
+    @ViewBuilder
+    private var hints: some View {
+        if pull > 0, let before {
+            PadTurnHint(way: "PREVIOUS", title: before, ready: pull >= pad.turnPull)
+                .frame(width: pad.infoCard.width, height: pull, alignment: .bottom)
+                .clipped()
+                .opacity(min(1, pull / pad.turnPull))
+                .frame(maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+        } else if pull < 0, let after {
+            PadTurnHint(way: "NEXT", title: after, ready: -pull >= pad.turnPull)
+                .frame(width: pad.infoCard.width, height: -pull, alignment: .top)
+                .clipped()
+                .opacity(min(1, -pull / pad.turnPull))
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+private struct PadStackPlace {
+    var x: Double
+    var y: Double
+    var scale: Double
+    var opacity: Double
+    var z: Double
+}
+
+/// The open story's card says it can be swiped for the stories before and after (VoiceOver's actions); the
+/// card above or below is a button for its story, the rest are out of reach. The same modifiers whatever the
+/// card's place, so a card moving in the stack is moved, not made again.
+private struct PadStackCardRole: ViewModifier {
+    let rel: Int
+    let title: String
+    let flown: Bool
+    let before: String?
+    let after: String?
+    let turn: (Int) -> Void
+
+    func body(content: Content) -> some View {
+        let side: Bool = abs(rel) == 1
+        content
+            .contentShape(Rectangle())
+            .gesture(TapGesture().onEnded { turn(rel) }, including: side ? .all : .subviews)
+            .allowsHitTesting(rel == 0 || (flown && side))
+            .accessibilityElement(children: rel == 0 ? .contain : .ignore)
+            .accessibilityLabel(rel == 0 ? "" : (rel < 0 ? "Previous story: " : "Next story: ") + title)
+            .accessibilityAddTraits(side ? .isButton : [])
+            .accessibilityHidden(rel != 0 && (!flown || !side))
+            .accessibilityActions {
+                if rel == 0, before != nil {
+                    Button("Previous story") { turn(-1) }
+                }
+                if rel == 0, after != nil {
+                    Button("Next story") { turn(1) }
+                }
+            }
+    }
+}
+
+/// The story a pull on the details card opens when let go.
+private struct PadTurnHint: View {
+    let way: String
+    let title: String
+    let ready: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(way + " IN YOUR EDITION · " + (ready ? "LET GO" : "KEEP PULLING"))
+                .font(TextStyle.label.font)
+                .tracking(0.7)
+                .foregroundStyle(Theme.gray)
+            Text(title)
+                .font(.custom("PTSerif-Bold", fixedSize: 18))
+                .foregroundStyle(Theme.black)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -701,6 +938,9 @@ private struct PadDetails: View {
     let story: Story
     let pad: PadLayout
     let open: (Related.Item) -> Void
+    /// How far they're scrolled, and when the finger has left them: a pull past either end turns the story.
+    let scrolled: (PadScroll) -> Void
+    let released: () -> Void
 
     var body: some View {
         ScrollView(.vertical) {
@@ -717,6 +957,16 @@ private struct PadDetails: View {
             .padding(24)
         }
         .scrollIndicators(.hidden)
+        .onScrollGeometryChange(for: PadScroll.self) { g in
+            PadScroll(offset: Double(g.contentOffset.y + g.contentInsets.top),
+                      content: Double(g.contentSize.height),
+                      visible: Double(g.containerSize.height))
+        } action: { _, now in
+            scrolled(now)
+        }
+        .onScrollPhaseChange { old, now in
+            if old == .interacting && now != .interacting { released() }
+        }
         .task(id: story.id) { Authors.shared.learn(story) }
     }
 

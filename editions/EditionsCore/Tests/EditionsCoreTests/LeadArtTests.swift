@@ -60,6 +60,26 @@ final class LeadArtTests: XCTestCase {
         XCTAssertEqual(story.cardDek, "A made-up subhead from the paper.")
     }
 
+    /// Feedback #106: a scoreboard's first "sentence" is a day's name, which leaves the card nearly empty; the
+    /// card shows its opening lines instead. A long first sentence is still all a card shows.
+    func testACardWithAShortFirstSentenceShowsMoreOfTheOpening() {
+        let paras: [[Run]] = [
+            [Run("Friday")],
+            [Run("Made-up boys hockey", subhead: true)],
+            [Run("North 4, South 2")],
+            [Run("East 3, West 3 (OT)")],
+            [Run("Made-up girls basketball: Hilltop 51, Lakeside 47")],
+        ]
+        let story = Story(id: "b", title: "A made-up scoreboard", paras: paras)
+        XCTAssertEqual(story.cardDek,
+                       "Friday\nNorth 4, South 2\nEast 3, West 3 (OT)\nMade-up girls basketball: Hilltop 51, Lakeside 47")
+        // Cut at a word, past the limit.
+        let cut = Lede.opening(paras, limit: 50)
+        XCTAssertEqual(cut, "Friday\nNorth 4, South 2\nEast 3, West 3 (OT)")
+        XCTAssertEqual(Lede.opening(paras, limit: 80),
+                       "Friday\nNorth 4, South 2\nEast 3, West 3 (OT)\nMade-up girls basketball: Hilltop…")
+    }
+
     func testDatelinesAndSentenceEnds() {
         XCTAssertEqual(Lede.withoutDateline("JUNEAU, Alaska (AP) — A made-up bill passed."), "A made-up bill passed.")
         XCTAssertEqual(Lede.withoutDateline("ANCHORAGE — A made-up meeting ran late."), "A made-up meeting ran late.")

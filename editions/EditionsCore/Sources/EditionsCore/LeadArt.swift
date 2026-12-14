@@ -79,10 +79,11 @@ enum FusionPage {
 
 extension Story {
     /// What the edition card shows under the headline: the story's subhead, or for a story without one (wire
-    /// stories often have none, feedback #42), its first sentence without the dateline. The story itself
-    /// shows only a real subhead, since its first sentence follows anyway.
+    /// stories often have none, feedback #42), its first sentence without the dateline, or more of its opening
+    /// when that's short (feedback #106). The story itself shows only a real subhead, since its opening follows
+    /// anyway.
     public var cardDek: String {
-        dek.isEmpty ? Lede.firstSentence(paras) : dek
+        dek.isEmpty ? Lede.opening(paras) : dek
     }
 }
 
@@ -100,6 +101,34 @@ public enum Lede {
         let cut = sentence.prefix(limit)
         let words = cut.split(separator: " ").dropLast()
         return words.joined(separator: " ").trimmingCharacters(in: .punctuationCharacters) + "…"
+    }
+
+    /// What a card without a subhead shows: the first sentence or, when that's shorter than `short`
+    /// characters (a scoreboard's "Tuesday", feedback #106: "Need something more to put in the card here.
+    /// Maybe the first paragraph"), the opening paragraphs, one to a line, up to about `limit` characters, the
+    /// last cut at a word.
+    public static func opening(_ paras: [[Run]], limit: Int = 220, short: Int = 60) -> String {
+        let sentence: String = firstSentence(paras, limit: limit)
+        guard sentence.count < short else { return sentence }
+        var lines: [String] = []
+        var total = 0
+        for p in paras where !p.contains(where: { $0.subhead }) {
+            var text: String = ADNFeed.plain(p).trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty { continue }
+            if lines.isEmpty { text = withoutDateline(text) }
+            let room: Int = limit - total
+            if text.count > room {
+                let words = text.prefix(room).split(separator: " ").dropLast()
+                if words.count >= 3 {
+                    lines.append(words.joined(separator: " ").trimmingCharacters(in: .punctuationCharacters) + "…")
+                }
+                break
+            }
+            lines.append(text)
+            total += text.count + 1
+        }
+        let out: String = lines.joined(separator: "\n")
+        return out.count > sentence.count ? out : sentence
     }
 
     private static let dateline = Pattern(

@@ -597,13 +597,18 @@ struct RabbitHoleFace: View {
     }
 
     /// Why these stories, as in the mockup.
-    private var subhead: String {
+    private var subhead: String { Self.subhead(related) }
+
+    /// Why these stories, under the heading (the phone's Rabbit Hole and the iPad's details card).
+    static func subhead(_ related: Related) -> String {
         let why = Set(related.items.map(\.why))
         if why.contains("link") && why.contains("topic") { return "From this story’s links, and more on the topic" }
         if why.contains("link") { return "Earlier coverage linked in this story" }
         if why.contains("topic") { return "More on this topic" }
         if !related.sub.isEmpty { return related.sub }
-        return related.head.isEmpty ? "Also on adn.com today" : related.head
+        if related.head.isEmpty { return "Also on adn.com today" }
+        // adn.com's own heading for its list isn't ours (the owner: "'Keep reading' should be Rabbit Hole").
+        return related.head == "Keep reading" ? "Stories to read next" : related.head
     }
 }
 

@@ -726,14 +726,14 @@ private struct PadDetails: View {
         let items: [Related.Item] = Array(related.items.prefix(6))
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text(related.head)
+                // The phone's heading, and why these stories (the owner, Dec. 13, 2026: "'Keep reading' should be
+                // Rabbit Hole").
+                Text("The Rabbit Hole")
                     .textStyle(.boxHeading, color: Theme.black)
                     .accessibilityAddTraits(.isHeader)
-                if !related.sub.isEmpty {
-                    Text(related.sub)
-                        .textStyle(.byline, color: Theme.gray)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(RabbitHoleFace.subhead(related))
+                    .textStyle(.byline, color: Theme.gray)
+                    .fixedSize(horizontal: false, vertical: true)
                 ForEach(items.indices, id: \.self) { k in
                     item(items[k])
                 }

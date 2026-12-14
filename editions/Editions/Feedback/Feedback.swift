@@ -483,6 +483,13 @@ struct FeedbackSheet: View {
         return (!n.isEmpty || reframed != nil) && !w.isEmpty
     }
 
+    /// A note written, or a photo reframed, with no name to send it from.
+    private var needsName: Bool {
+        let n: String = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let w: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return w.isEmpty && (!n.isEmpty || reframed != nil)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -496,6 +503,13 @@ struct FeedbackSheet: View {
                             .focused($field, equals: .name)
                             .onSubmit { field = .note }
                             .accessibilityIdentifier("feedback-name")
+                    }
+                    if needsName {
+                        // Why Save is off (the owner, Dec. 13, 2026, on a new iPad: "The save button is greyed out").
+                        Text("Add your name to save the note.")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .accessibilityIdentifier("feedback-needs-name")
                     }
                     HStack(alignment: .top, spacing: 12) {
                         VStack(spacing: 8) {

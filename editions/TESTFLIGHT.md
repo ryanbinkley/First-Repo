@@ -9,7 +9,9 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
   where the photo ends. A map or chart is whole in that space. Reframing a photo from a feedback note on the
   iPad shows the iPad's layout: on the edition, the deck of cards down the right side; in a story, the photo in
   its window with the caption under it and the story's details on the left. Feedback notes from the iPad say
-  how the iPad framed the photo.
+  how the iPad framed the photo, and which story was open. The iPad's story details call the stories to read
+  next The Rabbit Hole, as on the phone, not adn.com's "Keep reading". The feedback sheet says "Add your name
+  to save the note" when Save is off for want of a name.
 - **0.1, Dec. 13, 2026 (the iPad, a second build)**: On the iPad, the story's text no longer has a gray halo
   around each line (the card's shadow is on the card alone), and the edition's cards no longer show faintly at
   the top of the screen while a story is open. The first story card reaches past the bottom of the screen.

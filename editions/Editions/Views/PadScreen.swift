@@ -888,13 +888,17 @@ private struct PadStackCardRole: ViewModifier {
 
     func body(content: Content) -> some View {
         let side: Bool = abs(rel) == 1
+        let mask: GestureMask = side ? .all : .subviews
+        let way: String = rel < 0 ? "Previous story: " : "Next story: "
+        let label: String = rel == 0 ? "" : way + title
+        let traits: AccessibilityTraits = side ? AccessibilityTraits.isButton : AccessibilityTraits()
         content
             .contentShape(Rectangle())
-            .gesture(TapGesture().onEnded { turn(rel) }, including: side ? .all : .subviews)
+            .gesture(TapGesture().onEnded { turn(rel) }, including: mask)
             .allowsHitTesting(rel == 0 || (flown && side))
             .accessibilityElement(children: rel == 0 ? .contain : .ignore)
-            .accessibilityLabel(rel == 0 ? "" : (rel < 0 ? "Previous story: " : "Next story: ") + title)
-            .accessibilityAddTraits(side ? .isButton : [])
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(traits)
             .accessibilityHidden(rel != 0 && (!flown || !side))
             .accessibilityActions {
                 if rel == 0, before != nil {

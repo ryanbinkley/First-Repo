@@ -3,6 +3,9 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 14, 2026 (feedback without a name)**: A feedback note saves without a name: Save comes on as soon
+  as there's a note or a reframed photo. The name is optional, and each device's notes are told apart by
+  its own ID.
 - **0.1, Dec. 14, 2026 (the iPad: swipe the details card)**: On the iPad in landscape, with a story open, the
   edition cards of the stories before and after it stand behind its details card on the left, one peeking out
   above it and one below, as in the deck. Pull the details card down past its top, or up past its end, and let

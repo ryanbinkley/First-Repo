@@ -67,7 +67,7 @@ struct FeedbackItem: Codable, Identifiable {
 
     /// Who, when and on what, as lines (for the shared pictures).
     var header: [Line] {
-        [Line(key: "From", value: "\(from) (phone \(phone))"),
+        [Line(key: "From", value: (from.isEmpty ? "no name given" : from) + " (phone \(phone))"),
          Line(key: "When", value: local),
          Line(key: "App", value: "\(app) on \(device), iOS \(system)")]
     }
@@ -200,7 +200,8 @@ struct FeedbackUpload {
         var saved = item
         saved.issue = nil
         let json: Data = try FeedbackItem.encoder().encode(saved)
-        try await put("\(folder)/feedback.json", json, message: "Note \(item.id) from \(item.from)")
+        try await put("\(folder)/feedback.json", json,
+                      message: "Note \(item.id) from \(item.from.isEmpty ? "phone " + item.phone : item.from)")
         let body: [String: Any] = ["title": item.issueTitle,
                                    "body": item.issueBody(repo: repo, folder: folder, hasScreenshot: screenshot != nil),
                                    "labels": ["new"]]
@@ -476,18 +477,12 @@ struct FeedbackSheet: View {
     @FocusState private var field: Field?
     private let feedback = FeedbackStore.shared
 
+    /// Something to send: a note, or a photo reframed (which says what should change by itself). The name is
+    /// optional (the owner, Dec. 14, 2026, on their iPad: "Save is still greyed out, i can't leave feedback"):
+    /// the phone's ID already tells whose notes are whose.
     private var ready: Bool {
         let n: String = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        let w: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        // A photo reframed says what should change by itself.
-        return (!n.isEmpty || reframed != nil) && !w.isEmpty
-    }
-
-    /// A note written, or a photo reframed, with no name to send it from.
-    private var needsName: Bool {
-        let n: String = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        let w: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return w.isEmpty && (!n.isEmpty || reframed != nil)
+        return !n.isEmpty || reframed != nil
     }
 
     var body: some View {
@@ -497,19 +492,12 @@ struct FeedbackSheet: View {
                     HStack(spacing: 8) {
                         Text("From")
                             .foregroundStyle(.secondary)
-                        TextField("Your name", text: $name)
+                        TextField("Your name (optional)", text: $name)
                             .textContentType(.name)
                             .submitLabel(.next)
                             .focused($field, equals: .name)
                             .onSubmit { field = .note }
                             .accessibilityIdentifier("feedback-name")
-                    }
-                    if needsName {
-                        // Why Save is off (the owner, Dec. 13, 2026, on a new iPad: "The save button is greyed out").
-                        Text("Add your name to save the note.")
-                            .font(.footnote)
-                            .foregroundStyle(.orange)
-                            .accessibilityIdentifier("feedback-needs-name")
                     }
                     HStack(alignment: .top, spacing: 12) {
                         VStack(spacing: 8) {
@@ -570,7 +558,7 @@ struct FeedbackSheet: View {
                 }
             }
         }
-        .onAppear { field = name.isEmpty ? Field.name : Field.note }
+        .onAppear { field = .note }
         .sheet(isPresented: Binding(get: { sharing != nil }, set: { if !$0 { sharing = nil } })) {
             ActivityView(items: sharing ?? [])
         }

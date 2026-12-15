@@ -1,9 +1,12 @@
 name: ADN Editions (iOS)
 
 # The ADN Editions iPhone app in editions/, built the way Deets is: no Mac needed. Every push that touches it
-# tests the core logic on Linux, then builds the app and runs its UI test on a Mac simulator (this repository
-# is public, so GitHub's Mac minutes are free). A commit whose message includes [testflight] also signs the
-# app and uploads it to TestFlight, once the Apple secrets are set (editions/docs/APPLE_SETUP.md).
+# tests the core logic on Linux, then builds the app and runs its UI tests on an iPhone and an iPad simulator,
+# one after the other on one Mac (this repository is public, so GitHub's Mac minutes are free). A commit whose
+# message includes [testflight] also signs the app and uploads it to TestFlight, on a second Mac, once the Apple
+# secrets are set (editions/docs/APPLE_SETUP.md). With GitHub's Macs short (Dec. 2026), a TestFlight build is
+# better made by a manual run of a commit whose push already passed the tests, with "Upload to TestFlight" on
+# and "Run the UI tests" off: one Mac, the upload's.
 on:
   push:
     paths:
@@ -15,6 +18,10 @@ on:
         description: Upload to TestFlight
         type: boolean
         default: false
+      tests:
+        description: Run the UI tests (off for a TestFlight build of a commit that already passed them)
+        type: boolean
+        default: true
       mac:
         description: GitHub's Macs to run on (when the usual ones are short)
         type: choice
@@ -61,8 +68,13 @@ jobs:
         run: node --experimental-strip-types --test supabase/functions/story/convert_test.ts
 
   ios:
-    name: Build and UI test (iOS simulator)
+    name: Build and UI tests (iPhone and iPad simulators)
     needs: core
+    # Both UI tests on one Mac, one after the other (Dec. 15, 2026): with GitHub's Macs short, each run asks for as
+    # few as it can. The iPad's test had a Mac of its own from Dec. 13, so a push needed two and a TestFlight
+    # commit three. A manual run can leave the tests out ("tests" off), for a TestFlight build of a commit that has
+    # already passed them: then the upload is its only Mac.
+    if: github.event_name != 'workflow_dispatch' || inputs.tests
     # GitHub's Macs have been short in Dec. 2026, one pool and then another: on Dec. 12 neither macOS 15 pool,
     # Intel or Apple-chip, picked the job up in four hours (each try given up after 15 minutes: "not acquired by
     # Runner of type hosted even after multiple attempts") while the macOS 26 pool took it at once; on Dec. 13
@@ -70,8 +82,9 @@ jobs:
     # tries) while the Intel pool took the job at once. The Apple-chip macOS 15 Macs by default; a manual run can
     # pick another pool ("mac").
     runs-on: ${{ (inputs.mac == '' || inputs.mac == 'default' || inputs.mac == null) && 'macos-15' || inputs.mac }}
-    # 80: with the onboarding test, the UI test plus the newest Xcode's build passed an hour (Dec. 10, 2026).
-    timeout-minutes: 80
+    # 80: with the onboarding test, the UI test plus the newest Xcode's build passed an hour (Dec. 10, 2026); the
+    # iPad's test adds about 20 minutes (its first boot can take 10).
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - name: Use Xcode 16 for the simulator test
@@ -125,7 +138,7 @@ jobs:
           xcodebuild test \
             -project Editions.xcodeproj -scheme Editions \
             -destination "id=${{ steps.sim.outputs.udid }}" \
-            -resultBundlePath build/Tests.xcresult \
+            -resultBundlePath build/Tests.xcresult -derivedDataPath build/dd \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/xcodebuild.log \
             | grep --line-buffered -E "error:|warning: .*Editions|Test Case|TEST|BUILD|^SwiftCompile .*/Editions/|^ +t = " || true
           if ! grep -q "TEST SUCCEEDED" build/xcodebuild.log; then
@@ -133,65 +146,13 @@ jobs:
               | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::${line:0:900}"; done
             exit 1
           fi
-      - name: Build with the newest Xcode (as TestFlight does)
-        run: |
-          set -o pipefail
-          XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
-          echo "Using $XCODE"
-          DEVELOPER_DIR="$XCODE/Contents/Developer" xcodebuild build \
-            -project Editions.xcodeproj -scheme Editions -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath build/newest \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/newest.log | grep -E "error:|BUILD" || true
-          if ! grep -q "BUILD SUCCEEDED" build/newest.log; then
-            grep -E "error:" build/newest.log | awk '!seen[$0]++' | head -10 \
-              | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::Newest Xcode: ${line:0:900}"; done
-            exit 1
-          fi
-      - name: Upload screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: editions-screenshots
-          path: editions/screenshots
-          if-no-files-found: ignore
-      - name: Upload build log
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: editions-xcodebuild-log
-          path: editions/build/*.log
-
-  ipad:
-    name: iPad UI test (landscape)
-    needs: core
-    # The iPad's own layout (Dec. 13, 2026), on an iPad simulator turned to landscape, with its screenshots, on a
-    # Mac of its own: a fresh iPad simulator took 10 minutes to boot the first time ("Waiting on Data Migration"),
-    # so it boots while the app builds.
-    runs-on: ${{ (inputs.mac == '' || inputs.mac == 'default' || inputs.mac == null) && 'macos-15' || inputs.mac }}
-    timeout-minutes: 70
-    steps:
-      - uses: actions/checkout@v4
-      - name: Use Xcode 16 for the simulator test
-        run: |
-          # On GitHub's Intel Macs, Xcode 26 with an iOS 26 simulator couldn't start UI tests ("Timed out waiting for
-          # AX loaded notification"); Xcode 16 with an iOS 18 simulator runs them. The newest Xcode still builds
-          # the app below, and TestFlight builds with it. The macOS 26 Macs have no Xcode 16, so there it's the newest
-          # Xcode: on those (Apple-chip) Macs, Xcode 26.6 with an iPhone 17 on iOS 26.5 runs the UI tests (Dec. 12).
-          XCODE=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
-          if [ -z "$XCODE" ]; then
-            XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
-          fi
-          sudo xcode-select -s "$XCODE"
-          xcodebuild -version
-      - name: Generate the Xcode project
-        run: |
-          brew install xcodegen
-          xcodegen generate
-      - name: Boot an iPad simulator and build
+      - name: Boot an iPad simulator
         id: pad
-        timeout-minutes: 40
+        # Booted as soon as the iPhone's test is done, with the iPhone's simulator shut down, so it starts up (its
+        # first boot can take 10 minutes: "Waiting on Data Migration") while the newest Xcode builds the app.
+        if: ${{ !cancelled() }}
         run: |
-          set -o pipefail
+          xcrun simctl shutdown "${{ steps.sim.outputs.udid }}" || true
           MAJOR=$(xcrun --sdk iphonesimulator --show-sdk-version | cut -d. -f1)
           PICK='[.devices | to_entries | sort_by(.key) | reverse[] | select(.key | test("iOS-" + $m + "-"))
                  | .value[] | select(.name | test($n))][0].udid'
@@ -205,10 +166,32 @@ jobs:
           fi
           NAME=$(xcrun simctl list devices available -j | jq -r --arg u "$UDID" \
             '.devices | to_entries[] | .key as $k | .value[] | select(.udid == $u) | "\(.name), \($k | sub(".*SimRuntime\\."; ""))"')
-          echo "::notice::iPad simulator: $NAME. $(xcodebuild -version | head -1)."
+          echo "::notice::iPad simulator: $NAME."
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$UDID" || true
-          mkdir -p build
+      - name: Build with the newest Xcode (as TestFlight does)
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
+          echo "Using $XCODE"
+          DEVELOPER_DIR="$XCODE/Contents/Developer" xcodebuild build \
+            -project Editions.xcodeproj -scheme Editions -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/newest \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/newest.log | grep -E "error:|BUILD" || true
+          if ! grep -q "BUILD SUCCEEDED" build/newest.log; then
+            grep -E "error:" build/newest.log | awk '!seen[$0]++' | head -10 \
+              | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::Newest Xcode: ${line:0:900}"; done
+            exit 1
+          fi
+      - name: Build for the iPad and let it finish starting up
+        id: padbuild
+        # The iPhone's test built the app for the simulator in build/dd, so this is quick.
+        if: ${{ !cancelled() && steps.pad.outcome == 'success' }}
+        timeout-minutes: 25
+        run: |
+          set -o pipefail
+          UDID="${{ steps.pad.outputs.udid }}"
           xcodebuild build-for-testing \
             -project Editions.xcodeproj -scheme Editions \
             -destination "id=$UDID" -derivedDataPath build/dd \
@@ -222,6 +205,7 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b | grep --line-buffered -v "Elapsed" || true
           sleep 30
       - name: Run the iPad test
+        if: ${{ !cancelled() && steps.padbuild.outcome == 'success' }}
         timeout-minutes: 25
         env:
           TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/editions/screenshots
@@ -252,7 +236,7 @@ jobs:
               | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::iPad: ${line:0:900}"; done
             exit 1
           fi
-      - name: Print the screenshots into the log
+      - name: Print the iPad's screenshots into the log
         # Small, where they can be read without the artifact store.
         if: ${{ !cancelled() }}
         run: |
@@ -267,14 +251,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: editions-ipad-screenshots
+          name: editions-screenshots
           path: editions/screenshots
           if-no-files-found: ignore
       - name: Upload build log
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: editions-ipad-log
+          name: editions-xcodebuild-log
           path: editions/build/*.log
 
   testflight:

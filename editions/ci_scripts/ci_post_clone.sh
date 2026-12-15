@@ -1,8 +1,8 @@
 #!/bin/sh
 # Xcode Cloud runs this right after it clones the repository (it looks for ci_scripts/ beside the project,
-# editions/Editions.xcodeproj). The project isn't committed: XcodeGen makes it from project.yml, as the GitHub
-# workflow does, so it's made here before Xcode Cloud builds. Then the settings that are never committed go in
-# Config/Secrets.xcconfig, as the GitHub workflow's TestFlight job writes them:
+# editions/Editions.xcodeproj). XcodeGen makes the project again from project.yml, as the GitHub workflow does
+# (the committed copy is only there for Xcode Cloud to find, and needn't be current). Then the settings that are
+# never committed go in Config/Secrets.xcconfig, as the GitHub workflow's TestFlight job writes them:
 #   - DEVELOPMENT_TEAM, from Xcode Cloud's own CI_TEAM_ID;
 #   - FEEDBACK_TOKEN and FEEDBACK_REPO, from the workflow's environment variables (FEEDBACK_TOKEN a secret one),
 #     so the Feedback button sends notes to the private feedback repo. Without them notes stay on the phone.

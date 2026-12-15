@@ -1,5 +1,7 @@
-# XcodeGen spec. CI runs `xcodegen generate` here to make Editions.xcodeproj (not committed), so the app
-# builds without anyone opening Xcode, as Deets does.
+# XcodeGen spec. CI runs `xcodegen generate` here to make Editions.xcodeproj, so the app builds without anyone
+# opening Xcode, as Deets does. A copy of the project is committed for Xcode Cloud, which looks for the project and
+# its scheme before it runs ci_scripts/ci_post_clone.sh (docs/XCODE_CLOUD.md); every build, there and on GitHub,
+# makes it again from this file, so the copy needn't be current.
 name: Editions
 options:
   deploymentTarget:

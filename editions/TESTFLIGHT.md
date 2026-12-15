@@ -1,7 +1,7 @@
 # TestFlight builds
 
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
-`[testflight]` in the message (see README.md).
+`[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
 - **0.1, Dec. 15, 2026 (story sections and tags)**: The phone learns the sections each story is published
   to on adn.com, and the editors' tags (running events and series), from ADN's content API through the story

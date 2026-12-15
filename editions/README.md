@@ -32,15 +32,20 @@ adn.com's public feed on the phone.
 `.github/workflows/editions-ios.yml` runs on every push that changes `editions/`:
 
 1. **Core tests (Linux)**: `swift test --package-path EditionsCore`.
-2. **Build and UI test (iOS simulator)** on a Mac with Xcode 16 and an iOS 18 simulator (the pairing GitHub's
-   Intel Macs run UI tests on reliably), then a Release build with the newest Xcode. Screenshots
-   are saved with the run (*editions-screenshots*).
+2. **Build and UI tests (iPhone and iPad simulators)**, one after the other on one Mac, with Xcode 16 and an
+   iOS 18 simulator (the pairing GitHub's Intel Macs run UI tests on reliably), then a Release build with the
+   newest Xcode. Screenshots are saved with the run (*editions-screenshots*), and the iPad's are printed in
+   the log.
 3. **Upload to TestFlight**, beside step 2 (after step 1), only when the commit message includes
-   `[testflight]` and the four Apple secrets are set. Build numbers are 100 plus the run number. `TESTFLIGHT.md` notes what each build is for.
+   `[testflight]` and the four Apple secrets are set, or in a manual run with "Upload to TestFlight" on. A
+   manual run with "Run the UI tests" off, for a commit that already passed them, needs only the upload's
+   Mac. Build numbers are 100 plus the run number. `TESTFLIGHT.md` notes what each build is for.
+
+TestFlight builds are moving to Xcode Cloud, which builds on Apple's Macs (`docs/XCODE_CLOUD.md`).
 
 Failures show as annotations on the commit.
 
 If a Mac job fails with "The job was not acquired by Runner … even after multiple attempts", GitHub had no
-free Mac at the time (its Mac runners are sometimes short of capacity). Nothing is wrong with the build: run
+free Mac at the time (its Mac runners are sometimes short of capacity, and since Dec. 10, 2026, often). Nothing is wrong with the build: run
 it again from the Actions tab (the run → **Re-run all jobs**), or push again. The Mac jobs use GitHub's
 Intel Macs (`macos-15-intel`) because the Apple-chip pool was often full; `macos-15` is the other choice.

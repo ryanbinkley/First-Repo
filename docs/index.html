@@ -2210,7 +2210,7 @@ async function accessBox(box) {
 // Radar's evidence engine: finds patterns in history, backtests them against the plan's own past
 // forecasts, and proposes per-line corrections with the facts behind them. Pure functions; no DOM.
 const ENGINE = (() => {
-  const WK = 6048e5, mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
+  const WK = 6048e5, sum = a => a.reduce((s, x) => s + x, 0), mean = a => a.length ? sum(a) / a.length : 0;
   const median = a => { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
   const wk = (a, b) => Math.round((D(b) - D(a)) / WK);
   const wom = w => Math.min(4, Math.floor((D(w).getUTCDate() - 1) / 7) + 1);   // week of month 1..4 (5th folds into 4)
@@ -2224,6 +2224,15 @@ const ENGINE = (() => {
     return { act, actWeeks: [...weeks].sort(), actSet: weeks, snaps, info: Object.fromEntries(bundle.lines.map(l => [l.key, l])) };
   }
   const A = (P, k, w) => (P.act[k] && P.act[k][w]) || 0;
+  // Lines judged together: bank imports sort customer deposits between circulation and other deposits, so one line's
+  // miss is often the other's gain. Radar judges their total and splits any change by each line's share of your plan.
+  const GROUPS = [{ key: "receipts", name: "Customer receipts", parts: ["circ", "other_in"], kind: "in" }];
+  function addGroup(P, g, parts) {   // the group's history and past plans, as if it were one line
+    const sum = rows => { const v = {}; for (const p of parts) for (const [w, a] of Object.entries(rows[p] || {})) v[w] = (v[w] || 0) + a; return v; };
+    P.act[g.key] = sum(P.act);
+    for (const s of P.snaps) s.v[g.key] = sum(s.v);
+    P.info[g.key] = { key: g.key, name: g.name, kind: g.kind, category: "flow" };
+  }
   const lastWeeks = (P, t, n) => { const ws = P.actWeeks.filter(w => w <= t); return ws.slice(-n); };
 
   // The plan's past 1–4-week-ahead forecasts vs actuals for line k, weeks in (t - n weeks, t]
@@ -2291,14 +2300,22 @@ const ENGINE = (() => {
   function run(F, bundle, opts) {
     const P = prep(bundle), T = state.asOf, weeks = F.weeks, out = [];
     const dismissed = new Set((opts && opts.dismissed) || []);
-    const lineKeys = new Set([...state.lines.map(l => l.id), ...Object.keys(P.act)]);
+    const lineKeys = new Set([...state.lines.map(l => l.id), ...Object.keys(P.act)]), groupOf = {};
+    for (const g of GROUPS) {      // judged together only when every part is a flow line in the plan
+      const parts = g.parts.filter(p => state.lines.some(l => l.id === p));
+      if (parts.length < g.parts.length || parts.some(p => (P.info[p] || {}).category && P.info[p].category !== "flow")) continue;
+      addGroup(P, g, parts); parts.forEach(p => lineKeys.delete(p)); lineKeys.add(g.key); groupOf[g.key] = { g, parts };
+    }
     for (const k of lineKeys) {
-      const line = state.lines.find(l => l.id === k), info = P.info[k] || {};
+      const grp = groupOf[k], line = grp ? null : state.lines.find(l => l.id === k), info = P.info[k] || {};
       const kind = line ? line.kind : info.kind, name = line ? line.name : info.name || k;
       const category = info.category || "flow";
       if (!kind || category !== "flow") continue;                       // decisions and transfers are left to people
-      const base = Object.fromEntries(weeks.map(w => [w, line ? F.cells[k][w].base : 0]));
+      const partBase = grp ? Object.fromEntries(grp.parts.map(p => [p, Object.fromEntries(weeks.map(w => [w, F.cells[p][w].base]))])) : null;
+      const base = Object.fromEntries(weeks.map(w => [w, grp ? grp.parts.reduce((s, p) => s + partBase[p][w], 0) : line ? F.cells[k][w].base : 0]));
       const cls = classify(Object.values(base));
+      if (grp && cls === "unplanned") continue;
+      if (grp) grp.seen = { L: mean(lastWeeks(P, T, 13).map(w => A(P, k, w))), planAvg: mean(Object.values(base)) };
       if (cls === "unplanned" && line && line.rule.freq !== "none") continue;
       if (line && line.rule.freq === "none" && cls === "unplanned") continue;  // one-time-only lines (invoices, events)
       let best = null;
@@ -2321,18 +2338,27 @@ const ENGINE = (() => {
       }
       const sh = shift(P, k, T, cls === "periodic");
       const conf = best.method === "departure" ? "check" : best.bt.gain >= 0.25 && best.bt.n >= 30 ? "high" : best.bt.gain >= 0.15 ? "medium" : "low";
-      const id = `${k}:${best.method}`;
-      out.push({ id, key: k, name, kind, cls, method: best.method, label: best.method === "departure" ? "plan differs from recent actuals" : METHODS[best.method].label, fit: best.fit, backtest: best.bt,
-        shift: sh, confidence: conf, dismissed: dismissed.has(id), base, vals: Object.fromEntries(weeks.map(w => [w, Math.round(best.vals[w] / 100) * 100])),
+      const id = `${k}:${best.method}`, vals = Object.fromEntries(weeks.map(w => [w, Math.round(best.vals[w] / 100) * 100]));
+      const sg = { id, key: k, name, kind, cls, method: best.method, label: best.method === "departure" ? "plan differs from recent actuals" : METHODS[best.method].label, fit: best.fit, backtest: best.bt,
+        shift: sh, confidence: conf, dismissed: dismissed.has(id), base, vals,
         impact: Math.round(best.impact), cashEffect: Math.round(kind === "in" ? best.impact : -best.impact),
-        planWeekly: mean(Object.values(base)), machineWeekly: mean(Object.values(best.vals)) });
+        planWeekly: mean(Object.values(base)), machineWeekly: mean(Object.values(best.vals)) };
+      if (grp) {   // split the change between the lines by their share of the plan (that week's, else the 13 weeks')
+        const tot = sum(Object.values(base)), avgShare = p => tot ? sum(Object.values(partBase[p])) / tot : 1 / grp.parts.length;
+        Object.assign(sg, { parts: grp.parts, partNames: grp.parts.map(p => state.lines.find(l => l.id === p).name), partBase,
+          split: Object.fromEntries(grp.parts.map(p => [p, Object.fromEntries(weeks.map(w => [w, (vals[w] - base[w]) * (base[w] ? partBase[p][w] / base[w] : avgShare(p))]))])) });
+      }
+      out.push(sg);
     }
     out.sort((a, b) => Math.abs(b.cashEffect) - Math.abs(a.cashEffect));
     const active = out.filter(s => !s.dismissed);
     let cash = state.startingCash;
     const cols = F.cols.map(c => { const d = active.reduce((s, x) => s + (x.kind === "in" ? 1 : -1) * (x.vals[c.week] - x.base[c.week]), 0);
       const start = cash; cash = start + c.net + d; return { week: c.week, start, net: c.net + d, end: cash, delta: d }; });
-    return { suggestions: out, cols, facts: facts(P, T) };
+    const f = facts(P, T);
+    for (const [k, { parts, seen }] of Object.entries(groupOf)) if (seen && !out.some(s => s.key === k))   // say why there's no suggestion
+      f.push({ text: `Radar judges ${parts.map(p => state.lines.find(l => l.id === p).name.toLowerCase()).join(" and ")} together, since bank imports sort deposits between them. Together they averaged ${fmt(seen.L)}/week over the last 13 weeks vs. ${fmt(seen.planAvg)}/week in your plan: not enough evidence to change your numbers.` });
+    return { suggestions: out, cols, facts: f };
   }
   // The current plan breaks sharply from recent reality on a steady weekly line (even if past plans were fine).
   function departure(P, k, T, cls, base, weeks) {
@@ -2375,6 +2401,7 @@ const ENGINE = (() => {
   // plain-language rationale built only from computed numbers
   function explain(s) {
     const per = s.cls === "periodic" ? "payment" : "week", p = [];
+    const together = s.parts ? `Radar judges ${s.partNames.map(n => n.toLowerCase()).join(" and ")} together, because bank imports sort some deposits between them; any change is split between the two in proportion to your plan.` : null;
     if (s.method === "calibrate") p.push(`Over the last ${s.fit.n} forecasts made 1–4 weeks ahead, actual ${s.name.toLowerCase()} averaged ${fmt(s.fit.sa)} per ${per} vs. ${fmt(s.fit.sf)} forecast (${Math.abs((s.fit.r - 1) * 100).toFixed(0)}% ${s.fit.r < 1 ? "lower" : "higher"}). Your current plan averages ${fmt(s.fit.current)} per ${per}; Radar keeps your timing and scales amounts by ${Math.round((s.fit.rNow - 1) * 100)}%.`);
     if (s.method === "level") p.push(s.cls === "unplanned" ? `Not in your plan, but it averaged ${fmt(s.fit.L)}/week over the last 13 weeks (activity in ${s.fit.active} of them).`
       : `Averaged ${fmt(s.fit.L)}/week over the last 13 weeks vs. ${fmt(s.planWeekly)}/week in your plan.`);
@@ -2384,14 +2411,16 @@ const ENGINE = (() => {
       const f = s.fit, dir = f.planAvg < f.L ? "below" : "above";
       p.push(`Your plan assumes ${fmt(f.planAvg)}/week, ${Math.abs(Math.round((f.planAvg / f.L - 1) * 100))}% ${dir} the last 13 weeks' average of ${fmt(f.L)}/week.`);
       if (f.lastYear != null) p.push(`The same weeks last year averaged ${fmt(f.lastYear)}/week.`);
-      if (f.since && f.beforeMin != null) p.push(`Your plans assumed ${fmtK(f.beforeMin)}–${fmtK(f.beforeMax)}/week for this line until the week of ${fmtDate(f.since)}, when it changed to about ${fmtK(f.planAvg)}.`);
+      if (f.since && f.beforeMin != null) p.push(`Your plans assumed ${fmtK(f.beforeMin)}–${fmtK(f.beforeMax)}/week for ${s.parts ? "these lines" : "this line"} until the week of ${fmtDate(f.since)}, when it changed to about ${fmtK(f.planAvg)}.`);
       p.push(`If there's a known reason (a lost customer, a timing change), keep your number; otherwise the recent level may be more realistic.`);
+      if (together) p.push(together);
       return p;
     }
-    p.push(`Tested on the past year: using this would have cut the typical weekly miss on this line from ${fmt(s.backtest.planMiss)} to ${fmt(s.backtest.machineMiss)} (${Math.round(s.backtest.gain * 100)}% better, ${s.backtest.n} comparisons).`);
+    p.push(`Tested on the past year: using this would have cut the typical weekly miss on ${s.parts ? "these lines combined" : "this line"} from ${fmt(s.backtest.planMiss)} to ${fmt(s.backtest.machineMiss)} (${Math.round(s.backtest.gain * 100)}% better, ${s.backtest.n} comparisons).`);
+    if (together) p.push(together);
     return p;
   }
-  return { run, explain };
+  return { run, explain, GROUPS };
 })();
 /* ===== ENGINE END ===== */
 
@@ -2414,13 +2443,16 @@ function runMachine() {
   const F = compute(); renderKpis(F); renderChart(F); renderMachine(); saveMachineRun(); askEngineQuestions();
 }
 function scheduleMachine() { clearTimeout(mfTimer); mfTimer = setTimeout(runMachine, 300); }
-const ENGINE_VERSION = "1";
+const ENGINE_VERSION = "2";   // 2: circulation receipts and all other deposits judged together
 let lastRunHash = null, runSaveTimer = null;
 function machineValues(F = compute(), M = MF) {   // Radar's forecast per line and week (plan + active suggestions)
   const vals = {};
   for (const l of state.lines) for (const w of F.weeks) (vals[l.id] = vals[l.id] || {})[w] = F.cells[l.id][w].total;
-  for (const s of M.suggestions) if (!s.dismissed) for (const w of F.weeks) { if (s.vals[w] == null || s.base[w] == null) continue;
-    vals[s.key] = vals[s.key] || {}; vals[s.key][w] = (vals[s.key][w] || 0) + (s.vals[w] - s.base[w]); }
+  const add = (k, w, d) => { vals[k] = vals[k] || {}; vals[k][w] = (vals[k][w] || 0) + d; };
+  for (const s of M.suggestions) if (!s.dismissed) for (const w of F.weeks) {
+    if (s.split) { for (const [k, ws] of Object.entries(s.split)) if (ws[w] != null) add(k, w, ws[w]); continue; }   // a group: each line gets its share
+    if (s.vals[w] == null || s.base[w] == null) continue;
+    add(s.key, w, s.vals[w] - s.base[w]); }
   return vals;
 }
 function saveMachineRun() {
@@ -2429,7 +2461,7 @@ function saveMachineRun() {
     as_of: state.asOf, engine_version: ENGINE_VERSION, facts: MF.facts,
     plan: Object.fromEntries(state.lines.map(l => [l.id, Object.fromEntries(F.weeks.map(w => [w, Math.round(F.cells[l.id][w].total)]))])),
     cols: MF.cols.map((c, i) => ({ week: c.week, plan: Math.round(F.cols[i].end), radar: Math.round(c.end) })),
-    suggestions: MF.suggestions.map(s => ({ id: s.id, line: s.key, name: s.name, method: s.method, label: s.label, confidence: s.confidence,
+    suggestions: MF.suggestions.map(s => ({ id: s.id, line: s.key, ...(s.parts ? { lines: s.parts } : {}), name: s.name, method: s.method, label: s.label, confidence: s.confidence,
       cashEffect: s.cashEffect, dismissed: s.dismissed, reasons: ENGINE.explain(s),
       weekly: Object.fromEntries(F.weeks.map(w => [w, Math.round(s.vals[w] - s.base[w])])) })) };
   const h = JSON.stringify([run.as_of, run.cols, run.suggestions.map(x => [x.id, x.cashEffect, x.dismissed])]);
@@ -2471,16 +2503,15 @@ function renderMachine() {
     feedback = feedback.filter(x => x.suggestion !== b.dataset.restore); runMachine(); });
 }
 async function applySuggestion(s) {
-  const weeks = weekEndings(), first = weeks[0];
+  const weeks = weekEndings(), first = weeks[0], round = v => Math.round(v / 100) * 100;
+  if (s.parts) return applyGroupSuggestion(s, weeks, first, round);
   let line = state.lines.find(l => l.id === s.key);
-  const r = line ? activeRule(line, first) : null, round = v => Math.round(v / 100) * 100;
+  const r = line ? activeRule(line, first) : null;
   let what;
   if (s.method === "calibrate") what = `scale ${s.name.toLowerCase()} by ${Math.round((s.fit.rNow - 1) * 100)}% from the week ending ${fmtDate(first)} on (usual amount ${fmt(r.amount)} → ${fmt(round(r.amount * s.fit.rNow))}; your timing stays the same)`;
   else if (s.method === "rhythm") what = `set ${s.name.toLowerCase()} for each of the next 13 weeks to its monthly rhythm (about ${[1, 2, 3, 4].map(q => fmtK(s.fit.prof[q])).join(", ")} in weeks 1–4)`;
   else what = `${line ? "change" : "add"} ${s.name.toLowerCase()} to ${fmt(round(s.fit.L))} per week from the week ending ${fmtDate(first)} on`;
-  const { value } = await modal({ title: "Apply Radar's suggestion", body: `<p>This will ${esc(what)}.</p><p class="help">It's a normal change: logged, and Undo reverses it.</p>`,
-    buttons: [{ label: "Cancel", value: null, skipCheck: true }, { label: "Apply", value: "ok", cls: "primary" }] });
-  if (value !== "ok") return;
+  if (!(await confirmApply(what))) return;
   if (!line) {   // a flow that isn't in the plan yet (history-only line): bring it into the forecast
     line = { id: s.key, name: s.name, kind: s.kind, rule: { freq: "weekly", amount: round(s.fit.L) }, note: "Added from Radar's suggestion" };
     state.lines.push(line);
@@ -2497,8 +2528,48 @@ async function applySuggestion(s) {
     const ov = state.overrides[line.id]; if (ov) for (const w of Object.keys(ov)) if (w >= first) delete ov[w];
   }
   if (state.overrides[line.id] && !Object.keys(state.overrides[line.id]).length) delete state.overrides[line.id];
+  finishApply(s);
+}
+async function confirmApply(what) {
+  const { value } = await modal({ title: "Apply Radar's suggestion", body: `<p>This will ${esc(what)}.</p><p class="help">It's a normal change: logged, and Undo reverses it.</p>`,
+    buttons: [{ label: "Cancel", value: null, skipCheck: true }, { label: "Apply", value: "ok", cls: "primary" }] });
+  return value === "ok";
+}
+function finishApply(s) {
   commit(); toast(`Applied: ${s.name}`);
   sb.from("suggestion_feedback").insert({ suggestion_id: s.id, action: "applied", until: state.asOf }).then(r => r.error && console.warn(r.error));
+}
+// Lines judged together (customer receipts): each line takes its share of the change, in proportion to the plan.
+async function applyGroupSuggestion(s, weeks, first, round) {
+  const lines = s.parts.map(k => state.lines.find(l => l.id === k));
+  if (lines.some(l => !l)) return alert("One of the lines in this suggestion is no longer in the plan. Re-scan and try again.");
+  const rules = lines.map(l => activeRule(l, first)), tot = Object.values(s.base).reduce((a, b) => a + b, 0);
+  const share = k => tot ? Object.values(s.partBase[k]).reduce((a, b) => a + b, 0) / tot : 1 / s.parts.length;
+  const names = lines.map(l => l.name.toLowerCase()), both = names.join(" and ");
+  const partVals = k => Object.fromEntries(weeks.map(w => [w, (s.partBase[k][w] || 0) + ((s.split[k] || {})[w] || 0)]));
+  let what;
+  if (s.method === "calibrate") what = `scale ${both} by ${Math.round((s.fit.rNow - 1) * 100)}% from the week ending ${fmtDate(first)} on (usual amounts ${lines.map((l, i) => `${fmt(rules[i].amount)} → ${fmt(round(rules[i].amount * s.fit.rNow))}`).join(" and ")}; your timing stays the same)`;
+  else if (s.method === "rhythm") what = `set ${both} for each of the next 13 weeks to their combined monthly rhythm (about ${[1, 2, 3, 4].map(q => fmtK(s.fit.prof[q])).join(", ")} in weeks 1–4), split in proportion to your plan`;
+  else what = `change ${lines.map((l, i) => `${names[i]} to ${fmt(round(s.fit.L * share(l.id)))}`).join(" and ")} per week from the week ending ${fmtDate(first)} on (together ${fmt(round(s.fit.L))}, split in proportion to your plan)`;
+  if (!(await confirmApply(what))) return;
+  lines.forEach((line, i) => {
+    const r = rules[i];
+    if (s.method === "calibrate") {
+      addChange(line, first, Object.assign({}, r, { amount: round(r.amount * s.fit.rNow) }));
+      const ov = state.overrides[line.id] || {};
+      for (const w of Object.keys(ov)) if (w >= first) ov[w] = round(ov[w] * s.fit.rNow);
+    } else if (s.method === "rhythm") {
+      const v = partVals(line.id);
+      addChange(line, first, Object.assign({}, r, { freq: "weekly", amount: round(Object.values(v).reduce((a, b) => a + b, 0) / weeks.length) }));
+      const ov = state.overrides[line.id] = state.overrides[line.id] || {};
+      for (const w of weeks) ov[w] = round(v[w]);
+    } else {
+      addChange(line, first, Object.assign({}, r, { freq: "weekly", amount: round(s.fit.L * share(line.id)) }));
+      const ov = state.overrides[line.id]; if (ov) for (const w of Object.keys(ov)) if (w >= first) delete ov[w];
+    }
+    if (state.overrides[line.id] && !Object.keys(state.overrides[line.id]).length) delete state.overrides[line.id];
+  });
+  finishApply(s);
 }
 async function dismissSuggestion(s) {
   const { value, d } = await modal({ title: "Not now", body: `<p>Hide Radar's ${esc(s.name.toLowerCase())} suggestion for 4 weeks.</p>
@@ -2528,14 +2599,20 @@ function engineQuestions() {
   const out = [], info = Object.fromEntries(((bundle && bundle.lines) || []).map(l => [l.key, l]));
   for (const s of (MF ? MF.suggestions : [])) if (s.method === "departure" && !s.dismissed)
     out.push({ qkey: `departure:${s.key}:${Math.round(s.fit.planAvg)}`, line_key: s.key, suggestion_id: s.id,
-      question: `Your plan has ${s.name} at ${fmt(s.fit.planAvg)}/week, but it has averaged ${fmt(s.fit.L)}/week over the last 13 weeks. Is that deliberate? If so, what's the reason?` });
-  const lw = state.lastWeek, misses = [];
-  if (lw && lw.rows) for (const l of state.lines) {
-    const r = lw.rows[l.id]; if (!r || r.actual == null || (info[l.id] && info[l.id].category !== "flow")) continue;
-    const f = Number(r.forecast || 0), a = Number(r.actual), d = a - f;
+      question: `Your plan has ${s.parts ? `${s.name} (${s.partNames.map(n => n.toLowerCase()).join(" + ")})` : s.name} at ${fmt(s.fit.planAvg)}/week, but it has averaged ${fmt(s.fit.L)}/week over the last 13 weeks. Is that deliberate? If so, what's the reason?` });
+  const lw = state.lastWeek, misses = [], units = [], grouped = new Set();
+  for (const g of ENGINE.GROUPS) {   // lines Radar judges together are asked about together
+    const ls = g.parts.map(p => state.lines.find(l => l.id === p)).filter(Boolean);
+    if (ls.length === g.parts.length) { units.push({ key: g.key, name: `${g.name} (${ls.map(l => l.name.toLowerCase()).join(" + ")})`, ids: g.parts }); g.parts.forEach(p => grouped.add(p)); }
+  }
+  for (const l of state.lines) if (!grouped.has(l.id)) units.push({ key: l.id, name: l.name, ids: [l.id] });
+  if (lw && lw.rows) for (const u of units) {
+    const rs = u.ids.map(id => lw.rows[id]).filter(Boolean);
+    if (!rs.length || rs.some(r => r.actual == null) || u.ids.some(id => info[id] && info[id].category !== "flow")) continue;
+    const f = rs.reduce((s, r) => s + Number(r.forecast || 0), 0), a = rs.reduce((s, r) => s + Number(r.actual), 0), d = a - f;
     if (Math.abs(d) >= Math.max(15000, Math.abs(f) * 0.25))
-      misses.push({ size: Math.abs(d), qkey: `variance:${lw.weekEnding}:${l.id}`, line_key: l.id,
-        question: `Last week (ending ${fmtDate(lw.weekEnding)}) ${l.name} came in ${fmt(Math.abs(d))} ${d > 0 ? "above" : "below"} forecast (${fmt(a)} vs. ${fmt(f)}). Was that a one-off, a timing shift, or something that will continue?` });
+      misses.push({ size: Math.abs(d), qkey: `variance:${lw.weekEnding}:${u.key}`, line_key: u.key,
+        question: `Last week (ending ${fmtDate(lw.weekEnding)}) ${u.name} came in ${fmt(Math.abs(d))} ${d > 0 ? "above" : "below"} forecast (${fmt(a)} vs. ${fmt(f)}). Was that a one-off, a timing shift, or something that will continue?` });
   }
   misses.sort((a, b) => b.size - a.size).slice(0, 3).forEach(m => { delete m.size; out.push(m); });   // the three biggest only
   return out;
@@ -2569,7 +2646,7 @@ function knowledgeHTML() {
   if (!knowledge) return "";
   const edit = canEdit(), open = knowledge.filter(k => k.kind === "question" && k.status === "open");
   const done = knowledge.filter(k => k.kind === "note" || k.status === "answered").slice(0, 12);
-  const lineName = k => { const l = state.lines.find(x => x.id === k) || ((bundle && bundle.lines) || []).find(x => x.key === k); return l ? (l.name || "") : ""; };
+  const lineName = k => { const l = state.lines.find(x => x.id === k) || ((bundle && bundle.lines) || []).find(x => x.key === k) || ENGINE.GROUPS.find(g => g.key === k); return l ? (l.name || "") : ""; };
   let h = "";
   if (analyst) {
     const known = knownNumbers(), parts = [checkNumbers(analyst.summary || "", known)].concat((analyst.themes || []).map(t => Object.assign(checkNumbers(t.text || "", known), { title: t.title })));

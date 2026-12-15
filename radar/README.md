@@ -89,3 +89,11 @@ Sending straight from a Radar address (e.g. through the Gmail API) can replace t
 (no data inside). People sign in with an emailed link; edits save live to Supabase, every change is
 recorded in the change log, and other open copies update automatically. "Download backup" saves an
 offline copy. The repo's `docs/` folder can be served with GitHub Pages.
+
+### What Radar sees (Radar's own forecast)
+
+In the hosted version Radar tests patterns in the line history against your past forecasts and suggests
+per-line corrections, with the reasons; its forecast shows as the "Radar" bars on the chart. Circulation receipts and
+all other deposits are judged **together** as customer receipts, because the bank import sorts some deposits
+between them (one line's miss is often the other's gain). Any change is split between the two lines in proportion
+to the plan, and last week's variance questions ask about the combined total too.

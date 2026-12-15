@@ -25,7 +25,7 @@ hub              ──write─►  hub_add_report(...)        (append-only repo
 | View | What's in it |
 |---|---|
 | `current_week` | The week Radar is on (`as_of` = last closed week, Friday), starting cash, minimum cushion |
-| `machine_latest` | Latest state of Radar per week: `plan` {line: {week: amount}}, `suggestions` (with reasons, confidence, weekly effect), `cols` (plan vs Radar ending cash), `facts` |
+| `machine_latest` | Latest state of Radar per week: `plan` {line: {week: amount}}, `suggestions` (with reasons, confidence, weekly effect), `cols` (plan vs Radar ending cash), `facts`. A suggestion with line `receipts` covers circulation receipts and all other deposits together (`lines` lists both) |
 | `weekly_actuals` | Actual cash by line and week since 2021 |
 | `forecast_lines` | Lines, kind (in/out), notes; `line_schedules` has the recurring rules |
 | `forecast_accuracy` | Every past forecast value vs actual, with `weeks_ahead`, `category` (flow / decision / transfer), `forecast_kind` (plan / machine) |

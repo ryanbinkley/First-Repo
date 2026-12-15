@@ -600,6 +600,10 @@ final class EditionStore {
     /// editions, or before the list has come.
     var endPhoto: Photo? { endScenery?.photo }
 
+    /// The same on the iPad: covering the part left of the deck, not zoomed out as on the phone
+    /// (`PadFraming.scenery`, feedback #111).
+    var padEndPhoto: Photo? { endPhoto.map(PadFraming.scenery) }
+
     /// The scenery behind the end card (`endPhoto`).
     var endScenery: Scenery? {
         let edition: EditionSchedule.Edition?

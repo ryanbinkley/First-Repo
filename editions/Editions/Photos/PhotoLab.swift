@@ -48,17 +48,18 @@ final class PhotoLab {
     }
 
     /// The photo with what the analysis found, or as it came until the analysis is done; with its framing set
-    /// by hand, if it has one (its own, or one set on this phone).
+    /// by hand, if it has one: one set on this phone first, so a reframe shows as it was set even on a photo that
+    /// came with its own (the end card's scenery, feedback #111), then its own.
     func photo(_ p: Photo) -> Photo {
         var out: Photo = analyzed[p.src] ?? p
-        out.hand = p.hand ?? hands[p.src]
+        out.hand = hands[p.src] ?? p.hand
         return out
     }
 
     /// The same, without a view that reads it being drawn again when an analysis lands.
     func photoNow(_ p: Photo) -> Photo {
         var out: Photo = settled[p.src] ?? p
-        out.hand = p.hand ?? handsNow[p.src]
+        out.hand = handsNow[p.src] ?? p.hand
         return out
     }
 

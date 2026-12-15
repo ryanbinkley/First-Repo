@@ -3,6 +3,13 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 15, 2026 (the iPad: photos zoomed in the story's window, scenery that covers)**: On the iPad in
+  landscape, a photo in the story's window is zoomed in toward its subject, about 1.4 times for a person or a
+  scene, as the owner reframed them there, not shown whole across the window. It zooms in less rather than cut
+  a face at the sides or lose a head above the window, and no more than 1.6 times. The end card's scenery
+  covers the screen left of the deck, not shown small over the blurred copy: its framing from the art bank was
+  set for the phone, zoomed out to show more of a wide scene there. A photo reframed in a feedback note shows
+  as it was reframed on that device even if it came with a framing of its own, as the scenery does.
 - **0.1, Dec. 15, 2026 (the iPad: the card folds as it flies, reframing on the edition)**: On the iPad in
   landscape, the card tapped (or swiped left) folds as it flies to the left, the way The Rabbit Hole folds on
   the phone: its bottom half folds up and its right half over, and halfway there it unfolds as the story's

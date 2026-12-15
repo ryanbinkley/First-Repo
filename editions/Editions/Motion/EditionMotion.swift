@@ -696,7 +696,7 @@ final class EditionMotion {
             return s.imgs.indices.contains(k) ? s.imgs[k] : nil
         }
         // The end card's scenery.
-        if idx == count { return store.endPhoto }
+        if idx == count { return PadLayout.fits(screen) ? store.padEndPhoto : store.endPhoto }
         guard stories.indices.contains(idx) else { return nil }
         let s = stories[idx]
         // The iPad's edition shows each story's first photo (`PadEditionPhotos`); the phone's turns through them,
@@ -903,7 +903,7 @@ final class EditionMotion {
             }
         } else {
             lines.append(.init(key: "Where", value: "the end of the edition"))
-            if let end = store.endPhoto {
+            if let end = store.padEndPhoto {
                 lines += padPhotoLines(end, number: 0, of: 1, inStory: false)
             }
         }

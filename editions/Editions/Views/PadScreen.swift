@@ -339,7 +339,7 @@ private struct PadEditionPhotos: View {
     private func photo(_ i: Int) -> Photo? {
         let stories = store.stories
         if stories.indices.contains(i) { return stories[i].imgs.first }
-        if i == stories.count { return store.endPhoto }
+        if i == stories.count { return store.padEndPhoto }
         return nil
     }
 }

@@ -253,7 +253,8 @@ public struct PadPull: Sendable {
 /// covers the screen from its left edge to the deck, top to bottom, and its region of interest is brought into
 /// the open part (`open`: left of the deck, under the masthead), its middle as near the middle of it as the
 /// photo's edges allow. Where the photo ends under the deck, a blurred copy of it fills the rest. In the
-/// story's window (no `open`), the photo covers the window, its region in the middle.
+/// story's window (no `open`), the photo covers the window, zoomed in toward its region, the region in the
+/// middle (`leanedIn`).
 ///
 /// If the region can't fit while the photo covers that part, the photo is shown smaller, over the blurred copy;
 /// a map or chart is shown whole in the open part. A framing set by hand (`Photo.hand`) is used as it is: its
@@ -289,6 +290,7 @@ public enum PadFraming {
                                      to: min(sRoom, sCover * maxZoom)) {
             // Covering that part, zoomed in no more than it takes to bring the region into the open part.
             s = z
+            if open == nil { s = leanedIn(photo, from: z, w: w, h: h, rw: rw, rh: rh, box: part, cover: sCover) }
         }
         let dw: Double = w * s, dh: Double = h * s
         // The region's middle at the open part's middle, as near as the photo's edges allow. A photo shown
@@ -305,6 +307,51 @@ public enum PadFraming {
     /// Covering the part left of the deck, a photo may be zoomed in this far past the size that just covers
     /// it, to bring its region into the open part.
     static let maxZoom: Double = 1.6
+
+    /// In the story's window, the region fills the window and goes this far past it on its tighter side.
+    static let windowLean: Double = 1.1
+
+    /// The scale for the story's window: zoomed in toward the region, not the whole photo just covering the
+    /// window. The owner zoomed in about 1.4 times on both photos they reframed there (feedback #108, #109), just
+    /// past the region's edges; this fills the window with the region and goes a tenth past it, up to `maxZoom`.
+    /// It zooms in less if it would cut a face or a line of big lettering at the sides, or put the main person's
+    /// head or chin outside the window.
+    static func leanedIn(_ photo: Photo, from s0: Double, w: Double, h: Double, rw: Double, rh: Double,
+                         box: PadRect, cover: Double) -> Double {
+        let fill: Double = min(box.width / rw, box.height / rh) * windowLean
+        let target: Double = min(cover * maxZoom, max(s0, fill))
+        guard target > s0 + 1e-9 else { return s0 }
+        let r = photo.region
+        let steps = 20
+        for i in 0..<steps {
+            let s: Double = target - (target - s0) * Double(i) / Double(steps)
+            let dw: Double = w * s, dh: Double = h * s
+            let x: Double = place(box.midX - (r.x0 + r.x1) / 2 * dw, size: dw, from: box.x, to: box.maxX)
+            let y: Double = place(box.midY - (r.y0 + r.y1) / 2 * dh, size: dh, from: box.y, to: box.maxY)
+            // The part of the photo in the window, as fractions of it.
+            let vx0: Double = (box.x - x) / dw, vx1: Double = (box.maxX - x) / dw
+            let vy0: Double = (box.y - y) / dh, vy1: Double = (box.maxY - y) / dh
+            if keepsWhole(photo, vx0: vx0, vx1: vx1, vy0: vy0, vy1: vy1) { return s }
+        }
+        return s0
+    }
+
+    /// No face and no line of big lettering cut by the window's sides, and the main person's head and chin in
+    /// it, for the part of the photo from `vx0` to `vx1` and `vy0` to `vy1`.
+    static func keepsWhole(_ photo: Photo, vx0: Double, vx1: Double, vy0: Double, vy1: Double) -> Bool {
+        let eps = 1e-6
+        for spans in [photo.heads, photo.letters] where spans.count >= 2 {
+            for i in stride(from: 0, to: spans.count - 1, by: 2) {
+                let a: Double = spans[i], b: Double = spans[i + 1]
+                let inside: Bool = a >= vx0 - eps && b <= vx1 + eps
+                let outside: Bool = b <= vx0 + eps || a >= vx1 - eps
+                if !inside && !outside { return false }
+            }
+        }
+        if let top = photo.headTop, top < vy0 - eps { return false }
+        if let chin = photo.chin, chin > vy1 + eps { return false }
+        return true
+    }
 
     /// Where the photo's subject goes: the open part, or the whole box.
     static func room(_ box: ScreenSize, _ open: PadRect?) -> PadRect {
@@ -349,6 +396,17 @@ public enum PadFraming {
     }
 
     // MARK: Framing by hand
+
+    /// The end card's scenery for the iPad. The art bank's framings were set on the phone, where zooming out
+    /// past the size that fills the screen shows more of a wide scene across its narrow screen. On the iPad the
+    /// part left of the deck already shows most of a landscape's width, and zoomed out the photo sits small over
+    /// the blurred copy: the owner reframed one from 51% to 100% there (feedback #111). There it covers that
+    /// part, around the same point.
+    public static func scenery(_ photo: Photo) -> Photo {
+        var p = photo
+        if let h = p.hand, h.zoom < 1 { p.hand = HandFraming(zoom: 1, focusX: h.focusX, focusY: h.focusY) }
+        return p
+    }
 
     /// The photo framed by `hand`: at its zoom of the size that covers the part left of the deck (or the
     /// window), its point in the middle of the open part.

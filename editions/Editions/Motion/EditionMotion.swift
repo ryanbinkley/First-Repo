@@ -88,6 +88,8 @@ final class EditionMotion {
         var photo: Int
     }
     @ObservationIgnored var padReading: PadOpen?
+    /// A feedback note is open: the iPad's arrow keys are left to it (`PadKeys`).
+    var noteOpen = false
     @ObservationIgnored private var leg: (k: Int, from: Motion.Pose, to: Motion.Pose, at: Date)?
     @ObservationIgnored private var rng = SystemRandomNumberGenerator()
     private let animator = Animator()

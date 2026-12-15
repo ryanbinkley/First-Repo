@@ -10,13 +10,16 @@ import SwiftUI
 /// it's reframed behind into a window. As the story scrolls, each photo shows in its break, its caption held
 /// just under the window until the next card covers it ("the caption should be sticky when it hits the right
 /// spot", the owner, Dec. 13). Pull down at the top, or tap outside the cards, to go back; scroll on past the
-/// end for the next story in the edition. Swipe the details card down or up for the story before or after (the
-/// owner, Dec. 14): their edition cards stand behind it, and the one swiped to rises into its place.
+/// end and the next story in the edition comes up from below (the owner, Dec. 14). Swipe the details card down
+/// or up for the story before or after (the owner, Dec. 14): their edition cards stand behind it, and the one
+/// swiped to rises into its place. A trackpad's two-finger swipes and the arrow keys do what a finger does
+/// (`PadInput.swift`).
 ///
 /// The rest is the phone's: the store, the masthead, the edition and end cards, the settings, onboarding and
 /// feedback. In portrait and in Split View the phone's layout is used (`PadLayout.fits`).
 struct PadScreen: View {
     @Environment(EditionStore.self) private var store
+    @Environment(EditionMotion.self) private var motion
     let screen: ScreenSize
     let safeTop: Double
 
@@ -31,8 +34,14 @@ struct PadScreen: View {
     @State private var shown = false
     @State private var fading = false
     @State private var closing = false
-    /// The story is changing to the one before or after it: black behind while one fades into the other.
+    /// The story is changing to the one before or after it: black behind while one slides into the other.
     @State private var turning = false
+    /// Which way the story on the right goes as it changes: 1 to the next (it slides up and away and the next
+    /// comes up from below, as if scrolled on), -1 to the one before (down, the one before coming from above),
+    /// 0 when it isn't changing.
+    @State private var turnWay = 0
+    /// Each press of the up or down arrow key in a story, to scroll it (`PadKeys`).
+    @State private var keyScroll = PadKeyScroll()
 
     var body: some View {
         let pad = PadLayout(screen: screen)
@@ -47,12 +56,12 @@ struct PadScreen: View {
                     Color.black
                         .allowsHitTesting(false)
                 }
-                PadStoryLayer(pad: pad, reading: reading, shown: shown,
+                PadStoryLayer(pad: pad, reading: reading, shown: shown, keyScroll: keyScroll,
                               appeared: { appeared() },
                               close: { close(fade: false) },
                               readOn: { readOn() })
                     .id(reading.story.id)
-                    .transition(.opacity)
+                    .transition(storyTransition)
                 PadInfoStack(pad: pad, reading: reading, flown: flown, fading: fading,
                              turnable: !closing && !turning,
                              turn: { step in turn(step) },
@@ -62,14 +71,28 @@ struct PadScreen: View {
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
         .contentShape(Rectangle())
         .simultaneousGesture(deckDrag(pad), including: reading == nil ? GestureMask.all : GestureMask.subviews)
+        // Two fingers on a trackpad move the deck as a finger does (the owner, Dec. 14, 2026: "many people use
+        // trackpads ... swiping up on the pad moves upwards in edition mode"). In a story, its scroll views
+        // take them.
+        .gesture(PadTrackpadScroll(enabled: reading == nil && !store.onboardingOpen,
+                                   moved: { t in deckMoved(t) },
+                                   ended: { t, v in deckLetGo(t, velocity: v, pad: pad) },
+                                   cancelled: { settleDeck() }))
+        // And the arrow keys on a keyboard.
+        .background {
+            if !store.onboardingOpen && !store.settingsOpen && !motion.noteOpen {
+                PadKeys(reading: reading != nil,
+                        next: { go(to: store.page + 1, keyed: true) },
+                        previous: { go(to: store.page - 1, keyed: true) },
+                        open: { open(store.page, tapped: false) },
+                        scroll: { way in keyScroll = PadKeyScroll(presses: keyScroll.presses + 1, way: way) },
+                        close: { close(fade: false) })
+            }
+        }
         .onChange(of: touching) { _, now in
             // A drag the system cancelled never ends: the deck settles back (after onEnded, had it come).
             if !now {
-                DispatchQueue.main.async {
-                    guard dragging else { return }
-                    dragging = false
-                    withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { dragY = 0 }
-                }
+                DispatchQueue.main.async { settleDeck() }
             }
         }
         .onChange(of: store.edition) {
@@ -98,43 +121,63 @@ struct PadScreen: View {
                 state = true
             }
             .onChanged { value in
-                guard reading == nil else { return }
-                dragging = true
-                let dy = Double(value.translation.height)
-                let dx = Double(value.translation.width)
-                // Sideways (a swipe left opens the card in front): the deck holds still.
-                if abs(dx) > abs(dy) * 1.2 {
-                    dragY = 0
-                    return
-                }
-                dragY = PadLayout.rubberBand(dy, atStart: store.page == 0, atEnd: store.page >= store.stories.count)
+                deckMoved(value.translation)
             }
             .onEnded { value in
-                guard reading == nil else { return }
-                dragging = false
-                let dy = Double(value.translation.height)
-                let dx = Double(value.translation.width)
-                if dx < -90 * pad.k && abs(dx) > abs(dy) * 1.2 {
-                    dragY = 0
-                    open(store.page, tapped: false)
-                    lastDrag = Date()
-                    return
-                }
-                lastDrag = Date()
-                let step = pad.step(drag: dy, velocity: Double(value.velocity.height))
-                let to = min(store.stories.count, max(0, store.page + step))
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
-                    if to != store.page { store.turn(to: to) }
-                    dragY = 0
-                }
+                deckLetGo(value.translation, velocity: value.velocity, pad: pad)
             }
     }
 
-    /// A tap on a card above or below the one in front.
-    private func go(to i: Int) {
-        guard reading == nil, Date().timeIntervalSince(lastDrag) > 0.35 else { return }
+    /// A finger, or two on a trackpad, has moved the deck this far.
+    private func deckMoved(_ t: CGSize) {
+        guard reading == nil else { return }
+        dragging = true
+        let dy = Double(t.height)
+        let dx = Double(t.width)
+        // Sideways (a swipe left opens the card in front): the deck holds still.
+        if abs(dx) > abs(dy) * 1.2 {
+            dragY = 0
+            return
+        }
+        dragY = PadLayout.rubberBand(dy, atStart: store.page == 0, atEnd: store.page >= store.stories.count)
+    }
+
+    /// Let go: on to the card the drag or flick reached, or, swiped left, the story in front opens.
+    private func deckLetGo(_ t: CGSize, velocity v: CGSize, pad: PadLayout) {
+        guard reading == nil else { return }
+        dragging = false
+        let dy = Double(t.height)
+        let dx = Double(t.width)
+        if dx < -90 * pad.k && abs(dx) > abs(dy) * 1.2 {
+            dragY = 0
+            open(store.page, tapped: false)
+            lastDrag = Date()
+            return
+        }
+        lastDrag = Date()
+        let step = pad.step(drag: dy, velocity: Double(v.height))
+        let to = min(store.stories.count, max(0, store.page + step))
         withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
-            store.turn(to: min(store.stories.count, max(0, i)))
+            if to != store.page { store.turn(to: to) }
+            dragY = 0
+        }
+    }
+
+    /// A drag that won't end (the system took it): the deck settles back.
+    private func settleDeck() {
+        guard dragging else { return }
+        dragging = false
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { dragY = 0 }
+    }
+
+    /// A tap on a card above or below the one in front, or (`keyed`) the down or up arrow key.
+    private func go(to i: Int, keyed: Bool = false) {
+        guard reading == nil, !dragging else { return }
+        guard keyed || Date().timeIntervalSince(lastDrag) > 0.35 else { return }
+        let to: Int = min(store.stories.count, max(0, i))
+        guard to != store.page else { return }
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
+            store.turn(to: to)
         }
     }
 
@@ -190,8 +233,15 @@ struct PadScreen: View {
         }
     }
 
-    /// Past the story's end: back to the edition at its next card.
+    /// Past the story's end: right into the next story in the edition, the one read sliding up and away as the
+    /// next comes up from below, as if scrolled on (the owner, Dec. 14, 2026: "it should smoothly go right into
+    /// the next story"). Past the last, back to the edition at its end card.
     private func readOn() {
+        guard let r = reading, let i = r.index else { return }
+        if store.stories.indices.contains(i + 1) {
+            turn(1)
+            return
+        }
         close(fade: true) {
             withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) {
                 store.turn(to: min(store.stories.count, store.page + 1))
@@ -199,8 +249,9 @@ struct PadScreen: View {
         }
     }
 
-    /// Swiped on the details card: the story `step` before or after this one in the edition. Its card rises into
-    /// the details card's place as this one's goes back behind, the story on the right fading into it, and the
+    /// The story `step` before or after this one in the edition: swiped on the details card, or read on past
+    /// the end. Its card rises into the details card's place as this one's goes back behind, the story on the
+    /// right slides away (up for the next, down for the one before) as that one slides in after it, and the
     /// edition turns to it, so it's that card that flies back into the deck.
     private func turn(_ step: Int) {
         guard let r = reading, let i = r.index, flown, !closing, !turning else { return }
@@ -208,13 +259,33 @@ struct PadScreen: View {
         guard store.stories.indices.contains(j) else { return }
         store.leaveStory()
         turning = true
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) {
-            reading = PadReading(story: store.stories[j], index: j)
-            store.turn(to: j)
+        // The way first, drawn on its own: the story leaving goes with the transition it was last drawn with.
+        turnWay = step > 0 ? 1 : -1
+        DispatchQueue.main.async {
+            guard reading?.story.id == r.story.id, !closing else {
+                turning = false
+                turnWay = 0
+                return
+            }
+            // No bounce: the two stories slide together, with nothing showing between them.
+            withAnimation(.spring(response: 0.55, dampingFraction: 1)) {
+                reading = PadReading(story: store.stories[j], index: j)
+                store.turn(to: j)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
+                turning = false
+                turnWay = 0
+            }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            turning = false
-        }
+    }
+
+    /// How the story on the right comes and goes: it fades as it opens from the edition, and slides as it
+    /// changes to the next story or the one before.
+    private var storyTransition: AnyTransition {
+        if turnWay == 0 { return .opacity }
+        let next: Bool = turnWay > 0
+        return .asymmetric(insertion: .move(edge: next ? .bottom : .top),
+                           removal: .move(edge: next ? .top : .bottom))
     }
 
     /// A story from Down the Rabbit Hole, read in place of the one open.
@@ -367,6 +438,7 @@ private struct PadStoryLayer: View {
     let pad: PadLayout
     let reading: PadReading
     let shown: Bool
+    let keyScroll: PadKeyScroll
     let appeared: () -> Void
     let close: () -> Void
     let readOn: () -> Void
@@ -381,6 +453,7 @@ private struct PadStoryLayer: View {
             PadBackdrop(pad: pad, story: story, photo: photo, shown: shown, close: close)
             // A story from Down the Rabbit Hole ends back on the edition.
             PadColumn(story: story, pad: pad, nextTitle: nextTitle, readOn: reading.index == nil ? close : readOn,
+                      keyScroll: keyScroll,
                       report: { k, mid in report(k, mid) },
                       scrolled: { s in scrolled(s, story: story) })
                 .frame(width: pad.columnWidth, height: pad.screen.height, alignment: .topLeading)
@@ -439,6 +512,12 @@ private struct PadStoryLayer: View {
 /// Where the photos' breaks are on the screen, by photo. Not watched: only the photo it picks is.
 private final class PadGaps {
     var mids: [Int: Double] = [:]
+}
+
+/// How far the story is scrolled, as last seen, for the arrow keys. Not watched, so the column doesn't redraw
+/// as it scrolls.
+private final class PadScrolled {
+    var now = PadScroll(offset: 0, content: 0, visible: 0)
 }
 
 /// How far the story is scrolled, how long it is and how much of it shows.
@@ -504,8 +583,13 @@ private struct PadColumn: View {
     let pad: PadLayout
     let nextTitle: String
     let readOn: () -> Void
+    let keyScroll: PadKeyScroll
     let report: (Int, Double) -> Void
     let scrolled: (PadScroll) -> Void
+
+    /// Where the arrow keys scroll it to, and how far it's scrolled (not watched: only the keys read it).
+    @State private var position = ScrollPosition(edge: .top)
+    @State private var at = PadScrolled()
 
     var body: some View {
         let passages: [[[Run]]] = StoryColumn.passages(story)
@@ -532,16 +616,36 @@ private struct PadColumn: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
+        .scrollPosition($position)
         .ignoresSafeArea()
         .onScrollGeometryChange(for: PadScroll.self) { g in
             PadScroll(offset: Double(g.contentOffset.y + g.contentInsets.top),
                       content: Double(g.contentSize.height),
                       visible: Double(g.containerSize.height))
         } action: { _, now in
+            at.now = now
             scrolled(now)
+        }
+        .onChange(of: keyScroll) { _, keys in
+            keyed(keys.way)
         }
         .task(id: story.id) { await store.fetchLinks(of: story) }
         .task(id: story.id) { await store.fetchVideos([story]) }
+    }
+
+    /// The down or up arrow key: the story scrolls on or back by about half a screen, and down at its end
+    /// goes on into the next story, as scrolling on past it does.
+    private func keyed(_ way: Int) {
+        let s: PadScroll = at.now
+        let end: Double = max(0, s.content - s.visible)
+        if way > 0 && s.offset >= end - 4 {
+            readOn()
+            return
+        }
+        let y: Double = min(end, max(0, s.offset + Double(way) * s.visible * 0.45))
+        withAnimation(.easeInOut(duration: 0.3)) {
+            position.scrollTo(y: CGFloat(y))
+        }
     }
 
     @ViewBuilder

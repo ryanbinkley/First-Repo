@@ -88,6 +88,7 @@ final class ScreenshotTests: XCTestCase {
         drag(app, from: CGVector(dx: 0.8, dy: 0.72), to: CGVector(dx: 0.8, dy: 0.32))
         XCTAssertTrue(second.waitForExistence(timeout: 5),
                       "Dragging the deck up didn't bring the next story to the front. \(describe(app))")
+        let secondTitle: String = second.label
         sleep(1)
         snap("pad-02-deck")
 
@@ -123,6 +124,22 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(turned.label, firstTitle,
                        "Pulling the details card down didn't open the story before. \(describe(app))")
         snap("pad-09-previous-story")
+
+        // Scrolled on past its end: right into the next story, coming up from below (the owner, Dec. 14, 2026:
+        // "it should smoothly go right into the next story"), not back to the edition.
+        let next = app.staticTexts.matching(NSPredicate(format: "identifier == 'pad-story-heading' AND label == %@",
+                                                        secondTitle)).firstMatch
+        var readOn = false
+        for _ in 0..<30 {
+            drag(app, from: CGVector(dx: 0.7, dy: 0.85), to: CGVector(dx: 0.7, dy: 0.2))
+            if next.waitForExistence(timeout: 2) {
+                readOn = true
+                break
+            }
+        }
+        XCTAssertTrue(readOn, "Scrolling on past the story's end didn't open the next story. \(describe(app))")
+        sleep(1)
+        snap("pad-10-read-on")
 
         // Back to the edition: a tap outside the cards.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.5)).tap()

@@ -443,6 +443,9 @@ struct FeedbackButton: View {
         .sheet(item: $draft) { draft in
             FeedbackSheet(draft: draft)
         }
+        .onChange(of: draft == nil) { _, none in
+            motion.noteOpen = !none
+        }
     }
 
     /// Notes where the app is, hides the button, and takes the picture once it's gone from the screen.

@@ -3,6 +3,16 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 14, 2026 (the iPad: on into the next story, trackpad and keys)**: On the iPad in landscape,
+  scrolling on past a story's end goes right into the next story: the story slides up and away as the next
+  comes up from below, and the details card on the left turns to it. (It used to fade out and land on the
+  edition.) After the edition's last story it ends on the edition, at the end card. A swipe on the details card
+  slides the same way, down for the story before. With a trackpad, two fingers swiped up or down on the
+  edition move the deck as a finger does, and swiped left open the card in front; in a story they scroll it as
+  before. With a keyboard, on the edition the down and up arrows go to the next story and the one before, and
+  the left arrow (or Return) opens the one in front; in a story the down and up arrows scroll it, the down
+  arrow at the end goes on into the next story, and the right arrow (or Escape) goes back to the edition.
+  Holding ⌘ lists them. In portrait, where the iPad uses the phone's layout, they don't work yet.
 - **0.1, Dec. 14, 2026 (the iPad: smaller cards)**: On the iPad in landscape, the edition's cards are 40% smaller,
   and the deck shows two cards above the one in front and two below, the further ones smaller and fainter.
   A tap on any of them goes to it. The photo behind has more open space on the left for its subject. The

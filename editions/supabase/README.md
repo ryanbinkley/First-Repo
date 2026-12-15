@@ -111,7 +111,10 @@ that links to them (`EditionStore.fetchLinks`), at most 12 at a time, signed in 
   asks about the feed's stories as they come, 20 at a time, keeps what it learns, and uses the sections for a
   story's topic and place (`StoryTraits`). Copies made before (without `<!--editions:4-->`) are made again when
   asked for. ADN offered to add the tags to the feeds or build a feed from the content API; this needs neither.
-- **Deploying:** `supabase functions deploy story --no-verify-jwt`, or through the management API.
+- **Deploying:** `supabase functions deploy story --no-verify-jwt`, or through the management API
+  (`POST /v1/projects/{ref}/functions/deploy?slug=story` with `index.ts` and `convert.ts`, metadata
+  `{"entrypoint_path": "index.ts", "name": "story", "verify_jwt": false}`). Version 4, with sections and tags,
+  went live Dec. 15, 2026.
 
 ## Who can do what
 

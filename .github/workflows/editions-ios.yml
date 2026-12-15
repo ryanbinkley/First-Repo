@@ -66,8 +66,9 @@ jobs:
     # GitHub's Macs have been short in Dec. 2026, one pool and then another: on Dec. 12 neither macOS 15 pool,
     # Intel or Apple-chip, picked the job up in four hours (each try given up after 15 minutes: "not acquired by
     # Runner of type hosted even after multiple attempts") while the macOS 26 pool took it at once; on Dec. 13
-    # the macOS 26 pool didn't, three times. The Apple-chip macOS 15 Macs by default; a manual run can pick
-    # another pool ("mac").
+    # the macOS 26 pool didn't, three times; on Dec. 15 the Apple-chip macOS 15 pool didn't in eleven hours (23
+    # tries) while the Intel pool took the job at once. The Apple-chip macOS 15 Macs by default; a manual run can
+    # pick another pool ("mac").
     runs-on: ${{ (inputs.mac == '' || inputs.mac == 'default' || inputs.mac == null) && 'macos-15' || inputs.mac }}
     # 80: with the onboarding test, the UI test plus the newest Xcode's build passed an hour (Dec. 10, 2026).
     timeout-minutes: 80

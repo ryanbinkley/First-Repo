@@ -47,6 +47,40 @@ final class InterestsTests: XCTestCase {
         XCTAssertEqual(StoryTraits(story("h", "alaska-news/education", text: "The homeroom teacher.")).place, .statewide)
     }
 
+    /// The other sections a story is published to (from the story service): a more precise topic for one filed
+    /// under plain Alaska news or a place, and a place for one with none in its address. Its own section's
+    /// topic, when it has one, stays.
+    func testOtherSectionsItsPublishedTo() {
+        var s = story("a", "alaska-news/anchorage")
+        s.sections = ["/alaska-news/anchorage", "/visual/photos", "/alaska-news/education"]
+        XCTAssertEqual(StoryTraits(s).topic, .education)
+        XCTAssertEqual(StoryTraits(s).place, .anchorage)
+        var p = story("p", "politics", text: "Lawmakers in Juneau.")
+        p.sections = ["/politics", "/alaska-news/mat-su"]
+        XCTAssertEqual(StoryTraits(p).topic, .politics)
+        XCTAssertEqual(StoryTraits(p).place, .matSu)
+        var n = story("n", "alaska-news", text: "Bethel and Fairbanks.")
+        XCTAssertEqual(StoryTraits(n).topic, .news)
+        n.sections = ["/alaska-news", "/business-economy"]
+        XCTAssertEqual(StoryTraits(n).topic, .business)
+        XCTAssertEqual(StoryTraits(n).place, .statewide)
+        // The story service's answer, read onto a story that has none of its own.
+        let json = #"{"videos": {}, "topics": {"https://www.adn.com/alaska-news/2026/12/08/t/": "#
+            + #"{"sections": ["/alaska-news", "/sports/high-school-sports", "no-slash"], "tags": ["Made-up series"]}, "#
+            + #""https://www.adn.com/alaska-news/2026/12/08/u/": {"sections": [], "tags": []}}}"#
+        let found = StoryTopics.parse(Data(json.utf8))
+        XCTAssertEqual(Array(found.keys), ["https://www.adn.com/alaska-news/2026/12/08/t/"])
+        let t = story("t", "alaska-news").with(found["https://www.adn.com/alaska-news/2026/12/08/t/"])
+        XCTAssertEqual(t.sections, ["/alaska-news", "/sports/high-school-sports"])
+        XCTAssertEqual(t.tags, ["Made-up series"])
+        XCTAssertEqual(StoryTraits(t).topic, .sports)
+        XCTAssertEqual(StoryTopics.parse(Data("not json".utf8)), [:])
+        // Kept with the story.
+        let back = try? JSONDecoder().decode(Story.self, from: JSONEncoder().encode(t))
+        XCTAssertEqual(back?.sections, t.sections)
+        XCTAssertEqual(back?.tags, t.tags)
+    }
+
     // MARK: - Scores
 
     func testScoresShrinkWhileThereAreFewRatings() {

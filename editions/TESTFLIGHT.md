@@ -3,6 +3,13 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 15, 2026 (story sections and tags)**: The phone learns the sections each story is published
+  to on adn.com, and the editors' tags (running events and series), from ADN's content API through the story
+  service, for the stories in its feed as they come. A story filed under plain Alaska news or a place, which
+  used to count as Alaska news, now takes its topic from its other sections (education, politics, sports…),
+  so ratings and editions match it to readers better; one with no place in its address can take its place
+  from them. A feedback note lists the story's sections and tags. Needs the story service updated on the
+  Editions project; until then nothing changes.
 - **0.1, Dec. 15, 2026 (the iPad: photos zoomed in the story's window, scenery that covers)**: On the iPad in
   landscape, a photo in the story's window is zoomed in toward its subject, about 1.4 times for a person or a
   scene, as the owner reframed them there, not shown whole across the window. It zooms in less rather than cut

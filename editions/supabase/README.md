@@ -97,11 +97,20 @@ that links to them (`EditionStore.fetchLinks`), at most 12 at a time, signed in 
   videos in those stories (at most 20 at a time) from the same copies: each video's adaptive stream, an MP4 of
   at most 720 lines, its picture and its length (`videos` in `convert.ts`, kept in a comment at the end of the
   copy's item, which the app's reader passes over). The phone asks for its edition's stories as it makes the
-  edition, and for a story it opens down The Rabbit Hole (`EditionStore.fetchVideos`); a story with a video
+  edition (and now its feed's stories as they come), and for a story it opens down The Rabbit Hole
+  (`EditionStore.fetchVideos`); a story with a video
   gets a "Watch the video" button under its byline, which opens the system's player over the app. Copies made
   before videos came (without `<!--editions:2-->` at their end) are made again when asked for. Checked on Dec.
   11, 2026 against a local database and the content API: eight homepage stories in 0.6 seconds, 5 ms from the
   copies; the two with the day's video (the video post and the story it came with) answered it.
+- **Sections and tags** (Dec. 15, 2026): adn.com's feeds leave out the sections a story is published to (it's
+  often in more than the one its address names) and the editors' tags, which mark running events and series
+  ("2026 elections") and which only some stories have. Each copy's item carries them as RSS categories
+  (`<category domain="section">/politics</category>`, `<category domain="tag">…</category>`; `topics` in
+  `convert.ts`), and the videos answer adds `"topics": {address: {"sections": […], "tags": […]}}`. The phone
+  asks about the feed's stories as they come, 20 at a time, keeps what it learns, and uses the sections for a
+  story's topic and place (`StoryTraits`). Copies made before (without `<!--editions:4-->`) are made again when
+  asked for. ADN offered to add the tags to the feeds or build a feed from the content API; this needs neither.
 - **Deploying:** `supabase functions deploy story --no-verify-jwt`, or through the management API.
 
 ## Who can do what

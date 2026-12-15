@@ -6,7 +6,9 @@ import Foundation
 
 /// What a story is about, for a reader's interests: its topic, from adn.com's section in its address; its place
 /// in Alaska, from that section or the places it names first; and whether it's a wire story. adn.com's feeds
-/// carry no topic tags, so this is what the phone can tell by itself.
+/// carry no topic tags, so this is what the phone can tell by itself, with the other sections a story is
+/// published to where the story service has said (`Story.sections`): one filed under plain Alaska news (or a
+/// place) takes its topic from them, and one with no place in its address its place.
 public struct StoryTraits: Codable, Hashable, Sendable {
     public enum Topic: String, Codable, Sendable, CaseIterable {
         case politics, outdoors, sports, business, opinion
@@ -67,9 +69,19 @@ public struct StoryTraits: Codable, Hashable, Sendable {
     public init(_ story: Story) {
         let (section, sub) = ADNFeed.sections(story.link)
         let wire: Bool = section == "nation-world" || Pattern.wire.firstMatch(story.byline) != nil
-        let topic: Topic = Self.topic(section: section, sub: sub)
-        self.init(topic: topic, place: Self.place(story, section: section, sub: sub, topic: topic, wire: wire),
-                  wire: wire)
+        let others: [(String, String)] = story.sections.map(Self.split)
+        var topic: Topic = Self.topic(section: section, sub: sub)
+        if topic == .news, let t = others.lazy.map({ Self.topic(section: $0.0, sub: $0.1) }).first(where: { $0 != .news }) {
+            topic = t
+        }
+        let place: Place = Self.place(story, section: section, sub: sub, topic: topic, wire: wire, others: others)
+        self.init(topic: topic, place: place, wire: wire)
+    }
+
+    /// A section's path ("/alaska-news/education") as section and subsection.
+    static func split(_ path: String) -> (String, String) {
+        let parts: [String] = path.split(separator: "/").map(String.init)
+        return (parts.first ?? "", parts.count > 1 ? parts[1] : "")
     }
 
     static func topic(section: String, sub: String) -> Topic {
@@ -118,11 +130,14 @@ public struct StoryTraits: Codable, Hashable, Sendable {
     ]
 
     /// Wire stories are Outside; politics and opinion are about Alaska as a whole (Juneau is where the
-    /// Legislature sits, not what the story is about), unless adn.com files them under a place. Otherwise the
-    /// place the headline, summary and first two paragraphs name most, Alaska as a whole if none or a tie.
-    static func place(_ story: Story, section: String, sub: String, topic: Topic, wire: Bool) -> Place {
+    /// Legislature sits, not what the story is about), unless adn.com files them under a place, in the address or
+    /// another section it publishes them to. Otherwise the place the headline, summary and first two paragraphs
+    /// name most, Alaska as a whole if none or a tie.
+    static func place(_ story: Story, section: String, sub: String, topic: Topic, wire: Bool,
+                      others: [(String, String)] = []) -> Place {
         if wire { return .outside }
         if let p = placeSections[sub] { return p }
+        if let p = others.lazy.compactMap({ placeSections[$0.1] }).first { return p }
         if topic == .politics || topic == .opinion { return .statewide }
         let text: String = ([story.title, story.dek] + story.paras.prefix(2).map { $0.map(\.text).joined() })
             .joined(separator: " ").lowercased()

@@ -26,13 +26,20 @@ public struct Story: Codable, Identifiable, Hashable, Sendable {
     public var related: Related
     /// When adn.com first published it (the feed's `pubDate`); nil when unknown.
     public var published: Date?
+    /// Every section it's published to on adn.com, as paths ("/sports/high-school-sports"), its own first; a
+    /// story is often in more than the one its address names. Empty when unknown: adn.com's feeds leave them
+    /// out, and they come from ADN's content API by way of the story service (`StoryTopics`).
+    public var sections: [String]
+    /// The editors' tags, which mark running events and series ("2026 elections", a column's name), not topics,
+    /// and which only some stories have (ADN, Dec. 15, 2026). From the content API, as `sections`.
+    public var tags: [String]
 
     public var isQuiet: Bool { tone == "quiet" }
 
     public init(id: String, kicker: String = "", title: String, dek: String = "", byline: String = "",
                 link: String = "", mins: Int = 0, tone: String = "civic", imgs: [Photo] = [],
                 paras: [[Run]] = [], breaks: [Int] = [], author: AuthorCard? = nil,
-                related: Related = Related(), published: Date? = nil) {
+                related: Related = Related(), published: Date? = nil, sections: [String] = [], tags: [String] = []) {
         self.id = id
         self.kicker = kicker
         self.title = title
@@ -47,10 +54,13 @@ public struct Story: Codable, Identifiable, Hashable, Sendable {
         self.author = author
         self.related = related
         self.published = published
+        self.sections = sections
+        self.tags = tags
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, kicker, title, dek, byline, link, mins, tone, imgs, paras, breaks, author, related, published
+        case sections, tags
     }
 
     public init(from decoder: Decoder) throws {
@@ -69,6 +79,47 @@ public struct Story: Codable, Identifiable, Hashable, Sendable {
         author = try c.decodeIfPresent(AuthorCard.self, forKey: .author)
         related = try c.decodeIfPresent(Related.self, forKey: .related) ?? Related()
         published = (try? c.decodeIfPresent(Date.self, forKey: .published)) ?? nil
+        sections = (try? c.decodeIfPresent([String].self, forKey: .sections)) ?? []
+        tags = (try? c.decodeIfPresent([String].self, forKey: .tags)) ?? []
+    }
+}
+
+/// A story's sections and tags (`Story.sections`, `Story.tags`), from ADN's content API by way of the story
+/// service, which the phone asks about the stories in its feed. ADN offered to put the tags in the feeds, or to
+/// build a feed from the content API; the owner, Dec. 15, 2026: "if we can get the same info without him having
+/// to build something, then let's just do that".
+public struct StoryTopics: Codable, Hashable, Sendable {
+    public var sections: [String]
+    public var tags: [String]
+
+    public init(sections: [String] = [], tags: [String] = []) {
+        self.sections = sections
+        self.tags = tags
+    }
+
+    /// The story service's answer's `topics`, `{"topics": {address: {"sections": […], "tags": […]}}}`, by address
+    /// (as `Video.address` writes it). Empty if it has none or can't be read.
+    public static func parse(_ data: Data) -> [String: StoryTopics] {
+        struct Answer: Decodable { var topics: [String: StoryTopics]? }
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return [:] }
+        return (answer.topics ?? [:]).filter { !$0.value.sections.isEmpty || !$0.value.tags.isEmpty }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sections = ((try? c.decodeIfPresent([String].self, forKey: .sections)) ?? []).filter { $0.hasPrefix("/") }
+        tags = (try? c.decodeIfPresent([String].self, forKey: .tags)) ?? []
+    }
+}
+
+extension Story {
+    /// The story with these sections and tags, where it has none of its own.
+    public func with(_ topics: StoryTopics?) -> Story {
+        guard let topics else { return self }
+        var s = self
+        if s.sections.isEmpty { s.sections = topics.sections }
+        if s.tags.isEmpty { s.tags = topics.tags }
+        return s
     }
 }
 

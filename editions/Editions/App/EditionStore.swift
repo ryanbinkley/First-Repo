@@ -147,6 +147,9 @@ final class EditionStore {
     /// The videos in the stories, by story ID, from the story service (`fetchVideos`), and the addresses asked.
     private(set) var videos: [String: [Video]] = [:]
     @ObservationIgnored private var videosAsked: Set<String> = []
+    /// Each story's sections and tags, by address (`Video.address`), from the story service with its videos
+    /// (`fetchVideos`), kept between launches so an edition made later knows its stories' (`withTopics`).
+    @ObservationIgnored private var topics: [String: StoryTopics] = [:]
     /// The stories The Rabbit Hole looks through (the homepage's and the section feeds'), read once
     /// (`loadSections`), for the Rabbit Hole of the stories the story service brings.
     @ObservationIgnored private var shelf: ADNFeed.Shelf = .empty
@@ -190,6 +193,7 @@ final class EditionStore {
     private static let lastSurpriseKey = "endSurprise.last"
     private static let postcardsKey = "postcards.v1"
     private static let editionRatingsKey = "editionRatings.v1"
+    private static let topicsKey = "storyTopics.v1"
     /// The share of end cards shown plain, to measure the surprises against: none while testing, a tenth once
     /// the app is public (docs/adn-app/end-card.md).
     static let endHoldOut: Double = 0
@@ -233,6 +237,8 @@ final class EditionStore {
         if live {
             scenery = defaults.data(forKey: Self.sceneryKey)
                 .flatMap { try? JSONDecoder().decode([Scenery].self, from: $0) } ?? []
+            topics = defaults.data(forKey: Self.topicsKey)
+                .flatMap { try? JSONDecoder().decode([String: StoryTopics].self, from: $0) } ?? [:]
         }
         // Stories already been to the end of, from before that was kept (feedback #74), and stories opened, from
         // before that was kept (each has its reading).
@@ -457,6 +463,9 @@ final class EditionStore {
         fresh.rabbitHole += extras.filter { !have.contains($0.id) }
         feed = fresh
         source = from
+        // Their sections and tags (and videos), before an edition is made from them.
+        let pool: [Story] = fresh.morning + fresh.moreOfToday
+        Task { @MainActor in await self.fetchVideos(pool) }
         // Readings of stories the app no longer has go (until there's a log of them to keep: edition-engine.md),
         // except those from the last five weeks, which a section feed can bring back to The Rabbit Hole.
         let recent = Date().addingTimeInterval(-35 * 86400)
@@ -524,7 +533,8 @@ final class EditionStore {
         if replacing, let m = main { reader.undo(led: m.led) }
         // In its own edition's place, the cards seen haven't been swiped past yet.
         reader.resetShown(passing: !replacing)
-        let next = reader.nextEdition(all: library, fresh: feed.morning + feed.moreOfToday, top: Reader.topStories,
+        let fresh: [Story] = (feed.morning + feed.moreOfToday).map(withTopics)
+        let next = reader.nextEdition(all: library, fresh: fresh, top: Reader.topStories,
                                       size: slot.edition.size, interests: onboarding?.interests)
         reader.begin(saved: next.saved, fresh: next.fresh)
         present(.main(slot.edition), next.list, why: next.why)
@@ -755,7 +765,7 @@ final class EditionStore {
             guard latestTried, case .live = source else { return }
         }
         let skip: Int = order == .editors ? Reader.topStories : 0
-        let pool: [Story] = feed.morning + feed.moreOfToday + latestForSample + sectionsForSample
+        let pool: [Story] = (feed.morning + feed.moreOfToday + latestForSample + sectionsForSample).map(withTopics)
         sample = OnboardingSample.pick(from: pool, variant: o.variant, skip: skip)
             .map { SampleCard(story: $0.story, slot: $0.slot) }
         let photos: [Photo] = sample.compactMap { $0.story.imgs.first }
@@ -769,6 +779,7 @@ final class EditionStore {
     func rate(_ story: Story, _ rating: Rating, source: String, slot: OnboardingSample.Slot? = nil,
               position: Int? = nil) {
         guard var o = onboarding else { return }
+        let story: Story = withTopics(story)
         o.interests.rate(story, rating, source: source)
         onboarding = o
         saveOnboarding()
@@ -986,15 +997,15 @@ final class EditionStore {
     private func countIfRead(_ id: String) {
         guard let r = readings[id], r.isRead, !reader.isRead(id) else { return }
         reader.markRead(id)
-        days.storyRead(place: story(id).map { StoryTraits($0).place }, on: today)
+        days.storyRead(place: story(id).map { StoryTraits(withTopics($0)).place }, on: today)
         saveDays()
         record("story_read", story: id, ["words": .number(Double(r.words))])
         persist()
     }
 
     private func show(_ kind: EditionKind, fresh: [Story], top: Int, older: Bool = true) {
-        let next = reader.nextEdition(all: library, fresh: fresh, top: top, interests: onboarding?.interests,
-                                      older: older)
+        let next = reader.nextEdition(all: library, fresh: fresh.map(withTopics), top: top,
+                                      interests: onboarding?.interests, older: older)
         reader.begin(saved: next.saved, fresh: next.fresh)
         present(kind, next.list, why: next.why)
         persist()
@@ -1039,9 +1050,9 @@ final class EditionStore {
     }
 
     /// The videos in these stories, from the story service (adn.com's feeds leave them out; the owner, Dec. 11,
-    /// 2026, feedback #94): for an edition's stories as it's made, and for a story the reader opens (one from
-    /// The Rabbit Hole). Each story is asked about once while the app runs; again later if the service didn't
-    /// answer.
+    /// 2026, feedback #94), with their sections and tags (`topics`): for the feed's stories as they come, an
+    /// edition's as it's made, and a story the reader opens (one from The Rabbit Hole). Each story is asked about
+    /// once while the app runs, 20 at a time; again later if the service didn't answer.
     @MainActor
     func fetchVideos(_ stories: [Story]) async {
         guard live else { return }
@@ -1053,16 +1064,36 @@ final class EditionStore {
             ids[address] = s.id
             ask.append(address)
         }
-        ask = Array(ask.prefix(20))
         guard !ask.isEmpty else { return }
         videosAsked.formUnion(ask)
-        guard let data = await EventRecorder.shared.videos(ask) else {
-            videosAsked.subtract(ask)
-            return
+        var learned = false
+        for start in stride(from: 0, to: ask.count, by: 20) {
+            let part: [String] = Array(ask[start..<min(ask.count, start + 20)])
+            guard let data = await EventRecorder.shared.videos(part) else {
+                videosAsked.subtract(part)
+                continue
+            }
+            for (address, list) in Video.parse(data) {
+                if let id = ids[address] { videos[id] = list }
+            }
+            for (address, t) in StoryTopics.parse(data) where ids[address] != nil {
+                topics[address] = t
+                learned = true
+            }
         }
-        for (address, list) in Video.parse(data) {
-            if let id = ids[address] { videos[id] = list }
-        }
+        if learned { saveTopics() }
+    }
+
+    /// The story with its sections and tags, where the story service has said them (`StoryTraits` reads them).
+    func withTopics(_ story: Story) -> Story {
+        story.with(topics[Video.address(story.link)])
+    }
+
+    /// Kept for stories from the last six weeks.
+    private func saveTopics() {
+        let recent = Date().addingTimeInterval(-42 * 86400)
+        topics = topics.filter { ADNFeed.addressDay($0.key).map { $0 > recent } ?? false }
+        if let data = try? JSONEncoder().encode(topics) { defaults.set(data, forKey: Self.topicsKey) }
     }
 
     /// A video the reader opened in the player (`VideoPlayer`).

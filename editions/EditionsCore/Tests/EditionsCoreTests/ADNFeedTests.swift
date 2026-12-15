@@ -568,6 +568,19 @@ final class ADNFeedTests: XCTestCase {
 <item><title><![CDATA[Glacier ferry history & more]]></title><link>https://www.adn.com/alaska-news/2019/05/06/made-up-ferry-history/</link><guid isPermaLink="true">https://www.adn.com/alaska-news/2019/05/06/made-up-ferry-history/</guid><dc:creator><![CDATA[Sam Writer, Lee Reporter]]></dc:creator><description><![CDATA[A made-up summary.]]></description><pubDate>Mon, 06 May 2019 18:00:00 +0000</pubDate><content:encoded><![CDATA[<img src="https://www.adn.com/resizer/v2/INLINEPHOTO00000000000000.JPG?auth=abc123" alt="A made-up ferry at a dock. (Pat Example / ADN)" height="2000" width="3000"/><p>The made-up ferry &lt;a href=&quot;https://www.adn.com/alaska-news/2018/01/02/made-up-dock/&quot;&gt;docked&lt;/a&gt; at a &amp;amp; pier.</p><h3>&lt;b&gt;Glacier ferry route&lt;/b&gt;</h3><p>A second made-up paragraph about the glacier ferry route.</p><p>&lt;script src=&quot;https://example.com/embed.js&quot;&gt;&lt;/script&gt;</p><p>A third made-up paragraph with a few words in it.</p>]]></content:encoded><media:content type="image/jpeg" url="https://www.adn.com/resizer/v2/PROMOPHOTO000000000000000.JPG?auth=abc123"><media:description type="plain"><![CDATA[A made-up ferry. (Pat Example / ADN)]]></media:description><media:credit role="author" scheme="urn:ebu">Pat Example / ADN</media:credit></media:content></item>
 """#
 
+    /// The sections and tags the story service writes as categories (adn.com's own feeds have none).
+    func testCategoriesAreSectionsAndTags() throws {
+        let item = Self.serviceItem.replacingOccurrences(
+            of: "<content:encoded>",
+            with: #"<category domain="section">/alaska-news</category><category domain="section">/politics</category>"#
+                + #"<category domain="tag">Open &amp; shut</category><category>Made-up series</category>"#
+                + #"<category domain="section">not-a-path</category><content:encoded>"#)
+        let s = try XCTUnwrap(ADNFeed.stories(Self.rss([item]), year: 2026).first)
+        XCTAssertEqual(s.sections, ["/alaska-news", "/politics"])
+        XCTAssertEqual(s.tags, ["Open & shut", "Made-up series"])
+        XCTAssertEqual(try XCTUnwrap(ADNFeed.stories(Self.rss([Self.serviceItem]), year: 2026).first).sections, [])
+    }
+
     func testTheStoryServiceItemReadsLikeAFeedStory() throws {
         let stories = try ADNFeed.stories(Self.rss([Self.serviceItem]), year: 2026)
         let s = try XCTUnwrap(stories.first)

@@ -13,13 +13,15 @@
 // any (convert.ts's `Video`). The phone asks for its edition's stories when it makes the edition, and for a story
 // it opens. The same copies: one made before videos came is made again (`format`). The answer also carries the
 // photos of each story's galleries, which the feeds leave out too (feedback #100): {"videos": {…}, "photos":
-// {address: [photo, …]}} (convert.ts's `Picture`), for the stories that have a gallery.
+// {address: [photo, …]}} (convert.ts's `Picture`), for the stories that have a gallery, and each story's sections and
+// tags (convert.ts's `Topics`), which the feeds leave out as well: "topics": {address: {"sections": […], "tags":
+// […]}}. The phone asks about the stories in its feed, so it knows them before it makes an edition.
 //
 // Settings (the function's secrets): ARC_CONTENT_API, the content API's story address (".../content/v4/"), and
 // ARC_API_TOKEN, its read-only key, both from ADN. SUPABASE_URL and SUPABASE_DB_URL are the project's own.
 
 import postgres from "npm:postgres@3.4.5";
-import { feed, format, item, keepFor, pathOf, photosOf, storyAddress, videosOf } from "./convert.ts";
+import { feed, format, item, keepFor, pathOf, photosOf, storyAddress, topicsOf, videosOf } from "./convert.ts";
 
 /** At most this many stories in one request: a story's links, or an edition's stories (a Daily Edition's 16). */
 const most = 12;
@@ -121,14 +123,17 @@ Deno.serve(async (req) => {
   if (forVideos) {
     const videos: Record<string, unknown> = {};
     const photos: Record<string, unknown> = {};
+    const topics: Record<string, unknown> = {};
     for (const a of addresses) {
       const it = itemOf(a) ?? "";
       const list = videosOf(it);
       if (list.length > 0) videos[a] = list;
       const pics = photosOf(it);
       if (pics.length > 0) photos[a] = pics;
+      const t = topicsOf(it);
+      if (t.sections.length > 0 || t.tags.length > 0) topics[a] = t;
     }
-    return answer(200, JSON.stringify({ videos, photos }), "application/json; charset=utf-8");
+    return answer(200, JSON.stringify({ videos, photos, topics }), "application/json; charset=utf-8");
   }
   const items = addresses.map(itemOf).filter((it): it is string => it !== null);
   return answer(200, feed(items), "application/rss+xml; charset=utf-8");

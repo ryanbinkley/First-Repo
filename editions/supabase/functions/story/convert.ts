@@ -239,8 +239,53 @@ export function photos(ans: Ans): Picture[] {
   return out.length >= 2 ? out : [];
 }
 
-/** What every item made since galleries came says at its end: a copy without it was made before, and is made again. */
-export const format = "<!--editions:3-->";
+/** What every item made since sections and tags came says at its end: a copy without it was made before, and is
+ *  made again. */
+export const format = "<!--editions:4-->";
+
+/** A story's sections and tags, which adn.com's feeds leave out. `sections`: every section it's published to on
+ *  adn.com, as paths ("/sports/high-school-sports"), its own section first; a story is often in more than the one
+ *  its address names. `tags`: the editors' tags, which mark running events and series ("2026 elections"), not
+ *  topics, and only some stories have (ADN, Dec. 15, 2026). */
+export type Topics = { sections: string[]; tags: string[] };
+
+export function topics(ans: Ans): Topics {
+  const sections: string[] = [];
+  const add = (s: Ans | undefined) => {
+    const id = s?._id;
+    if (typeof id !== "string" || !id.startsWith("/")) return;
+    if (typeof s?._website === "string" && s._website !== "adn") return;
+    const path = id.replace(/\/+$/, "");
+    if (path && !sections.includes(path)) sections.push(path);
+  };
+  add(ans?.websites?.adn?.website_section);
+  add(ans?.taxonomy?.primary_section);
+  for (const s of Array.isArray(ans?.taxonomy?.sections) ? ans.taxonomy.sections : []) add(s);
+  const tags: string[] = [];
+  for (const t of Array.isArray(ans?.taxonomy?.tags) ? ans.taxonomy.tags : []) {
+    const text = (typeof t?.text === "string" ? t.text : "").replace(/\s+/g, " ").trim();
+    if (text && !tags.includes(text)) tags.push(text);
+  }
+  return { sections: sections.slice(0, 12), tags: tags.slice(0, 20) };
+}
+
+/** The sections and tags as RSS categories, which the phone's reader takes from any feed. */
+function categories(t: Topics): string {
+  return t.sections.map((s) => `<category domain="section">${escape(s)}</category>`).join("") +
+    t.tags.map((s) => `<category domain="tag">${escape(s)}</category>`).join("");
+}
+
+/** The text of `escape`. */
+function unescape(s: string): string {
+  return s.replaceAll("&quot;", '"').replaceAll("&gt;", ">").replaceAll("&lt;", "<").replaceAll("&amp;", "&");
+}
+
+/** The sections and tags kept in an item (`item`). */
+export function topicsOf(it: string): Topics {
+  const of = (domain: string) =>
+    [...it.matchAll(new RegExp(`<category domain="${domain}">([^<]*)</category>`, "g"))].map((m) => unescape(m[1]));
+  return { sections: of("section"), tags: of("tag") };
+}
 
 /** The videos, kept with the item in a comment the phone's reader passes over. */
 function videoNote(list: Video[]): string {
@@ -292,6 +337,7 @@ export function item(ans: Ans): string | null {
     `<guid isPermaLink="true">${escape(link)}</guid><dc:creator>${cdata(creator(ans))}</dc:creator>` +
     `<description>${cdata(dek)}</description>`;
   if (when) out += `<pubDate>${when}</pubDate>`;
+  out += categories(topics(ans));
   const text = ans.type === "gallery" ? "" : body(ans.content_elements);
   out += `<content:encoded>${cdata(text)}</content:encoded>`;
   const p = promo(ans) ?? pics[0] ?? null;

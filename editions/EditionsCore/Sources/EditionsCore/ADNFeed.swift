@@ -68,6 +68,10 @@ public enum ADNFeed {
         public var mediaURL = ""
         public var mediaCaption = ""
         public var mediaCredit = ""
+        /// Its categories: `<category domain="section">` paths and the rest as tags, as the story service
+        /// writes them (`Story.sections`, `Story.tags`); adn.com's own feeds have none.
+        public var sections: [String] = []
+        public var tags: [String] = []
 
         public init() {}
     }
@@ -305,7 +309,9 @@ public enum ADNFeed {
             breaks: bk,
             author: card,
             related: related(s, all: all, year: year, wide: wide, index: index),
-            published: date(s.item.pubDate))
+            published: date(s.item.pubDate),
+            sections: s.item.sections,
+            tags: s.item.tags)
     }
 
     /// The feed's dates: "Mon, 07 Dec 2026 23:27:46 +0000" (RFC 822, with or without the day's name, a zone
@@ -824,6 +830,7 @@ final class RSSReader: NSObject, XMLParserDelegate {
     private var current: ADNFeed.Item?
     private var text = ""
     private var mediaCount = 0
+    private var categoryDomain = ""
 
     func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                 qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
@@ -833,6 +840,8 @@ final class RSSReader: NSObject, XMLParserDelegate {
         case "item":
             current = ADNFeed.Item()
             mediaCount = 0
+        case "category":
+            categoryDomain = attributeDict["domain"] ?? ""
         case "media:content":
             mediaCount += 1
             if mediaCount == 1, current != nil, (attributeDict["medium"] ?? "image") == "image" {
@@ -868,6 +877,13 @@ final class RSSReader: NSObject, XMLParserDelegate {
         case "content:encoded": current?.encoded = text
         case "media:description": if mediaCount == 1 { current?.mediaCaption = value }
         case "media:credit": if mediaCount == 1 { current?.mediaCredit = value }
+        case "category":
+            if value.isEmpty { break }
+            if categoryDomain == "section" {
+                if value.hasPrefix("/"), current?.sections.contains(value) == false { current?.sections.append(value) }
+            } else if current?.tags.contains(value) == false {
+                current?.tags.append(value)
+            }
         default: break
         }
         text = ""

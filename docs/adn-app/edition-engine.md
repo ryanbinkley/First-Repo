@@ -195,6 +195,13 @@ data set.
   - Every story needs its section, topics and places.
   - ADN's content API carries sections and tags.
   - Places (Anchorage neighborhoods, Mat-Su, Kenai, Bush Alaska…) may need a list of our own.
+  - Found (Dec. 15, 2026, from ADN): not every story has tags. The editors use them to group stories about
+    special events and topics (an election, the Olympics, a column like Open & shut), not for subjects like
+    sports, education or the budget. Every story is published to one or more sections, which can stand in for
+    tags. The phone now gets both from the content API through the story service (`Story.sections`,
+    `Story.tags`), so ADN builds nothing: the owner, "if we can get the same info without him having to build
+    something, then let's just do that". The sections sharpen each story's topic and place; the tags are what
+    the story profiles' storylines (below) can start from.
 
 ## Our own CDP (for testing, then release)
 
@@ -354,7 +361,10 @@ for the next test).
   latest stories; not crime or tragedy. A kind the feed doesn't have is filled by a kind not yet in the 8.
 - **What a story is about** (the phone works it out, as adn.com's feeds carry no tags): its topic from the
   section in its address, its place from the section or the places it names first, and whether it's a wire
-  story.
+  story. Since Dec. 15, with the other sections a story is published to, from the content API (see Story
+  tags): one filed under plain Alaska news, or under a place, takes its topic from them, and one with no place
+  in its address can take its place from them. On that day's homepage, 7 of 32 stories had only Alaska news
+  from their address.
 - **Ranking:** after the top three and saved stories, each story's place in the editors' order and the reader's
   interest in its topic and place, together (an answer counts for a little, more answers for more). One slot
   goes to a story outside what the reader rated. "Why this story" names the answers behind each.

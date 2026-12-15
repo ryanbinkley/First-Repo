@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   addressDay, body, cdata, creator, escape, feed, format, gallery, item, keepFor, pathOf, photos, photosOf, rfc822,
-  storyAddress, video, videos, videosOf,
+  storyAddress, topics, topicsOf, video, videos, videosOf,
 } from "./convert.ts";
 
 const image = (id: string, caption: string, extra: Record<string, unknown> = {}) => ({
@@ -124,7 +124,7 @@ test("a whole story as an item, and the feed around it", () => {
   assert.ok(it.includes("<pubDate>Thu, 05 Mar 2026 01:02:03 +0000</pubDate>"));
   assert.ok(it.includes('<media:content type="image/jpeg" url="https://www.adn.com/resizer/v2/PROMOPHOTO000000000000000.JPG?auth=abc123">'));
   assert.ok(it.includes('<media:credit role="author" scheme="urn:ebu">Pat Example / ADN</media:credit>'));
-  assert.ok(it.endsWith("</media:content><!--editions:3--></item>"), "the format it was made in, last");
+  assert.ok(it.endsWith("</media:content><!--editions:4--></item>"), "the format it was made in, last");
   assert.ok(it.includes(format));
   assert.deepEqual(videosOf(it), [], "no videos");
   const rss = feed([it]);
@@ -246,4 +246,35 @@ test("a gallery page is a story of its photos", () => {
   assert.ok(it.includes("<content:encoded><![CDATA[]]></content:encoded>"));
   assert.ok(it.includes('url="https://www.adn.com/resizer/v2/PAGEPHOTO00.JPG?auth=abc123"'), "its first photo as the lead");
   assert.equal(photosOf(it).length, 4);
+});
+
+test("a story's sections and tags: its own section first, each once, adn.com's only; kept with its item", () => {
+  const filed = {
+    ...story,
+    websites: { adn: { website_section: { _id: "/alaska-news/anchorage", _website: "adn" } } },
+    taxonomy: {
+      primary_section: { _id: "/alaska-news/anchorage", _website: "adn" },
+      sections: [
+        { _id: "/alaska-news/anchorage", _website: "adn" },
+        { _id: "/alaska-news/education/", _website: "adn" },
+        { _id: "/politics", _website: "adn" },
+        { _id: "/news", _website: "another-site" },
+        { _id: "not-a-path", _website: "adn" },
+        { name: "No id" },
+      ],
+      tags: [{ text: "2026 elections", slug: "2026-elections" }, { text: " Open  & shut " }, { text: "2026 elections" },
+        { slug: "no-text" }],
+    },
+  };
+  const t = topics(filed);
+  assert.deepEqual(t.sections, ["/alaska-news/anchorage", "/alaska-news/education", "/politics"]);
+  assert.deepEqual(t.tags, ["2026 elections", "Open & shut"]);
+  const it = item(filed)!;
+  assert.ok(it.includes('<category domain="section">/politics</category>'));
+  assert.ok(it.includes('<category domain="tag">Open &amp; shut</category>'));
+  assert.deepEqual(topicsOf(it), t);
+  assert.ok(it.endsWith(format + "</item>"));
+  // A story with neither has no categories.
+  assert.deepEqual(topics(story), { sections: [], tags: [] });
+  assert.ok(!item(story)!.includes("<category"));
 });

@@ -737,12 +737,13 @@ final class EditionMotion {
             return lines
         }
         let s: Story = c.story
-        let t = StoryTraits(s)
+        let t = StoryTraits(store.withTopics(s))
         lines.append(.init(key: "Where", value: "onboarding, story \(at + 1) of \(sample.count)"))
         if let o = store.onboarding { lines.append(.init(key: "Onboarding", value: o.label)) }
         lines.append(.init(key: "Story", value: s.title))
         lines.append(.init(key: "Story id", value: s.id))
         if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
+        lines += topicLines(s)
         lines.append(.init(key: "Stands for", value: c.slot?.rawValue ?? "a stand-in (none of its kind in the feed)"))
         let wire: String = t.wire ? ", wire" : ""
         lines.append(.init(key: "Topic and place", value: "\(t.topic.rawValue), \(t.place.rawValue)\(wire)"))
@@ -775,6 +776,7 @@ final class EditionMotion {
             lines.append(.init(key: "Story", value: s.title))
             lines.append(.init(key: "Story id", value: s.id))
             if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
+            lines += topicLines(s)
             lines.append(.init(key: "Scroll", value: "\(Int(sy)) (first card at \(Int(lead)))"))
             if let r = store.readingSummary(s) { lines.append(.init(key: "Reading", value: r)) }
             if let w = store.whyLine(s) { lines.append(.init(key: "Why this story", value: w)) }
@@ -795,6 +797,7 @@ final class EditionMotion {
             if let r = store.readingSummary(s) { lines.append(.init(key: "Reading", value: r)) }
             if let w = store.whyLine(s) { lines.append(.init(key: "Why this story", value: w)) }
             if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
+            lines += topicLines(s)
             if s.imgs.indices.contains(photo) {
                 let pose: Motion.Pose = driftNow(photo) ?? .still
                 lines += photoLines(s.imgs[photo], number: photo, of: s.imgs.count, pose: pose, zoom: 1, pan: .zero,
@@ -886,6 +889,7 @@ final class EditionMotion {
             lines.append(.init(key: "Story", value: s.title))
             lines.append(.init(key: "Story id", value: s.id))
             if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
+            lines += topicLines(s)
             if let rs = store.readingSummary(s) { lines.append(.init(key: "Reading", value: rs)) }
             if s.imgs.indices.contains(r.photo) {
                 lines += padPhotoLines(s.imgs[r.photo], number: r.photo, of: s.imgs.count, inStory: true)
@@ -898,6 +902,7 @@ final class EditionMotion {
             if let rs = store.readingSummary(s) { lines.append(.init(key: "Reading", value: rs)) }
             if let w = store.whyLine(s) { lines.append(.init(key: "Why this story", value: w)) }
             if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
+            lines += topicLines(s)
             if let p = s.imgs.first {
                 lines += padPhotoLines(p, number: 0, of: s.imgs.count, inStory: false)
             }
@@ -908,6 +913,15 @@ final class EditionMotion {
             }
         }
         return lines
+    }
+
+    /// The sections a story is published to and its tags, where the story service has said them.
+    private func topicLines(_ story: Story) -> [FeedbackItem.Line] {
+        let s: Story = store.withTopics(story)
+        var out: [FeedbackItem.Line] = []
+        if !s.sections.isEmpty { out.append(.init(key: "Sections", value: s.sections.joined(separator: ", "))) }
+        if !s.tags.isEmpty { out.append(.init(key: "Tags", value: s.tags.joined(separator: ", "))) }
+        return out
     }
 
     /// A photo's part of a feedback note on the iPad: the region kept in view and the iPad's framing of it,

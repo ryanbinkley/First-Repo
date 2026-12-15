@@ -29,8 +29,14 @@ Apple needs Xcode on a Mac to make the first workflow. This step links the app a
 Cloud, and Apple's API can't do it. After this, everything happens in App Store Connect (an iPad is fine) or from
 here, through Apple's API.
 
-Any Mac that runs the current Xcode will do, including a borrowed one or a cloud Mac rented by the hour. Nothing
-stays on it but the folder the repository is cloned into, which can be deleted afterwards.
+Any Mac with Xcode 16 or later will do (the project is in Xcode 16's format), including a borrowed one or a
+cloud Mac rented by the hour. On Dec. 15, 2026, the owner chose a rented one: MacinCloud's Pay-As-You-Go plan
+(30 hours of credit paid up front, at about $1 an hour) gives a user account on a Mac mini with Xcode, reached by
+remote desktop, from an iPad too. No administrator rights are needed: the setup script installs nothing.
+
+Nothing stays on the Mac but the folder the repository is cloned into. On a rented or borrowed Mac, finish by
+removing the Apple ID from Xcode (Settings > Apple Accounts), signing out of GitHub in Safari, and deleting the
+`First-Repo` folder.
 
 1. **Xcode.** Install Xcode from the App Store and open it once, so it finishes installing. In Xcode > Settings >
    Apple Accounts, sign in with the Apple ID of the developer account.
@@ -48,9 +54,9 @@ stays on it but the folder the repository is cloned into, which can be deleted a
    - **General:** name it `TestFlight`.
    - **Environment:** Xcode "Latest Release". Add two environment variables:
      - `FEEDBACK_REPO`: `ryanbinkley/editions-feedback`.
-     - `FEEDBACK_TOKEN`, with Secret checked: a GitHub key that can write issues to the feedback repo. A
-       fine-grained token with that repo only and Issues: read and write will do. This can also be added later
-       in App Store Connect.
+     - `FEEDBACK_TOKEN`, with Secret checked: a GitHub key for the feedback repo, made as `FEEDBACK.md`
+       describes (a fine-grained token with only that repo, and Contents and Issues: read and write). This can
+       also be added later in App Store Connect.
    - **Start Conditions:** builds start by hand or from here, not on every push. That keeps them inside the 25
      hours, and TestFlight gets a build when there's something to test. Remove "Branch Changes" and add "Manual
      Start" for the branch `claude/friendly-brown-9bgw1x`. If Xcode doesn't offer Manual Start, keep Branch

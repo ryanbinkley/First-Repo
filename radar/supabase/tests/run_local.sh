@@ -30,3 +30,4 @@ fi
 "${PSQL[@]}" -f "$HERE/test_projection.sql" >&2
 "${PSQL[@]}" -f "$HERE/test_email_list.sql" >&2
 "${PSQL[@]}" -f "$HERE/test_fiscal_period.sql" >&2
+"${PSQL[@]}" -f "$HERE/test_email_sending.sql" >&2

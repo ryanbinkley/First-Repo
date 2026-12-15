@@ -227,6 +227,7 @@ body.readonly #btn-add, body.readonly #btn-undo, body.readonly .addcell, body.re
 .a-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; padding: 3px 0; }
 .a-add { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .a-add input { flex: 1; min-width: 180px; }
+.m-url { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 8px; } .m-url input { flex: 1; min-width: 180px; font-size: 12px; }
 #published:empty { display: none; }
 #machine .analyst { border: 1px solid var(--border); border-left: 3px solid var(--machine); border-radius: 4px; padding: 10px 12px; margin: 10px 0; }
 #machine .analyst p { margin: 6px 0 0; }
@@ -1885,6 +1886,7 @@ function panelSettings(p, F) {
       <button id="s-roll">Start week ending ${fmtDate(F.weeks[0])} →</button>
     </div>
     ${CLOUD && myRole === "admin" ? `<div class="box" id="s-history"></div>` : ""}
+    ${CLOUD && canEdit() ? `<div class="box" id="s-email"></div>` : ""}
     ${CLOUD ? `<div class="box" id="s-access"></div>` : `<div class="box"><h3>Saving your work</h3>
       <p class="help">Your edits are kept in this browser automatically, but to keep them for good (or send them to someone), click
       <b>Save a copy</b> at the top. It downloads a new version of this file with everything in it. Open that file next time.</p>
@@ -1893,6 +1895,7 @@ function panelSettings(p, F) {
   wireRules(p);
   if (CLOUD) accessBox($("s-access"));
   if (CLOUD && myRole === "admin") historyBox($("s-history"));
+  if (CLOUD && canEdit()) emailBox($("s-email"));
   const num = (id, key) => $(id).addEventListener("change", e => { const v = parseMoney(e.target.value);
     if (v === null || Number.isNaN(v)) { alert("Please enter a number"); return render(); } state[key] = v; commit(); });
   num("s-cash", "startingCash"); num("s-min", "minCash"); num("s-flag", "flagMin");
@@ -2174,6 +2177,57 @@ function cloudSortFeed(pi) {
     if (r.error) throw r.error;
     toast(`Bank feed: categories saved for ${pi.txns.length} transactions`);
   });
+}
+/* ---------------- sending from Radar's own address (Gmail, via two Edge Functions) ---------------- */
+let senderStatus = null;   // { connected, email, connectedAt, connectedBy, problem } or { missing: true }
+async function loadSenderStatus() {
+  try { const r = await sb.rpc("email_sender_status"); senderStatus = r.error ? { missing: true } : r.data; }
+  catch (e) { senderStatus = { missing: true }; }
+  return senderStatus;
+}
+async function fnError(error) {   // the message an Edge Function sent back with its error
+  try { const b = await error.context.json(); if (b && b.error) return b.error; } catch (e) {}
+  return /send a request|fetch|network/i.test(String(error && error.message)) ? "Couldn't reach Radar's email service. Have the email functions been set up in Supabase?" : String((error && error.message) || error);
+}
+async function emailBox(box) {
+  if (!box) return;
+  box.innerHTML = `<h3>Email</h3><p class="help">Checking…</p>`;
+  const s = await loadSenderStatus(), admin = myRole === "admin";
+  if (!box.isConnected) return;
+  const when = s.connectedAt ? fmtDate(String(s.connectedAt).slice(0, 10), { year: "numeric" }) : "";
+  let h = `<h3>Email</h3>`;
+  if (s.missing) h += `<p class="help">Radar can send the weekly update from its own address (radar@adn.com). To set that up, run SQL step 21 in Supabase and add the two email functions (see the Supabase notes in Radar's README).</p>`;
+  else if (s.connected) h += `<p style="margin:0 0 6px">Publishing sends the update from <b>${esc(s.email)}</b>.</p>
+      <p class="help">Connected ${when}${s.connectedBy ? ` by ${esc(s.connectedBy)}` : ""}. Replies go to whoever sent the update.${admin ? ` <button class="link danger" id="m-off">Disconnect</button>` : ""}</p>
+      <div id="m-log"></div>`;
+  else h += `${s.problem ? `<p class="neg" style="margin:0 0 6px">${esc(s.problem)}</p>` : ""}
+      <p class="help">Radar can send the weekly update from its own address. Until that's connected, publishing opens your own Mail.</p>
+      ${admin ? `<button id="m-on">${s.email ? "Connect again" : "Connect radar@adn.com"}</button><div id="m-link"></div>` : `<p class="help">An admin can connect it here.</p>`}`;
+  box.innerHTML = h;
+  if ($("m-off")) $("m-off").onclick = async () => {
+    if (!confirm(`Stop sending from ${s.email}? Publishing will open your own Mail again until an admin reconnects it.`)) return;
+    const r = await sb.rpc("email_sender_disconnect"); if (r.error) return alert(r.error.message);
+    toast("Disconnected"); emailBox(box); };
+  if ($("m-on")) $("m-on").onclick = async () => {
+    const b = $("m-on"); b.disabled = true; b.textContent = "Making a link…";
+    const { data, error } = await sb.functions.invoke("gmail-connect", { body: { action: "start" } });
+    b.disabled = false; b.textContent = s.email ? "Connect again" : "Connect radar@adn.com";
+    if (error) return $("m-link").innerHTML = `<p class="neg">${esc(await fnError(error))}</p>`;
+    $("m-link").innerHTML = `<p class="help" style="margin-top:10px">Send this link to whoever has the ${esc(data.sender)} login (or open it yourself if you have it).
+        They open it, sign in to Google as <b>${esc(data.sender)}</b> and click <b>Allow</b>. A private (incognito) window is best, so it doesn't pick up another Google account.
+        The link works once, for 7 days.</p>
+      <div class="m-url"><input readonly id="m-url" value="${esc(data.url)}"><button type="button" id="m-copy">Copy link</button><button type="button" id="m-open">Open</button></div>
+      <button class="link" id="m-check">Done? Check again</button>`;
+    $("m-copy").onclick = async () => { const i = $("m-url"); i.select();
+      try { await navigator.clipboard.writeText(data.url); } catch (e) { document.execCommand("copy"); } toast("Link copied"); };
+    $("m-open").onclick = () => window.open(data.url, "_blank", "noopener");
+    $("m-check").onclick = () => emailBox(box);
+  };
+  if ($("m-log")) {
+    const r = await sb.from("email_sends").select("sent_at, sent_by_email, recipients, error").order("sent_at", { ascending: false }).limit(5);
+    if (!r.error && r.data.length && $("m-log")) $("m-log").innerHTML = `<div class="help" style="margin-top:6px">Recent sends:</div>` + r.data.map(x =>
+      `<div class="help">${new Date(x.sent_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · ${esc(x.sent_by_email)} · ${x.recipients.length} ${x.recipients.length === 1 ? "person" : "people"}${x.error ? ` · <span class="neg">not sent: ${esc(x.error)}</span>` : ""}</div>`).join("");
+  }
 }
 async function accessBox(box) {
   box.innerHTML = `<h3>Access</h3><p class="help">Signed in as <b>${esc(me.email)}</b> (${esc(myRole)}). <button class="link" id="a-out">Sign out</button></p>
@@ -3011,7 +3065,8 @@ function saveOutlook(m) {
 async function publishDialog() {
   await saveChain;
   if (saveError) return alert("Please wait until your changes are saved, then publish.");
-  let L; try { L = await loadEmailList(); } catch (e) { return alert(e.message); }
+  let L; try { [L] = await Promise.all([loadEmailList(), loadSenderStatus()]); } catch (e) { return alert(e.message); }
+  const S0 = senderStatus && senderStatus.connected ? senderStatus : null;   // sending from Radar's own address
   try { await loadPL(); } catch (e) {}
   const mine = (me.email || "").toLowerCase(), link = location.origin + location.pathname, hasRadar = !!(MF && MF.cols && MF.cols.length);
   let people = [...L.members.filter(e => e !== mine).map(e => ({ email: e, tag: "Radar user", on: true })),
@@ -3032,7 +3087,8 @@ async function publishDialog() {
 </div>
       <div class="em-prev"><div class="help">Preview</div><iframe id="em-frame" title="Email preview"></iframe></div></div>
     <div class="mbtns"><div id="em-msg" class="em-msg" role="status" hidden></div><button type="button" id="em-close">Close</button><button type="button" id="em-eml" title="An email file: open it in Mail on a Mac, then Message → Send Again">Download for Mac Mail</button>
-      <button type="button" class="primary" id="em-copy">Copy &amp; open Mail</button></div></div>`;
+      <button type="button"${S0 ? "" : ' class="primary"'} id="em-copy">Copy &amp; open Mail</button>
+      ${S0 ? `<button type="button" class="primary" id="em-send" title="Sends from ${esc(S0.email)}; replies come to you">Send from ${esc(S0.email)}</button>` : ""}</div></div>`;
   document.body.appendChild(d);
   const q = id => d.querySelector("#" + id), ifr = q("em-frame"), noteEl = q("em-note"), nameEl = q("em-name"), radarEl = q("em-radar");
   const msg = (h, bad) => { const m = q("em-msg"); m.innerHTML = h; m.hidden = false; m.classList.toggle("bad", !!bad); };
@@ -3089,11 +3145,24 @@ async function publishDialog() {
       : `Couldn't copy automatically. Click in the preview, press ⌘A then ⌘C, then paste into the new email.`, !ok);
     record(to);
   };
+  const preheader = () => { const S = cur.m, V = S.V;
+    return `Cash today ${eK(state.startingCash)} · lowest point ${eK(S.low.end)} on ${fmtDate(S.low.week)}${V ? ` · ${Math.abs(V.change) < 500 ? "about the same as" : eSK(V.change) + " vs."} last week's projection` : ""}`; };
+  const mailHTML = () => emailHTML(cur.m, { chart: cur.png ? "cid:chart@radar" : null, note: cur.note, sender: cur.sender, link, preheader: preheader() });   // the chart travels inside the email
+  if (S0) q("em-send").onclick = async () => {
+    const to = chosen(); if (!to.length) return msg("Pick at least one person to send to.", true);
+    if (!ready()) return;
+    if (!confirm(`Send this update to ${to.length} ${to.length === 1 ? "person" : "people"} from ${S0.email}?`)) return;
+    const b = q("em-send"), label = b.textContent; b.disabled = true; b.textContent = "Sending…";
+    const { data, error } = await sb.functions.invoke("radar-send", { body: { to, subject: cur.subject, html: mailHTML(), text: cur.text, png: cur.png, asOf: state.asOf } });
+    if (error) { b.disabled = false; b.textContent = label; return msg(`<b>Not sent.</b> ${esc(await fnError(error))}`, true); }
+    b.textContent = "Sent ✓";
+    msg(`<b>Sent</b> to ${data.count} ${data.count === 1 ? "person" : "people"} from ${esc(data.sender)}. Replies will come to you.`);
+    record(to);
+  };
   q("em-eml").onclick = () => {
     const to = chosen(); if (!to.length) return msg("Pick at least one person to send to.", true);
     if (!ready()) return;
-    const S = cur.m, V = S.V, pre = `Cash today ${eK(state.startingCash)} · lowest point ${eK(S.low.end)} on ${fmtDate(S.low.week)}${V ? ` · ${Math.abs(V.change) < 500 ? "about the same as" : eSK(V.change) + " vs."} last week's projection` : ""}`;
-    const html = emailHTML(cur.m, { chart: cur.png ? "cid:chart@radar" : null, note: cur.note, sender: cur.sender, link, preheader: pre });
+    const html = mailHTML();
     const blob = new Blob([emlFile({ to, subject: cur.subject, html, text: cur.text, png: cur.png })], { type: "message/rfc822" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `Radar week ending ${state.asOf}.eml`;
     d.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
@@ -3103,7 +3172,7 @@ async function publishDialog() {
   if (navigator.maxTouchPoints > 0 && /Mac|iPhone|iPad/.test(navigator.userAgent)) q("em-eml").hidden = true;   // iPad / iPhone: the file doesn't open in Mail there
   q("em-close").onclick = () => d.close();
   d.addEventListener("close", () => d.remove());
-  drawTo(); d.showModal(); q("em-copy").focus();
+  drawTo(); d.showModal(); q(S0 ? "em-send" : "em-copy").focus();
   await build();
 }
 

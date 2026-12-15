@@ -12,12 +12,17 @@ This folder holds Radar's database design as migration files. Nothing here conta
 | `migrations/…18_projection_snapshot.sql` | Last week's saved projections (yours and Radar's) for the "vs. last week" lines on Radar's summary boxes. Read-only |
 | `migrations/…19_email_list.sql` | The weekly email: `email_recipients` (people who get it without being Radar users; editors manage it) and `outlook_snapshots` (the month-end outlook as published each week) |
 | `migrations/…20_fiscal_period_schedule.sql` | A schedule type that follows the 5-4-4 calendar ("weeks 1 and 3 of each fiscal period"); the week numbers are kept in `line_schedules.months` and read back as `weeks` |
+| `migrations/…21_email_sending.sql` | Sending the weekly update from Radar's own address: the Gmail refresh token in the private `radar_private` schema (no grants: only the Edge Functions' database connection reads it), the send log `email_sends`, and `email_sender_status()` / `email_sender_disconnect()` for Radar |
+| `functions/gmail-connect/index.ts` | Edge Function: makes the one-time Google link (admins only) and receives Google's answer; only radar@adn.com is accepted |
+| `functions/radar-send/index.ts` | Edge Function: sends the update through Gmail after checking the sender may publish and every recipient is a Radar user or on the email list |
 | `tests/run_local.sh` | Applies everything to a throwaway Postgres, loads a data file, runs the security tests |
 | `tests/test_security.sql` | Checks access rules, the change log, append-only history, duplicate protection |
 | `tests/test_bank_inbox.sql` | The bank inbox: what the courier can and can't do, and that the database reads `sample.bai2` exactly as the browser does (`bai2_parity.js`) |
 | `tests/test_projection.sql` | Last week's projections: members only, latest copy of each kind |
 | `tests/test_email_list.sql` | The email list: editors only, addresses checked and logged; the saved outlook: members read, editors write |
 | `tests/test_fiscal_period.sql` | Fiscal-period schedules save and read back as weeks; week numbers must be 1-5 |
+| `tests/test_email_sending.sql` | Sending: nobody signed in can reach the token; only admins connect, only editors send, only to Radar's list, 10 an hour; the token never reaches the change log |
+| `tests/functions/` | End-to-end tests of the two Edge Functions in Deno, with fake Google and Gmail endpoints |
 | `../tools/seed_from_json.py` | Loads an existing Radar dashboard's data into the database |
 
 ## Design rules
@@ -114,11 +119,42 @@ The bank's daily BAI2 files arrive without anyone moving them: the hub's courier
    ```
    This login can only deliver files to the inbox. See `../hub/BANK_FEED.md`.
 
+## Sending email from radar@adn.com (migration 21)
+
+Radar can send the weekly update itself, from radar@adn.com, instead of opening your own Mail. The email
+comes **From "ADN Radar" &lt;radar@adn.com&gt;**, replies go to whoever pressed Send, and each send is logged.
+Nobody needs to use the mailbox.
+
+One-time setup:
+
+1. **Google Cloud** (IT): a Web application OAuth client for the Gmail API with the redirect URI
+   `https://cnatoenuiukoxphkoxpf.supabase.co/functions/v1/gmail-connect` and the scopes `gmail.send`,
+   `openid`, `email` (audience Internal).
+2. **Supabase secrets** (Edge Functions → Secrets): `GMAIL_CLIENT_ID` and `GMAIL_CLIENT_SECRET`. Never paste
+   them into chat or email.
+3. **Run migration 21** in the SQL editor.
+4. **Add the two Edge Functions** (Edge Functions → deploy a new function with the editor): one named
+   `gmail-connect` with the code from `functions/gmail-connect/index.ts`, one named `radar-send` with
+   `functions/radar-send/index.ts`. For **both**, turn **JWT verification off** in the function's settings:
+   Google's return trip to `gmail-connect` carries no Radar sign-in, and both functions check the sign-in
+   themselves (with Supabase Auth) before doing anything.
+5. **Connect:** an admin opens Radar → Settings → Email → **Connect radar@adn.com**, and sends the link to
+   whoever has the radar@adn.com login. They open it (a private window is best), sign in as radar@adn.com
+   and click **Allow**. The link works once, for 7 days; any other Google account is refused.
+
+After that, the Publish dialog's main button is **Send from radar@adn.com**. Limits: editors and admins
+only, recipients must be Radar users or on the email list, at most 10 sends an hour. If Google withdraws
+access (e.g. the mailbox password is reset), sending stops, Radar says so, and an admin connects again.
+To stop sending: Settings → Email → Disconnect (and optionally remove "Radar" from the mailbox's Google
+account permissions).
+
 ## Testing locally
 
 ```bash
 radar/supabase/tests/run_local.sh radar/sample-data.json > state.json   # needs PostgreSQL 15+, run as a non-root user
 ```
+
+The Edge Functions have their own end-to-end test (needs Deno): see the top of `tests/functions/test.mjs`.
 
 The test uses a small stand-in for Supabase's `auth` and `storage` schemas
 (`tests/supabase_stub.sql`). After the real project exists, rerun `test_security.sql` there against a

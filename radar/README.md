@@ -75,13 +75,15 @@ sentence, the chart, big payments in the next 4 weeks and the month-end outlook)
 
 - **Send to**: everyone with Radar access, plus an email list of people who aren't Radar users (add or remove them
   right there; only editors and admins see the list). Untick anyone who shouldn't get it this week.
+- **Send from radar@adn.com** (once connected in Settings → Email) sends it straight away from Radar's own address;
+  replies come to whoever sent it. Works on any device.
 - **Copy & open Mail** copies the email and opens a new message in your mail app with the recipients and subject
   filled in: click in the message, paste, and send. Works on a Mac, iPhone or iPad.
 - **Download for Mac Mail** saves an email file. Open it (it opens in Mail), then **Message → Send Again** (⇧⌘D)
   makes it a new message with everyone filled in. Outlook opens the same file as a draft.
 
-Either way Radar records the update once (who, when, the headline numbers) and saves that week's month-end outlook.
-Sending straight from a Radar address (e.g. through the Gmail API) can replace the manual step later.
+Whichever way it goes out, Radar records the update once (who, when, the headline numbers) and saves that week's
+month-end outlook.
 
 ## Hosted version (Supabase)
 

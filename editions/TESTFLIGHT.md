@@ -3,6 +3,15 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message (see README.md).
 
+- **0.1, Dec. 15, 2026 (the iPad: the card folds as it flies, reframing on the edition)**: On the iPad in
+  landscape, the card tapped (or swiped left) folds as it flies to the left, the way The Rabbit Hole folds on
+  the phone: its bottom half folds up and its right half over, and halfway there it unfolds as the story's
+  details card, landing flat. Going back to the edition, it folds and unfolds the same way into the deck. With
+  Reduce Motion on it doesn't fold. A feedback note on the iPad's edition can reframe the photo behind it
+  again: after a story with several photos, the note had looked for the wrong photo, and for a story with
+  fewer it found none, so there was no Reframe button. A photo framed smaller than the screen (its subject
+  too wide to cover it) sits in the middle top to bottom, with the blurred copy alike above and below, not low
+  on the screen.
 - **0.1, Dec. 14, 2026 (the iPad: on into the next story, trackpad and keys)**: On the iPad in landscape,
   scrolling on past a story's end goes right into the next story: the story slides up and away as the next
   comes up from below, and the details card on the left turns to it. (It used to fade out and land on the

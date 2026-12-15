@@ -4,7 +4,8 @@ import SwiftUI
 /// The iPad in landscape (`PadLayout`), from the owner's working mockup (Dec. 13, 2026: the deck on the right
 /// and the two-card story). The edition: the story's photo fills the screen, its subject kept left of the deck;
 /// the cards stand upright down the right side. Drag them up or down (or tap the card above or below) to move
-/// through the edition. Tap the card in front, or swipe it left, to read: it flies to the left and grows into
+/// through the edition. Tap the card in front, or swipe it left, to read: it flies to the left, folding up and
+/// unfolding on the way as The Rabbit Hole does on the phone (the owner, Dec. 15), and lands grown into
 /// the story's details (section, headline, byline, when it was published, Save and Clip, the author, Down the
 /// Rabbit Hole) while the story card rises on the right with the headline and opening, covering the photo as
 /// it's reframed behind into a window. As the story scrolls, each photo shows in its break, its caption held
@@ -197,10 +198,11 @@ struct PadScreen: View {
     /// The story's layer is on screen, its details card where the card in front is: it flies to the left as the
     /// story card rises on the right.
     private func appeared() {
-        withAnimation(.spring(response: 0.55, dampingFraction: 0.88)) {
+        // Even, so folding and unfolding each take half the flight (`PadFlightFold`).
+        withAnimation(.easeInOut(duration: 0.75)) {
             flown = true
         }
-        withAnimation(.easeOut(duration: 0.5).delay(0.12)) {
+        withAnimation(.easeOut(duration: 0.5).delay(0.2)) {
             shown = true
         }
     }
@@ -212,7 +214,9 @@ struct PadScreen: View {
         closing = true
         store.leaveStory()
         let back: Bool = !fade && r.index == store.page
-        withAnimation(.easeInOut(duration: 0.42)) {
+        // Flying back into the deck, it folds and unfolds again: a little longer than fading out.
+        let time: Double = back ? 0.6 : 0.42
+        withAnimation(.easeInOut(duration: time)) {
             shown = false
             if back {
                 flown = false
@@ -220,7 +224,7 @@ struct PadScreen: View {
                 fading = true
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + time + 0.03) {
             var t = Transaction()
             t.disablesAnimations = true
             withTransaction(t) {
@@ -900,6 +904,7 @@ private struct PadStackCard: View {
     /// card is drawn again as they're pulled.
     @State private var pull: Double = 0
     @State private var tracker = PadPullTracker()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let details: AnyTransition = .asymmetric(
         insertion: AnyTransition.opacity.animation(.easeInOut(duration: 0.3).delay(0.22)),
@@ -934,8 +939,12 @@ private struct PadStackCard: View {
         }
         .frame(width: w, height: h, alignment: .topLeading)
         .overlay { if grown { hints } }
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .shadow(color: .black.opacity(shade), radius: blur, y: drop)
+        // Folding as it flies to the left and back (and its corners and shadow).
+        .modifier(PadFlightFold(grow: grown ? 1 : 0, flight: flight,
+                                small: CGSize(width: pad.cardWidth, height: pad.cardHeight),
+                                big: CGSize(width: r.width, height: r.height),
+                                shade: shade, blur: blur, drop: drop,
+                                front: { front }, back: { back }))
         .onChange(of: rel) {
             tracker.pull = PadPull()
             pull = 0
@@ -946,9 +955,35 @@ private struct PadStackCard: View {
         .scaleEffect(place.scale)
         // The cards behind come out once the details card has landed, and go first as it flies back. (Only
         // their opacity: the details card's own fly follows the open's and the close's animations.)
-        .animation(.easeInOut(duration: 0.3).delay(flown ? 0.3 : 0)) { $0.opacity(place.opacity) }
+        .animation(.easeInOut(duration: 0.3).delay(flown ? 0.55 : 0)) { $0.opacity(place.opacity) }
         .position(x: place.x, y: place.y)
         .zIndex(place.z)
+    }
+
+    /// How far it has flown, for its fold: 0 in the deck, 1 landed on the left. The cards behind, and one
+    /// turned to from behind them, don't fold; nor any with Reduce Motion on.
+    private var flight: Double {
+        if rel != 0 || reduceMotion { return 1 }
+        return flown ? 1 : 0
+    }
+
+    /// The edition card's face, folding as it leaves the deck.
+    private var front: some View {
+        ZStack(alignment: .topLeading) {
+            Theme.paper
+            EditionCardFace(story: story, index: index ?? 0, icons: false)
+                .scaleEffect(pad.cardScale, anchor: .topLeading)
+                .frame(width: pad.cardWidth, height: pad.cardHeight, alignment: .topLeading)
+        }
+    }
+
+    /// The details, unfolding as it lands (a picture of them: nothing in it scrolls or opens).
+    private var back: some View {
+        ZStack(alignment: .topLeading) {
+            Theme.paper
+            PadDetails(story: story, pad: pad, open: { _ in }, scrolled: { _ in }, released: {})
+                .frame(width: pad.infoCard.width, height: pad.infoCard.height, alignment: .topLeading)
+        }
     }
 
     /// The details scrolled. Only a pull past either end changes what's watched.
@@ -996,6 +1031,67 @@ private struct PadStackCard: View {
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .allowsHitTesting(false)
         }
+    }
+}
+
+/// The card folding as it flies (the owner, Dec. 15, 2026: "When you tap a card and it flys over to the left to
+/// become the sidecar, can you add a folding animation to that (simmilar to the rabbit hole on the iPhone
+/// version). So as it's moving it folds then unfolds to reveal the sidecar. It should land unfolded."): over the
+/// first half of the way the edition card folds as The Rabbit Hole does on the phone, its bottom half up and then
+/// its right half over (`PaperFold`), and over the second it unfolds as the details card, flat as it lands. Flying
+/// back, the same the other way. `grow` and `flight` follow the open's (or the close's) animation: the card's
+/// size, from the deck card's (0) to the details card's (1), and how far it has flown (`PadLayout.flightFold`).
+/// While it folds, the card itself is hidden under the folding picture of it.
+private struct PadFlightFold<Front: View, Back: View>: ViewModifier, Animatable {
+    var grow: Double
+    var flight: Double
+    let small: CGSize
+    let big: CGSize
+    let shade: Double
+    let blur: Double
+    let drop: Double
+    let front: () -> Front
+    let back: () -> Back
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(grow, flight) }
+        set {
+            grow = newValue.first
+            flight = newValue.second
+        }
+    }
+
+    func body(content: Content) -> some View {
+        let g: Double = min(1, max(0, grow))
+        let w: Double = Double(small.width) + Double(big.width - small.width) * g
+        let h: Double = Double(small.height) + Double(big.height - small.height) * g
+        let fold: Motion.Fold? = PadLayout.flightFold(flight, height: h)
+        content
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .shadow(color: .black.opacity(shade), radius: blur, y: drop)
+            .opacity(fold == nil ? 1 : 0)
+            .overlay(alignment: .topLeading) {
+                if let fold {
+                    PaperFold(fold: fold, width: w, height: h) {
+                        face(width: w, height: h)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+    }
+
+    /// The edition card until it's folded halfway, the details after.
+    private func face(width w: Double, height h: Double) -> some View {
+        ZStack(alignment: .topLeading) {
+            if flight < 0.5 {
+                front()
+            } else {
+                back()
+            }
+        }
+        .frame(width: w, height: h, alignment: .topLeading)
+        .clipped()
     }
 }
 

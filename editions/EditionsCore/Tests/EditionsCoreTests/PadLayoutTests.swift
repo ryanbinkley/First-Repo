@@ -162,6 +162,26 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertEqual(letGo(back, after: 7), 0)
     }
 
+    /// The card flying to the details card's place folds over the first half of the way and unfolds over the
+    /// second: flat in the deck and as it lands, all folded halfway.
+    func testFlightFold() {
+        XCTAssertNil(PadLayout.flightFold(0, height: 900))
+        XCTAssertNil(PadLayout.flightFold(1, height: 900))
+        XCTAssertNil(PadLayout.flightFold(1.02, height: 900))
+        XCTAssertNil(PadLayout.flightFold(-0.01, height: 900))
+        let half = PadLayout.flightFold(0.5, height: 900)
+        XCTAssertEqual(half?.amount ?? 0, 1, accuracy: 1e-9)
+        XCTAssertEqual(half?.flap, .bottom)
+        XCTAssertEqual(half?.sheetHeight ?? 0, 900, accuracy: 1e-9)
+        XCTAssertEqual(half?.offset ?? 1, 0, accuracy: 1e-9)
+        XCTAssertEqual(PadLayout.flightFold(0.25, height: 900)?.amount ?? 0, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(PadLayout.flightFold(0.75, height: 900)?.amount ?? 0, 0.5, accuracy: 1e-9)
+        // Folding all the way: the flap turns over first, then the right half.
+        let angles = Motion.foldAngles(1)
+        XCTAssertGreaterThan(angles.half, 170)
+        XCTAssertGreaterThan(angles.flap, 170)
+    }
+
     /// The window shows the photo whose break is nearest its middle.
     func testPhotoIndex() {
         XCTAssertEqual(pad.photoIndex(gapMids: []), 0)
@@ -200,6 +220,16 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertFalse(v.fillsScreen)
         XCTAssertGreaterThanOrEqual(v.x + 0.1 * v.width, -0.5)
         XCTAssertLessThanOrEqual(v.x + 0.95 * v.width, pad.deckLeft + 0.5)
+        // Shorter than the screen: in its middle, top to bottom (feedback #110: "it's too low, needs to be
+        // centered vertically"), even with its subject high in the photo.
+        XCTAssertLessThan(v.height, pad.screen.height)
+        XCTAssertEqual(v.y + v.height / 2, pad.screen.height / 2, accuracy: 0.5)
+        let high = Photo(src: "demo:9", width: 1600, height: 1200, roi: [0.0, 0.06, 0.86, 0.52])
+        let hi = PadFraming.frame(high, box: pad.screen, open: open)
+        XCTAssertLessThan(hi.height, pad.screen.height)
+        XCTAssertEqual(hi.y + hi.height / 2, pad.screen.height / 2, accuracy: 0.5)
+        XCTAssertGreaterThanOrEqual(hi.x, -0.5)
+        XCTAssertLessThanOrEqual(hi.x + 0.86 * hi.width, pad.deckLeft + 0.5)
 
         let tall = Photo(src: "demo:2", width: 1067, height: 1600, roi: [0.1, 0.05, 0.9, 0.95])
         let g = PadFraming.frame(tall, box: pad.screen, open: open)
@@ -207,6 +237,8 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(g.height, 820 + 1e-9)
         XCTAssertGreaterThanOrEqual(g.y, -1e-9)
         XCTAssertLessThanOrEqual(g.x + g.width, pad.deckLeft + 0.5)
+        // Narrower than the part left of the deck: in the middle of it.
+        XCTAssertEqual(g.x + g.width / 2, pad.deckLeft / 2, accuracy: 0.5)
 
         let map = Photo(src: "demo:3", width: 1000, height: 1000, whole: true)
         let m = PadFraming.frame(map, box: ScreenSize(width: 680, height: 440))

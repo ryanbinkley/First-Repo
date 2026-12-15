@@ -108,6 +108,18 @@ public struct PadLayout: Hashable, Sendable {
 
     // MARK: The story
 
+    /// The card's fold as it flies from the deck to the details card's place, `flight` going from 0 to 1 (or
+    /// back, as it returns): over the first half it folds as The Rabbit Hole does on the phone, its bottom half
+    /// up and then its right half over, all folded halfway; over the second it unfolds, flat as it lands (the
+    /// owner, Dec. 15, 2026: "as it's moving it folds then unfolds to reveal the sidecar. It should land
+    /// unfolded"). Nil at either end, where it's flat. The whole card, `height` tall, folds.
+    public static func flightFold(_ flight: Double, height: Double) -> Motion.Fold? {
+        let t: Double = min(1, max(0, flight))
+        let amount: Double = 1 - abs(2 * t - 1)
+        guard amount > 0.01 else { return nil }
+        return Motion.Fold(amount: amount, flap: .bottom, sheetHeight: height, offset: 0)
+    }
+
     /// The story's details, on the left: the card in front flies here and grows.
     public var infoCard: PadRect {
         PadRect(x: 40 * k, y: 40 * k, width: 400 * k, height: screen.height - 80 * k)
@@ -279,9 +291,14 @@ public enum PadFraming {
             s = z
         }
         let dw: Double = w * s, dh: Double = h * s
-        // The region's middle at the open part's middle, as near as the photo's edges allow.
-        let x: Double = place(room.midX - (r.x0 + r.x1) / 2 * dw, size: dw, from: part.x, to: part.maxX)
-        let y: Double = place(room.midY - (r.y0 + r.y1) / 2 * dh, size: dh, from: part.y, to: part.maxY)
+        // The region's middle at the open part's middle, as near as the photo's edges allow. A photo shown
+        // smaller than the screen's height (its region too wide to cover it) sits in the middle, top to bottom,
+        // the blurred copy alike above and below it (feedback #110, the owner: "it's too low, needs to be
+        // centered vertically"); one narrower than the part left of the deck, in the middle of that.
+        let x: Double = dw < part.width - 0.5 ? part.midX - dw / 2
+            : place(room.midX - (r.x0 + r.x1) / 2 * dw, size: dw, from: part.x, to: part.maxX)
+        let y: Double = dh < part.height - 0.5 ? part.midY - dh / 2
+            : place(room.midY - (r.y0 + r.y1) / 2 * dh, size: dh, from: part.y, to: part.maxY)
         return made(photo, scale: s, x: x, y: y, dw: dw, dh: dh, box: box)
     }
 

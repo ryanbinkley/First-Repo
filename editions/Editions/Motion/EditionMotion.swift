@@ -699,7 +699,11 @@ final class EditionMotion {
         if idx == count { return store.endPhoto }
         guard stories.indices.contains(idx) else { return nil }
         let s = stories[idx]
-        return s.imgs.indices.contains(photo) ? s.imgs[photo] : nil
+        // The iPad's edition shows each story's first photo (`PadEditionPhotos`); the phone's turns through them,
+        // and its count could be past the end of the story on the iPad's screen, leaving no photo to reframe
+        // (feedback #110: "Need to be able to reframe photos in the feedback pane for iPad").
+        let k: Int = PadLayout.fits(screen) ? 0 : photo
+        return s.imgs.indices.contains(k) ? s.imgs[k] : nil
     }
 
     /// The photo on screen to reframe by hand from a feedback note, and where it is: in a story, at its break,

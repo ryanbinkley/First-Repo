@@ -4,8 +4,8 @@
 # (the committed copy is only there for Xcode Cloud to find, and needn't be current). Then the settings that are
 # never committed go in Config/Secrets.xcconfig, as the GitHub workflow's TestFlight job writes them:
 #   - DEVELOPMENT_TEAM, from Xcode Cloud's own CI_TEAM_ID;
-#   - FEEDBACK_TOKEN and FEEDBACK_REPO, from the workflow's environment variables (FEEDBACK_TOKEN a secret one),
-#     so the Feedback button sends notes to the private feedback repo. Without them notes stay on the phone.
+#   - FEEDBACK_UPLOAD = relay, so the Feedback button sends notes through the feedback relay (supabase/functions/
+#     feedback), which holds the GitHub key: the app has none. A note waits on the phone until the relay takes it.
 # The build number: Xcode Cloud numbers its builds (CI_BUILD_NUMBER; the next number is set in App Store Connect,
 # Xcode Cloud > Settings), and the project takes it, as the GitHub workflow passes 100 + its run number.
 set -eu
@@ -24,23 +24,12 @@ xcodegen generate
 if [ -n "${CI_TEAM_ID:-}" ]; then
   printf 'DEVELOPMENT_TEAM = %s\n' "$CI_TEAM_ID" >> Config/Secrets.xcconfig
 fi
-TOKEN=$(printf %s "${FEEDBACK_TOKEN:-}" | tr -d '[:space:]')
-if [ -n "$TOKEN" ]; then
-  REPO="${FEEDBACK_REPO:-ryanbinkley/editions-feedback}"
-  # Checked with GitHub first (never printed); a key that can't reach the repo would lose notes. Up to three tries:
-  # GitHub answered 503 once (build 232), and that build kept its notes on the phone.
-  for TRY in 1 2 3; do
-    CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TOKEN" \
-      -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO" || true)
-    case "$CODE" in 5*|000) sleep 10 ;; *) break ;; esac
-  done
-  if [ "$CODE" = "200" ]; then
-    printf 'FEEDBACK_TOKEN = %s\nFEEDBACK_REPO = %s\n' "$TOKEN" "$REPO" >> Config/Secrets.xcconfig
-    echo "Feedback notes from this build go to the private feedback repo."
-  else
-    echo "warning: FEEDBACK_TOKEN can't reach $REPO (GitHub answered $CODE): this build keeps feedback notes on the phone."
-  fi
+printf 'FEEDBACK_UPLOAD = relay\n' >> Config/Secrets.xcconfig
+# Whether the relay is ready (its GitHub key set and reaching the repo); a build made before then sends its notes
+# once it is.
+RELAY=$(sed -n 's/^CDP_URL = //p' Config/Editions.xcconfig | sed 's#/\$()/#//#')
+if curl -s --max-time 20 "$RELAY/functions/v1/feedback" | grep -q '"ready":true'; then
+  echo "Feedback notes from this build go through the relay to the private feedback repo."
 else
-  echo "No FEEDBACK_TOKEN: this build keeps feedback notes on the phone."
+  echo "warning: the feedback relay isn't ready (its GitHub key isn't set, or doesn't reach the repo): notes wait on the phone until it is."
 fi
-unset TOKEN

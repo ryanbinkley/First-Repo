@@ -238,6 +238,18 @@ public enum CDP {
         return request(c, "functions/v1/story", body: body, session: s)
     }
 
+    /// A feedback note for the relay (`editions/supabase/functions/feedback`), which adds it to the private
+    /// feedback repo with a key that stays on the server: the text of its feedback.json and its screenshot (a
+    /// JPEG, or none). Signed in, as the events.
+    public static func feedback(_ c: Config, _ s: Session, json: Data, screenshot: Data?) -> URLRequest {
+        var fields: [String: Any] = ["feedback": String(decoding: json, as: UTF8.self)]
+        fields["screenshot"] = screenshot?.base64EncodedString() ?? NSNull()
+        let body: Data = (try? JSONSerialization.data(withJSONObject: fields)) ?? Data()
+        var r = request(c, "functions/v1/feedback", body: body, session: s)
+        r.timeoutInterval = 90
+        return r
+    }
+
     /// A time as the database reads it: "2026-12-06T20:44:29.123Z".
     static func time(_ d: Date) -> String {
         let f = DateFormatter()

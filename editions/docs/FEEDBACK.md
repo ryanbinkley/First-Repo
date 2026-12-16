@@ -10,32 +10,36 @@ button), asks for the tester's name the first time, and asks what should change.
   scroll position, gallery mode's zoom.
 
 TestFlight builds send each note as soon as it's saved to a **private** repository, `editions-feedback`, in
-the same GitHub account as this one: the screenshot and the details as files, and an issue to track it. A note
-that can't be sent (no connection) is sent the next time the app opens. Builds without the upload key (the
-simulator, the UI tests) keep notes on the phone; the sheet can share them as pictures.
+the same GitHub account as this one: the screenshot and the details as files, and an issue to track it. They go
+through the **feedback relay** (`supabase/functions/feedback`, on the Editions Supabase project), signed in as the
+phone's guest, as its reading data is. The relay holds the GitHub key; the app has none. A note that can't be sent
+(no connection, or the relay not set up yet) waits on the phone and goes the next time the app opens. Other
+builds (the simulator, the UI tests) keep notes on the phone; the sheet can share them as pictures.
 
 How notes are sorted and handled, and who reviews which, is in that repository's README. Nothing from the
 notes is ever copied into this public repository.
 
-## The upload key (once, from an iPad or a computer)
+## The relay (from Dec. 16, 2026)
 
-The key lets the app add notes to the feedback repository and nothing else. It goes into a GitHub secret, and
-CI puts it into TestFlight builds only. Never paste it anywhere else.
+Before Dec. 16, 2026, the GitHub key was inside the app, so a tester who dug it out could have read every note and
+changed the feedback repository, even the list of the owner's phones. Before other testers joined, the key moved
+to the relay, which can only add a note: its two files in `notes/<id>/` (never over files already there) and an
+issue labeled **new**. It sets no other labels and writes nowhere else. Each issue also names the reader ID of
+the guest sign-in the note came with, which the relay checks.
+
+`GET …/functions/v1/feedback` answers `{"ready": true}` once its key is set and reaches the repository; the
+TestFlight build says in its summary whether it was.
+
+## The relay's key (once, from an iPad or a computer)
 
 1. On github.com: your picture → **Settings** → **Developer settings** → **Personal access tokens** →
    **Fine-grained tokens** → **Generate new token**.
-2. **Token name:** ADN Editions feedback. **Expiration:** 90 days (a new one is needed after that).
+2. **Token name:** ADN Editions feedback relay. **Expiration:** 90 days (a new one is needed after that).
 3. **Repository access:** Only select repositories → **editions-feedback**.
 4. **Permissions** → Repository permissions: **Contents: Read and write** and **Issues: Read and write**.
 5. **Generate token**, and copy it.
-6. In this repository: **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
-   Name: `FEEDBACK_TOKEN`. Paste the key as the secret. **Add secret**.
+6. On supabase.com: the **Editions** project → **Edge Functions** → **Secrets** → add a secret named
+   `FEEDBACK_GITHUB_TOKEN`, with the key as its value. Save.
 
-The next TestFlight build checks the key with GitHub before using it: its summary says either "Feedback notes
-from build N go to the private feedback repo" or why not (an expired key, or one without that repository).
-
-## Before outside testers
-
-The key is inside the app, so a tester who dug it out could read the other notes in the feedback repository.
-With only the owner testing that's fine. Before others join, the upload should go through a small relay that
-can only add notes.
+Never paste it anywhere else. Once every phone has a build with the relay, delete the old key (the one in this
+repository's `FEEDBACK_TOKEN` secret, inside builds before the relay) on github.com, and the secret here.

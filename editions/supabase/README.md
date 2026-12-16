@@ -11,6 +11,7 @@ organization as Radar and Flight Plan, kept apart from them). The plan behind it
 | `tests/test_security.sql` | Checks who can read and write what (made-up data) |
 | `tests/supabase_stub.sql` | A small stand-in for Supabase's `auth` schema, for the local tests only |
 | `functions/story/` | The story service (below): `index.ts` answers the phone, `convert.ts` writes a story in the feeds' shape, `convert_test.ts` tests it on made-up stories |
+| `functions/feedback/` | The feedback relay (below): `index.ts` takes a Feedback button note from the phone and adds it to the private feedback repo; `note.ts` checks it and writes the issue; `note_test.ts` tests that on made-up notes |
 
 ## Tables
 
@@ -73,6 +74,21 @@ framing needed fixing, build by build: stories opened, photos shown with the app
 hand (`photo_reframed`, each photo once), fixes per 100 photos and per 10 stories, and how far off the app
 was (the median move of the middle of the screen and change of zoom, for the photos fixed). The owner asked
 for it to see the framing improve as they test (Dec. 10, 2026).
+
+## The feedback relay
+
+- **The function** (`functions/feedback`, an Edge Function, deployed without Supabase's own sign-in check: it
+  checks the phone's guest sign-in itself, as the story service does). The Feedback button's notes come to it
+  from TestFlight builds, and it adds each to the private feedback repo on GitHub: the screenshot and
+  feedback.json in `notes/<id>/`, never over files already there, and an issue labeled `new` naming the guest's
+  reader ID. That's all it can do; the GitHub key is among its secrets, not in the app (`docs/FEEDBACK.md`).
+- **Its settings**, the function's secrets: `FEEDBACK_GITHUB_TOKEN`, a fine-grained GitHub key for the feedback
+  repo alone (Contents and Issues, read and write); `FEEDBACK_REPO` only for another repo than
+  ryanbinkley/editions-feedback. Without the key it answers 503 and notes wait on the phones.
+- **Deploying:** `supabase functions deploy feedback --no-verify-jwt`, or through the management API, as the story
+  service (metadata `{"entrypoint_path": "index.ts", "name": "feedback", "verify_jwt": false}`, files `index.ts`
+  and `note.ts`). Version 3 deployed Dec. 16, 2026.
+- **Checking it:** `GET /functions/v1/feedback` answers `{"ready": true}` once the key reaches the repo.
 
 ## The story service
 

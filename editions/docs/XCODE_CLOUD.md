@@ -19,8 +19,8 @@ UI tests on its Macs when it has one. Its TestFlight job stays too, in case Xcod
    - makes the Xcode project from `project.yml` with XcodeGen, as GitHub does;
    - sets the build number to Xcode Cloud's;
    - sets the signing team to Xcode Cloud's;
-   - writes the Feedback button's key from the workflow's `FEEDBACK_TOKEN`, after checking that it reaches the
-     feedback repo.
+   - turns on the Feedback button's upload, through the feedback relay (`FEEDBACK.md`), and says whether the
+     relay is ready.
 3. Archives the app, uploads it to TestFlight and gives it to the internal testers.
 
 ## Once, on a Mac (about 20 minutes, plus Xcode's download)
@@ -52,11 +52,8 @@ removing the Apple ID from Xcode (Settings > Apple Accounts), signing out of Git
    Create Workflow…). Pick the Editions app. Xcode finds the app already in App Store Connect
    (`com.ryanbinkley.adneditions`). Before saving, click Edit Workflow and set:
    - **General:** name it `TestFlight`.
-   - **Environment:** Xcode "Latest Release". Add two environment variables:
-     - `FEEDBACK_REPO`: `ryanbinkley/editions-feedback`.
-     - `FEEDBACK_TOKEN`, with Secret checked: a GitHub key for the feedback repo, made as `FEEDBACK.md`
-       describes (a fine-grained token with only that repo, and Contents and Issues: read and write). This can
-       also be added later in App Store Connect.
+   - **Environment:** Xcode "Latest Release". No environment variables: the Feedback button's notes go through
+     the feedback relay, which holds the GitHub key (`FEEDBACK.md`).
    - **Start Conditions:** builds start by hand or from here, not on every push. That keeps them inside the 25
      hours, and TestFlight gets a build when there's something to test. Remove "Branch Changes" and add "Manual
      Start" for the branch `claude/friendly-brown-9bgw1x`. If Xcode doesn't offer Manual Start, keep Branch

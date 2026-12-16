@@ -3,7 +3,7 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
-- **0.1, Dec. 16, 2026 (the iPad: stories open on the lead photo, photos full screen, swipe back; Save and Clip at a story's end)**: On the
+- **0.1, Dec. 16, 2026 (the iPad: stories open on the lead photo, photos full screen, swipe back; Save and Clip at a story's end; feedback through a relay)**: On the
   iPad in landscape, a story opens with its card low, only its section and subhead showing at the bottom of the
   screen, the lead photo filling the screen above it; scrolled, the card rises over the photo (feedback #123). A
   tap on the photo there opens it in gallery mode. The first card takes paragraphs until it covers the screen,
@@ -20,7 +20,9 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
   and two people standing with them is framed on them (feedback #126), and with one person in focus, people
   whose faces aren't found (turned away) beside them aren't kept whole, unless the caption names more people
   than there are faces (feedback #127). On the phone and the iPad, a story's last card ends with Save for later
-  and Clip again, as round icons without words, for a reader who wants to keep it after reading it.
+  and Clip again, as round icons without words, for a reader who wants to keep it after reading it. Feedback
+  notes now go through a relay on the Editions server, which holds the GitHub key; the app no longer carries it
+  (before other testers join). Until the relay's key is set, notes wait on the phone and go once it is.
 - **0.1, Dec. 16, 2026 (the tutorial again; the iPad's gallery closes on the first tap after a zoom)**: Your editions (tap the edition's name) has Show the tutorial
   again at the bottom, for a reader who skipped or missed it: the sheet closes and the tour starts over from
   the welcome on the edition, and its tips come again. On the iPhone, and on the iPad in portrait or Split

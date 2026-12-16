@@ -663,4 +663,23 @@ final class ADNFeedTests: XCTestCase {
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(r.httpBody)) as? [String: [String]])
         XCTAssertEqual(body, ["urls": ["https://www.adn.com/politics/2026/12/01/made-up-vote/"]])
     }
+
+    /// A feedback note goes to the relay, signed in as the phone's guest; the GitHub key isn't in the app.
+    func testTheFeedbackRelayRequest() throws {
+        let c = CDP.Config(url: URL(string: "https://example.supabase.co")!, key: "sb_publishable_test")
+        let s = CDP.Session(accessToken: "access", refreshToken: "refresh", expiresAt: Date(timeIntervalSince1970: 0),
+                            readerID: "reader")
+        let json = Data(#"{"id": "2026-12-05-233012-ab12cd34", "note": "Made up"}"#.utf8)
+        let r = CDP.feedback(c, s, json: json, screenshot: Data([0xff, 0xd8, 0xff]))
+        XCTAssertEqual(r.httpMethod, "POST")
+        XCTAssertEqual(r.url?.absoluteString, "https://example.supabase.co/functions/v1/feedback")
+        XCTAssertEqual(r.value(forHTTPHeaderField: "Authorization"), "Bearer access")
+        XCTAssertEqual(r.value(forHTTPHeaderField: "apikey"), "sb_publishable_test")
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(r.httpBody)) as? [String: Any])
+        XCTAssertEqual(body["feedback"] as? String, String(decoding: json, as: UTF8.self))
+        XCTAssertEqual(body["screenshot"] as? String, "/9j/")
+        let none = CDP.feedback(c, s, json: json, screenshot: nil)
+        let noShot = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(none.httpBody)) as? [String: Any])
+        XCTAssertTrue(noShot["screenshot"] is NSNull)
+    }
 }

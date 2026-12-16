@@ -71,41 +71,6 @@ struct FeedbackItem: Codable, Identifiable {
          Line(key: "When", value: local),
          Line(key: "App", value: "\(app) on \(device), iOS \(system)")]
     }
-
-    /// The issue's text: the note, who, when and on what, the screenshot, and where the app was.
-    func issueBody(repo: String, folder: String, hasScreenshot: Bool) -> String {
-        var md = ""
-        for line in note.split(separator: "\n", omittingEmptySubsequences: false) {
-            md += "> \(line)\n"
-        }
-        let utc: String = ISO8601DateFormatter().string(from: date)
-        md += "\n**From:** \(from) (phone `\(phone)`)  \n"
-        md += "**When:** \(local) (\(utc))  \n"
-        md += "**App:** \(app) on \(device), iOS \(system)\n\n"
-        if hasScreenshot {
-            md += "<img src=\"https://github.com/\(repo)/blob/main/\(folder)/screen.jpg?raw=true\" width=\"320\">\n\n"
-        }
-        md += "<details><summary>Where the app was</summary>\n\n| | |\n|---|---|\n"
-        for line in context {
-            md += "| \(Self.cell(line.key)) | \(Self.cell(line.value)) |\n"
-        }
-        md += "\n</details>\n\nFiles: [\(folder)](https://github.com/\(repo)/tree/main/\(folder))\n"
-        if detections != nil {
-            md += "\nWhat the phone found in the photo is in feedback.json (`detections`), to replay the analysis.\n"
-        }
-        return md
-    }
-
-    /// The issue's title: who, and the note's first words.
-    var issueTitle: String {
-        let first: String = note.split(separator: "\n").first.map(String.init) ?? note
-        let short: String = first.count > 70 ? String(first.prefix(69)) + "…" : first
-        return "\(from): \(short)"
-    }
-
-    private static func cell(_ s: String) -> String {
-        s.replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\n", with: " ")
-    }
 }
 
 /// A photo reframed by hand in a feedback note: the framing chosen (none: back to the app's own), the app's own
@@ -163,73 +128,42 @@ enum Tester {
     }
 }
 
-/// Where notes go: the private feedback repo on GitHub, with the upload key CI puts into TestFlight builds
-/// (FEEDBACK_TOKEN; see Config/Editions.xcconfig). Builds without it keep notes on the phone, to share.
-/// Each note: its screenshot and details as files in notes/<id>/, then an issue labeled "new".
+/// Where notes go: the private feedback repo on GitHub, through the feedback relay
+/// (`editions/supabase/functions/feedback`), which holds the GitHub key: the app has none (docs/FEEDBACK.md). On in
+/// TestFlight builds only (FEEDBACK_UPLOAD; see Config/Editions.xcconfig), signed in as the phone's guest, as its
+/// events. Other builds (the simulator, the UI tests) keep notes on the phone, to share. The relay puts each
+/// note's screenshot and details in notes/<id>/ and opens an issue labeled "new".
 struct FeedbackUpload {
-    let token: String
-    let repo: String
-
     static let configured: FeedbackUpload? = {
         let info = Bundle.main.infoDictionary
-        let token: String = (info?["FeedbackToken"] as? String ?? "").trimmingCharacters(in: .whitespaces)
-        let repo: String = (info?["FeedbackRepo"] as? String ?? "").trimmingCharacters(in: .whitespaces)
-        guard !token.isEmpty, repo.contains("/") else { return nil }
-        return FeedbackUpload(token: token, repo: repo)
+        let upload: String = (info?["FeedbackUpload"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        guard upload == "relay", EventRecorder.shared.config != nil else { return nil }
+        return FeedbackUpload()
     }()
 
     struct Refused: LocalizedError {
         let code: Int
-        let what: String
         var errorDescription: String? {
             switch code {
-            case 401: return "the upload key was refused; it may have expired"
-            case 403, 404: return "the upload key can't write to the feedback repo"
-            case 0: return "no answer from GitHub"
-            default: return "GitHub answered \(code) for \(what)"
+            case 0: return "no connection to the feedback relay"
+            case 401: return "the app couldn't sign in to send it"
+            case 503: return "the feedback relay isn't set up yet; the note waits on the phone"
+            case 400, 413: return "the feedback relay refused the note"
+            case 502: return "GitHub didn't take the note; it will try again"
+            default: return "the feedback relay answered \(code)"
             }
         }
     }
 
     /// Sends one note and returns its issue's number.
     func send(_ item: FeedbackItem, screenshot: Data?) async throws -> Int {
-        let folder = "notes/\(item.id)"
-        if let screenshot {
-            try await put("\(folder)/screen.jpg", screenshot, message: "Screenshot for \(item.id)")
-        }
         var saved = item
         saved.issue = nil
         let json: Data = try FeedbackItem.encoder().encode(saved)
-        try await put("\(folder)/feedback.json", json,
-                      message: "Note \(item.id) from \(item.from.isEmpty ? "phone " + item.phone : item.from)")
-        let body: [String: Any] = ["title": item.issueTitle,
-                                   "body": item.issueBody(repo: repo, folder: folder, hasScreenshot: screenshot != nil),
-                                   "labels": ["new"]]
-        let (data, code) = try await call("issues", method: "POST", body: body)
-        let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        guard code == 201, let number = answer?["number"] as? Int else { throw Refused(code: code, what: "the issue") }
+        let (data, code) = await EventRecorder.shared.feedback(json: json, screenshot: screenshot)
+        let answer = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        guard code == 201, let number = answer?["issue"] as? Int else { throw Refused(code: code) }
         return number
-    }
-
-    private func put(_ path: String, _ data: Data, message: String) async throws {
-        let body: [String: Any] = ["message": message, "content": data.base64EncodedString()]
-        let (_, code) = try await call("contents/\(path)", method: "PUT", body: body)
-        // 422: the file is already there, from an earlier try that got this far.
-        guard code == 200 || code == 201 || code == 422 else { throw Refused(code: code, what: path) }
-    }
-
-    private func call(_ path: String, method: String, body: [String: Any]) async throws -> (Data, Int) {
-        guard let url = URL(string: "https://api.github.com/repos/\(repo)/\(path)") else { throw Refused(code: 0, what: path) }
-        var request = URLRequest(url: url, timeoutInterval: 60)
-        request.httpMethod = method
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let code: Int = (response as? HTTPURLResponse)?.statusCode ?? 0
-        return (data, code)
     }
 }
 
@@ -317,6 +251,11 @@ final class FeedbackStore {
                     save(items[k])
                 }
                 problem = nil
+            } catch let refused as FeedbackUpload.Refused where refused.code == 400 || refused.code == 413 {
+                // The relay won't take this one, however often it's sent: it stays on the phone, to share, and the
+                // notes after it still go.
+                problem = refused.localizedDescription
+                continue
             } catch {
                 problem = error.localizedDescription
                 return

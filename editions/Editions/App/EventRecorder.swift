@@ -181,6 +181,21 @@ final class EventRecorder: @unchecked Sendable {
         await storyService { c, s in CDP.videos(c, s, addresses: addresses) }
     }
 
+    /// A feedback note sent to the relay (`CDP.feedback`), signed in: the relay's answer and its status (0: no
+    /// connection, or the app has no settings for our CDP).
+    func feedback(json: Data, screenshot: Data?) async -> (data: Data?, status: Int) {
+        guard let c = config, var s = await signedIn(c) else { return (nil, 0) }
+        for attempt in 0..<2 {
+            let (data, status) = await Self.load(CDP.feedback(c, s, json: json, screenshot: screenshot))
+            if status == 401, attempt == 0, let renewed = await renew(c, s) {
+                s = renewed
+                continue
+            }
+            return (data, status)
+        }
+        return (nil, 401)
+    }
+
     /// A request to the story service, signed in, renewing the sign-in once if it has run out.
     private func storyService(_ make: (CDP.Config, CDP.Session) -> URLRequest) async -> Data? {
         guard let c = config, var s = await signedIn(c) else { return nil }

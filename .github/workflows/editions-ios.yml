@@ -68,6 +68,8 @@ jobs:
           node-version: 22
       - name: node --test
         run: node --experimental-strip-types --test supabase/functions/story/convert_test.ts
+      - name: node --test (the feedback relay)
+        run: node --experimental-strip-types --test supabase/functions/feedback/note_test.ts
 
   ios:
     name: Build and UI tests (iPhone and iPad simulators)
@@ -279,8 +281,6 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      # Optional: a key that can write to the private feedback repo; the Feedback button sends notes with it.
-      FEEDBACK_TOKEN: ${{ secrets.FEEDBACK_TOKEN }}
     steps:
       - name: Check the Apple secrets are set
         id: secrets
@@ -447,27 +447,16 @@ jobs:
           xcodegen generate
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$CLEAN_KEY_ID" -authenticationKeyIssuerID "$CLEAN_ISSUER_ID")
           BUILD_NUMBER=$(( 100 + ${{ github.run_number }} ))
-          # The Feedback button's upload key, in a settings file that's never committed (Config/Editions.xcconfig).
-          # Checked with GitHub first; never printed.
-          FEEDBACK_REPO="${{ github.repository_owner }}/editions-feedback"
-          TOKEN=$(printf %s "${FEEDBACK_TOKEN:-}" | tr -d '[:space:]')
-          if [ -n "$TOKEN" ]; then
-            # Up to three tries: GitHub answered 503 once (build 232), and that build kept its notes on the phone.
-            for TRY in 1 2 3; do
-              CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TOKEN" \
-                -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$FEEDBACK_REPO" || true)
-              case "$CODE" in 5*|000) sleep 10 ;; *) break ;; esac
-            done
-            if [ "$CODE" = "200" ]; then
-              printf 'FEEDBACK_TOKEN = %s\nFEEDBACK_REPO = %s\n' "$TOKEN" "$FEEDBACK_REPO" > Config/Secrets.xcconfig
-              echo "::notice::Feedback notes from build $BUILD_NUMBER go to the private feedback repo."
-            else
-              echo "::warning::The FEEDBACK_TOKEN secret can't reach the feedback repo (GitHub answered $CODE): this build keeps notes on the phone. The key may have expired, or not include that repo."
-            fi
+          # The Feedback button sends notes through the feedback relay (editions/supabase/functions/feedback), which
+          # holds the GitHub key: the app has none. Set in a settings file that's never committed
+          # (Config/Editions.xcconfig). A note waits on the phone until the relay takes it.
+          printf 'FEEDBACK_UPLOAD = relay\n' > Config/Secrets.xcconfig
+          RELAY=$(sed -n 's/^CDP_URL = //p' Config/Editions.xcconfig | sed 's#/\$()/#//#')
+          if curl -s --max-time 20 "$RELAY/functions/v1/feedback" | grep -q '"ready":true'; then
+            echo "::notice::Feedback notes from build $BUILD_NUMBER go through the relay to the private feedback repo."
           else
-            echo "::notice::No FEEDBACK_TOKEN secret: build $BUILD_NUMBER keeps feedback notes on the phone (they can be shared from the sheet)."
+            echo "::warning::The feedback relay isn't ready (its GitHub key isn't set in Supabase, or doesn't reach the feedback repo): notes from build $BUILD_NUMBER wait on the phone until it is (docs/FEEDBACK.md)."
           fi
-          unset TOKEN
           xcodebuild archive \
             -project Editions.xcodeproj -scheme Editions -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/Editions.xcarchive \

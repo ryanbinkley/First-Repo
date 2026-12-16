@@ -63,6 +63,10 @@ public struct Tour: Codable, Equatable, Sendable {
         return t
     }
 
+    /// "Show the tutorial again" in Your editions, for a reader who skipped or missed it: the edition's steps from
+    /// the welcome (onboarding is behind them, so no rating step), and every tip again, "No more tips" or not.
+    public static var again: Tour { Tour(newReader: false) }
+
     public var isDone: Bool { step == nil }
 
     /// No step left and no tip to come: nothing more to show, ever.

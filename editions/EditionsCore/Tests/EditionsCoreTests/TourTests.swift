@@ -180,6 +180,24 @@ final class TourTests: XCTestCase {
         XCTAssertTrue(u.isOver)
     }
 
+    func testAgainStartsOverFromTheWelcomeWithEveryTip() {
+        var t = Tour(newReader: true)
+        t.next()
+        t.did(.rated)
+        t.skip()
+        for tip in Tour.Tip.allCases { t.saw(tip) }
+        t.noMoreTips()
+        XCTAssertTrue(t.isOver)
+
+        let a = Tour.again
+        XCTAssertEqual(a.step, .welcome)
+        XCTAssertEqual(a.steps, [.welcome, .chosen, .swipe, .swipeUp, .settings], "no rating step")
+        XCTAssertEqual(a.showing(at: .edition), .welcome)
+        XCTAssertFalse(a.skipped)
+        XCTAssertFalse(a.isOver)
+        for tip in Tour.Tip.allCases { XCTAssertTrue(a.wants(tip), "\(tip) comes again") }
+    }
+
     // MARK: - Kept on the phone
 
     func testItIsKeptAsItWas() throws {

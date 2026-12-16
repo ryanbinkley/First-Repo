@@ -10,6 +10,9 @@ struct EditionSettings: View {
     let intro: Bool
     /// Onboarding's last step: Done finishes onboarding (instead of closing the sheet).
     var onDone: (() -> Void)?
+    /// The tutorial shows the phone's gestures: "Show the tutorial again" only where it can show (not on the
+    /// iPad's layout).
+    let tutorial: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var schedule: EditionSchedule
@@ -17,10 +20,11 @@ struct EditionSettings: View {
     @State private var notifications = "not asked"
     @State private var saving = false
 
-    init(store: EditionStore, intro: Bool, onDone: (() -> Void)? = nil) {
+    init(store: EditionStore, intro: Bool, onDone: (() -> Void)? = nil, tutorial: Bool = true) {
         self.store = store
         self.intro = intro
         self.onDone = onDone
+        self.tutorial = tutorial
         _schedule = State(initialValue: store.schedule)
     }
 
@@ -76,6 +80,14 @@ struct EditionSettings: View {
                             .accessibilityIdentifier("rate-again")
                     } footer: {
                         Text("“\(OnboardingScreen.question)” for 8 of today’s stories, to tune your editions.")
+                    }
+                }
+                if onDone == nil && !intro && tutorial {
+                    Section {
+                        Button("Show the tutorial again") { tutorialAgain() }
+                            .accessibilityIdentifier("tour-again")
+                    } footer: {
+                        Text("The quick tour of swiping, reading and saving stories, and its tips.")
                     }
                 }
             }
@@ -150,6 +162,14 @@ struct EditionSettings: View {
 
     private func close() {
         if let onDone { onDone() } else { dismiss() }
+    }
+
+    /// The tutorial from its welcome, over the edition, as this sheet goes.
+    private func tutorialAgain() {
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            store.tourAgain()
+        }
     }
 
     /// Onboarding's 8 stories again, once this sheet has gone (one screen can't come over another while it goes).

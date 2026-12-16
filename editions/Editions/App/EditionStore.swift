@@ -842,6 +842,14 @@ final class EditionStore {
         saveTour()
     }
 
+    /// "Show the tutorial again" in Your editions: the tour from its welcome on the edition, and every tip again.
+    func tourAgain() {
+        tour = .again
+        tipShowing = nil
+        saveTour()
+        record("tour_step", ["step": .text(Tour.Step.welcome.rawValue), "action": .text("again")])
+    }
+
     /// Show me, Next or Start reading.
     func tourNext() {
         guard let s = tour.step else { return }

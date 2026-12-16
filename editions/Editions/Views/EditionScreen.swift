@@ -81,7 +81,7 @@ struct EditionScreen: View {
             motion.reset()
         }
         .sheet(isPresented: Binding(get: { store.settingsOpen }, set: { store.settingsOpen = $0 })) {
-            EditionSettings(store: store, intro: store.settingsIntro)
+            EditionSettings(store: store, intro: store.settingsIntro, tutorial: !pad)
         }
         .task {
             try? await Task.sleep(nanoseconds: 8_000_000_000)

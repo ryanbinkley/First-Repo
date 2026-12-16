@@ -542,6 +542,18 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(waitGone(daily, timeout: 5), "Done didn't close the sheet. \(describe(app))")
         sleep(2)
         XCTAssertFalse(title.exists, "The tour came back after its last step. \(describe(app))")
+        // "Show the tutorial again" in Your editions: the welcome over the edition, then its steps (no rating).
+        tapWhenReady(app.buttons["edition-settings"])
+        let again = app.buttons["tour-again"]
+        XCTAssertTrue(again.waitForExistence(timeout: 5), "No Show the tutorial again. \(describe(app))")
+        again.tap()
+        XCTAssertTrue(tourCard(app, "Today’s news, in two short editions", timeout: 8),
+                      "Show the tutorial again didn't bring back the welcome. \(describe(app))")
+        snap("29b-tour-again")
+        tapWhenReady(primary)
+        XCTAssertTrue(tourCard(app, "How stories are picked"), "The tour didn't start over. \(describe(app))")
+        tapWhenReady(app.buttons["tour-secondary"])
+        XCTAssertTrue(waitGone(title, timeout: 5), "Skip didn't end the tour. \(describe(app))")
     }
 
     /// Waits for the tutorial's card with `heading` on screen.

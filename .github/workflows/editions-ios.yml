@@ -42,7 +42,9 @@ jobs:
   core:
     name: Core tests (Linux)
     runs-on: ubuntu-latest
-    container: swift:6.0
+    # The official Swift image from AWS's mirror of Docker's official images: Docker Hub refuses the shared
+    # runners' pulls when they're over its rate limit (Dec. 16, 2026).
+    container: public.ecr.aws/docker/library/swift:6.0
     steps:
       - uses: actions/checkout@v4
       - name: swift test

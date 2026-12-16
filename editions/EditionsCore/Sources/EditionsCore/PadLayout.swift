@@ -120,6 +120,15 @@ public struct PadLayout: Hashable, Sendable {
         return Motion.Fold(amount: amount, flap: .bottom, sheetHeight: height, offset: 0)
     }
 
+    /// The details card's fold as the story changes, `t` going from 0 to 1 (the owner, Dec. 15, 2026, feedback
+    /// #114): over the first half it folds, over the second the next story's unfolds from
+    /// the folded square, flat at the end. To the next story (`way` 1) its bottom half folds up first, as The
+    /// Rabbit Hole's does on the phone; to the one before (-1), its top half folds down. Nil at either end.
+    public static func turnFold(_ t: Double, way: Int, height: Double) -> Motion.Fold? {
+        guard let f = flightFold(t, height: height) else { return nil }
+        return Motion.Fold(amount: f.amount, flap: way < 0 ? .top : .bottom, sheetHeight: height, offset: 0)
+    }
+
     /// The story's details, on the left: the card in front flies here and grows.
     public var infoCard: PadRect {
         PadRect(x: 40 * k, y: 40 * k, width: 400 * k, height: screen.height - 80 * k)
@@ -462,5 +471,57 @@ public enum PadFraming {
     public static func settled(_ hand: HandFraming, _ photo: Photo, box: ScreenSize, open: PadRect?) -> HandFraming {
         let p: Photo = photo.contentBox.map { Framing.cropped(photo, to: $0) } ?? photo
         return handFraming(of: handFrame(p, hand, box: box, open: open), box: box, open: open)
+    }
+}
+
+/// Gallery mode on the iPad, with the phone's controls (the owner, Dec. 15, 2026, feedback #113). A tap on a
+/// photo's break in a story opens it: the photo whole in the middle of the screen, on black (`fit`), its caption at the
+/// bottom. Two fingers zoom it, about the point between them (`zoomed`), from whole to `maxZoom` times that; one
+/// finger, or two on a trackpad, moves it; let go, it stays where it can be seen (`settled`); a tap closes it.
+/// The photo is drawn at `fit`, scaled by the zoom about the screen's middle (the fit's middle) and then moved by
+/// the pan.
+public enum PadGallery {
+    /// As far in as two fingers can zoom: five times the whole photo, as on the phone.
+    public static let maxZoom: Double = Motion.galleryZoomMax
+    /// While pinching, the photo can go this much smaller than whole, and springs back when let go.
+    public static let pinchUnder: Double = 0.85
+
+    /// The photo whole on the screen, inside `margin` from its edges, in the middle of it (plain bars in the file
+    /// left out, as everywhere).
+    public static func fit(_ photo: Photo, screen: ScreenSize, margin: Double) -> PadRect {
+        let (w, h) = Framing.drawnSize(photo)
+        let roomW: Double = max(1, screen.width - 2 * margin), roomH: Double = max(1, screen.height - 2 * margin)
+        let s: Double = min(roomW / w, roomH / h)
+        let fw: Double = w * s, fh: Double = h * s
+        return PadRect(x: (screen.width - fw) / 2, y: (screen.height - fh) / 2, width: fw, height: fh)
+    }
+
+    /// The pan that keeps the point under the fingers (`at`, on the screen) where it is as the zoom goes from
+    /// `from` to `to`.
+    public static func zoomed(pan: (x: Double, y: Double), from z0: Double, to z1: Double,
+                              at point: (x: Double, y: Double), screen: ScreenSize) -> (x: Double, y: Double) {
+        let cx: Double = screen.width / 2, cy: Double = screen.height / 2
+        let r: Double = z1 / max(0.0001, z0)
+        return (x: point.x - cx - (point.x - cx - pan.x) * r, y: point.y - cy - (point.y - cy - pan.y) * r)
+    }
+
+    /// The zoom a pinch can reach: a little smaller than whole while the fingers are down (`pinching`), whole to
+    /// `maxZoom` once let go.
+    public static func clampedZoom(_ z: Double, pinching: Bool) -> Double {
+        min(maxZoom * (pinching ? 1.1 : 1), max(pinching ? pinchUnder : 1, z))
+    }
+
+    /// Where the photo stays once let go, at zoom `z`: on each side, one longer than the screen covers it (no
+    /// black past its edges), one shorter stays wholly on it.
+    public static func settled(pan: (x: Double, y: Double), zoom z: Double, fit: PadRect,
+                               screen: ScreenSize) -> (x: Double, y: Double) {
+        (x: within(pan.x, size: fit.width * z, screen: screen.width),
+         y: within(pan.y, size: fit.height * z, screen: screen.height))
+    }
+
+    /// A move along one side of a photo `size` long whose middle is the screen's before the move.
+    static func within(_ move: Double, size: Double, screen: Double) -> Double {
+        let limit: Double = abs(size - screen) / 2
+        return min(limit, max(-limit, move))
     }
 }

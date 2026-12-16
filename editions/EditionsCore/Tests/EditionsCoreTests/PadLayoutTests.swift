@@ -183,6 +183,23 @@ final class PadLayoutTests: XCTestCase {
     }
 
     /// The window shows the photo whose break is nearest its middle.
+    /// The details card folds as the story changes (feedback #114): up for the next story (its bottom half
+    /// first), down for the one before (its top half), all folded halfway, flat at either end.
+    func testTurnFold() {
+        XCTAssertNil(PadLayout.turnFold(0, way: 1, height: 740))
+        XCTAssertNil(PadLayout.turnFold(1, way: -1, height: 740))
+        let next = PadLayout.turnFold(0.5, way: 1, height: 740)
+        XCTAssertEqual(next?.amount ?? 0, 1, accuracy: 1e-9)
+        XCTAssertEqual(next?.flap, .bottom)
+        XCTAssertEqual(next?.sheetHeight, 740)
+        XCTAssertEqual(next?.offset, 0)
+        let back = PadLayout.turnFold(0.25, way: -1, height: 740)
+        XCTAssertEqual(back?.amount ?? 0, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(back?.flap, .top)
+        // Unfolding plays it backwards.
+        XCTAssertEqual(PadLayout.turnFold(0.75, way: 1, height: 740)?.amount ?? 0, 0.5, accuracy: 1e-9)
+    }
+
     func testPhotoIndex() {
         XCTAssertEqual(pad.photoIndex(gapMids: []), 0)
         XCTAssertEqual(pad.photoIndex(gapMids: [900, 1800]), 0)
@@ -365,5 +382,58 @@ final class PadLayoutTests: XCTestCase {
         let p = Photo(src: "demo:5", width: 1600, height: 1600, roi: [0.3, 0.3, 0.7, 0.7], content: [0, 0.2, 1, 0.8])
         let f = PadFraming.frame(p, box: ScreenSize(width: 680, height: 440))
         XCTAssertEqual(f.crop, [0, 0.2, 1, 0.8])
+    }
+
+    /// Gallery mode on the iPad (feedback #113): the photo whole in the middle of the screen; a pinch zooms
+    /// about the point between the fingers; let go, it covers the screen on a side where it's longer, and stays
+    /// on it where it's shorter.
+    func testGallery() {
+        let screen = ScreenSize(width: 1376, height: 1032)
+        // A 3:2 photo is as wide as the screen allows, and centered up and down.
+        let wide = Photo(src: "demo:1", width: 4000, height: 2666, roi: [0.2, 0.2, 0.8, 0.8])
+        let f = PadGallery.fit(wide, screen: screen, margin: 24)
+        XCTAssertEqual(f.width, 1328, accuracy: 0.01)
+        XCTAssertEqual(f.height, 1328 * 2666 / 4000, accuracy: 0.01)
+        XCTAssertEqual(f.midX, 688, accuracy: 0.01)
+        XCTAssertEqual(f.midY, 516, accuracy: 0.01)
+        // A portrait is as tall as the screen allows.
+        let tall = Photo(src: "demo:2", width: 2000, height: 3000, roi: [0.2, 0.2, 0.8, 0.8])
+        let t = PadGallery.fit(tall, screen: screen, margin: 24)
+        XCTAssertEqual(t.height, 984, accuracy: 0.01)
+        XCTAssertEqual(t.width, 656, accuracy: 0.01)
+        // Plain bars in the file are left out: the picture inside them is what's fitted.
+        let barred = Photo(src: "demo:3", width: 1600, height: 1600, roi: [0.3, 0.3, 0.7, 0.7],
+                           content: [0, 0.2, 1, 0.8])
+        let b = PadGallery.fit(barred, screen: screen, margin: 24)
+        XCTAssertEqual(b.width / b.height, 1 / 0.6, accuracy: 0.001)
+
+        // Zooming about the screen's middle doesn't move it; about another point, that point stays put.
+        let still = PadGallery.zoomed(pan: (0, 0), from: 1, to: 2, at: (688, 516), screen: screen)
+        XCTAssertEqual(still.x, 0, accuracy: 1e-9)
+        XCTAssertEqual(still.y, 0, accuracy: 1e-9)
+        let pan = PadGallery.zoomed(pan: (10, -20), from: 1.5, to: 3, at: (1000, 300), screen: screen)
+        // The photo point under (1000, 300) before: (point - middle - pan) / zoom; after, it's there again.
+        let qx = (1000 - 688 - 10) / 1.5, qy = (300 - 516 + 20) / 1.5
+        XCTAssertEqual(688 + qx * 3 + pan.x, 1000, accuracy: 1e-9)
+        XCTAssertEqual(516 + qy * 3 + pan.y, 300, accuracy: 1e-9)
+
+        // A pinch can go a little under whole and a little past the most; let go, whole to five times.
+        XCTAssertEqual(PadGallery.clampedZoom(0.5, pinching: true), PadGallery.pinchUnder)
+        XCTAssertEqual(PadGallery.clampedZoom(0.5, pinching: false), 1)
+        XCTAssertEqual(PadGallery.clampedZoom(9, pinching: false), 5)
+        XCTAssertEqual(PadGallery.clampedZoom(2.5, pinching: false), 2.5)
+
+        // Whole, it's shorter than the screen both ways, so it stays on it: moved no further than the margin
+        // across, and the black above and below it up and down.
+        let whole = PadGallery.settled(pan: (500, -500), zoom: 1, fit: f, screen: screen)
+        XCTAssertEqual(whole.x, 24, accuracy: 0.01)
+        XCTAssertEqual(whole.y, -(1032 - f.height) / 2, accuracy: 0.01)
+        // Zoomed in twice, it covers the screen: moved no further than its edges.
+        let zoomed = PadGallery.settled(pan: (5000, 5000), zoom: 2, fit: f, screen: screen)
+        XCTAssertEqual(zoomed.x, (2 * f.width - 1376) / 2, accuracy: 0.01)
+        XCTAssertEqual(zoomed.y, (2 * f.height - 1032) / 2, accuracy: 0.01)
+        let inside = PadGallery.settled(pan: (100, -50), zoom: 2, fit: f, screen: screen)
+        XCTAssertEqual(inside.x, 100, accuracy: 1e-9)
+        XCTAssertEqual(inside.y, -50, accuracy: 1e-9)
     }
 }

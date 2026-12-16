@@ -92,11 +92,16 @@ final class ScreenshotTests: XCTestCase {
         sleep(1)
         snap("pad-02-deck")
 
-        // Open it.
+        // Open it: the headline on the details card on the left, the story card (its subhead and byline) on the
+        // right (feedback #112).
         tapCenter(second)
         let heading = app.staticTexts["pad-story-heading"]
         XCTAssertTrue(heading.waitForExistence(timeout: 5), "The story didn't open. \(describe(app))")
-        XCTAssertGreaterThan(heading.frame.minX, app.frame.width * 0.35,
+        XCTAssertLessThan(heading.frame.minX, app.frame.width * 0.35,
+                          "The headline isn't on the details card on the left. \(describe(app))")
+        let card = app.staticTexts["pad-story-byline"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "No story card. \(describe(app))")
+        XCTAssertGreaterThan(card.frame.minX, app.frame.width * 0.35,
                              "The story card isn't on the right. \(describe(app))")
         sleep(2)
         snap("pad-03-story")
@@ -108,6 +113,26 @@ final class ScreenshotTests: XCTestCase {
         drag(app, from: CGVector(dx: 0.7, dy: 0.8), to: CGVector(dx: 0.7, dy: 0.5))
         sleep(2)
         snap("pad-05-caption")
+
+        // Gallery mode (feedback #113): a tap on the photo's break opens it whole over everything, two fingers
+        // zoom it, and a tap on it goes back to the story.
+        let photoBreak = app.buttons["Open the photo"].firstMatch
+        XCTAssertTrue(photoBreak.waitForExistence(timeout: 5), "No photo break to tap. \(describe(app))")
+        let open = photoBreak.frame.intersection(app.frame)
+        XCTAssertFalse(open.isNull || open.height < 40, "The photo's break isn't on screen. \(describe(app))")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: open.midX, dy: open.midY)).tap()
+        let closeGallery = app.buttons["pad-gallery-close"]
+        XCTAssertTrue(closeGallery.waitForExistence(timeout: 5),
+                      "Tapping the photo's break didn't open gallery mode. \(describe(app))")
+        sleep(1)
+        snap("pad-11-gallery")
+        app.pinch(withScale: 2.5, velocity: 2)
+        sleep(1)
+        snap("pad-12-gallery-zoomed")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
+        XCTAssertTrue(waitGone(closeGallery, timeout: 5),
+                      "A tap on the photo didn't go back to the story. \(describe(app))")
+        sleep(1)
 
         // Reframing the photo in its window from a feedback note: the iPad's window and caption, not the phone's.
         reframeOnPad(app, "pad-07-reframe-story")

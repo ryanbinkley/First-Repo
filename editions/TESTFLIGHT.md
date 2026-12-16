@@ -3,6 +3,14 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 15, 2026 (the iPad: the subhead starts the story, gallery mode, a fold between stories)**: On the
+  iPad in landscape, the details card on the left shows the headline on its own, and the story card on the
+  right starts with the subhead, in bold, short of the headline's size (feedback #112). A tap on a photo's break
+  in a story opens gallery mode: the photo whole on black with its caption, two fingers (or a trackpad's pinch)
+  to zoom it up to five times, one finger (or two on a trackpad) to move it, and a tap, the X or Escape to go
+  back (feedback #113). Changing stories from the details card, or reading on past a story's end, the details
+  card folds up (down, for the story before) and the next one unfolds in its place (feedback #114); with Reduce
+  Motion on, it doesn't fold.
 - **0.1, Dec. 15, 2026 (story sections and tags)**: The phone learns the sections each story is published
   to on adn.com, and the editors' tags (running events and series), from ADN's content API through the story
   service, for the stories in its feed as they come. A story filed under plain Alaska news or a place, which

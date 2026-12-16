@@ -7,7 +7,7 @@ import SwiftUI
 /// through the edition. Tap the card in front, or swipe it left, to read: it flies to the left, folding up and
 /// unfolding on the way as The Rabbit Hole does on the phone (the owner, Dec. 15), and lands grown into
 /// the story's details (section, headline, byline, when it was published, Save and Clip, the author, Down the
-/// Rabbit Hole) while the story card rises on the right with the headline and opening, covering the photo as
+/// Rabbit Hole) while the story card rises on the right with the subhead and opening, covering the photo as
 /// it's reframed behind into a window. As the story scrolls, each photo shows in its break, its caption held
 /// just under the window until the next card covers it ("the caption should be sticky when it hits the right
 /// spot", the owner, Dec. 13). Pull down at the top, or tap outside the cards, to go back; scroll on past the
@@ -43,6 +43,12 @@ struct PadScreen: View {
     @State private var turnWay = 0
     /// Each press of the up or down arrow key in a story, to scroll it (`PadKeys`).
     @State private var keyScroll = PadKeyScroll()
+    /// A photo open in gallery mode, over the story (feedback #113).
+    @State private var gallery: PadGalleryOpen?
+    /// The details card folding up as the story changes, and the next one's unfolding in its place (feedback
+    /// #114).
+    @State private var turnFold: PadTurnFold?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let pad = PadLayout(screen: screen)
@@ -60,13 +66,21 @@ struct PadScreen: View {
                 PadStoryLayer(pad: pad, reading: reading, shown: shown, keyScroll: keyScroll,
                               appeared: { appeared() },
                               close: { close(fade: false) },
-                              readOn: { readOn() })
+                              readOn: { readOn() },
+                              openGallery: { k in openGallery(reading.story, photo: k) })
                     .id(reading.story.id)
                     .transition(storyTransition)
-                PadInfoStack(pad: pad, reading: reading, flown: flown, fading: fading,
+                    .allowsHitTesting(gallery == nil)
+                PadInfoStack(pad: pad, reading: reading, flown: flown, fading: fading, turnFold: turnFold,
                              turnable: !closing && !turning,
                              turn: { step in turn(step) },
                              detour: { s in detour(to: s) })
+                    .allowsHitTesting(gallery == nil)
+                if let gallery {
+                    PadGalleryLayer(pad: pad, safeTop: safeTop, open: gallery, close: { closeGallery() })
+                        .transition(.opacity)
+                        .zIndex(10)
+                }
             }
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
@@ -86,8 +100,12 @@ struct PadScreen: View {
                         next: { go(to: store.page + 1, keyed: true) },
                         previous: { go(to: store.page - 1, keyed: true) },
                         open: { open(store.page, tapped: false) },
-                        scroll: { way in keyScroll = PadKeyScroll(presses: keyScroll.presses + 1, way: way) },
-                        close: { close(fade: false) })
+                        scroll: { way in
+                            // In gallery mode the story stays where it is.
+                            if gallery == nil { keyScroll = PadKeyScroll(presses: keyScroll.presses + 1, way: way) }
+                        },
+                        // Escape (or →) closes gallery mode first, then the story.
+                        close: { if gallery != nil { closeGallery() } else { close(fade: false) } })
             }
         }
         .onChange(of: touching) { _, now in
@@ -101,6 +119,8 @@ struct PadScreen: View {
             t.disablesAnimations = true
             withTransaction(t) {
                 reading = nil
+                gallery = nil
+                turnFold = nil
                 flown = false
                 shown = false
                 dragY = 0
@@ -212,6 +232,8 @@ struct PadScreen: View {
     private func close(fade: Bool, then: (() -> Void)? = nil) {
         guard let r = reading, !closing else { return }
         closing = true
+        gallery = nil
+        turnFold = nil
         store.leaveStory()
         let back: Bool = !fade && r.index == store.page
         // Flying back into the deck, it folds and unfolds again: a little longer than fading out.
@@ -265,10 +287,20 @@ struct PadScreen: View {
         turning = true
         // The way first, drawn on its own: the story leaving goes with the transition it was last drawn with.
         turnWay = step > 0 ? 1 : -1
+        // And the details card's picture over it, flat, ready to fold (not with Reduce Motion).
+        let folds: Bool = !reduceMotion
+        if folds {
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) {
+                turnFold = PadTurnFold(from: r.story, to: store.stories[j], way: turnWay, t: 0)
+            }
+        }
         DispatchQueue.main.async {
             guard reading?.story.id == r.story.id, !closing else {
                 turning = false
                 turnWay = 0
+                turnFold = nil
                 return
             }
             // No bounce: the two stories slide together, with nothing showing between them.
@@ -276,9 +308,20 @@ struct PadScreen: View {
                 reading = PadReading(story: store.stories[j], index: j)
                 store.turn(to: j)
             }
+            // The details card folds up (down, for the story before) and the next one's unfolds in its place.
+            if folds {
+                withAnimation(.easeInOut(duration: PadTurnFold.seconds)) {
+                    turnFold?.t = 1
+                }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
                 turning = false
                 turnWay = 0
+                // The details card itself in place of its picture, at once; the one folded away comes out
+                // behind it.
+                withAnimation(.easeOut(duration: 0.25)) {
+                    turnFold = nil
+                }
             }
         }
     }
@@ -290,6 +333,23 @@ struct PadScreen: View {
         let next: Bool = turnWay > 0
         return .asymmetric(insertion: .move(edge: next ? .bottom : .top),
                            removal: .move(edge: next ? .top : .bottom))
+    }
+
+    /// A tap on a photo's break: the photo in gallery mode, over the story (feedback #113).
+    private func openGallery(_ story: Story, photo k: Int) {
+        guard gallery == nil, !closing, !turning, reading?.story.id == story.id,
+              story.imgs.indices.contains(k) else { return }
+        withAnimation(.easeInOut(duration: 0.25)) {
+            gallery = PadGalleryOpen(story: story, photo: k)
+        }
+    }
+
+    /// A tap on the photo, its X or Escape: back to the story, where it was.
+    private func closeGallery() {
+        guard gallery != nil else { return }
+        withAnimation(.easeInOut(duration: 0.25)) {
+            gallery = nil
+        }
     }
 
     /// A story from Down the Rabbit Hole, read in place of the one open.
@@ -310,6 +370,21 @@ struct PadScreen: View {
 struct PadReading: Equatable {
     var story: Story
     var index: Int?
+}
+
+/// The story changing on the iPad (the owner, Dec. 15, 2026, feedback #114): the details card of the story
+/// `from` folds as The Rabbit Hole does on the phone, its bottom half up and then its right
+/// half over (for the next story; for the one before, its top half down), and the details of `to` unfold from
+/// the folded square, flat where the card was. `t` goes from 0 to 1: folding to halfway, unfolding after.
+struct PadTurnFold: Equatable {
+    var from: Story
+    var to: Story
+    /// 1 to the next story, -1 to the one before.
+    var way: Int
+    var t: Double
+
+    /// As long as the story card on the right takes to slide into the next.
+    static let seconds: Double = 0.66
 }
 
 // MARK: - The edition
@@ -446,6 +521,8 @@ private struct PadStoryLayer: View {
     let appeared: () -> Void
     let close: () -> Void
     let readOn: () -> Void
+    /// A tap on photo `k`'s break: gallery mode.
+    let openGallery: (Int) -> Void
 
     @State private var photo = 0
     @State private var gaps = PadGaps()
@@ -459,7 +536,8 @@ private struct PadStoryLayer: View {
             PadColumn(story: story, pad: pad, nextTitle: nextTitle, readOn: reading.index == nil ? close : readOn,
                       keyScroll: keyScroll,
                       report: { k, mid in report(k, mid) },
-                      scrolled: { s in scrolled(s, story: story) })
+                      scrolled: { s in scrolled(s, story: story) },
+                      openGallery: openGallery)
                 .frame(width: pad.columnWidth, height: pad.screen.height, alignment: .topLeading)
                 .offset(x: pad.columnX, y: shown ? 0 : 80 * pad.k)
                 .opacity(shown ? 1 : 0)
@@ -590,6 +668,7 @@ private struct PadColumn: View {
     let keyScroll: PadKeyScroll
     let report: (Int, Double) -> Void
     let scrolled: (PadScroll) -> Void
+    let openGallery: (Int) -> Void
 
     /// Where the arrow keys scroll it to, and how far it's scrolled (not watched: only the keys read it).
     @State private var position = ScrollPosition(edge: .top)
@@ -658,8 +737,10 @@ private struct PadColumn: View {
         if video == nil, let photo, PhotoLab.shared.photoNow(photo).abstract {
             Color.clear.frame(height: 16 * pad.k)
         } else {
+            // A tap on a photo's break opens it in gallery mode; the video's plays it.
             PadGap(index: k, photo: photo, pad: pad, report: report, video: video,
-                   played: { v in store.videoPlayed(v, story: story) })
+                   played: { v in store.videoPlayed(v, story: story) },
+                   open: video == nil && photo != nil ? { () -> Void in openGallery(k) } : nil)
         }
     }
 
@@ -686,36 +767,36 @@ private struct PadColumn: View {
     }
 }
 
-/// A card of the story's text. The first also has the section, headline and summary (the owner, Dec. 13, 2026:
-/// "Let's keep the head and subhead here as well") and the byline, and covers the screen below its top.
+/// A card of the story's text. The first also has the section, the subhead and the byline, and covers the screen
+/// below its top. The headline is on the details card beside it, on its own there: the subhead starts the story,
+/// in bold, short of the headline's size, to set it apart (the owner, Dec. 15, 2026, feedback #112). Before, this
+/// card had the headline and subhead too (the owner, Dec. 13: "Let's keep the head and subhead here as well").
 private struct PadTextCard: View {
     let story: Story?
     let paragraphs: [[Run]]
     let pad: PadLayout
     let minHeight: Double
 
-    private static let headline = TextStyle(fontName: "PTSerif-Bold", size: 36, lineHeight: 41.4)
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let story {
                 Kicker(text: story.kicker)
-                StyledLabel(text: story.title, style: Self.headline, color: Theme.black, identifier: "pad-story-heading",
-                            isHeader: true)
-                    .padding(.top, 10)
+                // A real subhead only: a story without one goes on from the byline into its opening.
                 if !story.dek.isEmpty {
                     Text(story.dek)
-                        .font(.custom("PTSerif-Regular", fixedSize: 21))
-                        .lineSpacing(6)
-                        .foregroundStyle(Theme.ink)
+                        .font(.custom("PTSerif-Bold", fixedSize: 26))
+                        .lineSpacing(5)
+                        .foregroundStyle(Theme.black)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 14)
+                        .padding(.top, 10)
+                        .accessibilityIdentifier("pad-story-dek")
                 }
                 Text(byline(story))
                     .textStyle(.byline, color: Theme.gray)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 16)
                     .padding(.bottom, 24)
+                    .accessibilityIdentifier("pad-story-byline")
             }
             Passage(paragraphs: paragraphs)
         }
@@ -754,6 +835,8 @@ private struct PadGap: View {
     /// photo is (`PadWindowVideo`).
     var video: Video? = nil
     var played: (Video) -> Void = { _ in }
+    /// A tap on the break: its photo in gallery mode (feedback #113).
+    var open: (() -> Void)? = nil
     @State private var top: Double = 10_000
 
     var body: some View {
@@ -762,8 +845,15 @@ private struct PadGap: View {
         // Gone once the next card has come up over it, so it doesn't show again below that card.
         let covered: Double = top + height - (top + offset)
         let opacity: Double = min(1, max(0, (covered - 10) / 40))
+        let label: String = open == nil ? "" : "Open the photo"
         Color.clear
             .frame(height: height)
+            .contentShape(Rectangle())
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(open == nil ? AccessibilityTraits() : AccessibilityTraits.isButton)
+            .accessibilityAction { open?() }
+            .accessibilityHidden(open == nil)
             .onGeometryChange(for: Double.self) { proxy in
                 Double(proxy.frame(in: .global).minY)
             } action: { y in
@@ -790,6 +880,8 @@ private struct PadGap: View {
                         .accessibilityLabel("Photo: \(photo.captionLine)")
                 }
             }
+            // Over the caption too. The video's own taps come first.
+            .onTapGesture { open?() }
     }
 
     /// The video's play symbol, then the video, where the window is on the screen: seen through the break, as
@@ -821,20 +913,39 @@ private struct PadInfoStack: View {
     let reading: PadReading
     let flown: Bool
     let fading: Bool
+    /// The details card folding away as the story changes, and the next one's unfolding (feedback #114).
+    let turnFold: PadTurnFold?
     let turnable: Bool
     let turn: (Int) -> Void
     let detour: (Story) -> Void
 
+    /// How far the details card is scrolled, for its picture as it folds away.
+    @State private var at = PadDetailsAt()
+
     var body: some View {
         let stories: [Story] = store.stories
         let cards: [PadStackItem] = items(stories)
+        let r: PadRect = pad.infoCard
         ZStack(alignment: .topLeading) {
             ForEach(cards) { c in
+                // The two cards in the fold are its pictures until it's done.
+                let folding: Bool = turnFold.map { c.story.id == $0.from.id || c.story.id == $0.to.id } ?? false
                 PadStackCard(pad: pad, story: c.story, index: c.index, rel: c.rel, flown: flown,
                              before: c.rel == 0 ? title(stories, c.index.map { $0 - 1 }) : nil,
                              after: c.rel == 0 ? title(stories, c.index.map { $0 + 1 }) : nil,
+                             hidden: folding, at: at,
                              open: { item in openRelated(item) },
                              turn: { step in if turnable { turn(step) } })
+            }
+            if let f = turnFold {
+                PadTurnFoldView(t: f.t, way: f.way, width: r.width, height: r.height,
+                                from: { PadDetailsPicture(story: f.from, pad: pad, offset: at.offset) },
+                                to: { PadDetailsPicture(story: f.to, pad: pad, offset: 0) })
+                    .position(x: r.midX, y: r.midY)
+                    .zIndex(200)
+                    .transition(.identity)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         .frame(width: pad.screen.width, height: pad.screen.height, alignment: .topLeading)
@@ -884,6 +995,12 @@ private final class PadPullTracker {
     var pull = PadPull()
 }
 
+/// How far the open story's details are scrolled (negative pulled down past their top). Not watched: only the
+/// picture of them folding away reads it.
+private final class PadDetailsAt {
+    var offset: Double = 0
+}
+
 /// A card in the stack. The open story's is its details card: flown from the deck, the edition card on its face
 /// fading into the details as it grows (and back, as it flies back). The others are the stories' edition cards,
 /// smaller, behind it (`PadLayout.stackPose`).
@@ -897,6 +1014,9 @@ private struct PadStackCard: View {
     /// and for the cards behind).
     let before: String?
     let after: String?
+    /// While its picture folds in its place, or away (`PadTurnFoldView`).
+    let hidden: Bool
+    let at: PadDetailsAt
     let open: (Related.Item) -> Void
     let turn: (Int) -> Void
 
@@ -956,6 +1076,10 @@ private struct PadStackCard: View {
         // The cards behind come out once the details card has landed, and go first as it flies back. (Only
         // their opacity: the details card's own fly follows the open's and the close's animations.)
         .animation(.easeInOut(duration: 0.3).delay(flown ? 0.55 : 0)) { $0.opacity(place.opacity) }
+        // After a fold, the details card shows at once where its picture ends, flat; the one folded away fades
+        // in behind it.
+        .opacity(hidden ? 0 : 1)
+        .animation(rel == 0 ? Animation?.none : Animation.easeOut(duration: 0.25), value: hidden)
         .position(x: place.x, y: place.y)
         .zIndex(place.z)
     }
@@ -979,15 +1103,12 @@ private struct PadStackCard: View {
 
     /// The details, unfolding as it lands (a picture of them: nothing in it scrolls or opens).
     private var back: some View {
-        ZStack(alignment: .topLeading) {
-            Theme.paper
-            PadDetails(story: story, pad: pad, open: { _ in }, scrolled: { _ in }, released: {})
-                .frame(width: pad.infoCard.width, height: pad.infoCard.height, alignment: .topLeading)
-        }
+        PadDetailsPicture(story: story, pad: pad, offset: 0)
     }
 
     /// The details scrolled. Only a pull past either end changes what's watched.
     private func scrolled(_ s: PadScroll) {
+        if rel == 0 { at.offset = s.offset }
         tracker.pull.scrolled(offset: s.offset, content: s.content, visible: s.visible,
                               at: Date().timeIntervalSinceReferenceDate)
         let now: Double = before == nil && after == nil ? 0 : tracker.pull.amount
@@ -1095,6 +1216,51 @@ private struct PadFlightFold<Front: View, Back: View>: ViewModifier, Animatable 
     }
 }
 
+/// The details card folding away as the story changes, and the next story's unfolding in its place (`PadTurnFold`,
+/// feedback #114): pictures of the two, the first until it's folded up, the second after. Flat at either end,
+/// where it's the card exactly, with its corners and shadow.
+private struct PadTurnFoldView<From: View, To: View>: View, Animatable {
+    var t: Double
+    let way: Int
+    let width: Double
+    let height: Double
+    let from: () -> From
+    let to: () -> To
+
+    var animatableData: Double {
+        get { t }
+        set { t = newValue }
+    }
+
+    var body: some View {
+        let fold: Motion.Fold? = PadLayout.turnFold(t, way: way, height: height)
+        ZStack(alignment: .topLeading) {
+            if let fold {
+                PaperFold(fold: fold, width: width, height: height) {
+                    face
+                }
+            } else {
+                face
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(color: .black.opacity(0.45), radius: 20, y: 16)
+            }
+        }
+        .frame(width: width, height: height, alignment: .topLeading)
+    }
+
+    private var face: some View {
+        ZStack(alignment: .topLeading) {
+            if t < 0.5 {
+                from()
+            } else {
+                to()
+            }
+        }
+        .frame(width: width, height: height, alignment: .topLeading)
+        .clipped()
+    }
+}
+
 private struct PadStackPlace {
     var x: Double
     var y: Double
@@ -1163,8 +1329,8 @@ private struct PadTurnHint: View {
     }
 }
 
-/// What there is to know about the story: its heading (section, headline, summary, byline, when it was
-/// published, reading time, Save and Clip), who wrote it, and Down the Rabbit Hole.
+/// What there is to know about the story: its heading (section, headline, byline, when it was published,
+/// reading time, Save and Clip; the subhead is on the story card), who wrote it, and Down the Rabbit Hole.
 private struct PadDetails: View {
     @Environment(EditionStore.self) private var store
     let story: Story
@@ -1176,18 +1342,7 @@ private struct PadDetails: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 0) {
-                // Its first video plays in the photo's window, not from a button here (the owner, Dec. 14, 2026).
-                StoryHeading(story: story, videosFrom: 1)
-                if let card = Authors.shared.card(for: story), !card.people.isEmpty {
-                    AuthorCardView(card: card)
-                        .padding(.horizontal, -22)
-                        .padding(.top, 6)
-                }
-                rabbitHole
-                    .padding(.top, 18)
-            }
-            .padding(24)
+            PadDetailsContent(story: story, open: open)
         }
         .scrollIndicators(.hidden)
         .onScrollGeometryChange(for: PadScroll.self) { g in
@@ -1201,6 +1356,53 @@ private struct PadDetails: View {
             if old == .interacting && now != .interacting { released() }
         }
         .task(id: story.id) { Authors.shared.learn(story) }
+    }
+}
+
+/// A picture of a story's details, scrolled `offset` down: on the card folding as it flies or as the story
+/// changes. Nothing in it scrolls or opens.
+private struct PadDetailsPicture: View {
+    let story: Story
+    let pad: PadLayout
+    let offset: Double
+
+    var body: some View {
+        let r: PadRect = pad.infoCard
+        ZStack(alignment: .topLeading) {
+            Theme.paper
+            PadDetailsContent(story: story, open: { _ in }, identifier: "")
+                .frame(width: r.width, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: true)
+                .offset(y: -offset)
+        }
+        .frame(width: r.width, height: r.height, alignment: .topLeading)
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The story's details, top to bottom: its heading, its author and Down the Rabbit Hole.
+private struct PadDetailsContent: View {
+    @Environment(EditionStore.self) private var store
+    let story: Story
+    let open: (Related.Item) -> Void
+    var identifier: String = "pad-story-heading"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Its first video plays in the photo's window, not from a button here (the owner, Dec. 14, 2026).
+            // The headline on its own, without the subhead: that starts the story card (feedback #112).
+            StoryHeading(story: story, videosFrom: 1, showsDek: false, identifier: identifier)
+            if let card = Authors.shared.card(for: story), !card.people.isEmpty {
+                AuthorCardView(card: card)
+                    .padding(.horizontal, -22)
+                    .padding(.top, 6)
+            }
+            rabbitHole
+                .padding(.top, 18)
+        }
+        .padding(24)
     }
 
     @ViewBuilder

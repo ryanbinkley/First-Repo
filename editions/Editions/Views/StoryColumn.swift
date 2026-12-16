@@ -127,14 +127,18 @@ struct StoryHeading: View {
     let story: Story
     /// The videos whose buttons are left out: on the iPad, the first plays in the photo's window.
     var videosFrom: Int = 0
+    /// Off on the iPad's details card, where the headline stands on its own: the subhead starts the story card
+    /// beside it (the owner, Dec. 15, 2026, feedback #112).
+    var showsDek: Bool = true
+    var identifier: String = "story-heading"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Kicker(text: story.kicker)
-            StyledLabel(text: story.title, style: .headline, color: Theme.black, identifier: "story-heading",
+            StyledLabel(text: story.title, style: .headline, color: Theme.black, identifier: identifier,
                         isHeader: true)
                 .padding(.top, 10)
-            if !story.dek.isEmpty {
+            if showsDek && !story.dek.isEmpty {
                 Text(story.dek)
                     .textStyle(.dek, color: Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)

@@ -86,6 +86,13 @@ final class EditionMotion {
     struct PadOpen {
         var story: Story
         var photo: Int
+        /// The photo open in gallery mode (feedback #113): its zoom and move.
+        var gallery: PadGalleryView? = nil
+    }
+    struct PadGalleryView {
+        var zoom: Double
+        var x: Double
+        var y: Double
     }
     @ObservationIgnored var padReading: PadOpen?
     /// A feedback note is open: the iPad's arrow keys are left to it (`PadKeys`).
@@ -885,7 +892,7 @@ final class EditionMotion {
         var lines: [FeedbackItem.Line] = [.init(key: "Layout", value: "the iPad's, in landscape")]
         if let r = padReading {
             let s: Story = r.story
-            lines.append(.init(key: "Where", value: "reading a story"))
+            lines.append(.init(key: "Where", value: r.gallery == nil ? "reading a story" : "gallery mode"))
             lines.append(.init(key: "Story", value: s.title))
             lines.append(.init(key: "Story id", value: s.id))
             if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
@@ -893,6 +900,10 @@ final class EditionMotion {
             if let rs = store.readingSummary(s) { lines.append(.init(key: "Reading", value: rs)) }
             if s.imgs.indices.contains(r.photo) {
                 lines += padPhotoLines(s.imgs[r.photo], number: r.photo, of: s.imgs.count, inStory: true)
+            }
+            if let g = r.gallery {
+                lines.append(.init(key: "Gallery", value: "the photo whole on the screen, zoom \(Self.f2(g.zoom)), "
+                                   + "moved \(Int(g.x)), \(Int(g.y))"))
             }
         } else if stories.indices.contains(idx) {
             let s: Story = stories[idx]

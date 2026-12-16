@@ -91,14 +91,41 @@ public enum Daylight {
         return "\(amount) \(d > 0 ? "more" : "less") than yesterday"
     }
 
-    /// "5 hours 40 minutes of daylight in Anchorage, 2 minutes 19 seconds less than yesterday."
-    public static func line(_ date: Date, in town: Town) -> String {
+    /// "5 hours 40 minutes of daylight in Anchorage, 2 minutes 19 seconds less than yesterday." Without
+    /// `naming`, the town is left out (where it's said already, as on the iPad's weather card).
+    public static func line(_ date: Date, in town: Town, naming: Bool = true) -> String {
         let today = day(date, in: town)
-        if today.length <= 0 { return "No sunrise in \(town.name) today." }
-        if today.length >= 86400 { return "The sun doesn’t set in \(town.name) today." }
-        var s = lengthText(today.length) + " of daylight in \(town.name)"
+        let place: String = naming ? " in \(town.name)" : ""
+        if today.length <= 0 { return "No sunrise\(place) today." }
+        if today.length >= 86400 { return "The sun doesn’t set\(place) today." }
+        var s = lengthText(today.length) + " of daylight" + place
         if let c = changeText(date, in: town) { s += ", " + c }
         return s + "."
+    }
+}
+
+/// Times and dates as the AP writes them, on the town's clock.
+public enum Clock {
+    /// "10:13 a.m.", "3 p.m.", "noon", "midnight", to the nearest minute.
+    public static func time(_ date: Date, in town: Town) -> String {
+        let rounded = Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / 60).rounded() * 60)
+        let c = town.calendar.dateComponents([.hour, .minute], from: rounded)
+        let h: Int = c.hour ?? 0, m: Int = c.minute ?? 0
+        if m == 0 && h == 12 { return "noon" }
+        if m == 0 && h == 0 { return "midnight" }
+        let h12: Int = h % 12 == 0 ? 12 : h % 12
+        let minutes: String = m == 0 ? "" : (m < 10 ? ":0\(m)" : ":\(m)")
+        return "\(h12)\(minutes) \(h < 12 ? "a.m." : "p.m.")"
+    }
+
+    /// "Wednesday, Dec. 16"
+    public static func day(_ date: Date, in town: Town) -> String {
+        let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        let months = ["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."]
+        let c = town.calendar.dateComponents([.weekday, .month, .day], from: date)
+        let weekday: String = days[max(0, min(6, (c.weekday ?? 1) - 1))]
+        let month: String = months[max(0, min(11, (c.month ?? 1) - 1))]
+        return "\(weekday), \(month) \(c.day ?? 1)"
     }
 }
 
@@ -139,13 +166,34 @@ public enum Weather {
         public var isDaytime: Bool
         public var shortForecast: String
         public var endTime: String?
+        /// "5 to 10 mph", "NW"
+        public var windSpeed: String?
+        public var windDirection: String?
+        public var probabilityOfPrecipitation: Amount?
 
-        public init(name: String, temperature: Int, isDaytime: Bool, shortForecast: String, endTime: String? = nil) {
+        /// A number the forecast gives with its unit, or none.
+        public struct Amount: Codable, Hashable, Sendable {
+            public var value: Double?
+
+            public init(value: Double?) { self.value = value }
+        }
+
+        public init(name: String, temperature: Int, isDaytime: Bool, shortForecast: String, endTime: String? = nil,
+                    windSpeed: String? = nil, windDirection: String? = nil, chance: Int? = nil) {
             self.name = name
             self.temperature = temperature
             self.isDaytime = isDaytime
             self.shortForecast = shortForecast
             self.endTime = endTime
+            self.windSpeed = windSpeed
+            self.windDirection = windDirection
+            self.probabilityOfPrecipitation = chance.map { Amount(value: Double($0)) }
+        }
+
+        /// The chance of rain or snow, in percent, when there's one.
+        public var chance: Int? {
+            guard let v = probabilityOfPrecipitation?.value, v >= 1 else { return nil }
+            return Int(v.rounded())
         }
     }
 
@@ -162,17 +210,84 @@ public enum Weather {
 
     /// The period going on at `now`: the first that hasn't ended.
     public static func current(_ periods: [Period], now: Date) -> Period? {
+        today(periods, now: now).first
+    }
+
+    /// The iPad's weather card (the owner, Dec. 16, 2026: "a card that lives on the main edition screen in
+    /// iPad ... today's weather in Anchorage"): the period going on at `now` and the two after it ("This
+    /// afternoon", "Tonight", "Thursday"). None once the forecast has all gone by.
+    public static func today(_ periods: [Period], now: Date) -> [Period] {
         let iso = ISO8601DateFormatter()
-        return periods.first { p in
+        guard let i = periods.firstIndex(where: { p in
             guard let e = p.endTime, let end = iso.date(from: e) else { return true }
             return end > now
+        }) else { return [] }
+        return Array(periods[i..<min(periods.count, i + 3)])
+    }
+
+    /// "This afternoon", "Thursday night": the forecast's name, in a sentence's case.
+    public static func name(_ p: Period) -> String {
+        p.name.prefix(1).uppercased() + p.name.dropFirst().lowercased()
+    }
+
+    /// "Light snow likely"
+    public static func forecast(_ p: Period) -> String {
+        let s: String = p.shortForecast.lowercased()
+        return s.prefix(1).uppercased() + s.dropFirst()
+    }
+
+    /// "High 28°", "Low 12°"
+    public static func temperature(_ p: Period) -> String {
+        "\(p.isDaytime ? "High" : "Low") \(p.temperature)°"
+    }
+
+    /// "60% chance · NW wind 5 to 10 mph": what else the forecast says, or nil.
+    public static func details(_ p: Period) -> String? {
+        var parts: [String] = []
+        if let c = p.chance { parts.append("\(c)% chance") }
+        if let w = p.windSpeed?.trimmingCharacters(in: .whitespaces), !w.isEmpty, w != "0 mph" {
+            let from: String = (p.windDirection ?? "").trimmingCharacters(in: .whitespaces)
+            parts.append((from.isEmpty ? "Wind " : "\(from) wind ") + w)
         }
+        guard !parts.isEmpty else { return nil }
+        var s: String = parts.joined(separator: " · ")
+        s = s.prefix(1).uppercased() + s.dropFirst()
+        return s
+    }
+
+    /// The SF Symbol for a period's forecast: snow, rain, cloud, sun or moon, and so on.
+    public static func symbol(_ p: Period) -> String {
+        let s: String = p.shortForecast.lowercased()
+        func has(_ words: String...) -> Bool { words.contains { s.contains($0) } }
+        if has("thunder") { return "cloud.bolt.rain" }
+        if has("freezing", "sleet", "wintry", "ice pellets") || (has("rain") && has("snow")) { return "cloud.sleet" }
+        if has("snow", "flurries", "blizzard") { return "cloud.snow" }
+        if has("rain", "showers", "drizzle") { return "cloud.rain" }
+        if has("smoke") { return "smoke" }
+        if has("fog", "haze", "mist") { return "cloud.fog" }
+        if has("partly", "mostly sunny", "mostly clear") { return p.isDaytime ? "cloud.sun" : "cloud.moon" }
+        if has("cloudy", "overcast") { return "cloud" }
+        if has("wind", "breezy", "blustery") { return "wind" }
+        if has("sunny", "clear", "fair") { return p.isDaytime ? "sun.max" : "moon.stars" }
+        return "thermometer.medium"
     }
 
     /// "This afternoon in Anchorage: light snow likely, high 28°."
     public static func line(_ p: Period, in town: Town) -> String {
-        let name: String = p.name.prefix(1).uppercased() + p.name.dropFirst().lowercased()
         let what: String = p.shortForecast.lowercased()
-        return "\(name) in \(town.name): \(what), \(p.isDaytime ? "high" : "low") \(p.temperature)°."
+        return "\(name(p)) in \(town.name): \(what), \(p.isDaytime ? "high" : "low") \(p.temperature)°."
+    }
+
+    /// A made-up forecast for the UI test's demo stories (no network): the card's shape, not the weather.
+    public static func demo(now: Date) -> [Period] {
+        let iso = ISO8601DateFormatter()
+        func end(_ hours: Double) -> String { iso.string(from: now.addingTimeInterval(hours * 3600)) }
+        return [
+            Period(name: "This Afternoon", temperature: 28, isDaytime: true, shortForecast: "Light Snow Likely",
+                   endTime: end(3), windSpeed: "5 to 10 mph", windDirection: "N", chance: 60),
+            Period(name: "Tonight", temperature: 15, isDaytime: false, shortForecast: "Mostly Cloudy",
+                   endTime: end(15)),
+            Period(name: "Thursday", temperature: 30, isDaytime: true, shortForecast: "Partly Sunny", endTime: end(27)),
+        ]
     }
 }

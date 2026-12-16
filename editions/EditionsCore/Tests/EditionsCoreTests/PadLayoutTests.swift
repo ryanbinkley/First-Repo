@@ -227,21 +227,67 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertEqual(PadLayout.cardBreaks([], paragraphs: 12, head: 300, heights: tens, gap: 20, cover: 1000), [])
     }
 
-    /// The details card folds as the story changes (feedback #114): up for the next story (its bottom half
-    /// first), down for the one before (its top half), all folded halfway, flat at either end.
-    func testTurnFold() {
-        XCTAssertNil(PadLayout.turnFold(0, way: 1, height: 740))
-        XCTAssertNil(PadLayout.turnFold(1, way: -1, height: 740))
-        let next = PadLayout.turnFold(0.5, way: 1, height: 740)
-        XCTAssertEqual(next?.amount ?? 0, 1, accuracy: 1e-9)
-        XCTAssertEqual(next?.flap, .bottom)
-        XCTAssertEqual(next?.sheetHeight, 740)
-        XCTAssertEqual(next?.offset, 0)
-        let back = PadLayout.turnFold(0.25, way: -1, height: 740)
-        XCTAssertEqual(back?.amount ?? 0, 0.5, accuracy: 1e-9)
-        XCTAssertEqual(back?.flap, .top)
-        // Unfolding plays it backwards.
-        XCTAssertEqual(PadLayout.turnFold(0.75, way: 1, height: 740)?.amount ?? 0, 0.5, accuracy: 1e-9)
+    /// As the story changes, the details card flows off the screen flat (up for the next story, down for the one
+    /// before), no card shows for a moment, then the next one unfolds in its place and stays flat (the owner,
+    /// Dec. 16, 2026).
+    func testTurnPose() {
+        let pad = PadLayout(screen: PadLayout.design)
+        let r = pad.infoCard
+        let total = PadLayout.turnSeconds
+        let leave = PadLayout.turnLeaveSeconds
+        let gapEnd = leave + PadLayout.turnGapSeconds
+        // At the start: where it was, flat, and nothing else.
+        let start = pad.turnPose(0, way: 1)
+        XCTAssertEqual(start.leaving ?? 1, 0, accuracy: 1e-9)
+        XCTAssertFalse(start.arriving)
+        XCTAssertNil(start.fold)
+        // Leaving, it never folds: it moves, up for the next story and down for the one before.
+        let up = pad.turnPose(leave / 2 / total, way: 1)
+        let down = pad.turnPose(leave / 2 / total, way: -1)
+        XCTAssertLessThan(up.leaving ?? 0, -10)
+        XCTAssertGreaterThan(down.leaving ?? 0, 10)
+        XCTAssertNil(up.fold)
+        XCTAssertFalse(up.arriving)
+        // Just before it's gone, its bottom (or top) is past the screen's edge.
+        let nearlyUp = pad.turnPose((leave - 0.001) / total, way: 1).leaving ?? 0
+        XCTAssertLessThan(r.maxY + nearlyUp, 30)
+        let nearlyDown = pad.turnPose((leave - 0.001) / total, way: -1).leaving ?? 0
+        XCTAssertGreaterThan(r.y + nearlyDown, pad.screen.height - 30)
+        XCTAssertLessThan(r.maxY + pad.turnTravel(way: 1), 0)
+        XCTAssertGreaterThan(r.y + pad.turnTravel(way: -1), pad.screen.height)
+        // The gap: no card at all.
+        let gap = pad.turnPose((leave + gapEnd) / 2 / total, way: 1)
+        XCTAssertNil(gap.leaving)
+        XCTAssertFalse(gap.arriving)
+        XCTAssertGreaterThanOrEqual(PadLayout.turnGapSeconds, 0.1)
+        // Then the next one, a folded square opening: downward to the next story, upward to the one before.
+        let opening = pad.turnPose((gapEnd + 0.01) / total, way: 1)
+        XCTAssertTrue(opening.arriving)
+        XCTAssertNil(opening.leaving)
+        XCTAssertGreaterThan(opening.fold?.amount ?? 0, 0.9)
+        XCTAssertEqual(opening.fold?.flap, .bottom)
+        XCTAssertEqual(opening.fold?.sheetHeight ?? 0, r.height, accuracy: 1e-9)
+        XCTAssertLessThan(opening.opacity, 1)
+        XCTAssertEqual(pad.turnPose((gapEnd + 0.01) / total, way: -1).fold?.flap, .top)
+        let half = pad.turnPose((gapEnd + PadLayout.turnUnfoldSeconds / 2) / total, way: 1)
+        XCTAssertEqual(half.fold?.amount ?? 0, 0.5, accuracy: 1e-6)
+        XCTAssertEqual(half.opacity, 1)
+        // At the end, and past it: flat, and it stays flat.
+        for t in [1.0, 1.2] {
+            let end = pad.turnPose(t, way: 1)
+            XCTAssertTrue(end.arriving)
+            XCTAssertNil(end.fold)
+            XCTAssertNil(end.leaving)
+            XCTAssertEqual(end.opacity, 1)
+        }
+        // Unfolding only ever opens it further.
+        var last = 2.0
+        for i in 0...50 {
+            let s = gapEnd + PadLayout.turnUnfoldSeconds * Double(i) / 50
+            let amount = pad.turnPose(s / total, way: 1).fold?.amount ?? 0
+            XCTAssertLessThanOrEqual(amount, last)
+            last = amount
+        }
     }
 
     func testPhotoIndex() {

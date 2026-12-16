@@ -80,6 +80,12 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertGreaterThan(first.frame.minX, app.frame.width * 0.5,
                              "The card in front isn't in the deck on the right. \(describe(app))")
         let firstTitle: String = first.label
+        // Today's weather on the left, where the details card goes (the owner, Dec. 16, 2026): the demo stories'
+        // made-up forecast.
+        let weather = app.descendants(matching: .any)["pad-weather"]
+        XCTAssertTrue(weather.waitForExistence(timeout: 5), "No weather card on the edition. \(describe(app))")
+        XCTAssertLessThan(weather.frame.maxX, app.frame.width * 0.5,
+                          "The weather card isn't on the left. \(describe(app))")
         sleep(2)
         snap("pad-01-edition")
 
@@ -97,6 +103,8 @@ final class ScreenshotTests: XCTestCase {
         tapCenter(second)
         let heading = app.staticTexts["pad-story-heading"]
         XCTAssertTrue(heading.waitForExistence(timeout: 5), "The story didn't open. \(describe(app))")
+        // The details card covers the weather card.
+        XCTAssertTrue(waitGone(weather, timeout: 3), "The weather card is still there in a story. \(describe(app))")
         XCTAssertLessThan(heading.frame.minX, app.frame.width * 0.35,
                           "The headline isn't on the details card on the left. \(describe(app))")
         let card = app.staticTexts["pad-story-byline"]
@@ -195,6 +203,8 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(waitGone(heading, timeout: 5), "A tap outside the cards didn't close the story. \(describe(app))")
         sleep(1)
         snap("pad-06-back")
+        XCTAssertTrue(weather.waitForExistence(timeout: 5),
+                      "The weather card didn't come back with the edition. \(describe(app))")
 
         // Open it again, and swipe sideways across the story: back to the edition too (feedback #121).
         let front = app.staticTexts["story-title-1"]

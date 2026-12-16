@@ -46,9 +46,9 @@ struct PadScreen: View {
     @State private var keyScroll = PadKeyScroll()
     /// A photo open in gallery mode, over the story (feedback #113).
     @State private var gallery: PadGalleryOpen?
-    /// The details card folding up as the story changes, and the next one's unfolding in its place (feedback
-    /// #114).
-    @State private var turnFold: PadTurnFold?
+    /// The details card flowing off the screen as the story changes, and the next one's unfolding in its place
+    /// after a moment (the owner, Dec. 16, 2026).
+    @State private var turnMotion: PadTurn?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -72,17 +72,30 @@ struct PadScreen: View {
                     .id(reading.story.id)
                     .transition(storyTransition)
                     .allowsHitTesting(gallery == nil)
-                PadInfoStack(pad: pad, reading: reading, flown: flown, fading: fading, turnFold: turnFold,
-                             turnable: !closing && !turning,
+                PadInfoStack(pad: pad, reading: reading, flown: flown, fading: fading, turnMotion: turnMotion,
+                             closing: closing, turnable: !closing && !turning,
                              turn: { step in turn(step) },
                              detour: { s in detour(to: s) })
                     .allowsHitTesting(gallery == nil)
+                    .zIndex(2)
                 if let gallery {
                     PadGalleryLayer(pad: pad, safeTop: safeTop, open: gallery, close: { closeGallery() })
                         .transition(.opacity)
                         .zIndex(10)
                 }
             }
+            // Today's weather, on the left where the details card goes (the owner, Dec. 16, 2026). Over the
+            // story's backdrop, which covers the screen as soon as a story opens, and under the details card, so
+            // it's the card that covers it as it lands; out of sight while the card is away as the story changes.
+            PadWeatherCard(pad: pad)
+                .padding(.leading, pad.infoCard.x)
+                .padding(.bottom, pad.screen.height - pad.infoCard.maxY)
+                .frame(width: screen.width, height: screen.height, alignment: .bottomLeading)
+                // At once: the card leaving uncovers its bottom first.
+                .opacity(turning ? 0 : 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(reading != nil)
+                .zIndex(1)
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
         .contentShape(Rectangle())
@@ -126,7 +139,7 @@ struct PadScreen: View {
             withTransaction(t) {
                 show(nil)
                 gallery = nil
-                turnFold = nil
+                turnMotion = nil
                 flown = false
                 shown = false
                 dragY = 0
@@ -157,7 +170,7 @@ struct PadScreen: View {
             }
     }
 
-    /// Swiped sideways in a story (a finger, or two on a trackpad): back to the edition, the details card folding
+    /// Swiped sideways in a story (a finger, or two on a trackpad): back to the edition, the details card flying
     /// back into the deck. Not in gallery mode, nor across a video playing in the window (its controls'), nor
     /// while the story is changing or closing.
     private func swipedSideways(_ t: CGSize, velocity v: CGSize, start: CGPoint?, pad: PadLayout) {
@@ -276,10 +289,11 @@ struct PadScreen: View {
         guard let r = reading, !closing else { return }
         closing = true
         gallery = nil
-        turnFold = nil
+        turnMotion = nil
         store.leaveStory()
         let back: Bool = !fade && r.index == store.page
-        // Flying back into the deck, it folds and unfolds again: a little longer than fading out.
+        // Flying back into the deck (flat: once it has unfolded it stays unfolded, the owner, Dec. 16, 2026), its
+        // details becoming the edition card as it shrinks: a little longer than fading out.
         let time: Double = back ? 0.6 : 0.42
         withAnimation(.easeInOut(duration: time)) {
             shown = false
@@ -318,10 +332,11 @@ struct PadScreen: View {
         }
     }
 
-    /// The story `step` before or after this one in the edition: swiped on the details card, or read on past
-    /// the end. Its card rises into the details card's place as this one's goes back behind, the story on the
-    /// right slides away (up for the next, down for the one before) as that one slides in after it, and the
-    /// edition turns to it, so it's that card that flies back into the deck.
+    /// The story `step` before or after this one in the edition: swiped on the details card, a tap on the card
+    /// above or below it, or read on past the end. The details card flows off the screen (up for the next, down
+    /// for the one before) as the story on the right slides away and that one slides in after it; a moment
+    /// later that story's details card unfolds in its place (`PadTurn`). The edition turns to it, so it's that
+    /// card that flies back into the deck.
     private func turn(_ step: Int) {
         guard let r = reading, let i = r.index, flown, !closing, !turning else { return }
         let j: Int = i + step
@@ -330,20 +345,21 @@ struct PadScreen: View {
         turning = true
         // The way first, drawn on its own: the story leaving goes with the transition it was last drawn with.
         turnWay = step > 0 ? 1 : -1
-        // And the details card's picture over it, flat, ready to fold (not with Reduce Motion).
-        let folds: Bool = !reduceMotion
-        if folds {
+        // And the details card's picture over it, where it is, ready to go (not with Reduce Motion: the next
+        // story's card grows into its place from behind).
+        let moves: Bool = !reduceMotion
+        if moves {
             var still = Transaction()
             still.disablesAnimations = true
             withTransaction(still) {
-                turnFold = PadTurnFold(from: r.story, to: store.stories[j], way: turnWay, t: 0)
+                turnMotion = PadTurn(from: r.story, to: store.stories[j], way: turnWay, t: 0)
             }
         }
         DispatchQueue.main.async {
             guard reading?.story.id == r.story.id, !closing else {
                 turning = false
                 turnWay = 0
-                turnFold = nil
+                turnMotion = nil
                 return
             }
             // No bounce: the two stories slide together, with nothing showing between them.
@@ -351,19 +367,20 @@ struct PadScreen: View {
                 show(PadReading(story: store.stories[j], index: j))
                 store.turn(to: j)
             }
-            // The details card folds up (down, for the story before) and the next one's unfolds in its place.
-            if folds {
-                withAnimation(.easeInOut(duration: PadTurnFold.seconds)) {
-                    turnFold?.t = 1
+            // The details card flows up off the screen (down, for the story before); after a moment the next
+            // one's unfolds in its place. Each part eases on its own (`PadLayout.turnPose`).
+            if moves {
+                withAnimation(.linear(duration: PadTurn.seconds)) {
+                    turnMotion?.t = 1
                 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (moves ? PadTurn.seconds + 0.02 : 0.75)) {
                 turning = false
                 turnWay = 0
-                // The details card itself in place of its picture, at once; the one folded away comes out
-                // behind it.
+                // The details card itself in place of its picture, at once, unfolded; the one that left comes
+                // out behind it, in the stack.
                 withAnimation(.easeOut(duration: 0.25)) {
-                    turnFold = nil
+                    turnMotion = nil
                 }
             }
         }
@@ -415,19 +432,20 @@ struct PadReading: Equatable {
     var index: Int?
 }
 
-/// The story changing on the iPad (the owner, Dec. 15, 2026, feedback #114): the details card of the story
-/// `from` folds as The Rabbit Hole does on the phone, its bottom half up and then its right
-/// half over (for the next story; for the one before, its top half down), and the details of `to` unfold from
-/// the folded square, flat where the card was. `t` goes from 0 to 1: folding to halfway, unfolding after.
-struct PadTurnFold: Equatable {
+/// The story changing on the iPad (the owner, Dec. 16, 2026: "when you swipe up on the sidecar, it should flow
+/// up off the screen and there should be a little gap before the next card appears. It should unfold, and then
+/// stay unfolded. Once something is unfolded it stays unfolded."): the details card of the story `from` flows
+/// off the screen, flat, up for the next story and down for the one before; for a moment no card is there; then
+/// the details of `to` unfold in its place from a folded square, and stay flat. `t` goes from 0 to 1
+/// (`PadLayout.turnPose`). Before (feedback #114) the card folded away as the next unfolded.
+struct PadTurn: Equatable {
     var from: Story
     var to: Story
     /// 1 to the next story, -1 to the one before.
     var way: Int
     var t: Double
 
-    /// As long as the story card on the right takes to slide into the next.
-    static let seconds: Double = 0.66
+    static var seconds: Double { PadLayout.turnSeconds }
 }
 
 // MARK: - The edition
@@ -781,7 +799,7 @@ private struct PadColumn: View {
         let width: Double = pad.storyCardWidth
         return VStack(alignment: .leading, spacing: 0) {
             PadTextCard(story: story, paragraphs: [], pad: pad, minHeight: 0,
-                        top: { y in note(id, width) { $0.top = y } })
+                        top: { y in note(id, width) { $0.top = y } }, measuring: true)
                 .onGeometryChange(for: Double.self) { g in Double(g.size.height) } action: { h in
                     note(id, width) { $0.head = h }
                 }
@@ -797,6 +815,7 @@ private struct PadColumn: View {
         .fixedSize(horizontal: false, vertical: true)
         .opacity(0)
         .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
         .accessibilityHidden(true)
     }
 
@@ -907,6 +926,9 @@ private struct PadTextCard: View {
     var top: ((Double) -> Void)? = nil
     /// The story's last card: it ends with Save and Clip, icons only, as on the phone (`StoryEndActions`).
     var ends: Story? = nil
+    /// The copy measured out of sight: nothing in it is named for VoiceOver or the UI test, which found its
+    /// byline as well as the card's (CI, Dec. 16, 2026).
+    var measuring = false
 
     private static let space = "pad-text-card"
 
@@ -922,7 +944,7 @@ private struct PadTextCard: View {
                         .foregroundStyle(Theme.black)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 10)
-                        .accessibilityIdentifier("pad-story-dek")
+                        .accessibilityIdentifier(measuring ? "" : "pad-story-dek")
                         .onGeometryChange(for: Double.self) { g in
                             Double(g.frame(in: .named(Self.space)).maxY)
                         } action: { y in
@@ -939,7 +961,7 @@ private struct PadTextCard: View {
                         if story.dek.isEmpty { top?(y) }
                     }
                     .padding(.bottom, 24)
-                    .accessibilityIdentifier("pad-story-byline")
+                    .accessibilityIdentifier(measuring ? "" : "pad-story-byline")
             }
             Passage(paragraphs: paragraphs)
             if let ends {
@@ -1054,13 +1076,15 @@ private struct PadInfoStack: View {
     let reading: PadReading
     let flown: Bool
     let fading: Bool
-    /// The details card folding away as the story changes, and the next one's unfolding (feedback #114).
-    let turnFold: PadTurnFold?
+    /// The details card leaving as the story changes, and the next one's unfolding after it (`PadTurn`).
+    let turnMotion: PadTurn?
+    /// Going back to the edition: the details card flies back flat.
+    let closing: Bool
     let turnable: Bool
     let turn: (Int) -> Void
     let detour: (Story) -> Void
 
-    /// How far the details card is scrolled, for its picture as it folds away.
+    /// How far the details card is scrolled, for its picture as it leaves.
     @State private var at = PadDetailsAt()
 
     var body: some View {
@@ -1069,19 +1093,19 @@ private struct PadInfoStack: View {
         let r: PadRect = pad.infoCard
         ZStack(alignment: .topLeading) {
             ForEach(cards) { c in
-                // The two cards in the fold are its pictures until it's done.
-                let folding: Bool = turnFold.map { c.story.id == $0.from.id || c.story.id == $0.to.id } ?? false
-                PadStackCard(pad: pad, story: c.story, index: c.index, rel: c.rel, flown: flown,
+                // The two cards changing places are pictures until it's done.
+                let moving: Bool = turnMotion.map { c.story.id == $0.from.id || c.story.id == $0.to.id } ?? false
+                PadStackCard(pad: pad, story: c.story, index: c.index, rel: c.rel, flown: flown, closing: closing,
                              before: c.rel == 0 ? title(stories, c.index.map { $0 - 1 }) : nil,
                              after: c.rel == 0 ? title(stories, c.index.map { $0 + 1 }) : nil,
-                             hidden: folding, at: at,
+                             hidden: moving, at: at,
                              open: { item in openRelated(item) },
                              turn: { step in if turnable { turn(step) } })
             }
-            if let f = turnFold {
-                PadTurnFoldView(t: f.t, way: f.way, width: r.width, height: r.height,
-                                from: { PadDetailsPicture(story: f.from, pad: pad, offset: at.offset) },
-                                to: { PadDetailsPicture(story: f.to, pad: pad, offset: 0) })
+            if let f = turnMotion {
+                PadTurnView(t: f.t, way: f.way, pad: pad,
+                            from: { PadDetailsPicture(story: f.from, pad: pad, offset: at.offset) },
+                            to: { PadDetailsPicture(story: f.to, pad: pad, offset: 0) })
                     .position(x: r.midX, y: r.midY)
                     .zIndex(200)
                     .transition(.identity)
@@ -1137,25 +1161,27 @@ private final class PadPullTracker {
 }
 
 /// How far the open story's details are scrolled (negative pulled down past their top). Not watched: only the
-/// picture of them folding away reads it.
+/// picture of them leaving reads it.
 private final class PadDetailsAt {
     var offset: Double = 0
 }
 
-/// A card in the stack. The open story's is its details card: flown from the deck, the edition card on its face
-/// fading into the details as it grows (and back, as it flies back). The others are the stories' edition cards,
-/// smaller, behind it (`PadLayout.stackPose`).
+/// A card in the stack. The open story's is its details card: flown from the deck, folding and unfolding into
+/// the details as it grows, and flying back flat, the details fading into the edition card as it shrinks. The
+/// others are the stories' edition cards, smaller, behind it (`PadLayout.stackPose`).
 private struct PadStackCard: View {
     let pad: PadLayout
     let story: Story
     let index: Int?
     let rel: Int
     let flown: Bool
+    /// On its way back to the edition: it flies back flat (once it has unfolded it stays unfolded).
+    let closing: Bool
     /// The stories before and after the open one (nil at either end of the edition, from Down the Rabbit Hole,
     /// and for the cards behind).
     let before: String?
     let after: String?
-    /// While its picture folds in its place, or away (`PadTurnFoldView`).
+    /// While its picture leaves, or unfolds in its place (`PadTurnView`).
     let hidden: Bool
     let at: PadDetailsAt
     let open: (Related.Item) -> Void
@@ -1200,7 +1226,7 @@ private struct PadStackCard: View {
         }
         .frame(width: w, height: h, alignment: .topLeading)
         .overlay { if grown { hints } }
-        // Folding as it flies to the left and back (and its corners and shadow).
+        // Folding and unfolding as it flies to the left (and its corners and shadow).
         .modifier(PadFlightFold(grow: grown ? 1 : 0, flight: flight,
                                 small: CGSize(width: pad.cardWidth, height: pad.cardHeight),
                                 big: CGSize(width: r.width, height: r.height),
@@ -1226,9 +1252,10 @@ private struct PadStackCard: View {
     }
 
     /// How far it has flown, for its fold: 0 in the deck, 1 landed on the left. The cards behind, and one
-    /// turned to from behind them, don't fold; nor any with Reduce Motion on.
+    /// turned to from behind them, don't fold; nor any with Reduce Motion on; nor one flying back to the deck
+    /// (the owner, Dec. 16, 2026: "Once something is unfolded it stays unfolded").
     private var flight: Double {
-        if rel != 0 || reduceMotion { return 1 }
+        if rel != 0 || reduceMotion || closing { return 1 }
         return flown ? 1 : 0
     }
 
@@ -1357,14 +1384,14 @@ private struct PadFlightFold<Front: View, Back: View>: ViewModifier, Animatable 
     }
 }
 
-/// The details card folding away as the story changes, and the next story's unfolding in its place (`PadTurnFold`,
-/// feedback #114): pictures of the two, the first until it's folded up, the second after. Flat at either end,
-/// where it's the card exactly, with its corners and shadow.
-private struct PadTurnFoldView<From: View, To: View>: View, Animatable {
+/// The details card leaving as the story changes, and the next story's unfolding in its place (`PadTurn`): a
+/// picture of the first flowing off the screen, flat; then nothing for a moment; then a picture of the second,
+/// a folded square opening out where the card is, flat at the end, where it's the card exactly, with its corners
+/// and shadow (`PadLayout.turnPose`).
+private struct PadTurnView<From: View, To: View>: View, Animatable {
     var t: Double
     let way: Int
-    let width: Double
-    let height: Double
+    let pad: PadLayout
     let from: () -> From
     let to: () -> To
 
@@ -1374,31 +1401,40 @@ private struct PadTurnFoldView<From: View, To: View>: View, Animatable {
     }
 
     var body: some View {
-        let fold: Motion.Fold? = PadLayout.turnFold(t, way: way, height: height)
+        let r: PadRect = pad.infoCard
+        let pose: PadTurnPose = pad.turnPose(t, way: way)
         ZStack(alignment: .topLeading) {
-            if let fold {
-                PaperFold(fold: fold, width: width, height: height) {
-                    face
+            if let y = pose.leaving {
+                card(from())
+                    .offset(y: y)
+            }
+            if pose.arriving {
+                ZStack(alignment: .topLeading) {
+                    if let fold = pose.fold {
+                        PaperFold(fold: fold, width: r.width, height: r.height) {
+                            face(to())
+                        }
+                    } else {
+                        card(to())
+                    }
                 }
-            } else {
-                face
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .shadow(color: .black.opacity(0.45), radius: 20, y: 16)
+                .opacity(pose.opacity)
             }
         }
-        .frame(width: width, height: height, alignment: .topLeading)
+        .frame(width: r.width, height: r.height, alignment: .topLeading)
     }
 
-    private var face: some View {
-        ZStack(alignment: .topLeading) {
-            if t < 0.5 {
-                from()
-            } else {
-                to()
-            }
-        }
-        .frame(width: width, height: height, alignment: .topLeading)
-        .clipped()
+    /// The card flat, as it is on the left.
+    private func card<V: View>(_ v: V) -> some View {
+        face(v)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .shadow(color: .black.opacity(0.45), radius: 20, y: 16)
+    }
+
+    private func face<V: View>(_ v: V) -> some View {
+        v
+            .frame(width: pad.infoCard.width, height: pad.infoCard.height, alignment: .topLeading)
+            .clipped()
     }
 }
 

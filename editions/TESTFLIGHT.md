@@ -3,6 +3,17 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 16, 2026 (the iPad: the details card flows away as the story changes; today's weather on the edition)**: On the
+  iPad in landscape, changing stories from the details card (a pull past its end or top, a tap on a card behind
+  it, or reading on past the story's end), the details card no longer folds: it flows up off the screen (down,
+  for the story before) as the story on the right slides away, and after a moment the next story's details card
+  unfolds in its place and stays flat. Going back to the edition, the details card flies back into the deck
+  flat, its details turning into the edition card as it shrinks; it folds and unfolds only on its way out of the
+  deck. With Reduce Motion on, nothing folds. The edition screen has a weather card on the left, at the foot of
+  where the details card goes: Anchorage's forecast from the National Weather Service for now (the temperature,
+  what it'll be like, the chance of rain or snow, the wind) and the two periods after it, then sunrise, sunset and
+  the day's length against yesterday's. The details card covers it as a story opens, and it shows again as the
+  card flies back. The last forecast is kept, for a launch offline.
 - **0.1, Dec. 16, 2026 (the iPad: stories open on the lead photo, photos full screen, swipe back; Save and Clip at a story's end; feedback through a relay)**: On the
   iPad in landscape, a story opens with its card low, only its section and subhead showing at the bottom of the
   screen, the lead photo filling the screen above it; scrolled, the card rises over the photo (feedback #123). A

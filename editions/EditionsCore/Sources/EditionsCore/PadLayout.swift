@@ -120,13 +120,45 @@ public struct PadLayout: Hashable, Sendable {
         return Motion.Fold(amount: amount, flap: .bottom, sheetHeight: height, offset: 0)
     }
 
-    /// The details card's fold as the story changes, `t` going from 0 to 1 (the owner, Dec. 15, 2026, feedback
-    /// #114): over the first half it folds, over the second the next story's unfolds from
-    /// the folded square, flat at the end. To the next story (`way` 1) its bottom half folds up first, as The
-    /// Rabbit Hole's does on the phone; to the one before (-1), its top half folds down. Nil at either end.
-    public static func turnFold(_ t: Double, way: Int, height: Double) -> Motion.Fold? {
-        guard let f = flightFold(t, height: height) else { return nil }
-        return Motion.Fold(amount: f.amount, flap: way < 0 ? .top : .bottom, sheetHeight: height, offset: 0)
+    /// The story changing (the owner, Dec. 16, 2026: "when you swipe up on the sidecar, it should flow up off
+    /// the screen and there should be a little gap before the next card appears. It should unfold, and then stay
+    /// unfolded. Once something is unfolded it stays unfolded."). The details card leaves flat, flowing up off
+    /// the screen (`way` 1, to the next story; down for the one before, -1) as the story on the right slides
+    /// away; for a moment no card is there; then the next story's appears in its place as a folded square and
+    /// unfolds, flat where the card was, and stays so. (Before, feedback #114: the card folded away as the next
+    /// unfolded.) `t` goes from 0 to 1 at a steady pace over `turnSeconds`; each part eases on its own.
+    public func turnPose(_ t: Double, way: Int) -> PadTurnPose {
+        let s: Double = min(1, max(0, t)) * Self.turnSeconds
+        let leave: Double = Self.turnLeaveSeconds
+        let shows: Double = leave + Self.turnGapSeconds
+        if s < leave {
+            let u: Double = s / leave
+            return PadTurnPose(leaving: turnTravel(way: way) * u * u * (3 - 2 * u), arriving: false, fold: nil,
+                               opacity: 0)
+        }
+        if s < shows { return PadTurnPose(leaving: nil, arriving: false, fold: nil, opacity: 0) }
+        let u: Double = min(1, (s - shows) / Self.turnUnfoldSeconds)
+        let amount: Double = 1 - u
+        // To the next story it opens downward, as The Rabbit Hole does on the phone; to the one before, upward.
+        let fold: Motion.Fold? = amount > 0.01
+            ? Motion.Fold(amount: amount, flap: way < 0 ? .top : .bottom, sheetHeight: infoCard.height, offset: 0)
+            : nil
+        // The folded square comes in over the first moments, rather than all at once.
+        return PadTurnPose(leaving: nil, arriving: true, fold: fold, opacity: min(1, u / 0.15))
+    }
+
+    /// The details card leaving takes this long; then the gap; then the next one unfolding.
+    public static let turnLeaveSeconds: Double = 0.42
+    public static let turnGapSeconds: Double = 0.16
+    public static let turnUnfoldSeconds: Double = 0.5
+    public static var turnSeconds: Double { turnLeaveSeconds + turnGapSeconds + turnUnfoldSeconds }
+
+    /// How far the details card goes to be off the screen, shadow and all: up past the top (`way` 1, negative)
+    /// or down past the bottom (-1).
+    public func turnTravel(way: Int) -> Double {
+        let r: PadRect = infoCard
+        let shadow: Double = 44
+        return way < 0 ? screen.height - r.y + shadow : -(r.maxY + shadow)
     }
 
     /// The story's details, on the left: the card in front flies here and grows.
@@ -261,6 +293,26 @@ public struct PadLayout: Hashable, Sendable {
     public var turnPull: Double { 56 * k }
     public var turnFlick: Double { 16 * k }
     public static let turnFlickSpeed: Double = 300
+}
+
+/// Where the story change is on the left (`PadLayout.turnPose`): the details card leaving, or the next one's
+/// unfolding in its place.
+public struct PadTurnPose: Equatable, Sendable {
+    /// How far the details card leaving has moved, in points (up, negative); nil once it's off the screen.
+    public var leaving: Double?
+    /// Whether the next story's details card shows yet.
+    public var arriving: Bool
+    /// Its fold as it opens: nil once it's flat, and before it shows.
+    public var fold: Motion.Fold?
+    /// How clear it is as it comes in.
+    public var opacity: Double
+
+    public init(leaving: Double?, arriving: Bool, fold: Motion.Fold?, opacity: Double) {
+        self.leaving = leaving
+        self.arriving = arriving
+        self.fold = fold
+        self.opacity = opacity
+    }
 }
 
 /// The details card on the left pulled past either end while a story is open on the iPad (the owner, Dec. 14,

@@ -194,6 +194,9 @@ final class EditionStore {
     private static let postcardsKey = "postcards.v1"
     private static let editionRatingsKey = "editionRatings.v1"
     private static let topicsKey = "storyTopics.v1"
+    /// The last forecast, for the iPad's weather card at launch and offline (a period that has gone by isn't
+    /// shown: `Weather.today`).
+    private static let weatherKey = "weather.v1"
     /// The share of end cards shown plain, to measure the surprises against: none while testing, a tenth once
     /// the app is public (docs/adn-app/end-card.md).
     static let endHoldOut: Double = 0
@@ -239,6 +242,11 @@ final class EditionStore {
                 .flatMap { try? JSONDecoder().decode([Scenery].self, from: $0) } ?? []
             topics = defaults.data(forKey: Self.topicsKey)
                 .flatMap { try? JSONDecoder().decode([String: StoryTopics].self, from: $0) } ?? [:]
+            weather = defaults.data(forKey: Self.weatherKey)
+                .flatMap { try? JSONDecoder().decode([Weather.Period].self, from: $0) } ?? []
+        } else {
+            // The UI test's demo stories: a made-up forecast, for the iPad's weather card.
+            weather = Weather.demo(now: Date())
         }
         // Stories already been to the end of, from before that was kept (feedback #74), and stories opened, from
         // before that was kept (each has its reading).
@@ -1253,6 +1261,11 @@ final class EditionStore {
         Weather.current(weather, now: Date()).map { Weather.line($0, in: Self.town) }
     }
 
+    /// The forecast now and next, for the iPad's weather card (`Weather.today`): none until it has come.
+    func weatherToday(at now: Date) -> [Weather.Period] {
+        Weather.today(weather, now: now)
+    }
+
     /// The forecast, when the app starts and then at most every hour. Not for the UI test's demo stories.
     @MainActor
     func loadWeather() async {
@@ -1271,6 +1284,7 @@ final class EditionStore {
             return
         }
         weather = periods
+        if let data = try? JSONEncoder().encode(periods) { defaults.set(data, forKey: Self.weatherKey) }
     }
 
     private func record(_ kind: String, story: String? = nil, _ data: [String: EventValue] = [:]) {

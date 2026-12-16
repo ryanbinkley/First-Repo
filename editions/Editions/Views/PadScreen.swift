@@ -49,6 +49,9 @@ struct PadScreen: View {
     /// The details card flowing off the screen as the story changes, and the next one's unfolding in its place
     /// after a moment (the owner, Dec. 16, 2026).
     @State private var turnMotion: PadTurn?
+    /// The details card has landed on the left, over the weather card, which is then left out until the card
+    /// starts back (`PadWeatherCard`).
+    @State private var landed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -86,16 +89,20 @@ struct PadScreen: View {
             }
             // Today's weather, on the left where the details card goes (the owner, Dec. 16, 2026). Over the
             // story's backdrop, which covers the screen as soon as a story opens, and under the details card, so
-            // it's the card that covers it as it lands; out of sight while the card is away as the story changes.
-            PadWeatherCard(pad: pad)
-                .padding(.leading, pad.infoCard.x)
-                .padding(.bottom, pad.screen.height - pad.infoCard.maxY)
-                .frame(width: screen.width, height: screen.height, alignment: .bottomLeading)
-                // At once: the card leaving uncovers its bottom first.
-                .opacity(turning ? 0 : 1)
-                .allowsHitTesting(false)
-                .accessibilityHidden(reading != nil)
-                .zIndex(1)
+            // it's the card that covers it as it lands. Once it has, the weather is left out (VoiceOver and the UI
+            // test still found it under the card), and it's back as the card starts for the deck.
+            if reading == nil || !landed {
+                PadWeatherCard(pad: pad)
+                    .padding(.leading, pad.infoCard.x)
+                    .padding(.bottom, pad.screen.height - pad.infoCard.maxY)
+                    .frame(width: screen.width, height: screen.height, alignment: .bottomLeading)
+                    // At once, for a turn before the card has landed: the card leaving uncovers its bottom first.
+                    .opacity(turning ? 0 : 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(reading != nil)
+                    .transition(.identity)
+                    .zIndex(1)
+            }
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
         .contentShape(Rectangle())
@@ -140,6 +147,7 @@ struct PadScreen: View {
                 show(nil)
                 gallery = nil
                 turnMotion = nil
+                landed = false
                 flown = false
                 shown = false
                 dragY = 0
@@ -268,6 +276,7 @@ struct PadScreen: View {
         shown = false
         fading = false
         closing = false
+        landed = false
         show(PadReading(story: store.stories[i], index: i))
     }
 
@@ -277,6 +286,8 @@ struct PadScreen: View {
         // Even, so folding and unfolding each take half the flight (`PadFlightFold`).
         withAnimation(.easeInOut(duration: 0.75)) {
             flown = true
+        } completion: {
+            if reading != nil && !closing { landed = true }
         }
         withAnimation(.easeOut(duration: 0.5).delay(0.2)) {
             shown = true
@@ -290,6 +301,8 @@ struct PadScreen: View {
         closing = true
         gallery = nil
         turnMotion = nil
+        // The weather back under the details card, for it to uncover as it flies back.
+        landed = false
         store.leaveStory()
         let back: Bool = !fade && r.index == store.page
         // Flying back into the deck (flat: once it has unfolded it stays unfolded, the owner, Dec. 16, 2026), its
@@ -422,6 +435,7 @@ struct PadScreen: View {
             show(PadReading(story: story, index: nil))
             flown = true
             shown = true
+            landed = true
         }
     }
 }

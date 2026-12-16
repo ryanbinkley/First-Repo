@@ -3,10 +3,11 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
-- **0.1, Dec. 16, 2026 (the tutorial again)**: Your editions (tap the edition's name) has Show the tutorial
+- **0.1, Dec. 16, 2026 (the tutorial again; the iPad's gallery closes on the first tap after a zoom)**: Your editions (tap the edition's name) has Show the tutorial
   again at the bottom, for a reader who skipped or missed it: the sheet closes and the tour starts over from
   the welcome on the edition, and its tips come again. On the iPhone, and on the iPad in portrait or Split
-  View; the iPad's landscape layout has no tour.
+  View; the iPad's landscape layout has no tour. Also on the iPad: in gallery mode, the first tap after
+  zooming with two fingers closes it (in build 256 it took a second tap).
 - **0.1, Dec. 15, 2026 (the iPad: the subhead starts the story, gallery mode, a fold between stories)**: On the
   iPad in landscape, the details card on the left shows the headline on its own, and the story card on the
   right starts with the subhead, in bold, short of the headline's size (feedback #112). A tap on a photo's break

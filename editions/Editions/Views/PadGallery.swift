@@ -33,8 +33,11 @@ struct PadGalleryLayer: View {
     @State private var lastAt: CGPoint = .zero
     /// How far the finger had moved while a pinch was on: a pinch zooms, it doesn't move the photo.
     @State private var skipped: CGSize = .zero
-    /// When this touch began, and whether a pinch came during it: a quick touch that hardly moved, with no
-    /// pinch, is a tap, and closes gallery mode (`Motion.closesGallery`, as on the phone).
+    /// Where and when this touch began, and whether a pinch came during it: a quick touch that hardly moved,
+    /// with no pinch, is a tap, and closes gallery mode (`Motion.closesGallery`, as on the phone). A touch is new
+    /// when it starts somewhere else: one that two fingers took over can be cancelled with no end, and nothing
+    /// of it may carry over to the next (or the first tap after a pinch wouldn't close).
+    @State private var touchStart: CGPoint?
     @State private var touchedAt: Date?
     @State private var pinched = false
     /// The move when two fingers on a trackpad started scrolling it.
@@ -138,7 +141,13 @@ struct PadGalleryLayer: View {
     private var move: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                if touchedAt == nil { touchedAt = value.time }
+                if touchStart != value.startLocation {
+                    touchStart = value.startLocation
+                    touchedAt = value.time
+                    pinched = pinching
+                    skipped = .zero
+                    basePan = pan
+                }
                 if pinching {
                     pinched = true
                     skipped = value.translation
@@ -152,6 +161,7 @@ struct PadGalleryLayer: View {
                 let tap: Bool = Motion.closesGallery(dx: Double(value.translation.width),
                                                      dy: Double(value.translation.height),
                                                      seconds: seconds, pinched: pinched || pinching)
+                touchStart = nil
                 touchedAt = nil
                 pinched = false
                 skipped = .zero

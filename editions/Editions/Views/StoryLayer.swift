@@ -236,7 +236,8 @@ private struct StoryWindow: View {
             let full: Double = screen.width - 2 * Motion.storySide
             let scale: Double = w.width / full
             ZStack(alignment: .topLeading) {
-                StoryCard(story: story, paragraphs: StoryColumn.passages(story).first ?? [])
+                let passages: [[[Run]]] = StoryColumn.passages(story)
+                StoryCard(story: story, paragraphs: passages.first ?? [], ends: passages.count == 1 ? story : nil)
                     .equatable()
                     .frame(width: full)
                     .fixedSize(horizontal: false, vertical: true)

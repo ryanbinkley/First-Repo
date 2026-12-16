@@ -34,10 +34,13 @@ struct StoryColumn: View, Equatable {
                 }
             ForEach(passages.indices, id: \.self) { k in
                 Group {
+                    // The last card ends with Save and Clip, icons only, for a reader who wants to keep the story
+                    // after reading it (the owner, Dec. 16, 2026).
+                    let ends: Story? = k == passages.count - 1 ? story : nil
                     if k == 0 {
-                        FirstCard(story: story, paragraphs: passages[0])
+                        FirstCard(story: story, paragraphs: passages[0], ends: ends)
                     } else {
-                        StoryCard(story: nil, paragraphs: passages[k])
+                        StoryCard(story: nil, paragraphs: passages[k], ends: ends)
                     }
                 }
                 .onGeometryChange(for: CGRect.self) { proxy in
@@ -99,21 +102,24 @@ struct FirstCard: View {
     @Environment(EditionMotion.self) private var motion
     let story: Story
     let paragraphs: [[Run]]
+    var ends: Story? = nil
 
     var body: some View {
-        StoryCard(story: story, paragraphs: paragraphs)
+        StoryCard(story: story, paragraphs: paragraphs, ends: ends)
             .opacity(motion.hideHead ? 0 : 1)
     }
 }
 
 /// A card of the story's text. The first also carries the heading, as one piece (the mockup's story card):
 /// section, headline, summary, then between rules the byline and reading time with Save and Clip.
+/// `ends`: the story's last card, which ends with Save and Clip again, icons only (`StoryEndActions`).
 struct StoryCard: View, Equatable {
     let story: Story?
     let paragraphs: [[Run]]
+    var ends: Story? = nil
 
     static func == (a: StoryCard, b: StoryCard) -> Bool {
-        a.story?.id == b.story?.id && a.paragraphs == b.paragraphs
+        a.story?.id == b.story?.id && a.paragraphs == b.paragraphs && a.ends?.id == b.ends?.id
     }
 
     var body: some View {
@@ -123,8 +129,45 @@ struct StoryCard: View, Equatable {
                     .padding(.bottom, 20)
             }
             Passage(paragraphs: paragraphs)
+            if let ends {
+                StoryEndActions(story: ends)
+                    .padding(.top, 18)
+            }
         }
         .paperCard()
+    }
+}
+
+/// Save for later and Clip at the end of the story's text, icons only (the owner, Dec. 16, 2026: "you might want
+/// to clip it after reading it"): round buttons at the card's right, colored as the heading's pills are when on.
+struct StoryEndActions: View {
+    @Environment(EditionStore.self) private var store
+    let story: Story
+
+    var body: some View {
+        let saved = store.isSaved(story), clipped = store.isClipped(story)
+        HStack(spacing: 10) {
+            Button { store.toggleSave(story) } label: {
+                Image(systemName: saved ? "bookmark.fill" : "bookmark")
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(PillStyle(fill: saved ? Theme.savedFill : .white,
+                                   border: saved ? Theme.savedBorder : Theme.buttonBorder,
+                                   ink: saved ? Theme.savedInk : Theme.buttonInk))
+            .accessibilityLabel(saved ? "Saved for later" : "Save for later")
+            .accessibilityHint(saved ? "Takes it out of your Saved Edition" : "Puts it in your Saved Edition")
+            .accessibilityIdentifier("story-end-save")
+            Button { store.toggleClip(story) } label: {
+                Image(systemName: "paperclip")
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(PillStyle(fill: clipped ? Theme.clipFill : .white,
+                                   border: clipped ? Theme.clipInk : Theme.buttonBorder,
+                                   ink: clipped ? Theme.clipInk : Theme.buttonInk))
+            .accessibilityLabel(clipped ? "Clipped. Take it out of your Clippings Edition" : "Clip to your Clippings Edition")
+            .accessibilityIdentifier("story-end-clip")
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 

@@ -738,7 +738,8 @@ private struct PadColumn: View {
                 startSpace(start)
                 ForEach(passages.indices, id: \.self) { k in
                     PadTextCard(story: k == 0 ? story : nil, paragraphs: passages[k], pad: pad,
-                                minHeight: k == 0 && !ready ? pad.firstCardMinHeight : 0)
+                                minHeight: k == 0 && !ready ? pad.firstCardMinHeight : 0,
+                                ends: k == passages.count - 1 ? story : nil)
                         .zIndex(1)
                     if k < breaks {
                         gap(k, video: k == 0 ? video : nil)
@@ -904,6 +905,8 @@ private struct PadTextCard: View {
     /// Measuring, out of sight: how far below the card's top its subhead ends (its byline, without one), for
     /// where the card starts as the story opens (`PadLayout.storyStart`).
     var top: ((Double) -> Void)? = nil
+    /// The story's last card: it ends with Save and Clip, icons only, as on the phone (`StoryEndActions`).
+    var ends: Story? = nil
 
     private static let space = "pad-text-card"
 
@@ -939,6 +942,10 @@ private struct PadTextCard: View {
                     .accessibilityIdentifier("pad-story-byline")
             }
             Passage(paragraphs: paragraphs)
+            if let ends {
+                StoryEndActions(story: ends)
+                    .padding(.top, 18)
+            }
         }
         .padding(EdgeInsets(top: story == nil ? 34 : 40, leading: 44, bottom: 22, trailing: 44))
         .coordinateSpace(.named(Self.space))

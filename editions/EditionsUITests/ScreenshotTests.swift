@@ -290,8 +290,29 @@ final class ScreenshotTests: XCTestCase {
         let second = app.staticTexts["story-title-1"]
         var landed = false
         var shotEnd = false
+        var clipped = false
         for _ in 0..<40 {
             app.swipeUp(velocity: .fast)
+            // The story's last card ends with Save and Clip, icons only.
+            let clip = app.buttons["story-end-clip"]
+            if !clipped, clip.exists, clip.frame.minY < app.frame.maxY * 1.5 {
+                // Slow drags bring it to the middle of the screen, clear of the Feedback button in the corner.
+                for _ in 0..<12 {
+                    let y: CGFloat = clip.frame.midY / app.frame.height
+                    if y > 0.3 && y < 0.7 { break }
+                    let up: Bool = y >= 0.7
+                    let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.7 : 0.4))
+                    let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.45 : 0.65))
+                    from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+                }
+                clipped = true
+                sleep(1)
+                snap("09-story-end")
+                clip.tap()
+                XCTAssertTrue(waitLabel(clip, "Clipped. Take it out of your Clippings Edition"),
+                              "The clip icon at the story's end didn't clip it: \(clip.label)")
+                XCTAssertTrue(app.buttons["story-end-save"].exists)
+            }
             if !shotEnd && inView(app.staticTexts["The Rabbit Hole"], in: app) {
                 shotEnd = true
                 sleep(1)
@@ -302,6 +323,7 @@ final class ScreenshotTests: XCTestCase {
                 break
             }
         }
+        XCTAssertTrue(clipped, "No Save and Clip icons came by at the story's end. \(describe(app))")
         XCTAssertTrue(landed, "Reading on past The Rabbit Hole didn't land on the next story. \(describe(app))")
         sleep(1)
         snap("10-landed")

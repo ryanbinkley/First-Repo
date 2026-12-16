@@ -624,14 +624,15 @@ struct FeedbackSheet: View {
     private func recordReframe(_ r: Reframed, _ t: ReframeTarget, app: HandFraming) {
         let screen: ScreenSize = draft.screen
         let p: Photo = PhotoLab.shared.automatic(t.photo)
-        // On the iPad's landscape layout, the iPad's own framing (subject left of the deck, or in the window).
+        // On the iPad's landscape layout, the iPad's own framing (subject left of the deck, or, in a story,
+        // covering the screen with its subject in the window).
         let pad: PadLayout? = ReframeView.padLayout(on: screen)
         var auto: PhotoFrame = Framing.frame(p, on: screen)
         var reasons: String = Framing.reasons(p, on: screen).joined(separator: "; ")
         if let pad {
             let at = ReframeView.padPlace(pad, inStory: t.inStory)
-            auto = PadFraming.frame(p, box: at.box, open: at.open)
-            reasons = t.inStory ? "the iPad's: covering the story's window, the region in the middle"
+            auto = PadFraming.frame(p, box: at.box, open: at.open, inStory: at.inStory)
+            reasons = t.inStory ? "the iPad's: covering the screen, the region in the middle of the story's window"
                                 : "the iPad's: the region in the open space left of the deck"
         }
         let r0 = p.region

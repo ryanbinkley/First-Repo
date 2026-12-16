@@ -7,10 +7,11 @@ import SwiftUI
 /// through the edition. Tap the card in front, or swipe it left, to read: it flies to the left, folding up and
 /// unfolding on the way as The Rabbit Hole does on the phone (the owner, Dec. 15), and lands grown into
 /// the story's details (section, headline, byline, when it was published, Save and Clip, the author, Down the
-/// Rabbit Hole) while the story card rises on the right with the subhead and opening, covering the photo as
-/// it's reframed behind into a window. As the story scrolls, each photo shows in its break, its caption held
-/// just under the window until the next card covers it ("the caption should be sticky when it hits the right
-/// spot", the owner, Dec. 13). Pull down at the top, or tap outside the cards, to go back; scroll on past the
+/// Rabbit Hole) while the story card rises on the right with the subhead and opening, and the photo behind moves
+/// to fill the screen, its subject in the window, where its break comes (feedback #120). As the story scrolls,
+/// each photo shows in its break, its caption held just under the window until the next card covers it ("the
+/// caption should be sticky when it hits the right spot", the owner, Dec. 13). Pull down at the top, tap outside
+/// the cards, or swipe sideways anywhere (feedback #121), to go back; scroll on past the
 /// end and the next story in the edition comes up from below (the owner, Dec. 14). Swipe the details card down
 /// or up for the story before or after (the owner, Dec. 14): their edition cards stand behind it, and the one
 /// swiped to rises into its place. A trackpad's two-finger swipes and the arrow keys do what a finger does
@@ -63,7 +64,7 @@ struct PadScreen: View {
                     Color.black
                         .allowsHitTesting(false)
                 }
-                PadStoryLayer(pad: pad, reading: reading, shown: shown, keyScroll: keyScroll,
+                PadStoryLayer(pad: pad, reading: reading, shown: shown, fading: fading, keyScroll: keyScroll,
                               appeared: { appeared() },
                               close: { close(fade: false) },
                               readOn: { readOn() },
@@ -86,6 +87,11 @@ struct PadScreen: View {
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
         .contentShape(Rectangle())
         .simultaneousGesture(deckDrag(pad), including: reading == nil ? GestureMask.all : GestureMask.subviews)
+        // In a story, a swipe sideways anywhere goes back to the edition (feedback #121), with two fingers on a
+        // trackpad too.
+        .simultaneousGesture(storySwipe(pad), including: reading != nil ? GestureMask.all : GestureMask.subviews)
+        .gesture(PadTrackpadSideways(enabled: reading != nil && gallery == nil,
+                                     swiped: { t, v in swipedSideways(t, velocity: v, start: nil, pad: pad) }))
         // Two fingers on a trackpad move the deck as a finger does (the owner, Dec. 14, 2026: "many people use
         // trackpads ... swiping up on the pad moves upwards in edition mode"). In a story, its scroll views
         // take them.
@@ -118,7 +124,7 @@ struct PadScreen: View {
             var t = Transaction()
             t.disablesAnimations = true
             withTransaction(t) {
-                reading = nil
+                show(nil)
                 gallery = nil
                 turnFold = nil
                 flown = false
@@ -126,6 +132,43 @@ struct PadScreen: View {
                 dragY = 0
             }
         }
+    }
+
+    /// The story open, or none: the one place it's set, so the story's layers and a feedback note know which it is
+    /// at once (`EditionMotion.padStoryID`, `padReading`), even while the one before slides away.
+    private func show(_ r: PadReading?) {
+        reading = r
+        motion.padStoryID = r?.story.id
+        if let r {
+            if motion.padReading?.story.id != r.story.id {
+                motion.padReading = EditionMotion.PadOpen(story: r.story, photo: 0)
+            }
+        } else {
+            motion.padReading = nil
+            motion.padVideoPlaying = false
+        }
+    }
+
+    /// In a story: a swipe sideways, either way, anywhere on the screen (feedback #121).
+    private func storySwipe(_ pad: PadLayout) -> some Gesture {
+        DragGesture(minimumDistance: 20)
+            .onEnded { value in
+                swipedSideways(value.translation, velocity: value.velocity, start: value.startLocation, pad: pad)
+            }
+    }
+
+    /// Swiped sideways in a story (a finger, or two on a trackpad): back to the edition, the details card folding
+    /// back into the deck. Not in gallery mode, nor across a video playing in the window (its controls'), nor
+    /// while the story is changing or closing.
+    private func swipedSideways(_ t: CGSize, velocity v: CGSize, start: CGPoint?, pad: PadLayout) {
+        guard reading != nil, gallery == nil, !closing, !turning, flown else { return }
+        if motion.padVideoPlaying, let p = start {
+            let w: PadRect = pad.window
+            if Double(p.x) >= w.x && Double(p.x) <= w.x + w.width && Double(p.y) >= w.y
+                && Double(p.y) <= w.y + w.height { return }
+        }
+        guard pad.swipesBack(dx: Double(t.width), dy: Double(t.height), vx: Double(v.width)) else { return }
+        close(fade: false)
     }
 
     /// The card in front is the one flying while its story is open: hidden in the deck until it lands back.
@@ -212,7 +255,7 @@ struct PadScreen: View {
         shown = false
         fading = false
         closing = false
-        reading = PadReading(story: store.stories[i], index: i)
+        show(PadReading(story: store.stories[i], index: i))
     }
 
     /// The story's layer is on screen, its details card where the card in front is: it flies to the left as the
@@ -250,7 +293,7 @@ struct PadScreen: View {
             var t = Transaction()
             t.disablesAnimations = true
             withTransaction(t) {
-                reading = nil
+                show(nil)
                 flown = false
                 fading = false
                 closing = false
@@ -305,7 +348,7 @@ struct PadScreen: View {
             }
             // No bounce: the two stories slide together, with nothing showing between them.
             withAnimation(.spring(response: 0.55, dampingFraction: 1)) {
-                reading = PadReading(story: store.stories[j], index: j)
+                show(PadReading(story: store.stories[j], index: j))
                 store.turn(to: j)
             }
             // The details card folds up (down, for the story before) and the next one's unfolds in its place.
@@ -359,7 +402,7 @@ struct PadScreen: View {
         var t = Transaction()
         t.disablesAnimations = true
         withTransaction(t) {
-            reading = PadReading(story: story, index: nil)
+            show(PadReading(story: story, index: nil))
             flown = true
             shown = true
         }
@@ -517,6 +560,8 @@ private struct PadStoryLayer: View {
     let pad: PadLayout
     let reading: PadReading
     let shown: Bool
+    /// Closing with a fade, not flying back into the deck.
+    let fading: Bool
     let keyScroll: PadKeyScroll
     let appeared: () -> Void
     let close: () -> Void
@@ -531,7 +576,8 @@ private struct PadStoryLayer: View {
     var body: some View {
         let story: Story = reading.story
         ZStack(alignment: .topLeading) {
-            PadBackdrop(pad: pad, story: story, photo: photo, shown: shown, close: close)
+            PadBackdrop(pad: pad, story: story, photo: photo, shown: shown,
+                        onEdition: !fading && reading.index != nil && reading.index == store.page, close: close)
             // A story from Down the Rabbit Hole ends back on the edition.
             PadColumn(story: story, pad: pad, nextTitle: nextTitle, readOn: reading.index == nil ? close : readOn,
                       keyScroll: keyScroll,
@@ -545,14 +591,13 @@ private struct PadStoryLayer: View {
         .frame(width: pad.screen.width, height: pad.screen.height, alignment: .topLeading)
         .onAppear { appeared() }
         .onChange(of: photo, initial: true) { _, k in
+            // Not as it slides away while the story changes: the next one is the story open now.
+            guard motion.padStoryID == story.id else { return }
             if story.imgs.indices.contains(k) {
                 store.photoShown(story.imgs[k], story: story.id, place: "pad story")
             }
             // For a feedback note: the story open and the photo in the window.
             motion.padReading = EditionMotion.PadOpen(story: story, photo: k)
-        }
-        .onDisappear {
-            if motion.padReading?.story.id == story.id { motion.padReading = nil }
         }
     }
 
@@ -577,7 +622,8 @@ private struct PadStoryLayer: View {
     }
 
     private func scrolled(_ s: PadScroll, story: Story) {
-        guard !done else { return }
+        // Sliding away as the story changes, its column still scrolls: it doesn't count as reading it again.
+        guard !done, motion.padStoryID == story.id else { return }
         let length: Double = max(1, s.content)
         store.look(story, top: s.offset / length, bottom: (s.offset + s.visible) / length)
         if s.offset < -pad.pullToClose {
@@ -609,51 +655,38 @@ private struct PadScroll: Equatable {
     var visible: Double
 }
 
-/// The story's photo, blurred and darkened behind everything (a tap on it goes back to the edition), and framed
-/// whole in the window above its caption, coming in once the cards have covered it.
+/// The story's photo behind everything, covering the screen, its subject in the middle of the window, the empty
+/// space where its break comes, as on the phone (feedback #120, Dec. 16, 2026). It starts where the edition had
+/// it, left of the deck, and moves there as the story opens, and back as it closes; a tap on it goes back to the
+/// edition.
 private struct PadBackdrop: View {
     let pad: PadLayout
     let story: Story
     let photo: Int
     let shown: Bool
+    /// Opening from the edition, or flying back into it: its lead photo is the edition's, so it's there from the
+    /// start, over the same photo framed the same way, and stays as it moves.
+    let onEdition: Bool
     let close: () -> Void
 
     var body: some View {
         let imgs: [Photo] = story.imgs
-        let w: PadRect = pad.window
         let near: [Int] = imgs.indices.filter { abs($0 - photo) <= 1 }
         ZStack(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
-                Color.black
-                ForEach(near, id: \.self) { k in
-                    PadPhoto(photo: imgs[k], box: pad.screen)
-                        .opacity(k == photo ? 1 : 0)
-                }
+            Color.black
+            ForEach(near, id: \.self) { k in
+                PadPhoto(photo: imgs[k], box: pad.screen, open: shown ? pad.window : pad.editionOpen,
+                         inStory: shown)
+                    .opacity(k == photo ? 1 : 0)
             }
-            // Opaque: a blur fades out at its edges, and the deck showed through at the top of the screen.
-            .blur(radius: 30, opaque: true)
-            .overlay { Color.black.opacity(0.42) }
-            .contentShape(Rectangle())
-            .onTapGesture { close() }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel("Back to the edition")
-            ZStack(alignment: .topLeading) {
-                Color.black
-                ForEach(near, id: \.self) { k in
-                    PadPhoto(photo: imgs[k], box: ScreenSize(width: w.width, height: w.height))
-                        .opacity(k == photo ? 1 : 0)
-                }
-            }
-            .frame(width: w.width, height: w.height)
-            .clipShape(RoundedRectangle(cornerRadius: 12 * pad.k, style: .continuous))
-            .offset(x: w.x, y: w.y)
-            .opacity(shown ? 1 : 0)
-            .animation(.easeInOut(duration: 0.3).delay(shown ? 0.45 : 0), value: shown)
-            .allowsHitTesting(false)
         }
         .frame(width: pad.screen.width, height: pad.screen.height, alignment: .topLeading)
         .clipped()
-        .opacity(shown ? 1 : 0)
+        .contentShape(Rectangle())
+        .onTapGesture { close() }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Back to the edition")
+        .opacity(shown || (onEdition && photo == 0) ? 1 : 0)
     }
 }
 
@@ -888,8 +921,8 @@ private struct PadTextCard: View {
     }
 }
 
-/// A photo's break: the photo shows through it, in the window. Its caption rises with the card above it,
-/// `captionFollow` behind it, then stops just under the window and holds there while the story scrolls on,
+/// A photo's break: the photo shows through it, its subject in the window. Its caption rises with the card above
+/// it, `captionFollow` behind it, then stops just under the window and holds there while the story scrolls on,
 /// until the next card comes up over it (as on the phone; `PhotoGap`).
 private struct PadGap: View {
     let index: Int
@@ -931,18 +964,11 @@ private struct PadGap: View {
                 }
             }
             .overlay(alignment: .top) {
+                // On the phone's dark glass: the photo behind it now fills the screen (feedback #120).
                 if let photo, !photo.captionLine.isEmpty {
-                    Text(photo.captionLine)
-                        .font(.custom("PTSerif-Italic", fixedSize: 15))
-                        .lineSpacing(6)
-                        .foregroundStyle(Theme.captionInk)
-                        .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 4)
+                    CaptionCard(text: photo.captionLine)
                         .offset(y: offset)
                         .opacity(opacity)
-                        .accessibilityLabel("Photo: \(photo.captionLine)")
                 }
             }
             // Over the caption too. The video's own taps come first.
@@ -1516,12 +1542,14 @@ private struct PadDetailsContent: View {
 
 // MARK: - Photos
 
-/// A photo framed for the iPad (`PadFraming`) in a box: the screen behind the edition, or the story's window.
-/// When it doesn't cover the box, a blurred, darkened copy of it fills the rest, as on the phone.
+/// A photo framed for the iPad (`PadFraming`) on the screen, behind the edition or behind a story. When it
+/// doesn't cover the screen, a blurred, darkened copy of it fills the rest, as on the phone.
 struct PadPhoto: View {
     let photo: Photo?
     let box: ScreenSize
     var open: PadRect? = nil
+    /// In a story: covering the whole screen, its subject in the middle of the window (`open`).
+    var inStory: Bool = false
     /// Off while reframing by hand: the photo follows the finger.
     var animates: Bool = true
 
@@ -1530,7 +1558,7 @@ struct PadPhoto: View {
             Color.black
             if let photo {
                 let p: Photo = PhotoLab.shared.photo(photo)
-                let f: PhotoFrame = PadFraming.frame(p, box: box, open: open)
+                let f: PhotoFrame = PadFraming.frame(p, box: box, open: open, inStory: inStory)
                 if !f.fillsScreen && !f.whole {
                     let cover: Double = max(box.width / max(1, f.width), box.height / max(1, f.height))
                     CroppedPicture(photo: photo, crop: f.crop, width: f.width * cover, height: f.height * cover)
@@ -1541,7 +1569,9 @@ struct PadPhoto: View {
                 }
                 CroppedPicture(photo: photo, crop: f.crop, width: f.width, height: f.height)
                     .mask {
-                        if f.fillsScreen || f.whole {
+                        // The fade is a plain rectangle once the photo fills the box: the same view either way, so
+                        // a photo going from the edition's framing to the story's doesn't change its mask at once.
+                        if f.whole {
                             Rectangle()
                         } else {
                             PadEdgeFade(frame: f, box: box)

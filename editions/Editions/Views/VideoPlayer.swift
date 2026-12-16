@@ -81,6 +81,7 @@ struct PadWindowVideo: View {
     let covered: Bool
     let played: () -> Void
 
+    @Environment(EditionMotion.self) private var motion
     @State private var player: AVPlayer?
 
     var body: some View {
@@ -105,12 +106,17 @@ struct PadWindowVideo: View {
         .onChange(of: covered) { _, now in
             if now { player?.pause() }
         }
+        // Playing or not (`EditionMotion.padVideoPlaying`): a swipe sideways over it is its controls'.
+        .onChange(of: player.map { ObjectIdentifier($0) }) { _, now in
+            motion.padVideoPlaying = now != nil
+        }
         .task(id: player.map { ObjectIdentifier($0) }) {
             await ended()
         }
         .onDisappear {
             player?.pause()
             player = nil
+            motion.padVideoPlaying = false
         }
     }
 

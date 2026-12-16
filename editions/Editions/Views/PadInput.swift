@@ -45,6 +45,53 @@ struct PadTrackpadScroll: UIGestureRecognizerRepresentable {
     }
 }
 
+/// Two fingers on a trackpad swiped sideways in a story: back to the edition, as a finger's swipe is (feedback
+/// #121). It only begins for a scroll mostly sideways, and alongside the story's scroll views, so up and down stay
+/// theirs.
+struct PadTrackpadSideways: UIGestureRecognizerRepresentable {
+    var enabled: Bool
+    /// Let go: how far, and how fast (points a second).
+    let swiped: (CGSize, CGSize) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.allowedScrollTypesMask = .all
+        // Scrolls only: no touches.
+        pan.allowedTouchTypes = []
+        pan.delegate = context.coordinator
+        pan.isEnabled = enabled
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        if recognizer.isEnabled != enabled { recognizer.isEnabled = enabled }
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        guard recognizer.state == .ended else { return }
+        let t: CGPoint = recognizer.translation(in: recognizer.view)
+        let v: CGPoint = recognizer.velocity(in: recognizer.view)
+        swiped(CGSize(width: t.x, height: t.y), CGSize(width: v.x, height: v.y))
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            let v: CGPoint = pan.velocity(in: pan.view)
+            return abs(v.x) > abs(v.y) * 1.6
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            true
+        }
+    }
+}
+
 /// Each press of the up or down arrow key in a story: the column scrolls when it changes.
 struct PadKeyScroll: Equatable {
     var presses = 0

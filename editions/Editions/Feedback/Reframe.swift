@@ -102,29 +102,16 @@ struct ReframeView: View {
     }
 
     /// On the iPad, the box the photo is framed in and where its subject goes: the screen, and the open space
-    /// left of the deck, on the edition; the story's window in a story.
-    static func padPlace(_ pad: PadLayout, inStory: Bool) -> (box: ScreenSize, open: PadRect?) {
-        if inStory { return (ScreenSize(width: pad.window.width, height: pad.window.height), nil) }
-        return (pad.screen, pad.editionOpen)
+    /// left of the deck, on the edition; in a story, the whole screen, its subject in the story's window
+    /// (feedback #120).
+    static func padPlace(_ pad: PadLayout, inStory: Bool) -> (box: ScreenSize, open: PadRect?, inStory: Bool) {
+        (pad.screen, inStory ? pad.window : pad.editionOpen, inStory)
     }
 
-    /// The photo as the iPad shows it: behind the edition, or in the story's window.
-    @ViewBuilder
+    /// The photo as the iPad shows it: behind the edition, or behind the story, covering the screen.
     private func padPhoto(_ pad: PadLayout) -> some View {
         let at = Self.padPlace(pad, inStory: target.inStory)
-        if target.inStory {
-            let w: PadRect = pad.window
-            ZStack(alignment: .topLeading) {
-                Color.black
-                PadPhoto(photo: shown, box: at.box, animates: false)
-                    .frame(width: w.width, height: w.height)
-                    .clipShape(RoundedRectangle(cornerRadius: 12 * pad.k, style: .continuous))
-                    .offset(x: w.x, y: w.y)
-            }
-            .frame(width: screen.width, height: screen.height, alignment: .topLeading)
-        } else {
-            PadPhoto(photo: shown, box: at.box, open: at.open, animates: false)
-        }
+        return PadPhoto(photo: shown, box: at.box, open: at.open, inStory: at.inStory, animates: false)
     }
 
     /// Where the iPad draws over the photo: the deck down the right side (the card in front, and the ones above
@@ -135,9 +122,20 @@ struct ReframeView: View {
             if target.inStory {
                 let w: PadRect = pad.window
                 let info: PadRect = pad.infoCard
+                // The story's cards above and below the photo's break, the window and its caption between them.
+                let breakTop: Double = w.midY - pad.gapHeight / 2
+                let breakBottom: Double = w.midY + pad.gapHeight / 2
                 cover(label: "Story details")
                     .frame(width: info.width, height: info.height)
                     .offset(x: info.x, y: info.y)
+                cover(label: "Story")
+                    .frame(width: w.width, height: max(0, breakTop))
+                    .opacity(0.6)
+                    .offset(x: w.x, y: 0)
+                cover(label: "")
+                    .frame(width: w.width, height: max(0, screen.height - breakBottom))
+                    .opacity(0.6)
+                    .offset(x: w.x, y: breakBottom)
                 cover(label: "Caption")
                     .frame(width: w.width, height: 44 * pad.k)
                     .offset(x: w.x, y: pad.captionStop)
@@ -159,8 +157,8 @@ struct ReframeView: View {
     /// The photo framed as the iPad frames it, as a framing set by hand.
     static func padFraming(_ p: Photo, _ pad: PadLayout, inStory: Bool) -> HandFraming {
         let at = padPlace(pad, inStory: inStory)
-        let f: PhotoFrame = PadFraming.frame(p, box: at.box, open: at.open)
-        return PadFraming.handFraming(of: f, box: at.box, open: at.open)
+        let f: PhotoFrame = PadFraming.frame(p, box: at.box, open: at.open, inStory: at.inStory)
+        return PadFraming.handFraming(of: f, box: at.box, open: at.open, inStory: at.inStory)
     }
 
     // MARK: - What covers the photo
@@ -283,7 +281,7 @@ struct ReframeView: View {
     private func moved(dx: Double, dy: Double) -> HandFraming {
         if let pad {
             let at = Self.padPlace(pad, inStory: target.inStory)
-            return PadFraming.moved(base, dx: dx, dy: dy, shown, box: at.box, open: at.open)
+            return PadFraming.moved(base, dx: dx, dy: dy, shown, box: at.box, open: at.open, inStory: at.inStory)
         }
         return Framing.moved(base, dx: dx, dy: dy, shown, on: screen)
     }
@@ -292,7 +290,7 @@ struct ReframeView: View {
     private func zoomed(by scale: Double) -> HandFraming {
         if let pad {
             let at = Self.padPlace(pad, inStory: target.inStory)
-            return PadFraming.zoomed(pinchFrom, by: scale, shown, box: at.box, open: at.open)
+            return PadFraming.zoomed(pinchFrom, by: scale, shown, box: at.box, open: at.open, inStory: at.inStory)
         }
         return Framing.zoomed(pinchFrom, by: scale, shown, on: screen)
     }
@@ -301,7 +299,7 @@ struct ReframeView: View {
     private func settledNow() -> HandFraming {
         if let pad {
             let at = Self.padPlace(pad, inStory: target.inStory)
-            return PadFraming.settled(live, shown, box: at.box, open: at.open)
+            return PadFraming.settled(live, shown, box: at.box, open: at.open, inStory: at.inStory)
         }
         return Framing.settled(live, shown, on: screen, inStory: target.inStory)
     }

@@ -134,7 +134,8 @@ final class ScreenshotTests: XCTestCase {
                       "A tap on the photo didn't go back to the story. \(describe(app))")
         sleep(1)
 
-        // Reframing the photo in its window from a feedback note: the iPad's window and caption, not the phone's.
+        // Reframing the photo from a feedback note: the iPad's story, the photo covering the screen with its subject
+        // in the window (feedback #120), not the phone's.
         reframeOnPad(app, "pad-07-reframe-story")
 
         // The details card on the left, pulled down past its top and let go: the story before, the first
@@ -171,6 +172,19 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(waitGone(heading, timeout: 5), "A tap outside the cards didn't close the story. \(describe(app))")
         sleep(1)
         snap("pad-06-back")
+
+        // Open it again, and swipe sideways across the story: back to the edition too (feedback #121).
+        let front = app.staticTexts["story-title-1"]
+        XCTAssertTrue(front.waitForExistence(timeout: 5), "No card in front after closing. \(describe(app))")
+        tapCenter(front)
+        XCTAssertTrue(heading.waitForExistence(timeout: 5), "The story didn't open again. \(describe(app))")
+        sleep(2)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.52)),
+                   withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(waitGone(heading, timeout: 5),
+                      "Swiping sideways across the story didn't go back to the edition. \(describe(app))")
+        sleep(1)
 
         // Reframing the edition's photo: the deck down the right side, the open space on the left.
         reframeOnPad(app, "pad-08-reframe-edition")

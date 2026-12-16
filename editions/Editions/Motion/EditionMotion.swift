@@ -95,6 +95,13 @@ final class EditionMotion {
         var y: Double
     }
     @ObservationIgnored var padReading: PadOpen?
+    /// The story the iPad shows (`PadScreen`): a story's layer reports its photo and reading only while it's
+    /// the one, since one sliding away as the story changes still scrolls and moves its photos' breaks
+    /// (feedback #115–#117: it took its story back, then cleared it as it went).
+    @ObservationIgnored var padStoryID: String?
+    /// A video plays in the story's window: a swipe sideways there is the video's controls', not back to the
+    /// edition.
+    @ObservationIgnored var padVideoPlaying = false
     /// A feedback note is open: the iPad's arrow keys are left to it (`PadKeys`).
     var noteOpen = false
     @ObservationIgnored private var leg: (k: Int, from: Motion.Pose, to: Motion.Pose, at: Date)?
@@ -936,12 +943,14 @@ final class EditionMotion {
     }
 
     /// A photo's part of a feedback note on the iPad: the region kept in view and the iPad's framing of it,
-    /// behind the edition (subject left of the deck) or in the story's window.
+    /// behind the edition (subject left of the deck) or behind the story (covering the screen, its subject in
+    /// the story's window).
     private func padPhotoLines(_ photo: Photo, number k: Int, of n: Int, inStory: Bool) -> [FeedbackItem.Line] {
         let p: Photo = PhotoLab.shared.photo(photo)
         let pad = PadLayout(screen: screen)
-        let box: ScreenSize = inStory ? ScreenSize(width: pad.window.width, height: pad.window.height) : screen
-        let f: PhotoFrame = PadFraming.frame(p, box: box, open: inStory ? nil : pad.editionOpen)
+        let box: ScreenSize = screen
+        let w: PadRect = pad.window
+        let f: PhotoFrame = PadFraming.frame(p, box: box, open: inStory ? w : pad.editionOpen, inStory: inStory)
         let r = p.region
         var out: [FeedbackItem.Line] = []
         out.append(.init(key: "Photo", value: "\(k + 1) of \(n), \(Int(p.width)) x \(Int(p.height)), \(p.kind)"))
@@ -955,17 +964,21 @@ final class EditionMotion {
         out.append(.init(key: "Region kept in view", value: region))
         var how: String = inStory ? "over a blurred copy" : "subject left of the deck, a blurred copy past the photo"
         if f.whole {
-            how = "whole, on black"
+            how = inStory ? "whole in the story's window, on black" : "whole, on black"
         } else if f.fillsScreen {
-            how = inStory ? "fills the window" : "fills the screen"
+            how = "fills the screen"
         }
-        let place: String = inStory ? " in the story's window (\(Int(box.width)) x \(Int(box.height)))" : ""
+        let place: String = inStory ? ", subject centered on the story's window (\(Int(w.x)), \(Int(w.y)), "
+            + "\(Int(w.width)) x \(Int(w.height)))" : ""
         out.append(.init(key: "iPad framing", value: "scale \(Self.f3(f.scale)), at \(Int(f.x)), \(Int(f.y)), "
             + "\(Int(f.width)) x \(Int(f.height)), \(how)\(place)"))
         // The part of the photo in view: in the window, or left of the deck.
-        let right: Double = inStory ? box.width : pad.deckLeft
-        var x0: Double = max(0, -f.x / f.width), x1: Double = min(1, (right - f.x) / f.width)
-        var y0: Double = max(0, -f.y / f.height), y1: Double = min(1, (box.height - f.y) / f.height)
+        let left: Double = inStory ? w.x : 0
+        let right: Double = inStory ? w.maxX : pad.deckLeft
+        let top: Double = inStory ? w.y : 0
+        let bottom: Double = inStory ? w.maxY : box.height
+        var x0: Double = max(0, (left - f.x) / f.width), x1: Double = min(1, (right - f.x) / f.width)
+        var y0: Double = max(0, (top - f.y) / f.height), y1: Double = min(1, (bottom - f.y) / f.height)
         if let c = Photo.box(f.crop) {
             let cw: Double = c.x1 - c.x0, ch: Double = c.y1 - c.y0
             x0 = c.x0 + x0 * cw

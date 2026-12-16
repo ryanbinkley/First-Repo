@@ -105,7 +105,7 @@ public enum Daylight {
 }
 
 /// Times and dates as the AP writes them, on the town's clock.
-public enum Clock {
+public enum APStyle {
     /// "10:13 a.m.", "3 p.m.", "noon", "midnight", to the nearest minute.
     public static func time(_ date: Date, in town: Town) -> String {
         let rounded = Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / 60).rounded() * 60)

@@ -28,7 +28,7 @@ struct PadWeatherCard: View {
                     .tracking(1)
                     .textStyle(.label, color: Theme.gray)
                 Spacer(minLength: 8)
-                Text(Clock.day(now, in: town))
+                Text(APStyle.day(now, in: town))
                     .font(.custom("Lato-Regular", fixedSize: 12))
                     .foregroundStyle(Theme.gray)
             }
@@ -119,8 +119,8 @@ struct PadWeatherCard: View {
         return VStack(alignment: .leading, spacing: 4) {
             if let rise = day.sunrise, let down = day.sunset {
                 HStack(spacing: 16) {
-                    sunTime("sunrise", "Sunrise \(Clock.time(rise, in: town))")
-                    sunTime("sunset", "Sunset \(Clock.time(down, in: town))")
+                    sunTime("sunrise", "Sunrise \(APStyle.time(rise, in: town))")
+                    sunTime("sunset", "Sunset \(APStyle.time(down, in: town))")
                 }
             }
             Text(Daylight.line(now, in: town, naming: false))

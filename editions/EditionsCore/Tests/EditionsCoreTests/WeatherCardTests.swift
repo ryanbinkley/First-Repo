@@ -91,17 +91,17 @@ final class WeatherCardTests: XCTestCase {
     // MARK: The sun
 
     func testTimesInAPStyle() {
-        XCTAssertEqual(Clock.time(at(2026, 12, 16, 10, 13), in: town), "10:13 a.m.")
-        XCTAssertEqual(Clock.time(at(2026, 12, 16, 15, 0), in: town), "3 p.m.")
-        XCTAssertEqual(Clock.time(at(2026, 12, 16, 15, 5), in: town), "3:05 p.m.")
-        XCTAssertEqual(Clock.time(at(2026, 12, 16, 12, 0), in: town), "noon")
-        XCTAssertEqual(Clock.time(at(2026, 12, 16, 0, 0), in: town), "midnight")
-        XCTAssertEqual(Clock.time(at(2026, 12, 16, 0, 30), in: town), "12:30 a.m.")
+        XCTAssertEqual(APStyle.time(at(2026, 12, 16, 10, 13), in: town), "10:13 a.m.")
+        XCTAssertEqual(APStyle.time(at(2026, 12, 16, 15, 0), in: town), "3 p.m.")
+        XCTAssertEqual(APStyle.time(at(2026, 12, 16, 15, 5), in: town), "3:05 p.m.")
+        XCTAssertEqual(APStyle.time(at(2026, 12, 16, 12, 0), in: town), "noon")
+        XCTAssertEqual(APStyle.time(at(2026, 12, 16, 0, 0), in: town), "midnight")
+        XCTAssertEqual(APStyle.time(at(2026, 12, 16, 0, 30), in: town), "12:30 a.m.")
         // To the nearest minute.
-        XCTAssertEqual(Clock.time(at(2026, 12, 16, 10, 13).addingTimeInterval(40), in: town), "10:14 a.m.")
-        XCTAssertEqual(Clock.day(at(2026, 12, 16), in: town), "Wednesday, Dec. 16")
-        XCTAssertEqual(Clock.day(at(2026, 9, 3), in: town), "Thursday, Sept. 3")
-        XCTAssertEqual(Clock.day(at(2026, 6, 21), in: town), "Sunday, June 21")
+        XCTAssertEqual(APStyle.time(at(2026, 12, 16, 10, 13).addingTimeInterval(40), in: town), "10:14 a.m.")
+        XCTAssertEqual(APStyle.day(at(2026, 12, 16), in: town), "Wednesday, Dec. 16")
+        XCTAssertEqual(APStyle.day(at(2026, 9, 3), in: town), "Thursday, Sept. 3")
+        XCTAssertEqual(APStyle.day(at(2026, 6, 21), in: town), "Sunday, June 21")
     }
 
     func testTheDaylightLineWithoutTheTown() {

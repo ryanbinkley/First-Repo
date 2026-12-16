@@ -103,21 +103,44 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 5), "No story card. \(describe(app))")
         XCTAssertGreaterThan(card.frame.minX, app.frame.width * 0.35,
                              "The story card isn't on the right. \(describe(app))")
+        // It opens with the story card low, its subhead at the bottom of the screen under the lead photo
+        // (feedback #123).
+        let dek = app.staticTexts["pad-story-dek"]
+        if dek.waitForExistence(timeout: 2) {
+            XCTAssertGreaterThan(dek.frame.minY, app.frame.height * 0.5,
+                                 "The story card doesn't start low, under the lead photo. \(describe(app))")
+        }
         sleep(2)
         snap("pad-03-story")
 
-        // Scroll to the lead photo in its break, then on until its caption holds under the window.
-        drag(app, from: CGVector(dx: 0.7, dy: 0.85), to: CGVector(dx: 0.7, dy: 0.25))
-        sleep(2)
+        // Scroll the card up over the photo, on to the lead photo's break, then on until its caption holds under
+        // the window.
+        let photoBreak = app.buttons["Open the photo"].firstMatch
+        XCTAssertTrue(photoBreak.waitForExistence(timeout: 5), "No photo break. \(describe(app))")
+        var breakShown = false
+        for _ in 0..<10 {
+            drag(app, from: CGVector(dx: 0.7, dy: 0.85), to: CGVector(dx: 0.7, dy: 0.45))
+            sleep(1)
+            // Carried past it, back a little.
+            if photoBreak.frame.maxY < app.frame.height * 0.35 {
+                drag(app, from: CGVector(dx: 0.7, dy: 0.4), to: CGVector(dx: 0.7, dy: 0.6))
+                sleep(1)
+            }
+            let seen = photoBreak.frame.intersection(app.frame)
+            if !seen.isNull && seen.minY < app.frame.height * 0.5 && seen.height > app.frame.height * 0.3 {
+                breakShown = true
+                break
+            }
+        }
+        XCTAssertTrue(breakShown, "Scrolling didn't bring the lead photo's break on screen. \(describe(app))")
+        sleep(1)
         snap("pad-04-photo")
-        drag(app, from: CGVector(dx: 0.7, dy: 0.8), to: CGVector(dx: 0.7, dy: 0.5))
+        drag(app, from: CGVector(dx: 0.7, dy: 0.7), to: CGVector(dx: 0.7, dy: 0.55))
         sleep(2)
         snap("pad-05-caption")
 
         // Gallery mode (feedback #113): a tap on the photo's break opens it whole over everything, two fingers
         // zoom it, and a tap on it goes back to the story.
-        let photoBreak = app.buttons["Open the photo"].firstMatch
-        XCTAssertTrue(photoBreak.waitForExistence(timeout: 5), "No photo break to tap. \(describe(app))")
         let open = photoBreak.frame.intersection(app.frame)
         XCTAssertFalse(open.isNull || open.height < 40, "The photo's break isn't on screen. \(describe(app))")
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: open.midX, dy: open.midY)).tap()

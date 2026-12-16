@@ -691,7 +691,9 @@ private struct PadBackdrop: View {
 }
 
 /// The story card and the rest of the story on the right: its photos' breaks, each with its caption, and at the
-/// end a card for the next story in the edition.
+/// end a card for the next story in the edition. It opens with the first card low, only its section and subhead
+/// showing above the bottom of the screen, under the lead photo; scrolled, the card rises over the photo
+/// (feedback #123).
 private struct PadColumn: View {
     @Environment(EditionStore.self) private var store
     let story: Story
@@ -715,7 +717,8 @@ private struct PadColumn: View {
         // The first card takes paragraphs until it covers the screen, then the lead photo's break (feedback
         // #116, #118, #122); until they're measured, the feed's breaks, with the card covering the screen.
         let width: Double = pad.storyCardWidth
-        let fresh: Bool = sizes.story == story.id && abs(sizes.width - width) < 0.5 && sizes.head != nil
+        let measuring: Bool = sizes.story == story.id && abs(sizes.width - width) < 0.5
+        let fresh: Bool = measuring && sizes.head != nil
         let heights: [Double] = fresh ? Self.run(of: sizes.heights) : []
         let ready: Bool = fresh && !heights.isEmpty
         let cuts: [Int] = ready
@@ -727,9 +730,12 @@ private struct PadColumn: View {
         // A story with a video has the lead photo's break after its first card, where the video plays, even if
         // its text has no other.
         let breaks: Int = max(passages.count - 1, video == nil ? 0 : 1)
+        // It opens with the first card low, only its section and subhead showing, the lead photo filling the
+        // screen above it (feedback #123); a story without a photo starts at the top.
+        let start: Double = story.imgs.isEmpty ? pad.columnTop : pad.storyStart(cardTop: measuring ? sizes.top : nil)
         ScrollView(.vertical) {
             VStack(spacing: 0) {
-                Color.clear.frame(height: pad.columnTop)
+                startSpace(start)
                 ForEach(passages.indices, id: \.self) { k in
                     PadTextCard(story: k == 0 ? story : nil, paragraphs: passages[k], pad: pad,
                                 minHeight: k == 0 && !ready ? pad.firstCardMinHeight : 0)
@@ -773,7 +779,8 @@ private struct PadColumn: View {
         let id: String = story.id
         let width: Double = pad.storyCardWidth
         return VStack(alignment: .leading, spacing: 0) {
-            PadTextCard(story: story, paragraphs: [], pad: pad, minHeight: 0)
+            PadTextCard(story: story, paragraphs: [], pad: pad, minHeight: 0,
+                        top: { y in note(id, width) { $0.top = y } })
                 .onGeometryChange(for: Double.self) { g in Double(g.size.height) } action: { h in
                     note(id, width) { $0.head = h }
                 }
@@ -821,6 +828,24 @@ private struct PadColumn: View {
         }
     }
 
+    /// Above the first card as the story opens: the lead photo shows through, and a tap on it opens it in
+    /// gallery mode, as a tap on a photo's break does.
+    @ViewBuilder
+    private func startSpace(_ height: Double) -> some View {
+        if story.imgs.isEmpty {
+            Color.clear.frame(height: height)
+        } else {
+            Color.clear
+                .frame(height: height)
+                .contentShape(Rectangle())
+                .onTapGesture { openGallery(0) }
+                .accessibilityElement()
+                .accessibilityLabel("Open the lead photo")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { openGallery(0) }
+        }
+    }
+
     @ViewBuilder
     private func gap(_ k: Int, video: Video?) -> some View {
         let photo: Photo? = story.imgs.indices.contains(k) ? story.imgs[k] : nil
@@ -857,23 +882,30 @@ private struct PadColumn: View {
     }
 }
 
-/// A card of the story's text. The first also has the section, the subhead and the byline, and covers the screen
-/// below its top. The headline is on the details card beside it, on its own there: the subhead starts the story,
-/// in bold, short of the headline's size, to set it apart (the owner, Dec. 15, 2026, feedback #112). Before, this
-/// card had the headline and subhead too (the owner, Dec. 13: "Let's keep the head and subhead here as well").
-/// The first card's heading and the first paragraphs' heights, for one story at one card width.
+/// The first card's heading, where its subhead ends, and the first paragraphs' heights, for one story at one card
+/// width.
 private struct PadCardSizes: Equatable {
     var story = ""
     var width: Double = 0
     var head: Double?
+    var top: Double?
     var heights: [Int: Double] = [:]
 }
 
+/// A card of the story's text. The first also has the section, the subhead and the byline, and covers the screen
+/// below its top. The headline is on the details card beside it, on its own there: the subhead starts the story,
+/// in bold, short of the headline's size, to set it apart (the owner, Dec. 15, 2026, feedback #112). Before, this
+/// card had the headline and subhead too (the owner, Dec. 13: "Let's keep the head and subhead here as well").
 private struct PadTextCard: View {
     let story: Story?
     let paragraphs: [[Run]]
     let pad: PadLayout
     let minHeight: Double
+    /// Measuring, out of sight: how far below the card's top its subhead ends (its byline, without one), for
+    /// where the card starts as the story opens (`PadLayout.storyStart`).
+    var top: ((Double) -> Void)? = nil
+
+    private static let space = "pad-text-card"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -888,17 +920,28 @@ private struct PadTextCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 10)
                         .accessibilityIdentifier("pad-story-dek")
+                        .onGeometryChange(for: Double.self) { g in
+                            Double(g.frame(in: .named(Self.space)).maxY)
+                        } action: { y in
+                            top?(y)
+                        }
                 }
                 Text(byline(story))
                     .textStyle(.byline, color: Theme.gray)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 16)
+                    .onGeometryChange(for: Double.self) { g in
+                        Double(g.frame(in: .named(Self.space)).maxY)
+                    } action: { y in
+                        if story.dek.isEmpty { top?(y) }
+                    }
                     .padding(.bottom, 24)
                     .accessibilityIdentifier("pad-story-byline")
             }
             Passage(paragraphs: paragraphs)
         }
         .padding(EdgeInsets(top: story == nil ? 34 : 40, leading: 44, bottom: 22, trailing: 44))
+        .coordinateSpace(.named(Self.space))
         .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
         .background {
             // The shadow on the card alone: on the whole view, SwiftUI shades each line of text (a halo on the

@@ -3,9 +3,11 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
-- **0.1, Dec. 16, 2026 (the iPad: the first story card filled, photos full screen in a story, swipe back)**: On
-  the iPad in landscape, a story's first card takes paragraphs until it covers the screen, with no empty space
-  at its bottom (feedback #116, #118, #122). Behind a story, its photos cover the whole screen, as on the phone,
+- **0.1, Dec. 16, 2026 (the iPad: stories open on the lead photo, photos full screen, swipe back)**: On the
+  iPad in landscape, a story opens with its card low, only its section and subhead showing at the bottom of the
+  screen, the lead photo filling the screen above it; scrolled, the card rises over the photo (feedback #123). A
+  tap on the photo there opens it in gallery mode. The first card takes paragraphs until it covers the screen,
+  with no empty space at its bottom (feedback #116, #118, #122). Behind a story, its photos cover the whole screen, as on the phone,
   each one's subject in the middle of the window where its break comes, not in a rounded window over a blurred
   copy (feedback #120; this replaces the Dec. 15 zoom in the window); the photo moves there from its place
   behind the edition as the story opens, and back as it closes, and captions sit on the phone's dark glass. A

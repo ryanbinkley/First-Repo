@@ -182,6 +182,14 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertGreaterThan(angles.flap, 170)
     }
 
+    /// A story starts with its first card low, its top (section and subhead) showing above the screen's bottom
+    /// (feedback #123); a guess until it's measured, and no higher than the column's top.
+    func testStoryStart() {
+        XCTAssertEqual(pad.storyStart(cardTop: 160), 820 - 176, accuracy: 1e-9)
+        XCTAssertEqual(pad.storyStart(cardTop: nil), 820 - 166, accuracy: 1e-9)
+        XCTAssertEqual(pad.storyStart(cardTop: 900), pad.columnTop, accuracy: 1e-9)
+    }
+
     /// The window shows the photo whose break is nearest its middle.
     /// A swipe sideways in a story goes back to the edition, either way (feedback #121); up and down don't.
     func testSwipesBack() {

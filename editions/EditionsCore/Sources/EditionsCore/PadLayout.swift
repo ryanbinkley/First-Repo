@@ -142,6 +142,15 @@ public struct PadLayout: Hashable, Sendable {
     /// The story card covers the screen below its top, past the bottom (the mockup's 800, from 40 down).
     public var firstCardMinHeight: Double { screen.height - 20 * k }
 
+    /// Where a story's first card starts as it opens: low, with only its top (the section and the subhead)
+    /// above the screen's bottom, the lead photo filling the screen above it; scrolled, the card rises over the
+    /// photo (the owner, Dec. 16, 2026, feedback #123). `cardTop` is how far below the card's top its subhead
+    /// ends, as measured; until it is, a guess. A subhead too long for that leaves the card at `columnTop`.
+    public func storyStart(cardTop: Double?) -> Double {
+        let shown: Double = (cardTop ?? 150 * k) + 16 * k
+        return max(columnTop, screen.height - shown)
+    }
+
     /// Where the story's text breaks for its photos on the iPad (feedback #116, #118, #122). The feed puts the
     /// lead photo's break about four paragraphs in, for the phone; on the iPad's wider card those fill a third
     /// of the screen, and the card covering the screen was left empty below them. Instead the first card takes

@@ -663,4 +663,57 @@ final class FramingRulesTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(f.storyY, open.top)
         XCTAssertLessThanOrEqual(f.storyY + f.height, open.bottom)
     }
+
+    // MARK: - The owner's reframings on build 260 (feedback #126, #127)
+
+    /// #126: three people in a scene (made up here), one face sharp, and two more faces: one cut by the photo's
+    /// right side, one low in a corner (someone in the foreground). Counting those made five faces, a crowd,
+    /// framed as a scene and zoomed out to keep all of them. They're at the picture's edges, not a crowd: the
+    /// sharp face is the subject, and the two people standing with them are kept whole.
+    func testFacesAtThePhotosEdgesDontMakeACrowd() {
+        let photo = Photo(src: "demo:gathering", width: 5000, height: 3300)
+        let faces: [Face] = [Face(x: 0.5, y: 0.23, w: 0.055, h: 0.08, sharpness: 510),
+                             Face(x: 0.37, y: 0.27, w: 0.043, h: 0.065, sharpness: 230),
+                             Face(x: 0.95, y: 0.18, w: 0.045, h: 0.07, sharpness: 240),
+                             Face(x: 0.66, y: 0.29, w: 0.042, h: 0.064, sharpness: 110),
+                             Face(x: -0.002, y: 0.88, w: 0.06, h: 0.09, sharpness: 140)]
+        let bodies: [Thing] = [Thing(x: 0.62, y: 0.26, w: 0.13, h: 0.57), Thing(x: 0.31, y: 0.25, w: 0.14, h: 0.47)]
+        let p = PhotoAnalysis.analyze(photo, Detections(faces: faces, bodies: bodies))
+        XCTAssertEqual(p.kind, .subject, p.why.joined(separator: " | "))
+        XCTAssertFalse(p.why.contains { $0.contains("a crowd") }, p.why.joined(separator: " | "))
+        XCTAssertTrue(p.why.contains { $0.contains("left out: cut by the photo's side") }, p.why.joined(separator: " | "))
+        XCTAssertLessThan(p.roi[2], 0.9, "the face at the right side isn't in the group")
+        XCTAssertEqual(p.keep[0], 0.31, accuracy: 0.01)
+        XCTAssertEqual(p.keep[2], 0.75, accuracy: 0.01)
+        let f = Framing.frame(p, on: phone)
+        let cover: Double = max(phone.width / 5000, phone.height / 3300)
+        XCTAssertGreaterThan(f.scale / cover, 0.6, "not zoomed out for the faces at the edges")
+        // Five faces well inside the photo are still a crowd.
+        let inside: [Face] = (0..<5).map { Face(x: 0.15 + Double($0) * 0.15, y: 0.3, w: 0.05, h: 0.075, sharpness: 300) }
+        XCTAssertTrue(PhotoAnalysis.analyze(photo, Detections(faces: inside)).why.contains { $0.contains("a crowd") })
+    }
+
+    /// #127: one person in focus (made up here) between two people whose faces aren't found, turned away. Keeping
+    /// those two whole zoomed the photo out to about a third of the fill size; the owner cut them and kept the
+    /// person in focus. A caption that names more people than there are faces still keeps them whole (#85).
+    func testPeopleWhoseFacesArentFoundBesideTheSubjectArentKeptWhole() {
+        let photo = Photo(src: "demo:workshop", width: 5400, height: 3600)
+        let face = Face(x: 0.43, y: 0.09, w: 0.07, h: 0.11, sharpness: 540)
+        let bodies: [Thing] = [Thing(x: 0.36, y: 0.05, w: 0.2, h: 0.89), Thing(x: 0.05, y: 0, w: 0.3, h: 1),
+                               Thing(x: 0.58, y: 0.01, w: 0.25, h: 0.88)]
+        let p = PhotoAnalysis.analyze(photo, Detections(faces: [face], bodies: bodies))
+        XCTAssertTrue(p.why.contains("2 people whose face isn't found, beside the person in focus: not kept whole"),
+                      p.why.joined(separator: " | "))
+        XCTAssertEqual(p.keepLabel, "the person")
+        XCTAssertGreaterThan(p.keep[0], 0.3)
+        XCTAssertLessThan(p.keep[2], 0.6)
+        let f = Framing.frame(p, on: phone)
+        let cover: Double = max(phone.width / 5400, phone.height / 3600)
+        XCTAssertGreaterThan(f.scale / cover, 0.6)
+        let named = Photo(src: "demo:workshop", width: 5400, height: 3600,
+                          caption: "Pat Example, Lee Sample and Kim Madeup at a made-up workshop.")
+        let n = PhotoAnalysis.analyze(named, Detections(faces: [face], bodies: bodies))
+        XCTAssertLessThan(n.keep[0], 0.1, n.why.joined(separator: " | "))
+        XCTAssertGreaterThan(n.keep[2], 0.8)
+    }
 }

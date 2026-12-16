@@ -15,7 +15,11 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
   edition, the details card folding back into the deck (feedback #121); over a video playing in the window the
   swipe is the video's. A feedback note in a story names that story and its photo again, and its Reframe button
   shows the photo as the story frames it, with the story's cards and caption over it: after changing stories,
-  the story sliding away had taken the note back, then cleared it (feedback #117).
+  the story sliding away had taken the note back, then cleared it (feedback #117). On the phone, photo framing:
+  faces cut by the photo's sides or low in the foreground no longer make a crowd, so a scene with one sharp face
+  and two people standing with them is framed on them (feedback #126), and with one person in focus, people
+  whose faces aren't found (turned away) beside them aren't kept whole, unless the caption names more people
+  than there are faces (feedback #127).
 - **0.1, Dec. 16, 2026 (the tutorial again; the iPad's gallery closes on the first tap after a zoom)**: Your editions (tap the edition's name) has Show the tutorial
   again at the bottom, for a reader who skipped or missed it: the sheet closes and the tour starts over from
   the welcome on the edition, and its tips come again. On the iPhone, and on the iPad in portrait or Split

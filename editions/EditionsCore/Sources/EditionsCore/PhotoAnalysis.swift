@@ -121,7 +121,8 @@ public struct AnalysisSettings: Hashable, Sendable {
     /// Faces narrower than this (fraction of the width) are too small to frame on: the photo is a scene.
     public var smallFace = 0.035
     /// A crowd: at least `crowdCount` faces at least half as wide as the main one, which is narrower than
-    /// `crowdFace` (fraction of the width). Framed as a scene.
+    /// `crowdFace` (fraction of the width). Framed as a scene. Faces low in the frame (the foreground) and faces
+    /// cut by the photo's sides (within `livingEdge`) aren't counted (feedback #126).
     public var crowdCount = 5
     public var crowdFace = 0.12
     /// The group around the main face: faces at least `groupSize` as wide and `groupSharp` as sharp.
@@ -269,7 +270,7 @@ public enum PhotoAnalysis {
         var keep: Box?
         var label = ""
         let region: Box? = pick == nil && hasEyeMap(d) ? Photo.box(out.roi) : nil
-        let beings = living(d, region: region, settings: s, why: &why)
+        let beings = living(d, region: region, main: main, hidden: names.count > faces.count, settings: s, why: &why)
         if let beings {
             keep = beings.box
             label = beings.label
@@ -543,7 +544,11 @@ public enum PhotoAnalysis {
     /// (the owner, Dec. 6, 2026, feedback #46 and #47).
     /// In a scene, a person mostly outside `region` (where the eye goes) is a bystander at its side: not kept
     /// whole (the owner, Dec. 7, 2026, feedback #59 and #60).
-    static func living(_ d: Detections, region: Box? = nil, settings s: AnalysisSettings, why: inout [String])
+    /// With someone in focus (`main`), a person whose face isn't found (turned away, hidden) is beside the
+    /// subject, not one: not kept whole (feedback #127). Unless `hidden`: the caption names more people than
+    /// there are faces, so someone named has their face hidden (feedback #85).
+    static func living(_ d: Detections, region: Box? = nil, main: Face? = nil, hidden: Bool = false,
+                       settings s: AnalysisSettings, why: inout [String])
         -> (box: Box, label: String, animals: [Detections.Thing], people: Int, group: Bool)? {
         var things: [(thing: Detections.Thing, animal: Bool)] = d.bodies.map { ($0, false) }
         things += d.animals.map { ($0, true) }
@@ -562,6 +567,7 @@ public enum PhotoAnalysis {
         var atEdge = 0
         var blurred = 0
         var outside = 0
+        var faceless = 0
         var kept: [(thing: Detections.Thing, animal: Bool)] = []
         for t in big {
             let right: Double = t.thing.x + t.thing.w
@@ -577,6 +583,8 @@ public enum PhotoAnalysis {
                 atEdge += 1
             } else if !t.animal, inRegion < 0.5 * t.thing.w {
                 outside += 1
+            } else if !t.animal, face == nil, main != nil, !hidden {
+                faceless += 1
             } else {
                 kept.append(t)
             }
@@ -595,6 +603,10 @@ public enum PhotoAnalysis {
         if outside > 0 {
             why.append(count(outside, "person") + " at the side of the scene, outside where the eye goes: a bystander, "
                        + "not kept whole")
+        }
+        if faceless > 0 {
+            why.append((faceless == 1 ? "1 person" : "\(faceless) people") + " whose face isn't found, beside the person in "
+                       + "focus: not kept whole")
         }
         if big.isEmpty { return nil }
         let group: Bool = big.count >= s.livingCrowd && lineUp(big.filter { !$0.animal }.map(\.thing), settings: s)
@@ -837,13 +849,17 @@ public enum PhotoAnalysis {
                 continue
             } else if f.sharpness < s.groupSharp * main.sharpness {
                 left.append("blurred")
+            } else if cut(f, settings: s) {
+                left.append("cut by the photo's side")
             } else if behind(f) {
                 left.append("behind them")
             } else {
                 group.append(f)
             }
         }
-        let similar: Int = faces.filter { $0.w >= 0.5 * mw }.count
+        // Someone in the foreground or cut by the photo's side is at the edge of the picture, not one of a crowd
+        // (feedback #126: three people in a scene, with a face low at one side and one at the other's edge).
+        let similar: Int = candidates.filter { $0.w >= 0.5 * mw && !cut($0, settings: s) }.count
         let found: String = count(faces.count, "face")
         if mw < s.smallFace {
             why.append("\(found), too small to frame on (the main one is \(percent(mw)) of the width): a scene")
@@ -950,6 +966,11 @@ public enum PhotoAnalysis {
         guard let widest = clear.map(\.w).max() else { return nil }
         let people: [Face] = clear.filter { $0.w >= s.headShare * widest }
         return people.count >= 2 ? people : nil
+    }
+
+    /// Whether a face is cut by the photo's left or right side (within `livingEdge`).
+    static func cut(_ f: Face, settings s: AnalysisSettings) -> Bool {
+        f.x < s.livingEdge || f.x + f.w > 1 - s.livingEdge
     }
 
     /// How much a face is the photo's subject: big, in focus (against the sharpest face) and clearly a face.

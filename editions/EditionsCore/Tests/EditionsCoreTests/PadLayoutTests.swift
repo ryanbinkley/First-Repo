@@ -183,6 +183,31 @@ final class PadLayoutTests: XCTestCase {
     }
 
     /// The window shows the photo whose break is nearest its middle.
+    /// The first card takes paragraphs until it covers the screen, then the lead photo's break (feedback
+    /// #116, #118, #122). Made-up heights: a 300-point heading, paragraphs 100 points, 20 apart.
+    func testCardBreaks() {
+        let tens: [Double] = Array(repeating: 100, count: 12)
+        // Six paragraphs make 300 + 6 × 100 + 5 × 20 = 1000, which covers 1000; a point more takes a seventh.
+        XCTAssertEqual(PadLayout.cardBreaks([4], paragraphs: 12, head: 300, heights: tens, gap: 20, cover: 1000), [6])
+        XCTAssertEqual(PadLayout.cardBreaks([4], paragraphs: 12, head: 300, heights: tens, gap: 20, cover: 1001), [7])
+        // Never sooner than the feed's.
+        XCTAssertEqual(PadLayout.cardBreaks([8], paragraphs: 12, head: 300, heights: tens, gap: 20, cover: 1000), [8])
+        // Later breaks move along to stay two paragraphs after it, and one that no longer fits is left out.
+        XCTAssertEqual(PadLayout.cardBreaks([4, 6, 11], paragraphs: 12, head: 300, heights: tens, gap: 20,
+                                            cover: 1000), [6, 8, 11])
+        XCTAssertEqual(PadLayout.cardBreaks([4, 6, 9], paragraphs: 11, head: 300, heights: tens, gap: 20,
+                                            cover: 1000), [6, 8, 10])
+        XCTAssertEqual(PadLayout.cardBreaks([4, 9, 10], paragraphs: 11, head: 300, heights: tens, gap: 20,
+                                            cover: 1000), [6, 9])
+        // A short story: all but its last paragraph before the photo.
+        XCTAssertEqual(PadLayout.cardBreaks([4], paragraphs: 5, head: 300, heights: tens, gap: 20, cover: 1000), [4])
+        XCTAssertEqual(PadLayout.cardBreaks([2], paragraphs: 5, head: 300, heights: tens, gap: 20, cover: 1000), [4])
+        // Not measured far enough yet: the feed's breaks. No photo, no break.
+        XCTAssertEqual(PadLayout.cardBreaks([4, 6], paragraphs: 12, head: 300, heights: [100, 100], gap: 20,
+                                            cover: 1000), [4, 6])
+        XCTAssertEqual(PadLayout.cardBreaks([], paragraphs: 12, head: 300, heights: tens, gap: 20, cover: 1000), [])
+    }
+
     /// The details card folds as the story changes (feedback #114): up for the next story (its bottom half
     /// first), down for the one before (its top half), all folded halfway, flat at either end.
     func testTurnFold() {

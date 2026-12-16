@@ -673,9 +673,23 @@ private struct PadColumn: View {
     /// Where the arrow keys scroll it to, and how far it's scrolled (not watched: only the keys read it).
     @State private var position = ScrollPosition(edge: .top)
     @State private var at = PadScrolled()
+    /// The first card's heading and the story's first paragraphs, measured out of sight at the card's width.
+    @State private var sizes = PadCardSizes()
+    /// How many paragraphs are measured: far more than cover the screen.
+    private static let measured = 24
 
     var body: some View {
-        let passages: [[[Run]]] = StoryColumn.passages(story)
+        // The first card takes paragraphs until it covers the screen, then the lead photo's break (feedback
+        // #116, #118, #122); until they're measured, the feed's breaks, with the card covering the screen.
+        let width: Double = pad.storyCardWidth
+        let fresh: Bool = sizes.story == story.id && abs(sizes.width - width) < 0.5 && sizes.head != nil
+        let heights: [Double] = fresh ? Self.run(of: sizes.heights) : []
+        let ready: Bool = fresh && !heights.isEmpty
+        let cuts: [Int] = ready
+            ? PadLayout.cardBreaks(story.breaks, paragraphs: story.paras.count, head: sizes.head ?? 0,
+                                   heights: heights, gap: Double(Theme.paragraphGap), cover: pad.firstCardMinHeight)
+            : story.breaks
+        let passages: [[[Run]]] = StoryColumn.passages(story.paras, breaks: cuts)
         let video: Video? = (store.videos[story.id] ?? []).first { $0.url != nil }
         // A story with a video has the lead photo's break after its first card, where the video plays, even if
         // its text has no other.
@@ -685,7 +699,7 @@ private struct PadColumn: View {
                 Color.clear.frame(height: pad.columnTop)
                 ForEach(passages.indices, id: \.self) { k in
                     PadTextCard(story: k == 0 ? story : nil, paragraphs: passages[k], pad: pad,
-                                minHeight: k == 0 ? pad.firstCardMinHeight : 0)
+                                minHeight: k == 0 && !ready ? pad.firstCardMinHeight : 0)
                         .zIndex(1)
                     if k < breaks {
                         gap(k, video: k == 0 ? video : nil)
@@ -700,6 +714,10 @@ private struct PadColumn: View {
         }
         .scrollIndicators(.hidden)
         .scrollPosition($position)
+        .background(alignment: .topLeading) {
+            measure
+                .id("\(story.id) \(Int(width))")
+        }
         .ignoresSafeArea()
         .onScrollGeometryChange(for: PadScroll.self) { g in
             PadScroll(offset: Double(g.contentOffset.y + g.contentInsets.top),
@@ -714,6 +732,45 @@ private struct PadColumn: View {
         }
         .task(id: story.id) { await store.fetchLinks(of: story) }
         .task(id: story.id) { await store.fetchVideos([story]) }
+    }
+
+    /// Out of sight: the first card with its heading and no paragraphs, and the story's first paragraphs, each at
+    /// the card's width, as they're drawn (`PadLayout.cardBreaks`).
+    private var measure: some View {
+        let id: String = story.id
+        let width: Double = pad.storyCardWidth
+        return VStack(alignment: .leading, spacing: 0) {
+            PadTextCard(story: story, paragraphs: [], pad: pad, minHeight: 0)
+                .onGeometryChange(for: Double.self) { g in Double(g.size.height) } action: { h in
+                    note(id, width) { $0.head = h }
+                }
+            ForEach(0..<min(story.paras.count, Self.measured), id: \.self) { i in
+                Passage(paragraphs: [story.paras[i]])
+                    .frame(width: max(0, width - 88), alignment: .leading)
+                    .onGeometryChange(for: Double.self) { g in Double(g.size.height) } action: { h in
+                        note(id, width) { $0.heights[i] = h }
+                    }
+            }
+        }
+        .frame(width: width, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: true)
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func note(_ id: String, _ width: Double, _ change: (inout PadCardSizes) -> Void) {
+        if sizes.story != id || abs(sizes.width - width) >= 0.5 {
+            sizes = PadCardSizes(story: id, width: width)
+        }
+        change(&sizes)
+    }
+
+    /// The paragraphs' heights from the first, as far as they've all been measured.
+    private static func run(of heights: [Int: Double]) -> [Double] {
+        var out: [Double] = []
+        while let h = heights[out.count] { out.append(h) }
+        return out
     }
 
     /// The down or up arrow key: the story scrolls on or back by about half a screen, and down at its end
@@ -771,6 +828,14 @@ private struct PadColumn: View {
 /// below its top. The headline is on the details card beside it, on its own there: the subhead starts the story,
 /// in bold, short of the headline's size, to set it apart (the owner, Dec. 15, 2026, feedback #112). Before, this
 /// card had the headline and subhead too (the owner, Dec. 13: "Let's keep the head and subhead here as well").
+/// The first card's heading and the first paragraphs' heights, for one story at one card width.
+private struct PadCardSizes: Equatable {
+    var story = ""
+    var width: Double = 0
+    var head: Double?
+    var heights: [Int: Double] = [:]
+}
+
 private struct PadTextCard: View {
     let story: Story?
     let paragraphs: [[Run]]

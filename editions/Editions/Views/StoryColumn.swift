@@ -76,13 +76,19 @@ struct StoryColumn: View, Equatable {
 
     /// The story's paragraphs split at its photo breaks.
     static func passages(_ story: Story) -> [[[Run]]] {
+        passages(story.paras, breaks: story.breaks)
+    }
+
+    /// The paragraphs between the breaks given (the iPad places the lead photo's break its own way:
+    /// `PadLayout.cardBreaks`).
+    static func passages(_ paras: [[Run]], breaks: [Int]) -> [[[Run]]] {
         var out: [[[Run]]] = []
         var start = 0
-        for b in story.breaks where b > start && b < story.paras.count {
-            out.append(Array(story.paras[start..<b]))
+        for b in breaks where b > start && b < paras.count {
+            out.append(Array(paras[start..<b]))
             start = b
         }
-        out.append(Array(story.paras[min(start, story.paras.count)...]))
+        out.append(Array(paras[min(start, paras.count)...]))
         return out.filter { !$0.isEmpty }
     }
 }

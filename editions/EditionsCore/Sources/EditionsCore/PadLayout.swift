@@ -142,6 +142,43 @@ public struct PadLayout: Hashable, Sendable {
     /// The story card covers the screen below its top, past the bottom (the mockup's 800, from 40 down).
     public var firstCardMinHeight: Double { screen.height - 20 * k }
 
+    /// Where the story's text breaks for its photos on the iPad (feedback #116, #118, #122). The feed puts the
+    /// lead photo's break about four paragraphs in, for the phone; on the iPad's wider card those fill a third
+    /// of the screen, and the card covering the screen was left empty below them. Instead the first card takes
+    /// paragraphs until it covers the screen (`cover`), and the lead photo's break comes after them; never
+    /// sooner than the feed's, and with at least one paragraph after it (a short story's first card ends where
+    /// its text does). Later breaks stay where they were, at least two paragraphs after the one before; one
+    /// that no longer fits is left out, as the feed leaves them out.
+    ///
+    /// `head`: the first card's height with its heading and no paragraphs; `heights`: each paragraph's height
+    /// at the card's width, from the first, as many as were measured; `gap`: the space between paragraphs.
+    /// Too few measured to cover the screen, while more are to come: the feed's breaks, unchanged.
+    public static func cardBreaks(_ breaks: [Int], paragraphs n: Int, head: Double, heights: [Double],
+                                  gap: Double, cover: Double) -> [Int] {
+        guard let lead = breaks.first, n >= 2 else { return breaks }
+        var height: Double = head
+        var fill: Int?
+        for (i, h) in heights.prefix(n).enumerated() {
+            height += h + (i > 0 ? gap : 0)
+            if height >= cover {
+                fill = i + 1
+                break
+            }
+        }
+        if fill == nil {
+            // The whole story measured short of the screen: all but its last paragraph.
+            guard heights.count >= n else { return breaks }
+            fill = n
+        }
+        var out: [Int] = [min(max(lead, fill ?? lead), n - 1)]
+        for b in breaks.dropFirst() {
+            let a: Int = max(b, (out.last ?? 0) + 2)
+            if a > n - 1 { break }
+            out.append(a)
+        }
+        return out
+    }
+
     /// The photo's window, above its caption: the story card's width, the mockup's 680 by 440, its middle a
     /// little above the screen's.
     public var window: PadRect {

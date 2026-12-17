@@ -5,3 +5,5 @@ private/
 *.csv
 cash-forecast-*.html
 radar-*.html
+# Scratch list written by the Codex audit workflow
+.codex-audit/

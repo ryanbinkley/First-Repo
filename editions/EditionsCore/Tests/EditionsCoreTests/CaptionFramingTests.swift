@@ -219,7 +219,7 @@ final class CaptionFramingTests: XCTestCase {
         XCTAssertGreaterThan(-f.x / f.width, 0.12, "the empty side of the room cut")
     }
 
-    /// #131: a party, people around a table; the caption is about them ("Visitors … grab sweets") and names no
+    /// #131: a party, people around a table; the caption is about them (the visitors) and names no
     /// one, and the one face found was at the side. It was framed as that person's photo, centered on her face
     /// at 85%; the owner framed the table and the people around it (48%). Now it's a scene.
     func testACaptionAboutPeopleWithOneFaceFoundIsAScene() {
@@ -228,7 +228,7 @@ final class CaptionFramingTests: XCTestCase {
         let map = eyeMap([(0.5, 0.45, 0.15, 0.12, 0.8), (0.35, 0.6, 0.1, 0.1, 0.6), (0.7, 0.4, 0.08, 0.08, 0.5)])
         let found = Detections(faces: [face], saliency: map, columns: 34, rows: 34, bodies: [reaching])
         let party = Photo(src: "demo:party", width: 6000, height: 4000,
-                          caption: "Visitors to a made-up house grab sweets at a made-up party on Tuesday.")
+                          caption: "Visitors gather around a made-up table at a made-up open house.")
         let p = PhotoAnalysis.analyze(party, found)
         XCTAssertEqual(p.kind, .scene)
         XCTAssertTrue(p.why.contains { $0.hasPrefix("the caption is about people (\"Visitors\")") }, p.why.joined(separator: " | "))
@@ -239,7 +239,7 @@ final class CaptionFramingTests: XCTestCase {
         XCTAssertGreaterThan(middle, 0.3, "toward the table, not centered on the face at the side")
         onScreen(f, 0.15, 0.63, "the person reaching across the table")
         // Naming someone, or about one person, it's still that person's photo.
-        for caption in ["Pat Example grabs sweets at a made-up party.", "A visitor grabs sweets at a made-up party."] {
+        for caption in ["Pat Example gathers around a made-up table.", "A visitor gathers around a made-up table."] {
             let q = PhotoAnalysis.analyze(Photo(src: "demo:party", width: 6000, height: 4000, caption: caption), found)
             XCTAssertEqual(q.kind, .subject, caption)
         }
@@ -256,7 +256,7 @@ final class CaptionFramingTests: XCTestCase {
         let monitor = Thing(x: 0.18, y: 0.1, w: 0.74, h: 0.82, confidence: 0.79)
         let map = eyeMap([(0.62, 0.42, 0.15, 0.12, 0.8), (0.2, 0.4, 0.08, 0.1, 0.5)])
         let found = Detections(saliency: map, columns: 34, rows: 34, objects: [monitor], text: words, lines: words)
-        let caption = "A made-up shopping assistant appears on a computer monitor in this photo taken on Dec. 1."
+        let caption = "A made-up greeting is seen on a computer monitor in this photo."
         let p = PhotoAnalysis.analyze(Photo(src: "demo:monitor", width: 2910, height: 1939, caption: caption), found)
         XCTAssertFalse(p.whole, p.why.joined(separator: " | "))
         XCTAssertTrue(p.why.contains { $0.contains("a photo of a screen") }, p.why.joined(separator: " | "))

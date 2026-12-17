@@ -239,7 +239,7 @@ public enum PhotoAnalysis {
         // Everyone the caption names is shown (the owner, Dec. 7, 2026, feedback #57, #67, #70): as many of the
         // clearest faces as it names people join the group, blurred a little or not.
         let names: [Named] = captionNames(photo.caption)
-        // The caption is about people ("Visitors to the mansion grab sweets") and names no one, and only one
+        // The caption is about people ("Fans cheer …") and names no one, and only one
         // face is found: the photo is of them all, a scene, not that one person's (feedback #131: a party, the
         // one face found at the side; the owner framed the table and the people around it).
         if let chosen = pick, chosen.group.count == 1, names.isEmpty, let crowd = captionCrowd(photo.caption) {

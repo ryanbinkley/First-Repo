@@ -228,8 +228,10 @@ final class ScreenshotTests: XCTestCase {
         let button = app.buttons["Feedback"]
         XCTAssertTrue(button.waitForExistence(timeout: 5), "No feedback button. \(describe(app))")
         tapWhenReady(button)
+        // The note opens after the screen's picture is taken, which can take a while on a slow simulator.
+        _ = app.descendants(matching: .any)["feedback-note"].waitForExistence(timeout: 15)
         let reframe = app.buttons["feedback-reframe"]
-        XCTAssertTrue(reframe.waitForExistence(timeout: 5), "No button to reframe the photo. \(describe(app))")
+        XCTAssertTrue(reframe.waitForExistence(timeout: 15), "No button to reframe the photo. \(describe(app))")
         reframe.tap()
         let cancel = app.buttons["reframe-cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 5), "The reframing screen didn't open. \(describe(app))")

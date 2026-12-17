@@ -3,6 +3,11 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 17, 2026 (framing: people in a scene, framed on them)**: Photo framing, phone and iPad: in a scene
+  with several people in focus (a row of people at a table in a wide room), where the eye goes is kept as found,
+  no longer widened to most of the photo's width, and the photo is framed on the people, so they fill the
+  window's width and the empty part of the room at the side is cut (feedback #130: the owner zoomed in from 43%
+  to 62%; the app now frames it at 66%).
 - **0.1, Dec. 17, 2026 (reframing: zoom out past the screen, move the photo anywhere)**: Reframing a photo from a
   feedback note, on the phone and the iPad, two fingers zoom out past the whole photo on the screen, until the
   whole photo fits in the open space (above the card or the caption; left of the deck on the iPad, or in the

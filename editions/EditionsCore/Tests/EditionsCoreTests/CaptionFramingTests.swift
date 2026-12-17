@@ -195,6 +195,30 @@ final class CaptionFramingTests: XCTestCase {
         for face in faces { onScreen(f, face.x, face.x + face.w, "a dancer at x \(face.x)") }
     }
 
+    /// #130: a row of people at a table, in the middle of a wide room, small faces in focus; where the eye goes
+    /// is around them, and was widened to 70% of the photo (the scene's breadth), which kept the empty seats
+    /// at the side on the screen and zoomed the photo out to 43%; the owner zoomed in to 62%, the people across
+    /// the window. Now where the eye goes counts as found, and the photo is framed on the people.
+    func testPeopleInAWideRoomAreFramedOnThem() {
+        let faces = [Face(x: 0.26, y: 0.44, w: 0.038, h: 0.05, confidence: 0.66, sharpness: 190),
+                     Face(x: 0.41, y: 0.44, w: 0.031, h: 0.04, confidence: 0.61, sharpness: 580),
+                     Face(x: 0.53, y: 0.43, w: 0.028, h: 0.04, confidence: 0.6, sharpness: 230)]
+        let map = eyeMap([(0.42, 0.45, 0.1, 0.07, 0.8), (0.3, 0.5, 0.07, 0.07, 0.6), (0.58, 0.42, 0.06, 0.05, 0.5)])
+        let photo = Photo(src: "demo:board", width: 4000, height: 3000,
+                          caption: "Made-up finalists answer questions at a made-up meeting.")
+        let p = PhotoAnalysis.analyze(photo, Detections(faces: faces, saliency: map, columns: 34, rows: 34))
+        XCTAssertEqual(p.kind, .scene)
+        XCTAssertEqual(p.keepLabel, "the people in the scene")
+        XCTAssertTrue(p.why.contains { $0.contains("widened to keep the scene's breadth") }, p.why.joined(separator: " | "))
+        XCTAssertLessThan(p.keep[2] - p.keep[0], 0.6, "where the eye goes as found, not the scene's breadth")
+        let f = Framing.frame(p, on: phone)
+        for face in faces { onScreen(f, face.x - 0.7 * face.w, face.x + 1.7 * face.w, "a face at x \(face.x)") }
+        let cover: Double = max(phone.width / 4000, phone.height / 3000)
+        XCTAssertGreaterThan(f.scale / cover, 0.55, "framed on the people (the owner's framing: 62%)")
+        XCTAssertLessThan(f.scale / cover, 0.8)
+        XCTAssertGreaterThan(-f.x / f.width, 0.12, "the empty side of the room cut")
+    }
+
     /// #54 (the owner liked it): a player celebrating, the only face a fan's, badly blurred. Not people in a
     /// scene: framed as before, from above the window to below the card.
     func testASceneWithOneBlurredFaceIsFramedAsBefore() {

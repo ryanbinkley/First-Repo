@@ -297,10 +297,22 @@ public enum PhotoAnalysis {
             // People in a scene (dancers, a crowd greeting someone): they and where the eye goes are all on the
             // screen, the photo zoomed out for them (the owner's framings, feedback #60 and #68).
             // A group standing together (feedback #103) is what the photo is about: framed on them alone.
+            // Where the eye goes counts as found, not widened to the scene's breadth, and the photo is framed on
+            // the people: a row of people at a table, in the middle of a wide room, filled the window's width
+            // once the empty seats at the side were cut (feedback #130: the owner zoomed in from 43% to 62%). The
+            // people already give the scene its breadth.
             let group: Bool = beings?.group ?? false
-            var box: Box = union(keep, headAndShoulders(people[0]))
-            for f in people.dropFirst() { box = union(box, headAndShoulders(f)) }
-            if !group, let r = Photo.box(out.roi) { box = union(box, r) }
+            var heads: Box = headAndShoulders(people[0])
+            for f in people.dropFirst() { heads = union(heads, headAndShoulders(f)) }
+            var box: Box = union(keep, heads)
+            if !group {
+                if let found = sceneRegion(d, settings: s)?.found, let eye = Photo.box(padded(found, s.pad)) {
+                    box = union(box, eye)
+                    out.roi = padded(heads, s.pad)
+                } else if let r = Photo.box(out.roi) {
+                    box = union(box, r)
+                }
+            }
             keep = box
             label = "the people in the scene"
             why.append("\(people.count) people in the scene, in focus and of much the same size: they "
@@ -1038,7 +1050,7 @@ public enum PhotoAnalysis {
     /// Where the eye goes, as a box (from `sceneTail` to 1 - `sceneTail` of the map's weight each way, widened to
     /// the scene's breadth) and its middle (half the weight each way).
     static func sceneRegion(_ d: Detections, settings s: AnalysisSettings)
-        -> (box: Box, fx: Double, fy: Double, background: Bool)? {
+        -> (box: Box, fx: Double, fy: Double, background: Bool, found: Box)? {
         let c: Int = d.columns, r: Int = d.rows
         guard c > 1, r > 1, d.saliency.count == c * r else { return nil }
         var map: [Double] = blur(d.saliency, columns: c, rows: r)
@@ -1079,7 +1091,7 @@ public enum PhotoAnalysis {
         guard let xs = spread(cols, tail: s.sceneTail), let ys = spread(rows, tail: s.sceneTail) else { return nil }
         let (x0, x1) = widen(xs.lo, xs.hi, to: s.sceneWidth)
         let (y0, y1) = widen(ys.lo, ys.hi, to: s.sceneHeight)
-        return ((x0, y0, x1, y1), focus?.x ?? xs.mid, focus?.y ?? ys.mid, focus != nil)
+        return ((x0, y0, x1, y1), focus?.x ?? xs.mid, focus?.y ?? ys.mid, focus != nil, (xs.lo, ys.lo, xs.hi, ys.hi))
     }
 
     /// The map's hot spots: the places where it's at least `share` of its hottest, each as the cells it covers

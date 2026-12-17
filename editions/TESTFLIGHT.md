@@ -3,6 +3,13 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 17, 2026 (framing: a caption about people, a photo of a screen)**: Photo framing, phone and iPad:
+  when the caption is about people (visitors, fans, residents, a crowd …) and names no one, and only one face is
+  found, the photo is framed as a scene, zoomed out on everyone, no longer on that one face (feedback #131: the
+  owner zoomed out from 85% to 48%; the app now frames it at 61%). Large type on a screen in the photo (the
+  caption says "on a computer monitor" or "in this photo") no longer makes it a cover or poster shown whole: it's
+  framed as a photo, the lettering kept on the screen (feedback #132: the owner zoomed in from 31% to 52%; the
+  app now frames it at 51%).
 - **0.1, Dec. 17, 2026 (framing: people in a scene, framed on them)**: Photo framing, phone and iPad: in a scene
   with several people in focus (a row of people at a table in a wide room), where the eye goes is kept as found,
   no longer widened to most of the photo's width, and the photo is framed on the people, so they fill the

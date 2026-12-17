@@ -239,6 +239,14 @@ public enum PhotoAnalysis {
         // Everyone the caption names is shown (the owner, Dec. 7, 2026, feedback #57, #67, #70): as many of the
         // clearest faces as it names people join the group, blurred a little or not.
         let names: [Named] = captionNames(photo.caption)
+        // The caption is about people ("Visitors to the mansion grab sweets") and names no one, and only one
+        // face is found: the photo is of them all, a scene, not that one person's (feedback #131: a party, the
+        // one face found at the side; the owner framed the table and the people around it).
+        if let chosen = pick, chosen.group.count == 1, names.isEmpty, let crowd = captionCrowd(photo.caption) {
+            pick = nil
+            why.append("the caption is about people (\"\(crowd)\") and names no one, and one face is found: "
+                       + "a scene, not that person's photo")
+        }
         var named: [Face] = []
         if var chosen = pick {
             named = namedFaces(names.count, faces, main: chosen.main, settings: s)
@@ -781,6 +789,29 @@ public enum PhotoAnalysis {
         #"\b(map|chart|graph|graphics?|diagram|illustration|infographic|rendering|screenshot|book cover|cover art|poster|flyer|collage)\b|\bshown in (red|blue|green|yellow|orange|purple|pink|gr[ae]y|black|white)\b"#,
         [.caseInsensitive])
 
+    /// A caption whose subject is people, not a person: it starts with them ("Visitors to …", "Hundreds of
+    /// fans …", "People …").
+    private static let crowdWords = Pattern(
+        #"^\s*(?:(?:hundreds|dozens|thousands|scores|many|some|several|two|three|four|five|six|young|local|a (?:crowd|group|line|few) of|the)\s+(?:of\s+)?)?(people|visitors|residents|fans|students|shoppers|attendees|guests|spectators|volunteers|participants|families|children|kids|protesters|demonstrators|runners|skiers|skaters|dancers|customers|passengers|workers|crowds?|voters|supporters|revelers|mourners|travelers|commuters|patrons|diners|hikers|campers|parents|community members|partygoers|onlookers|audience members)\b"#,
+        [.caseInsensitive])
+
+    /// The people a caption is about, when it starts with them; nil otherwise.
+    public static func captionCrowd(_ caption: String) -> String? {
+        guard let m = crowdWords.firstMatch(caption), m.numberOfRanges > 1 else { return nil }
+        return (caption as NSString).substring(with: m.range(at: 1))
+    }
+
+    /// A caption that says the image is a photo of something on a screen ("appears on a computer monitor in this
+    /// photo"): large type on the screen doesn't make it a cover or poster (feedback #132).
+    private static let screenWords = Pattern(
+        #"\bon (?:a|an|the|his|her|their|its)?\s*(?:computer |laptop |phone |smartphone |tablet |tv |television |video )?(?:screens?|monitors?|displays?|phones?|smartphones?|laptops?|tablets?)\b|\bin this (?:photo|image|picture)\b"#,
+        [.caseInsensitive])
+
+    public static func captionScreen(_ caption: String) -> String? {
+        guard let m = screenWords.firstMatch(caption) else { return nil }
+        return (caption as NSString).substring(with: m.range)
+    }
+
     /// The word in a caption that says the image is a map, chart or diagram, if any. Nouns only: "charts a
     /// course" and "maps out" are verbs.
     public static func captionGraphic(_ caption: String) -> String? {
@@ -800,6 +831,11 @@ public enum PhotoAnalysis {
         }
         let widest: Double = d.text.map { $0.w }.max() ?? 0
         let area: Double = d.text.map { $0.w * $0.h }.reduce(0, +)
+        if widest >= s.typeWidth || area >= s.typeArea, let screen = captionScreen(p.caption) {
+            why.append("large type across it, but the caption says \"\(screen)\": a photo of a screen, not a cover "
+                       + "or poster")
+            return false
+        }
         if widest >= s.typeWidth || area >= s.typeArea {
             why.append("large type across it (a line \(percent(widest)) of the width, text over \(percent(area)) of it): "
                        + "a cover, poster or graphic, shown whole")

@@ -219,6 +219,57 @@ final class CaptionFramingTests: XCTestCase {
         XCTAssertGreaterThan(-f.x / f.width, 0.12, "the empty side of the room cut")
     }
 
+    /// #131: a party, people around a table; the caption is about them ("Visitors … grab sweets") and names no
+    /// one, and the one face found was at the side. It was framed as that person's photo, centered on her face
+    /// at 85%; the owner framed the table and the people around it (48%). Now it's a scene.
+    func testACaptionAboutPeopleWithOneFaceFoundIsAScene() {
+        let face = Face(x: 0.15, y: 0.39, w: 0.06, h: 0.09, confidence: 0.64, sharpness: 104)
+        let reaching = Thing(x: 0.15, y: 0.46, w: 0.48, h: 0.5, confidence: 0.57)
+        let map = eyeMap([(0.5, 0.45, 0.15, 0.12, 0.8), (0.35, 0.6, 0.1, 0.1, 0.6), (0.7, 0.4, 0.08, 0.08, 0.5)])
+        let found = Detections(faces: [face], saliency: map, columns: 34, rows: 34, bodies: [reaching])
+        let party = Photo(src: "demo:party", width: 6000, height: 4000,
+                          caption: "Visitors to a made-up house grab sweets at a made-up party on Tuesday.")
+        let p = PhotoAnalysis.analyze(party, found)
+        XCTAssertEqual(p.kind, .scene)
+        XCTAssertTrue(p.why.contains { $0.hasPrefix("the caption is about people (\"Visitors\")") }, p.why.joined(separator: " | "))
+        let f = Framing.frame(p, on: phone)
+        let cover: Double = max(phone.width / 6000, phone.height / 4000)
+        XCTAssertLessThan(f.scale / cover, 0.75, "zoomed out for the scene (the owner's framing: 48%)")
+        let middle: Double = (phone.width / 2 - f.x) / f.width
+        XCTAssertGreaterThan(middle, 0.3, "toward the table, not centered on the face at the side")
+        onScreen(f, 0.15, 0.63, "the person reaching across the table")
+        // Naming someone, or about one person, it's still that person's photo.
+        for caption in ["Pat Example grabs sweets at a made-up party.", "A visitor grabs sweets at a made-up party."] {
+            let q = PhotoAnalysis.analyze(Photo(src: "demo:party", width: 6000, height: 4000, caption: caption), found)
+            XCTAssertEqual(q.kind, .subject, caption)
+        }
+        XCTAssertEqual(PhotoAnalysis.captionCrowd("Hundreds of fans cheer."), "fans")
+        XCTAssertNil(PhotoAnalysis.captionCrowd("Pat Example greets fans."))
+    }
+
+    /// #132: a photo of a computer monitor, big type on its screen. The large type made it a cover or poster,
+    /// shown whole on black at 31%; the owner framed it at 52% on the words. The caption says it's on a monitor
+    /// in a photo: framed as a photo, the lettering kept on the screen.
+    func testAPhotoOfAScreenIsntAPoster() {
+        let words = [Thing(x: 0.40, y: 0.29, w: 0.58, h: 0.34), Thing(x: 0.45, y: 0.54, w: 0.32, h: 0.2),
+                     Thing(x: 0.51, y: 0.02, w: 0.22, h: 0.06)]
+        let monitor = Thing(x: 0.18, y: 0.1, w: 0.74, h: 0.82, confidence: 0.79)
+        let map = eyeMap([(0.62, 0.42, 0.15, 0.12, 0.8), (0.2, 0.4, 0.08, 0.1, 0.5)])
+        let found = Detections(saliency: map, columns: 34, rows: 34, objects: [monitor], text: words, lines: words)
+        let caption = "A made-up shopping assistant appears on a computer monitor in this photo taken on Dec. 1."
+        let p = PhotoAnalysis.analyze(Photo(src: "demo:monitor", width: 2910, height: 1939, caption: caption), found)
+        XCTAssertFalse(p.whole, p.why.joined(separator: " | "))
+        XCTAssertTrue(p.why.contains { $0.contains("a photo of a screen") }, p.why.joined(separator: " | "))
+        let f = Framing.frame(p, on: phone)
+        let cover: Double = max(phone.width / 2910, phone.height / 1939)
+        XCTAssertGreaterThan(f.scale / cover, 0.4, "framed as a photo (the owner's framing: 52%)")
+        XCTAssertGreaterThan((phone.width / 2 - f.x) / f.width, 0.5, "toward the words")
+        // Without the caption's word, large type is still a cover, shown whole (feedback #17).
+        let cover17 = PhotoAnalysis.analyze(Photo(src: "demo:monitor", width: 2910, height: 1939,
+                                                  caption: "The cover of a made-up book."), found)
+        XCTAssertTrue(cover17.whole)
+    }
+
     /// #54 (the owner liked it): a player celebrating, the only face a fan's, badly blurred. Not people in a
     /// scene: framed as before, from above the window to below the card.
     func testASceneWithOneBlurredFaceIsFramedAsBefore() {

@@ -52,12 +52,17 @@ still to decide.
 Every framing set by hand is a lesson for the automatic framing, because the app's own framing is recorded with
 it:
 
-1. Gather the reframes (feedback notes and `photo_reframed` events) and the art bank's framings.
+1. Gather the owner's reframes (feedback notes and `photo_reframed` events from the owner's phones) and the art
+   bank's framings. Testers' reframes are suggestions: they're reported to the owner with the rule change they'd
+   suggest, but they aren't official, aren't counted in the framing trend, and change no rule unless the owner
+   approves (the owner, Dec. 17, 2026: testers' reframes "should be considered suggestions and should be
+   included in the reports of tester feedbacks, they should not be considered official, or should not cause
+   the changing of any framing rules, unless I approve").
 2. Compare each with the app's framing: zoomed in or out, and by how much; the point moved up, down or sideways;
    for which kinds of photo (one person, a group, a scene, a building) and on which screens.
 3. Where the same correction keeps coming up, change the rule, and add a test with a made-up photo of that kind.
 4. Check the change against all the framings set by hand so far, so a fix for one kind of photo doesn't undo
-   another: a framing set by hand is right by definition, and the rules should get closer to it.
+   another: a framing the owner set by hand is right by definition, and the rules should get closer to it.
 
 The first round was the art bank (`design-log.md`, Dec. 6, 2026): zoom out rather than fill the screen, the
 subject whole and above the card with some setting around it, and in a story the subject in the middle of the

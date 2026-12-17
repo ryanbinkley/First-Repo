@@ -480,7 +480,10 @@ public enum PadFraming {
     }
 
     /// The photo framed by `hand`: at its zoom of the size that covers the part left of the deck (the screen,
-    /// in a story), its point in the middle of the open part (the story's window).
+    /// in a story), its point in the middle of the open part (the story's window), as near as the photo's
+    /// edges allow. Shorter than the screen, across or down, it can go anywhere on it (the owner, Dec. 17,
+    /// 2026: "Need to be able to move the zoomed out photo anywhere"); longer, it covers it, or the part left of
+    /// the deck, as before.
     static func handFrame(_ photo: Photo, _ hand: HandFraming, box: ScreenSize, open: PadRect?,
                           inStory: Bool = false) -> PhotoFrame {
         let (w, h) = Framing.drawnSize(photo)
@@ -488,9 +491,19 @@ public enum PadFraming {
         let part: PadRect = covered(box, open, inStory: inStory)
         let s: Double = max(part.width / w, part.height / h) * hand.zoom
         let dw: Double = w * s, dh: Double = h * s
-        let x: Double = place(room.midX - hand.focusX * dw, size: dw, from: part.x, to: part.maxX)
-        let y: Double = place(room.midY - hand.focusY * dh, size: dh, from: part.y, to: part.maxY)
+        let x: Double = handPlace(room.midX - hand.focusX * dw, size: dw, from: part.x, to: part.maxX,
+                                  screen: box.width)
+        let y: Double = handPlace(room.midY - hand.focusY * dh, size: dh, from: part.y, to: part.maxY,
+                                  screen: box.height)
         return made(photo, scale: s, x: x, y: y, dw: dw, dh: dh, box: box)
+    }
+
+    /// An edge for a photo set by hand: where `place` would let it go, or anywhere on the screen (covering it,
+    /// if the photo is longer than the screen).
+    static func handPlace(_ want: Double, size: Double, from: Double, to: Double, screen: Double) -> Double {
+        let before: (lo: Double, hi: Double) = size >= to - from ? (to - size, from) : (from, to - size)
+        let r = Framing.handRange(size, screen: screen, also: before)
+        return min(r.hi, max(r.lo, want))
     }
 
     /// The framing a frame shows, as a framing set by hand: where reframing on the iPad starts.
@@ -518,13 +531,16 @@ public enum PadFraming {
         return out
     }
 
-    /// A hand framing zoomed by a pinch (`factor` > 1 zooms in): from the whole photo in the part left of the
-    /// deck (or the screen, in a story) to `HandFraming.most` times the size that covers it.
+    /// A hand framing zoomed by a pinch (`factor` > 1 zooms in): from `HandFraming.leastOfWhole` of the size
+    /// that shows the whole photo in the open part (the story's window, in a story) to `HandFraming.most` times
+    /// the size that covers the part left of the deck (the screen).
     public static func zoomed(_ hand: HandFraming, by factor: Double, _ photo: Photo, box: ScreenSize,
                               open: PadRect?, inStory: Bool = false) -> HandFraming {
         let (w, h) = Framing.drawnSize(photo)
         let part: PadRect = covered(box, open, inStory: inStory)
-        let least: Double = min(part.width / w, part.height / h) / max(part.width / w, part.height / h)
+        let room: PadRect = self.room(box, open)
+        let whole: Double = min(room.width / w, room.height / h)
+        let least: Double = HandFraming.leastOfWhole * whole / max(part.width / w, part.height / h)
         var out = hand
         out.zoom = min(HandFraming.most, max(least, hand.zoom * factor))
         return out

@@ -70,13 +70,58 @@ final class HandFramingTests: XCTestCase {
         XCTAssertEqual(zoomed.focusY, start.focusY)
         p.hand = zoomed
         XCTAssertTrue(Framing.frame(p, on: phone).fillsScreen)
-        // From the whole photo on the screen to four times the fill size.
+        // From half the size that shows the whole photo in the open space to four times the fill size.
         XCTAssertEqual(Framing.zoomed(start, by: 100, p, on: phone).zoom, HandFraming.most)
         let least = Framing.zoomed(start, by: 0.01, p, on: phone)
         p.hand = least
-        let whole = Framing.frame(p, on: phone)
-        XCTAssertEqual(whole.width, phone.width, accuracy: 1e-9)
-        XCTAssertLessThanOrEqual(whole.height, phone.height)
+        let small = Framing.frame(p, on: phone)
+        XCTAssertEqual(small.width, phone.width / 2, accuracy: 1e-9, "the wide photo: half the screen's width")
+    }
+
+    /// Zoomed all the way out, past the whole photo on the screen (the owner, Dec. 17, 2026: "it wont always
+    /// let me zoom all the way out ... It's constrained by the screen dimensions"): a tall photo, whole on the
+    /// screen, went under the card; now it can be shown whole in the open space, and smaller.
+    func testATallPhotoZoomsOutPastTheScreen() {
+        var p = Photo(src: "demo:tall", width: 1000, height: 2000, kind: .subject, roi: [0.3, 0.2, 0.7, 0.5])
+        let cover: Double = max(420.0 / 1000, 912.0 / 2000)
+        let least = Framing.zoomed(HandFraming(zoom: 1, focusX: 0.5, focusY: 0.5), by: 0.01, p, on: phone)
+        let story = Framing.storyOpening(phone), e = FrameLayout.edition(phone)
+        let open: Double = min(story.bottom - story.top, e.cardTop - 14 - e.windowTop)
+        XCTAssertEqual(least.zoom * cover * 2000, open / 2, accuracy: 1e-6, "half the open space's height")
+        let screenWhole: Double = min(420.0 / 1000, 912.0 / 2000) / cover
+        XCTAssertLessThan(least.zoom, screenWhole * 0.6)
+        p.hand = least
+        XCTAssertFalse(Framing.frame(p, on: phone).fillsScreen)
+    }
+
+    /// The owner, Dec. 17, 2026: "Need to be able to move the zoomed out photo anywhere". A photo smaller than
+    /// the screen moves with the finger, sideways too (it used to stay in the middle), and up and down past
+    /// where the layout held it, until it reaches the screen's edges.
+    func testAZoomedOutPhotoMovesAnywhereOnTheScreen() {
+        var p = wide
+        let start = HandFraming(zoom: 0.25, focusX: 0.5, focusY: 0.5)
+        p.hand = start
+        let before = Framing.frame(p, on: phone)
+        XCTAssertLessThan(before.width, phone.width)
+        p.hand = Framing.moved(start, dx: -30, dy: 300, p, on: phone)
+        let after = Framing.frame(p, on: phone)
+        XCTAssertEqual(after.x - before.x, -30, accuracy: 1e-9, "sideways, with the finger")
+        XCTAssertEqual(after.y - before.y, 300, accuracy: 1e-9, "down, over where the card is")
+        // Into the corners, and no further: the bottom right, then the top left.
+        let corner = Framing.settled(Framing.moved(start, dx: 5000, dy: 5000, p, on: phone), p, on: phone,
+                                     inStory: false)
+        p.hand = corner
+        let f = Framing.frame(p, on: phone)
+        XCTAssertEqual(f.x + f.width, phone.width, accuracy: 1e-6)
+        XCTAssertEqual(f.y + f.height, phone.height, accuracy: 1e-6)
+        p.hand = Framing.moved(start, dx: -5000, dy: -5000, p, on: phone)
+        let g = Framing.frame(p, on: phone)
+        XCTAssertEqual(g.x, 0, accuracy: 1e-6)
+        XCTAssertEqual(g.y, 0, accuracy: 1e-6)
+        // Settled, back the other way moves at once.
+        p.hand = Framing.moved(corner, dx: -10, dy: -10, p, on: phone)
+        XCTAssertEqual(Framing.frame(p, on: phone).x, f.x - 10, accuracy: 1e-6)
+        XCTAssertEqual(Framing.frame(p, on: phone).y, f.y - 10, accuracy: 1e-6)
     }
 
     /// The photo stops at the screen's edges; settled, a drag past them leaves nothing to undo.

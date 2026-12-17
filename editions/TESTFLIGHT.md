@@ -3,6 +3,12 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 17, 2026 (reframing: zoom out past the screen, move the photo anywhere)**: Reframing a photo from a
+  feedback note, on the phone and the iPad, two fingers zoom out past the whole photo on the screen, until the
+  whole photo fits in the open space (above the card or the caption; left of the deck on the iPad, or in the
+  story's window there), and on down to half that size. One finger moves a photo smaller than the screen anywhere
+  on it, sideways too, stopping at the screen's edges (on the iPad, under the deck too); a photo longer than the
+  screen still covers it that way. The blurred copy fills the rest of the screen.
 - **0.1, Dec. 16, 2026 (the iPad: the details card flows away as the story changes; today's weather on the edition)**: On the
   iPad in landscape, changing stories from the details card (a pull past its end or top, a tap on a card behind
   it, or reading on past the story's end), the details card no longer folds: it flows up off the screen (down,

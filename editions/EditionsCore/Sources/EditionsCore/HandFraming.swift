@@ -27,6 +27,10 @@ public struct HandFraming: Codable, Hashable, Sendable {
 
     /// The most a photo can be zoomed in by hand.
     public static let most: Double = 4
+    /// The least: this share of the size that shows the whole photo in the open space (the owner, Dec. 17,
+    /// 2026: "it wont always let me zoom all the way out and move them around. It's constrained by the screen
+    /// dimensions"). Before, it was the whole photo on the screen, partly under the card or the caption.
+    public static let leastOfWhole: Double = 0.5
 
     /// As a feedback note says it.
     public var line: String {
@@ -40,12 +44,26 @@ extension Framing {
     /// The middle of the open space: the window above the card on the edition; between the top of the screen
     /// and the caption in a story, at the photo's break.
     public static func openMiddle(_ screen: ScreenSize, inStory: Bool) -> Double {
-        if inStory {
-            let open = storyOpening(screen)
-            return (open.top + open.bottom) / 2
-        }
+        let open = openSpace(screen, inStory: inStory)
+        return (open.top + open.bottom) / 2
+    }
+
+    /// The open space, top to bottom: the window above the card on the edition; between the top of the screen
+    /// and the caption in a story, at the photo's break.
+    static func openSpace(_ screen: ScreenSize, inStory: Bool) -> (top: Double, bottom: Double) {
+        if inStory { return storyOpening(screen) }
         let e = FrameLayout.edition(screen)
-        return (e.windowTop + e.cardTop - 14) / 2
+        return (e.windowTop, e.cardTop - 14)
+    }
+
+    /// Where a photo set by hand can go along one side of the screen, `length` long: anywhere on the screen if
+    /// it's shorter than the screen that way, covering it if longer (the owner, Dec. 17, 2026: "Need to be
+    /// able to move the zoomed out photo anywhere"), and wherever the layout let it go before, too.
+    static func handRange(_ length: Double, screen: Double, also: (lo: Double, hi: Double)? = nil)
+        -> (lo: Double, hi: Double) {
+        let lo: Double = min(0, screen - length), hi: Double = max(0, screen - length)
+        guard let also else { return (lo, hi) }
+        return (min(lo, also.lo), max(hi, also.hi))
     }
 
     /// The photo's size as framed: the picture inside plain bars, if its file has them.
@@ -56,9 +74,8 @@ extension Framing {
     }
 
     /// The photo framed by `hand`: at its zoom, its point in the middle of the edition's window and, at the
-    /// photo's break in a story, in the middle of the open space there. A photo that doesn't fill the screen
-    /// still reaches from above the window to below the card on the edition and covers the open space in a
-    /// story; one too short for that stays wholly on the screen above the card, or in the open space.
+    /// photo's break in a story, in the middle of the open space there, as near as the photo's edges allow. A
+    /// photo longer than the screen, across or down, covers it that way; a shorter one can go anywhere on it.
     static func handFrame(_ photo: Photo, _ hand: HandFraming, on screen: ScreenSize) -> PhotoFrame {
         if let c = photo.contentBox {
             var f = handFrame(cropped(photo, to: c), hand, on: screen)
@@ -70,7 +87,8 @@ extension Framing {
         let s: Double = max(W / w, H / h) * hand.zoom
         let dw = w * s, dh = h * s
         let full = dh >= H - 0.5 && dw >= W - 0.5
-        let x: Double = dw >= W ? clamp(W / 2 - hand.focusX * dw, W - dw, 0) : (W - dw) / 2
+        let across = handRange(dw, screen: W)
+        let x: Double = clamp(W / 2 - hand.focusX * dw, across.lo, across.hi)
         let y: Double = handY(hand.focusY, dh, full, on: screen, inStory: false)
         let storyY: Double = handY(hand.focusY, dh, full, on: screen, inStory: true)
         let slackX: Double = dw <= W ? 0 : 22
@@ -82,19 +100,24 @@ extension Framing {
             storyY: storyY, whole: photo.whole && dw <= W + 0.5 && dh <= H + 0.5)
     }
 
+    /// The photo's top, set by hand: anywhere on the screen, or covering it (`handRange`); and, as before, a
+    /// photo tall enough may reach from above the window to below the card on the edition, or cover the open
+    /// space in a story.
     static func handY(_ focusY: Double, _ dh: Double, _ full: Bool, on screen: ScreenSize, inStory: Bool) -> Double {
         let H = screen.height
         let want: Double = openMiddle(screen, inStory: inStory) - focusY * dh
         if full { return clamp(want, H - dh, 0) }
+        let before: (lo: Double, hi: Double)
         if inStory {
             let open = storyOpening(screen)
-            return dh >= open.bottom - open.top ? clamp(want, open.bottom - dh, open.top)
-                                                : clamp(want, open.top, open.bottom - dh)
+            before = dh >= open.bottom - open.top ? (open.bottom - dh, open.top) : (open.top, open.bottom - dh)
+        } else {
+            let e = FrameLayout.edition(screen)
+            let topReq: Double = e.windowTop - 20, botReq: Double = e.cardTop + 45
+            before = dh >= botReq - topReq ? (botReq - dh, topReq) : (0, max(0, e.cardTop - dh))
         }
-        let e = FrameLayout.edition(screen)
-        let topReq: Double = e.windowTop - 20, botReq: Double = e.cardTop + 45
-        if dh >= botReq - topReq { return clamp(want, botReq - dh, topReq) }
-        return clamp(want, 0, max(0, e.cardTop - dh))
+        let down = handRange(dh, screen: H, also: before)
+        return clamp(want, down.lo, down.hi)
     }
 
     /// The framing a frame shows, as placed on the edition or, `inStory`, at the photo's break in a story: where
@@ -121,11 +144,17 @@ extension Framing {
     }
 
     /// A hand framing zoomed by a pinch (`factor` > 1 zooms in) about the middle of the open space: the point
-    /// there stays. From the whole photo on the screen to `HandFraming.most` times the size that fills it.
+    /// there stays. From `HandFraming.leastOfWhole` of the size that shows the whole photo in the open space
+    /// (the smaller of the edition's and the story's) to `HandFraming.most` times the size that fills the screen.
     public static func zoomed(_ hand: HandFraming, by factor: Double, _ photo: Photo,
                               on screen: ScreenSize) -> HandFraming {
         let (w, h) = drawnSize(photo)
-        let least: Double = min(screen.width / w, screen.height / h) / max(screen.width / w, screen.height / h)
+        let cover: Double = max(screen.width / w, screen.height / h)
+        let whole: Double = [false, true].map { inStory -> Double in
+            let open = openSpace(screen, inStory: inStory)
+            return min(screen.width / w, max(1, open.bottom - open.top) / h)
+        }.min() ?? cover
+        let least: Double = HandFraming.leastOfWhole * whole / cover
         var out = hand
         out.zoom = min(HandFraming.most, max(least, hand.zoom * factor))
         return out

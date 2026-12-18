@@ -782,6 +782,11 @@ final class EditionStore {
         shareSoon()
     }
 
+    /// The share sheet opened for a story's link (whether it was sent isn't known).
+    func shareOpened(_ story: Story) {
+        record("share_opened", story: story.id)
+    }
+
     // MARK: - Onboarding
 
     /// Onboarding from the start: the first launch's (`again`: false), or the reader's "Rate stories again" in

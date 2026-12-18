@@ -26,6 +26,8 @@ struct EditionCardFace: View {
         let inner = CGSize(width: Motion.cardWidth - 2 * Self.padding, height: Motion.cardHeight - 2 * Self.padding)
         let published: String? = story.publishedLine()
         let text = CGSize(width: inner.width, height: inner.height - (published == nil ? 0 : Self.dateRoom))
+        // Share, across from the published line in the room it leaves (none without that line).
+        let shares = icons && published != nil && story.webAddress != nil
         ZStack(alignment: .topTrailing) {
             VStack(alignment: .leading, spacing: 0) {
                 CardText(title: story.title, dek: story.cardDek, size: text, corner: icons ? Self.iconCorner : .zero)
@@ -40,6 +42,7 @@ struct EditionCardFace: View {
                     Text(published)
                         .textStyle(.byline, color: Theme.gray)
                         .lineLimit(1)
+                        .padding(.trailing, shares ? 36 : 0)
                         .accessibilityIdentifier(live ? "story-published-\(index)" : "")
                 }
             }
@@ -50,6 +53,13 @@ struct EditionCardFace: View {
                 CardIcons(story: story, live: live)
                     .padding(.top, 3)
                     .padding(.trailing, 3)
+            }
+            if shares {
+                // Centered on the published line, under Clip.
+                CardShareIcon(story: story, live: live, index: index)
+                    .padding(.bottom, Self.padding + TextStyle.byline.lineHeight / 2 - 18)
+                    .padding(.trailing, 3)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
             }
         }
         .frame(width: Motion.cardWidth, height: Motion.cardHeight, alignment: .topLeading)
@@ -230,6 +240,33 @@ struct CardIcons: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(label)
+        } else {
+            circle
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Share on an edition card, drawn as Save and Clip are: a small round icon with a 36-point square to tap, and
+/// only a picture on a card that isn't live.
+struct CardShareIcon: View {
+    let story: Story
+    let live: Bool
+    let index: Int
+
+    var body: some View {
+        let circle = Image(systemName: "square.and.arrow.up")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Theme.buttonInk)
+            .offset(y: -1)
+            .frame(width: 26, height: 26)
+            .background(.white, in: Circle())
+            .overlay(Circle().strokeBorder(Theme.buttonBorder, lineWidth: 1))
+            .frame(width: 36, height: 36)
+            .contentShape(Rectangle())
+        if live {
+            StoryShareLink(story: story, identifier: "story-share-\(index)") { circle }
+                .buttonStyle(.plain)
         } else {
             circle
                 .accessibilityHidden(true)

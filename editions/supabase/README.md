@@ -53,6 +53,7 @@ batches: when the app opens or goes to the background, and every 50 events.
 | `story_left` | the reader leaves it | `read`, `furthest`, `words`, `seconds`, `seconds_reading`, `pace`, `counts_as_read`, `finished` |
 | `story_read` | it first counts as read (two-thirds of it read) | `words` |
 | `saved`, `unsaved`, `clipped`, `unclipped` | Save or Clip | |
+| `share_opened` | Share: the share sheet opened with the story's link (whether it was sent isn't known) | |
 | `more_tapped` | More of today | `edition_size` |
 | `edition_end` | the reader reaches the edition's end | `size`, `read` |
 | `app_opened`, `app_left` | the app comes to the front, or goes to the background | |

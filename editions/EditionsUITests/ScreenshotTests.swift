@@ -295,6 +295,7 @@ final class ScreenshotTests: XCTestCase {
         tapCenter(app.staticTexts["story-title-0"])
         XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 10),
                       "The story didn't open. \(describe(app))")
+        XCTAssertTrue(app.buttons["story-heading-share"].exists, "No Share icon on the story's section line.")
         sleep(1)
         let second = app.staticTexts["story-title-1"]
         var landed = false
@@ -321,6 +322,8 @@ final class ScreenshotTests: XCTestCase {
                 XCTAssertTrue(waitLabel(clip, "Clipped. Take it out of your Clippings Edition"),
                               "The clip icon at the story's end didn't clip it: \(clip.label)")
                 XCTAssertTrue(app.buttons["story-end-save"].exists)
+                // Share sits beside them, with a link to the story on adn.com.
+                XCTAssertTrue(app.buttons["story-end-share"].exists, "No Share icon at the story's end.")
             }
             if !shotEnd && inView(app.staticTexts["The Rabbit Hole"], in: app) {
                 shotEnd = true

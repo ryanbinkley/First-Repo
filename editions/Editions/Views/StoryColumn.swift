@@ -166,8 +166,46 @@ struct StoryEndActions: View {
                                    ink: clipped ? Theme.clipInk : Theme.buttonInk))
             .accessibilityLabel(clipped ? "Clipped. Take it out of your Clippings Edition" : "Clip to your Clippings Edition")
             .accessibilityIdentifier("story-end-clip")
+            StoryShareLink(story: story, identifier: "story-end-share") {
+                Image(systemName: "square.and.arrow.up")
+                    .offset(y: -1)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(PillStyle(fill: .white, border: Theme.buttonBorder, ink: Theme.buttonInk))
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+/// Share: the share sheet with a link to the story on adn.com (the owner, Dec. 18, 2026: "a third button along
+/// save and clip ... It should send a link to the web adress of the article"; "without taking up any new screen
+/// realestate, tuck it in an existing white space"). Nothing shows for a story without a web address.
+struct StoryShareLink<Label: View>: View {
+    @Environment(EditionStore.self) private var store
+    let story: Story
+    var identifier: String = ""
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        if let url = story.webAddress {
+            ShareLink(item: url, subject: Text(story.title)) {
+                label()
+            }
+            .simultaneousGesture(TapGesture().onEnded { store.shareOpened(story) })
+            .accessibilityLabel("Share")
+            .accessibilityHint("Sends a link to the story on adn.com")
+            .accessibilityIdentifier(identifier)
+        }
+    }
+}
+
+extension Story {
+    /// The story's page on the web, for sharing: its link, if it's a web address.
+    var webAddress: URL? {
+        guard let url = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http", url.host != nil
+        else { return nil }
+        return url
     }
 }
 
@@ -183,7 +221,28 @@ struct StoryHeading: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // Share sits at the end of the section's line, in the room the short label leaves (no new space).
+            let shares = !story.kicker.isEmpty && story.webAddress != nil
             Kicker(text: story.kicker)
+                .padding(.trailing, shares ? 44 : 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .trailing) {
+                    if shares {
+                        // A 32-point circle with a 44-point square to tap.
+                        StoryShareLink(story: story, identifier: identifier + "-share") {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Theme.buttonInk)
+                                .offset(y: -1)
+                                .frame(width: 32, height: 32)
+                                .background(.white, in: Circle())
+                                .overlay(Circle().strokeBorder(Theme.buttonBorder, lineWidth: 1))
+                                .frame(width: 44, height: 44, alignment: .trailing)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             StyledLabel(text: story.title, style: .headline, color: Theme.black, identifier: identifier,
                         isHeader: true)
                 .padding(.top, 10)

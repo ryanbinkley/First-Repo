@@ -3,7 +3,7 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
-- **0.1, Dec. 18, 2026 (pick up on your other device where you left off; the iPad's reframe button)**: The phone and the iPad share the
+- **0.1, Dec. 18, 2026 (pick up on your other device where you left off; Share; the iPad's reframe button)**: The phone and the iPad share the
   reader's edition and their place in it through iCloud (the same Apple Account on both, no sign-in in the app):
   start an edition on the phone, and the iPad shows the same edition at the same story, or opens the story you
   were in and scrolls to where you were, and the other way around. What's read, opened, swiped past, saved and
@@ -13,6 +13,9 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
   On the iPad, after a photo had been open in gallery mode, a note and the reframe button went on using that photo,
   not the one in the story's window (feedback #143): gallery mode now keeps its own, and once it's closed both are
   about the window's photo again.
+  Share, beside Save and Clip, sends a link to the story on adn.com (the share sheet: Messages, Mail, copy and so
+  on), in room the screen already had: at the end of the section's line over the headline, under Clip across
+  from "Published …" on an edition card, and as a third icon at the end of the story.
 - **0.1, Dec. 18, 2026 (framing: a group that just doesn't fit, a caption about people no one found)**: Photo
   framing on the phone: a group of people a little too wide for the screen is shown smaller so all of them fit,
   centered on the group, no longer centered on its main person with the others off the screen (down to two-thirds

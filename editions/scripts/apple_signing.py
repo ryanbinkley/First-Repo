@@ -212,7 +212,7 @@ def bundle_id_resource(token, bundle):
 def ensure_icloud(token, bundle_resource_id):
     """iCloud on for the App ID (for its key-value store). False, with a warning, if Apple won't."""
     try:
-        caps = call(token, "GET", f"/bundleIds/{bundle_resource_id}/bundleIdCapabilities?limit=200")
+        caps = call(token, "GET", f"/bundleIds/{bundle_resource_id}/bundleIdCapabilities")
         if any(c["attributes"].get("capabilityType") == "ICLOUD" for c in caps.get("data", [])):
             return True
         call(token, "POST", "/bundleIdCapabilities", {"data": {

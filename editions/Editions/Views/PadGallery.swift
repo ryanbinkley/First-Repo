@@ -257,8 +257,7 @@ struct PadGalleryLayer: View {
 
     /// For a feedback note: gallery mode, the photo open in it, its zoom and how far it's moved.
     private func report() {
-        motion.padReading?.photo = open.photo
-        motion.padReading?.gallery = EditionMotion.PadGalleryView(zoom: zoom, x: Double(pan.width),
+        motion.padReading?.gallery = EditionMotion.PadGalleryView(photo: open.photo, zoom: zoom, x: Double(pan.width),
                                                                   y: Double(pan.height))
     }
 }

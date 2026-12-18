@@ -85,11 +85,17 @@ final class EditionMotion {
     /// note is about there.
     struct PadOpen {
         var story: Story
+        /// The photo in the story's window.
         var photo: Int
-        /// The photo open in gallery mode (feedback #113): its zoom and move.
+        /// The photo open in gallery mode (feedback #113): which, its zoom and move.
         var gallery: PadGalleryView? = nil
+        /// The photo on screen: gallery mode's while it's open, otherwise the one in the window. Gallery mode
+        /// keeps its own, so once it's closed a note or a reframe is about the window's photo again (feedback
+        /// #143: the reframe screen showed the photo last opened in gallery mode, not the one in the window).
+        var shown: Int { gallery?.photo ?? photo }
     }
     struct PadGalleryView {
+        var photo: Int
         var zoom: Double
         var x: Double
         var y: Double
@@ -731,7 +737,7 @@ final class EditionMotion {
     func feedbackPhoto() -> Photo? {
         if store.onboardingOpen { return store.sampleShown?.story.imgs.first }
         if let r = padOpenNow {
-            return r.story.imgs.indices.contains(r.photo) ? r.story.imgs[r.photo] : nil
+            return r.story.imgs.indices.contains(r.shown) ? r.story.imgs[r.shown] : nil
         }
         if let s = story {
             let k: Int = gallery ?? storyPhoto
@@ -935,8 +941,8 @@ final class EditionMotion {
             if !s.link.isEmpty { lines.append(.init(key: "Link", value: s.link)) }
             lines += topicLines(s)
             if let rs = store.readingSummary(s) { lines.append(.init(key: "Reading", value: rs)) }
-            if s.imgs.indices.contains(r.photo) {
-                lines += padPhotoLines(s.imgs[r.photo], number: r.photo, of: s.imgs.count, inStory: true)
+            if s.imgs.indices.contains(r.shown) {
+                lines += padPhotoLines(s.imgs[r.shown], number: r.shown, of: s.imgs.count, inStory: true)
             }
             if let g = r.gallery {
                 lines.append(.init(key: "Gallery", value: "the photo whole on the screen, zoom \(Self.f2(g.zoom)), "

@@ -441,8 +441,12 @@ final class ScreenshotTests: XCTestCase {
         let field = app.descendants(matching: .any).matching(identifier: "feedback-note").firstMatch
         field.tap()
         field.typeText("A test note: the photo is cut off.")
-        // No name needed (the owner, Dec. 14, 2026, on a new iPad: "Save is still greyed out").
-        XCTAssertTrue(app.buttons["Save"].isEnabled, "A note couldn't be saved without a name.")
+        // A note needs a name; Save says so instead of staying grey (the owner, Dec. 14 and 18, 2026).
+        XCTAssertTrue(app.buttons["Save"].isEnabled, "Save didn't come on with a note. \(describe(app))")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["feedback-needs-name"].waitForExistence(timeout: 3),
+                      "Save without a name didn't ask for one. \(describe(app))")
+        XCTAssertTrue(field.exists, "A note was saved without a name. \(describe(app))")
         name.tap()
         name.typeText("Test Tester")
         snap("15-feedback")

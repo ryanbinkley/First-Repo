@@ -416,16 +416,21 @@ struct FeedbackSheet: View {
     /// Reframing the photo by hand, and the framing chosen.
     @State private var reframing = false
     @State private var reframed: Reframed?
+    /// Save was tapped without a name.
+    @State private var askedName = false
     @FocusState private var field: Field?
     private let feedback = FeedbackStore.shared
 
-    /// Something to send: a note, or a photo reframed (which says what should change by itself). The name is
-    /// optional (the owner, Dec. 14, 2026, on their iPad: "Save is still greyed out, i can't leave feedback"):
-    /// the phone's ID already tells whose notes are whose.
+    /// Something to send: a note, or a photo reframed (which says what should change by itself).
     private var ready: Bool {
         let n: String = note.trimmingCharacters(in: .whitespacesAndNewlines)
         return !n.isEmpty || reframed != nil
     }
+
+    /// A note needs a name (the owner, Dec. 18, 2026: "Does the feedback form require a name? It should"). Save
+    /// still comes on with something to send, and without a name it says why and goes to the name, never just
+    /// staying grey (the owner, Dec. 14, 2026, on a new iPad: "Save is still greyed out, i can't leave feedback").
+    private var hasName: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         NavigationStack {
@@ -434,12 +439,18 @@ struct FeedbackSheet: View {
                     HStack(spacing: 8) {
                         Text("From")
                             .foregroundStyle(.secondary)
-                        TextField("Your name (optional)", text: $name)
+                        TextField("Your name", text: $name)
                             .textContentType(.name)
                             .submitLabel(.next)
                             .focused($field, equals: .name)
                             .onSubmit { field = .note }
                             .accessibilityIdentifier("feedback-name")
+                    }
+                    if !hasName && (ready || askedName) {
+                        Text("Add your name to save the note. This device keeps it for next time.")
+                            .font(.footnote)
+                            .foregroundStyle(askedName ? Color.red : Color.orange)
+                            .accessibilityIdentifier("feedback-needs-name")
                     }
                     HStack(alignment: .top, spacing: 12) {
                         VStack(spacing: 8) {
@@ -495,12 +506,20 @@ struct FeedbackSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                        .disabled(!ready)
+                    Button("Save") {
+                        if hasName {
+                            save()
+                        } else {
+                            askedName = true
+                            field = .name
+                        }
+                    }
+                    .disabled(!ready)
                 }
             }
         }
-        .onAppear { field = .note }
+        // The name first, until this device has one.
+        .onAppear { field = hasName ? .note : .name }
         .sheet(isPresented: Binding(get: { sharing != nil }, set: { if !$0 { sharing = nil } })) {
             ActivityView(items: sharing ?? [])
         }

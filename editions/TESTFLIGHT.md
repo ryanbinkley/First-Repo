@@ -3,6 +3,15 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 18, 2026 (framing: a group that just doesn't fit, a caption about people no one found)**: Photo
+  framing on the phone: a group of people a little too wide for the screen is shown smaller so all of them fit,
+  centered on the group, no longer centered on its main person with the others off the screen (down to two-thirds
+  of the size; a group wider than that is still centered on its main person). Feedback #140: the owner zoomed a
+  row of three out from 75% to 52%, centered on them; the app now frames it at 54%. And when the caption is about
+  people (workers, visitors, fans …, now also after a word or two saying which, like "Cannery workers") and the
+  phone finds no one in the photo, something that stands out at its side is no longer the focus: it's framed as a
+  scene, on where the eye goes (feedback #141: the owner moved one from 74% across to 49%, the middle; the app now
+  frames it at 49%).
 - **0.1, Dec. 18, 2026 (the right photo every time; the iPad's story card and gallery; photos in a story's window; reframing past the edges)**:
   A photo could show where another one belonged: a picture kept on the screen while its photo changed (the
   iPad's edition photo as the deck turns, an author's headshot) went on showing the photo it had first loaded,

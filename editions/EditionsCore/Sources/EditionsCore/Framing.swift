@@ -93,6 +93,13 @@ public enum Framing {
     /// A photo that doesn't fill the screen is shown at no more than this share of the size that would (the
     /// owner zoomed out from full screen on 40 of their 47 framings; 0.85 is the middle of their zooms).
     public static let band: Double = 0.85
+    /// A group a little too wide for the screen (`groupWide` of its width) is shown smaller, so it takes no more
+    /// than `groupRoom` of the width, centered on it, down to `groupLeast` of the size it would have; one wider
+    /// than that is centered on its main person (feedback #140: the owner zoomed a row of three people out from
+    /// 75% to 52% and centered them, the third no longer off the screen).
+    public static let groupWide: Double = 0.86
+    public static let groupRoom: Double = 0.7
+    public static let groupLeast: Double = 2.0 / 3.0
     /// A caption's height for the open space in a story, about three lines (the caption is measured only when
     /// it's drawn).
     public static let storyCaption: Double = 90
@@ -375,6 +382,15 @@ public enum Framing {
             keep = (x0: x0, y0: 0, x1: x1, y1: 1)
             keepWhat = "the lettering"
         }
+        if !photo.whole, !fills, photo.kind == .subject, !photo.solo, photo.groupWidth > 0,
+           photo.groupWidth * w * s > W * groupWide {
+            let fit: Double = W * groupRoom / (photo.groupWidth * w)
+            if fit >= s * groupLeast {
+                why?.append("smaller, so the group fits on the screen with room at its sides "
+                            + "(\(Int((fit / s * 100).rounded()))% of the size)")
+                s = fit
+            }
+        }
         if let forced { s = forced }
         let dw = w * s, dh = h * s
         let full = dh >= H - 0.5 && dw >= W - 0.5
@@ -387,11 +403,11 @@ public enum Framing {
         if photo.whole {
             cx = 0.5
         } else if photo.kind == .subject, let ax = photo.anchorX {
-            cx = (photo.solo || photo.groupWidth * dw > W * 0.86) ? (photo.mainX ?? ax) : ax
+            cx = (photo.solo || photo.groupWidth * dw > W * groupWide + 0.5) ? (photo.mainX ?? ax) : ax
             if why != nil {
                 if photo.solo {
                     why?.append("centered on the person's face")
-                } else if photo.groupWidth * dw > W * 0.86 {
+                } else if photo.groupWidth * dw > W * groupWide + 0.5 {
                     why?.append("the group is too wide for the screen (\(Int(photo.groupWidth * dw)) of \(Int(W)) points): centered on the main person")
                 } else {
                     why?.append("the group fits on the screen: centered on the group")

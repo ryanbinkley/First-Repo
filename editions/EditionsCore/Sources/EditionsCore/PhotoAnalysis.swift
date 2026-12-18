@@ -358,6 +358,13 @@ public enum PhotoAnalysis {
             why.append("no people or animals; something big stands out at x \(f2(o.x))–\(f2(o.x + o.w)) (a building or "
                        + "the like): the photo is about all of it, kept on the screen"
                        + (o.w > s.bigShare ? " (\(percent(s.bigShare)) of the photo's width at most)" : ""))
+        } else if keep == nil, pick == nil, d.bodies.isEmpty, d.animals.isEmpty, !d.objects.isEmpty,
+                  let crowd = captionCrowd(photo.caption) {
+            // The caption is about people and none were found (in hoods, turned away, far off): what stands out
+            // isn't what it's about, so it's framed as a scene, on where the eye goes (feedback #141: the owner
+            // moved such a scene from an object at its side to the middle, where the people were).
+            why.append("no people found, but the caption is about \(crowd.lowercased()): nothing that stands out is "
+                       + "the focus; framed on where the eye goes")
         } else if keep == nil, pick == nil, d.bodies.isEmpty, d.animals.isEmpty, let o = mainObject(d, settings: s) {
             keep = (o.x, o.y, o.x + o.w, o.y + o.h)
             label = "the main object"
@@ -792,10 +799,11 @@ public enum PhotoAnalysis {
     /// A caption whose subject is people, not a person: it starts with them ("Visitors to …", "Hundreds of
     /// fans …", "People …").
     private static let crowdWords = Pattern(
-        #"^\s*(?:(?:hundreds|dozens|thousands|scores|many|some|several|two|three|four|five|six|young|local|a (?:crowd|group|line|few) of|the)\s+(?:of\s+)?)?(people|visitors|residents|fans|students|shoppers|attendees|guests|spectators|volunteers|participants|families|children|kids|protesters|demonstrators|runners|skiers|skaters|dancers|customers|passengers|workers|crowds?|voters|supporters|revelers|mourners|travelers|commuters|patrons|diners|hikers|campers|parents|community members|partygoers|onlookers|audience members)\b"#,
+        #"^\s*(?:[A-Za-z][a-z-]+\s+){0,2}?(?:(?:hundreds|dozens|thousands|scores|many|some|several|two|three|four|five|six|young|local|a (?:crowd|group|line|few) of|the)\s+(?:of\s+)?)?(people|visitors|residents|fans|students|shoppers|attendees|guests|spectators|volunteers|participants|families|children|kids|protesters|demonstrators|runners|skiers|skaters|dancers|customers|passengers|workers|crowds?|voters|supporters|revelers|mourners|travelers|commuters|patrons|diners|hikers|campers|parents|community members|partygoers|onlookers|audience members)\b"#,
         [.caseInsensitive])
 
-    /// The people a caption is about, when it starts with them; nil otherwise.
+    /// The people a caption is about, when it starts with them, after at most two words saying which ("Cannery
+    /// workers", "Fish plant workers", feedback #141); nil otherwise.
     public static func captionCrowd(_ caption: String) -> String? {
         guard let m = crowdWords.firstMatch(caption), m.numberOfRanges > 1 else { return nil }
         return (caption as NSString).substring(with: m.range(at: 1))

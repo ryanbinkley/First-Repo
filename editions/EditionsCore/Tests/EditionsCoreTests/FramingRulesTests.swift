@@ -96,6 +96,29 @@ final class FramingRulesTests: XCTestCase {
         XCTAssertGreaterThan(middle.x + 0.74 * middle.width, phone.width)
     }
 
+    /// #140: three people in a row, a little too wide for the screen, were centered on the main person, the
+    /// third off the screen; the owner zoomed out from 75% to 52% and centered them. A group a little too wide is
+    /// shown smaller, so it takes no more than `groupRoom` of the width, centered on it; one much too wide is
+    /// still centered on its main person (made-up numbers).
+    func testAGroupALittleTooWideIsShownSmallerCenteredOnIt() {
+        let row = Photo(src: "demo:row", width: 6000, height: 4000, kind: .subject, roi: [0.05, 0.1, 0.65, 0.4],
+                        anchorX: 0.33, anchorY: 0.2, mainX: 0.14, mainY: 0.2, groupWidth: 0.42)
+        let f = Framing.frame(row, on: phone)
+        XCTAssertLessThanOrEqual(0.42 * f.width, phone.width * Framing.groupWide, "the group fits on the screen")
+        XCTAssertEqual(f.x + 0.33 * f.width, phone.width / 2, accuracy: 1, "centered on the group")
+        let why = Framing.reasons(row, on: phone)
+        XCTAssertTrue(why.contains("the group fits on the screen: centered on the group"), why.joined(separator: " | "))
+        // Much too wide: centered on the main person, as before.
+        var wide = row
+        wide.groupWidth = 0.9
+        wide.anchorX = 0.5
+        wide.mainX = 0.35
+        wide.roi = [0.05, 0.1, 0.95, 0.4]
+        let g = Framing.frame(wide, on: phone)
+        XCTAssertEqual(g.x + 0.35 * g.width, phone.width / 2, accuracy: 1, "on the main person")
+        XCTAssertGreaterThan(0.9 * g.width, phone.width * Framing.groupWide)
+    }
+
     /// #9: a group too wide for the screen, centered on its main person: the next person's head isn't cut
     /// in half by the side of the screen, and the drift doesn't cut it either.
     func testNoHeadIsCutInHalf() {

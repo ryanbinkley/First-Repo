@@ -247,6 +247,36 @@ final class CaptionFramingTests: XCTestCase {
         XCTAssertNil(PhotoAnalysis.captionCrowd("Pat Example greets fans."))
     }
 
+    /// #141: a scene with no one found (the people in hoods), an object at its side standing out; the caption
+    /// is about the people. It was framed on the object, at the side; the owner moved it to the middle of the
+    /// scene, where the eye goes. Now nothing that stands out is the focus when the caption is about people and
+    /// none were found (made-up numbers).
+    func testACaptionAboutPeopleNoneFoundIsntFramedOnAnObject() {
+        let side = Thing(x: 0.64, y: 0.4, w: 0.24, h: 0.2, confidence: 0.4)
+        let crate = Thing(x: 0.2, y: 0.5, w: 0.12, h: 0.14, confidence: 0.35)
+        let map = eyeMap([(0.5, 0.45, 0.3, 0.2, 0.6), (0.3, 0.6, 0.1, 0.1, 0.5), (0.72, 0.5, 0.1, 0.1, 0.5)])
+        let found = Detections(saliency: map, columns: 34, rows: 34, objects: [side, crate])
+        let dock = Photo(src: "demo:dock", width: 4000, height: 3000,
+                         caption: "Cannery workers unload a made-up catch at a made-up dock.")
+        let p = PhotoAnalysis.analyze(dock, found)
+        XCTAssertEqual(p.kind, .scene)
+        XCTAssertTrue(p.why.contains { $0.hasPrefix("no people found, but the caption is about workers") },
+                      p.why.joined(separator: " | "))
+        XCTAssertNotEqual(p.keepLabel, "the main object")
+        let f = Framing.frame(p, on: phone)
+        let middle: Double = (phone.width / 2 - f.x) / f.width
+        XCTAssertEqual(middle, (p.region.x0 + p.region.x1) / 2, accuracy: 0.03, "the middle of where the eye goes")
+        // About the object, or about no one, it's still framed on the object.
+        for caption in ["A made-up crane stands at a made-up dock.", ""] {
+            var q = dock
+            q.caption = caption
+            let r = PhotoAnalysis.analyze(q, found)
+            XCTAssertEqual(r.keepLabel, "the main object", caption)
+        }
+        XCTAssertEqual(PhotoAnalysis.captionCrowd("Fish plant workers sort a made-up catch."), "workers")
+        XCTAssertNil(PhotoAnalysis.captionCrowd("A made-up crane lifts nets for workers."))
+    }
+
     /// #132: a photo of a computer monitor, big type on its screen. The large type made it a cover or poster,
     /// shown whole on black at 31%; the owner framed it at 52% on the words. The caption says it's on a monitor
     /// in a photo: framed as a photo, the lettering kept on the screen.

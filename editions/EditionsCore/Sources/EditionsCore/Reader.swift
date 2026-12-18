@@ -54,6 +54,10 @@ public struct Reader: Codable, Hashable, Sendable {
     public private(set) var seen: Set<String> = []
     /// How many editions each story's card was seen in and swiped past, never opened.
     public private(set) var passed: [String: Int] = [:]
+    /// When each story was last saved or taken out of the Saved Edition, clipped or unclipped (seconds since
+    /// 2001), so the later change wins when the reader's devices are merged (`merge`).
+    public private(set) var savedAt: [String: Double] = [:]
+    public private(set) var clippedAt: [String: Double] = [:]
     private var seq = 0
 
     /// A top-three story swiped past in this many editions doesn't lead another; any other story swiped past
@@ -63,7 +67,7 @@ public struct Reader: Codable, Hashable, Sendable {
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case saved, clipped, led, read, finished, shown, opened, seen, passed, seq
+        case saved, clipped, led, read, finished, shown, opened, seen, passed, savedAt, clippedAt, seq
     }
 
     /// Kept on the phone: a reader saved before a field was added reads with it empty.
@@ -78,6 +82,8 @@ public struct Reader: Codable, Hashable, Sendable {
         opened = try c.decodeIfPresent(Set<String>.self, forKey: .opened) ?? []
         seen = try c.decodeIfPresent(Set<String>.self, forKey: .seen) ?? []
         passed = try c.decodeIfPresent([String: Int].self, forKey: .passed) ?? [:]
+        savedAt = try c.decodeIfPresent([String: Double].self, forKey: .savedAt) ?? [:]
+        clippedAt = try c.decodeIfPresent([String: Double].self, forKey: .clippedAt) ?? [:]
         seq = try c.decodeIfPresent(Int.self, forKey: .seq) ?? 0
     }
 
@@ -92,8 +98,9 @@ public struct Reader: Codable, Hashable, Sendable {
     @discardableResult
     public mutating func markOpened(_ id: String) -> Bool { opened.insert(id).inserted }
 
-    /// Save is a toggle; saving again lets the story lead an edition again.
-    public mutating func toggleSave(_ id: String) {
+    /// Save is a toggle; saving again lets the story lead an edition again. `at`: when (seconds since 2001).
+    public mutating func toggleSave(_ id: String, at: Double = Date().timeIntervalSinceReferenceDate) {
+        savedAt[id] = at
         if saved[id] != nil {
             saved[id] = nil
         } else {
@@ -103,7 +110,8 @@ public struct Reader: Codable, Hashable, Sendable {
         }
     }
 
-    public mutating func toggleClip(_ id: String) {
+    public mutating func toggleClip(_ id: String, at: Double = Date().timeIntervalSinceReferenceDate) {
+        clippedAt[id] = at
         if clipped[id] != nil {
             clipped[id] = nil
         } else {
@@ -114,7 +122,8 @@ public struct Reader: Codable, Hashable, Sendable {
 
     /// For stories saved earlier that have already led an edition (the mockup's morning edition opens
     /// with two of them).
-    public mutating func markSavedAndLed(_ id: String) {
+    public mutating func markSavedAndLed(_ id: String, at: Double = Date().timeIntervalSinceReferenceDate) {
+        savedAt[id] = at
         seq += 1
         saved[id] = seq
         led.insert(id)
@@ -122,10 +131,13 @@ public struct Reader: Codable, Hashable, Sendable {
 
     /// The story counts as read (its `Reading` says so). Returns true the first time.
     @discardableResult
-    public mutating func markRead(_ id: String) -> Bool {
+    public mutating func markRead(_ id: String, at: Double = Date().timeIntervalSinceReferenceDate) -> Bool {
         guard !read.contains(id) else { return false }
         read.insert(id)
-        saved[id] = nil
+        if saved[id] != nil {
+            saved[id] = nil
+            savedAt[id] = at
+        }
         return true
     }
 
@@ -133,6 +145,52 @@ public struct Reader: Codable, Hashable, Sendable {
     @discardableResult
     public mutating func markFinished(_ id: String) -> Bool {
         finished.insert(id).inserted
+    }
+
+    /// What the reader did on their other device, taken in (the owner, Dec. 18, 2026: "If i start an edition
+    /// on the phone, does it pick up at the same place on the iPad?"). A story read, been to the end of, opened,
+    /// shown or led on either device counts on both; a story swiped past counts the most editions either
+    /// device saw it in. A story saved or taken out, clipped or unclipped on both takes the later change; one
+    /// from before changes were timed is older than any timed one, and a story saved on either without a time
+    /// stays saved. Cards seen count from the other device only in the same edition (`sameEdition`): seen in
+    /// an edition this device never had, they'd count as swiped past when its next edition comes.
+    public mutating func merge(_ other: Reader, sameEdition: Bool) {
+        read.formUnion(other.read)
+        finished.formUnion(other.finished)
+        opened.formUnion(other.opened)
+        shown.formUnion(other.shown)
+        led.formUnion(other.led)
+        for (id, n) in other.passed { passed[id] = max(passed[id] ?? 0, n) }
+        if sameEdition { seen.formUnion(other.seen) }
+        Self.take(&saved, &savedAt, theirs: other.saved, theirAt: other.savedAt, seq: &seq)
+        Self.take(&clipped, &clippedAt, theirs: other.clipped, theirAt: other.clippedAt, seq: &seq)
+    }
+
+    /// The other device's saved (or clipped) stories, where its change is the later one. Stories new here keep
+    /// the other device's order, after this one's.
+    private static func take(_ mine: inout [String: Int], _ myAt: inout [String: Double],
+                             theirs: [String: Int], theirAt: [String: Double], seq: inout Int) {
+        let ids: [String] = Set(theirs.keys).union(theirAt.keys)
+            .sorted { (theirs[$0] ?? 0, $0) < (theirs[$1] ?? 0, $1) }
+        for id in ids {
+            let wins: Bool
+            switch (myAt[id], theirAt[id]) {
+            case (nil, nil): wins = mine[id] == nil
+            case (nil, _?): wins = true
+            case (_?, nil): wins = false
+            case let (a?, b?): wins = b > a
+            }
+            guard wins else { continue }
+            if theirs[id] != nil {
+                if mine[id] == nil {
+                    seq += 1
+                    mine[id] = seq
+                }
+            } else {
+                mine[id] = nil
+            }
+            if let b = theirAt[id] { myAt[id] = b }
+        }
     }
 
     /// Saved stories not yet read that haven't led an edition yet, in the order they were saved.

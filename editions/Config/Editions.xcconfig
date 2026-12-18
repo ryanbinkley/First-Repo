@@ -6,6 +6,12 @@ EDITIONS_BUNDLE_ID = com.ryanbinkley.adneditions
 // TestFlight build sets it to the App Store profile it creates.
 EDITIONS_PROFILE =
 
+// The app's entitlements: iCloud's key-value store, for sharing the reader's place with their other devices
+// (docs/device-sync.md). Empty here, so builds signed without the iCloud capability (the simulator tests, a Mac
+// without it) still build; CI's TestFlight build sets it to Config/Editions.entitlements once the App ID has
+// iCloud (scripts/apple_signing.py).
+EDITIONS_ENTITLEMENTS =
+
 // Whether the Feedback button sends notes: "relay" sends them through the feedback relay (supabase/functions/
 // feedback), which adds them to the private feedback repo with a key that stays on the server; the app holds none.
 // Empty here, so builds keep notes on the phone. CI's TestFlight build sets it in Secrets.xcconfig (never

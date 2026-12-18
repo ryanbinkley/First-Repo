@@ -35,7 +35,7 @@ enum EditionKind: Equatable {
 
 /// The reader's Early, Late or Daily Edition, kept on the phone until the next one's time: between editions, the
 /// app shows the last edition's unread stories (edition-engine.md).
-struct MainEdition: Codable {
+struct MainEdition: Codable, Equatable {
     var id: UUID
     var edition: EditionSchedule.Edition
     /// The time it's for: the reader's latest edition time when it was made.
@@ -175,6 +175,16 @@ final class EditionStore {
     /// The end card on screen since; editions read to their end today.
     @ObservationIgnored private var endShownAt: Date?
     @ObservationIgnored private var finishedEditions: Set<UUID> = []
+    /// Where the reader is in their edition, kept on the device and shared with their other devices
+    /// (`DeviceSync`, docs/device-sync.md), with when they last set their editions and on which device.
+    @ObservationIgnored private var place: ReadingPlace?
+    @ObservationIgnored private var scheduleSet = (at: 0.0, device: "")
+    /// When the app last picked up a place (another device's, or its own at launch): for a moment after, the
+    /// edition and story opening there aren't the reader's moves (`moved`).
+    @ObservationIgnored private var followedAt: Date?
+    @ObservationIgnored private var shareTask: Task<Void, Never>?
+    /// A story to pick up in, where the reader was: the edition's views open it (`resumed`).
+    private(set) var resume: ResumeRequest?
 
     private let defaults: UserDefaults
     /// Reading adn.com, not the UI test's demo stories.
@@ -197,6 +207,10 @@ final class EditionStore {
     /// The last forecast, for the iPad's weather card at launch and offline (a period that has gone by isn't
     /// shown: `Weather.today`).
     private static let weatherKey = "weather.v1"
+    private static let placeKey = "place.v1"
+    private static let scheduleSetKey = "schedule.set.v1"
+    /// How long after picking up a place the app's own moves don't count (`followedAt`).
+    private static let followSeconds: TimeInterval = 4
     /// The share of end cards shown plain, to measure the surprises against: none while testing, a tenth once
     /// the app is public (docs/adn-app/end-card.md).
     static let endHoldOut: Double = 0
@@ -264,7 +278,20 @@ final class EditionStore {
             order = saved.order
             source = .saved(saved.date)
         }
+        place = defaults.data(forKey: Self.placeKey).flatMap { try? JSONDecoder().decode(ReadingPlace.self, from: $0) }
+        if let set = defaults.dictionary(forKey: Self.scheduleSetKey),
+           let at = set["at"] as? Double, let device = set["device"] as? String {
+            scheduleSet = (at, device)
+        }
+        // The reader's other devices: what they shared since, before the edition shows, so it can show theirs.
+        if live {
+            DeviceSync.shared.start()
+            takeShared(showing: false)
+        }
         showEdition()
+        if live {
+            DeviceSync.shared.changed = { [weak self] in self?.takeShared(showing: true) }
+        }
         keepOffline()
         if onboardingOpen {
             beginOnboarding(again: false)
@@ -525,12 +552,32 @@ final class EditionStore {
     func showEdition() {
         let due: EditionSchedule.Slot = schedule.slot(at: Date())
         if let m = main, m.slot == due {
-            let unread: [(Story, Why)] = zip(m.stories, m.why).filter { !reader.isRead($0.0.id) }
-            present(.main(m.edition), unread.map { $0.0 }, why: unread.map { $0.1 }, resuming: m.id)
+            if live, let p = place, p.edition == m.id {
+                resumeEdition(m, at: p)
+            } else {
+                let unread: [(Story, Why)] = zip(m.stories, m.why).filter { !reader.isRead($0.0.id) }
+                present(.main(m.edition), unread.map { $0.0 }, why: unread.map { $0.1 }, resuming: m.id)
+            }
         } else {
             startEdition(due, replacing: false)
         }
     }
+
+    /// The reader's edition back on screen at their place (`ReadingPlace.resume`): its unread stories and the one
+    /// they're in, at the story they were on, and in that story where they were (`resume`).
+    private func resumeEdition(_ m: MainEdition, at p: ReadingPlace) {
+        let r = p.resume(m.stories.map(\.id), isRead: { self.reader.isRead($0) })
+        let why: [Why] = r.shown.map { m.why.indices.contains($0) ? m.why[$0] : Why(.feed) }
+        followedAt = Date()
+        present(.main(m.edition), r.shown.map { m.stories[$0] }, why: why, resuming: m.id)
+        page = r.page
+        if p.open, let id = p.story, stories.indices.contains(page), stories[page].id == id {
+            resume = ResumeRequest(story: id, top: p.top)
+        }
+    }
+
+    /// The views have opened the story to pick up in (or couldn't).
+    func resumed() { resume = nil }
 
     /// A new edition for `slot`: the homepage's top three stories the reader hasn't read, then saved stories
     /// that haven't had their turn, then the homepage's other stories, leaving out any read, opened or swiped
@@ -549,6 +596,13 @@ final class EditionStore {
         main = MainEdition(id: editionID, edition: slot.edition, slot: slot, stories: next.list, why: next.why,
                            led: next.saved.map(\.id), fetched: fetchedAt)
         saveEdition()
+        // Not a move of the reader's yet (time 0): a place the reader has moved to on another device in this
+        // edition's time takes over, and its edition with it.
+        if live {
+            place = ReadingPlace(at: 0, device: DeviceSync.shared.device, edition: editionID,
+                                 story: next.list.first?.id)
+            savePlace()
+        }
         persist()
     }
 
@@ -589,6 +643,11 @@ final class EditionStore {
         // Back on the end card: its time on screen starts again.
         if page == stories.count && endShownAt == nil && !stories.isEmpty { endShownAt = Date() }
         keepOffline()
+        // Picked up after the reader moved on another device: there, in its edition (which may be the new one).
+        if live {
+            DeviceSync.shared.refresh()
+            takeShared(showing: true)
+        }
         if editionDue {
             await openNewEdition()
         } else {
@@ -646,6 +705,12 @@ final class EditionStore {
         let before: EditionSchedule = schedule
         schedule = s
         if let data = try? JSONEncoder().encode(s) { defaults.set(data, forKey: Self.scheduleKey) }
+        // Shared with the reader's other devices: the later setting wins.
+        if live {
+            scheduleSet = (Date().timeIntervalSinceReferenceDate, DeviceSync.shared.device)
+            defaults.set(["at": scheduleSet.at, "device": scheduleSet.device], forKey: Self.scheduleSetKey)
+            DeviceSync.shared.put(SharedSchedule(at: scheduleSet.at, device: scheduleSet.device, schedule: s), .schedule)
+        }
         var d: [String: EventValue] = ["plan": .text(s.plan.rawValue),
                                        "reminders": .text(s.reminders.map(\.rawValue).sorted().joined(separator: ","))]
         for (e, at) in s.editions { d[e.rawValue] = .text(EditionSchedule.clock(at)) }
@@ -707,12 +772,14 @@ final class EditionStore {
         reader.toggleSave(story.id)
         record(reader.isSaved(story.id) ? "saved" : "unsaved", story: story.id)
         persist()
+        shareSoon()
     }
 
     func toggleClip(_ story: Story) {
         reader.toggleClip(story.id)
         record(reader.isClipped(story.id) ? "clipped" : "unclipped", story: story.id)
         persist()
+        shareSoon()
     }
 
     // MARK: - Onboarding
@@ -937,6 +1004,7 @@ final class EditionStore {
         page = i
         guard changed else { return }
         started = true
+        moved(story: stories.indices.contains(i) ? stories[i].id : nil, open: false)
         if wasEnd { leaveEndCard() }
         if stories.indices.contains(i) {
             record("card_shown", story: stories[i].id, ["position": .number(Double(i))])
@@ -972,10 +1040,16 @@ final class EditionStore {
         r.look(top: top, bottom: bottom, at: now)
         readings[story.id] = r
         countIfRead(story.id)
+        // In a story of the edition: the reader's place.
+        if stories.contains(where: { $0.id == story.id }) { moved(story: story.id, open: true, top: top) }
     }
 
-    /// The reader has left the story they were in (back to the edition, on to another story, or out of the app).
-    func leaveStory() {
+    /// The reader has left the story they were in (back to the edition, on to another story, or out of the app:
+    /// `closing` false, the story still open, the place still in it).
+    func leaveStory(closing: Bool = true) {
+        if closing, let p = place, p.open, let id = p.story, id == readingNow ?? id {
+            moved(story: id, open: false)
+        }
         guard let id = readingNow else { return }
         leave(id, at: Date().timeIntervalSinceReferenceDate)
         readingNow = nil
@@ -1294,6 +1368,160 @@ final class EditionStore {
     private func saveEdition() {
         guard let m = main, let data = try? JSONEncoder().encode(m) else { return }
         defaults.set(data, forKey: Self.editionKey)
+    }
+
+    // MARK: - The reader's other devices (docs/device-sync.md)
+
+    /// The reader moved in their edition: a card turned, a story opened, scrolled or closed. Their place is
+    /// kept and shared. Only the reader's own moves count: not the edition or story opening where the app picked
+    /// up a place (`followedAt`), nor showing the edition again at the same place.
+    private func moved(story: String?, open: Bool, top: Double = 0) {
+        guard live, kind.isMain, let m = main, m.id == editionID else { return }
+        if let f = followedAt, Date().timeIntervalSince(f) < Self.followSeconds { return }
+        let t: Double = open ? min(1, max(0, top)) : 0
+        if let p = place, p.at > 0, p.edition == m.id, p.story == story, p.open == open, abs(p.top - t) < 0.01 { return }
+        place = ReadingPlace(at: Date().timeIntervalSinceReferenceDate, device: DeviceSync.shared.device,
+                             edition: m.id, story: story, open: open, top: t)
+        savePlace()
+        shareSoon()
+    }
+
+    private func savePlace() {
+        guard let p = place, let data = try? JSONEncoder().encode(p) else { return }
+        defaults.set(data, forKey: Self.placeKey)
+    }
+
+    /// Shares the reader's place and history a moment after they change (a scroll is many changes).
+    private func shareSoon() {
+        guard live else { return }
+        shareTask?.cancel()
+        shareTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.shareNow()
+        }
+    }
+
+    /// Shares the reader's place, their edition and how far into its stories they got, what they've read,
+    /// opened, swiped past, saved and clipped, and their saved and clipped stories (the newest, as many as fit).
+    /// Also as the app goes to the background.
+    func shareNow() {
+        guard live else { return }
+        shareTask?.cancel()
+        shareTask = nil
+        let sync = DeviceSync.shared
+        sync.put(reader, .reader)
+        if let m = main, let p = place, p.edition == m.id {
+            let ids = Set(m.stories.map(\.id))
+            sync.put(SharedEdition(place: p, edition: m, readings: readings.filter { ids.contains($0.key) }), .edition)
+        }
+        var list: [Story] = kept.sorted {
+            max(reader.saved[$0.id] ?? 0, reader.clipped[$0.id] ?? 0) > max(reader.saved[$1.id] ?? 0, reader.clipped[$1.id] ?? 0)
+        }
+        while !list.isEmpty && !sync.put(list, .kept) { list.removeLast(max(1, list.count / 4)) }
+    }
+
+    /// What the reader's other devices shared: their history is taken in, and their place, when it's later than
+    /// the reader's last move here and in the edition due now, is where this device picks up (`showing`: the
+    /// edition on screen moves there; false at launch, before it's shown). Shared back only what the other
+    /// devices don't have yet, so two devices never answer each other's changes without end.
+    func takeShared(showing: Bool) {
+        guard live else { return }
+        let sync = DeviceSync.shared
+        let shared: SharedEdition? = sync.get(SharedEdition.self, .edition)
+        var changed = false
+        if let other = sync.get(Reader.self, .reader) {
+            let same: Bool = shared?.edition.id == main?.id
+            var merged = reader
+            merged.merge(other, sameEdition: same)
+            if merged != reader {
+                reader = merged
+                changed = true
+            }
+            var theirs = other
+            theirs.merge(reader, sameEdition: same)
+            if theirs != other { shareSoon() }
+        }
+        // Their saved and clipped stories this device doesn't have.
+        if let theirs = sync.get([Story].self, .kept) {
+            let have = Set(library.map(\.id))
+            let new: [Story] = theirs.filter {
+                !have.contains($0.id) && (reader.isSaved($0.id) || reader.isClipped($0.id))
+            }
+            if !new.isEmpty {
+                kept += new
+                changed = true
+            }
+        }
+        if changed { persist() }
+        if let s = sync.get(SharedSchedule.self, .schedule) {
+            if s.at > scheduleSet.at + ReadingPlace.leeway, s.device != DeviceSync.shared.device {
+                takeSchedule(s)
+            } else if scheduleSet.at > s.at + ReadingPlace.leeway {
+                sync.put(SharedSchedule(at: scheduleSet.at, device: scheduleSet.device, schedule: schedule), .schedule)
+            }
+        } else if scheduleSet.at > 0 {
+            sync.put(SharedSchedule(at: scheduleSet.at, device: scheduleSet.device, schedule: schedule), .schedule)
+        }
+        guard let shared, !onboardingOpen else { return }
+        if shared.readings.contains(where: { readings[$0.key] != $0.value }) {
+            for (id, r) in shared.readings {
+                var mine: Reading = readings[id] ?? r
+                mine.merge(r)
+                readings[id] = mine
+                countIfRead(id)
+            }
+            if let data = try? JSONEncoder().encode(readings) { defaults.set(data, forKey: Self.readingsKey) }
+        }
+        let due: EditionSchedule.Slot = schedule.slot(at: Date())
+        // The reader's place here counts only in the edition due now: one in an earlier edition is behind.
+        let mine: ReadingPlace? = (main?.slot == due && place?.edition == main?.id) ? place : nil
+        guard shared.edition.slot == due, shared.place.takesOver(mine) else { return }
+        takePlace(shared, showing: showing)
+    }
+
+    /// The reader's place from another device: its edition becomes theirs here, and, if the app is showing,
+    /// the edition on screen moves to it.
+    private func takePlace(_ shared: SharedEdition, showing: Bool) {
+        let m: MainEdition = shared.edition
+        if main?.id != m.id {
+            // This device's edition, made for the same time, gives way: its saved stories get their turn later.
+            if let mine = main { reader.undo(led: mine.led.filter { !m.led.contains($0) }) }
+            main = m
+            saveEdition()
+            persist()
+        }
+        place = shared.place
+        savePlace()
+        if shared.place.at > 0 { started = true }
+        record("place_taken", story: shared.place.story,
+               ["open": .flag(shared.place.open), "top": .rounded(shared.place.top),
+                "seconds_ago": .rounded(Date().timeIntervalSinceReferenceDate - shared.place.at, 0)])
+        guard showing else { return }
+        resumeEdition(m, at: shared.place)
+    }
+
+    /// The reader's editions, times and reminders as set on another device, later than here.
+    private func takeSchedule(_ s: SharedSchedule) {
+        scheduleSet = (s.at, s.device)
+        defaults.set(["at": s.at, "device": s.device], forKey: Self.scheduleSetKey)
+        guard s.schedule != schedule else { return }
+        schedule = s.schedule
+        if let data = try? JSONEncoder().encode(s.schedule) { defaults.set(data, forKey: Self.scheduleKey) }
+        Task { @MainActor in
+            let status: String = await EditionReminders.sync(s.schedule, ask: false)
+            EventRecorder.shared.setSchedule(s.schedule, reminders: status)
+        }
+    }
+
+    /// For feedback notes: where the reader's place came from, and how big the shared values are.
+    var syncLine: String {
+        guard live else { return "off (demo stories)" }
+        guard let p = place else { return "no place yet; shared: \(DeviceSync.shared.sizes)" }
+        let whose: String = p.device == DeviceSync.shared.device ? "this device" : "another device"
+        let ago: String = p.at > 0 ? "\(Int(Date().timeIntervalSinceReferenceDate - p.at))s ago" : "not moved yet"
+        let at: String = p.story == nil ? "the end" : (p.open ? "in a story, \(Int((p.top * 100).rounded()))% in" : "on a card")
+        return "place from \(whose) (\(ago)), \(at); shared: \(DeviceSync.shared.sizes)"
     }
 
     private func persist() {

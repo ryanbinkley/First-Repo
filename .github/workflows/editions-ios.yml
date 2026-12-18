@@ -463,7 +463,7 @@ jobs:
             DEVELOPMENT_TEAM="$CLEAN_TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             EDITIONS_BUNDLE_ID="$BUNDLE_ID" \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
-            EDITIONS_PROFILE="$PROFILE_NAME" \
+            EDITIONS_PROFILE="$PROFILE_NAME" EDITIONS_ENTITLEMENTS="${EDITIONS_ENTITLEMENTS:-}" \
             OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN" 2>&1 | tee build-archive.log | grep -E "error:|ARCHIVE" || true
           if ! grep -q "ARCHIVE SUCCEEDED" build-archive.log; then
             grep -E "error:" build-archive.log | awk '!seen[$0]++' | head -10 | sed -e 's/%/%25/g' \

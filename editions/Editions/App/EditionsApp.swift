@@ -72,9 +72,11 @@ struct EditionsApp: App {
                 Task { await EventRecorder.shared.send() }
             } else {
                 // Time away from the app isn't time reading, or time on the end card.
-                store.leaveStory()
+                store.leaveStory(closing: false)
                 store.leaveEndCard()
                 if phase == .background {
+                    // The reader's place goes to their other devices now, not in a moment (docs/device-sync.md).
+                    store.shareNow()
                     EventRecorder.shared.record("app_left")
                     EventRecorder.shared.save()
                     Task { await EventRecorder.shared.send() }

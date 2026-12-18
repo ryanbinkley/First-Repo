@@ -10,12 +10,15 @@ one directly:
    already sign builds for this team, so deriving from it exposes nothing new. The label is the one
    Deets uses, so with the same App Store Connect key both apps share one certificate.
 2. Find that certificate on the team, or create it the first time.
-3. Recreate the App Store provisioning profile for the app's bundle ID, so it always carries the
-   App ID's current capabilities.
+3. Turn on iCloud for the App ID if it's off (the app shares the reader's place with their other
+   devices through iCloud's key-value store, docs/device-sync.md), then recreate the App Store
+   provisioning profile for the app's bundle ID, so it always carries the App ID's current
+   capabilities. If the profile has iCloud's key-value store, the build signs with
+   Config/Editions.entitlements; if not, it builds without it (and without sharing), with a warning.
 4. Write a .p12 for the keychain and install the profile where Xcode looks for it.
 
 Env in: KEY_PATH, CLEAN_KEY_ID, CLEAN_ISSUER_ID, BUNDLE_ID, RUNNER_TEMP, GITHUB_ENV.
-Env out (GITHUB_ENV): P12_PATH, P12_PASSWORD, PROFILE_NAME, PROFILE_UUID.
+Env out (GITHUB_ENV): P12_PATH, P12_PASSWORD, PROFILE_NAME, PROFILE_UUID, EDITIONS_ENTITLEMENTS.
 """
 
 import base64
@@ -206,6 +209,26 @@ def bundle_id_resource(token, bundle):
     fail(f"No App ID {bundle} in Certificates, Identifiers & Profiles > Identifiers. Register it (editions/docs/APPLE_SETUP.md, step 2).")
 
 
+def ensure_icloud(token, bundle_resource_id):
+    """iCloud on for the App ID (for its key-value store). False, with a warning, if Apple won't."""
+    try:
+        caps = call(token, "GET", f"/bundleIds/{bundle_resource_id}/bundleIdCapabilities?limit=200")
+        if any(c["attributes"].get("capabilityType") == "ICLOUD" for c in caps.get("data", [])):
+            return True
+        call(token, "POST", "/bundleIdCapabilities", {"data": {
+            "type": "bundleIdCapabilities",
+            "attributes": {"capabilityType": "ICLOUD",
+                           "settings": [{"key": "ICLOUD_VERSION", "options": [{"key": "XCODE_6"}]}]},
+            "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle_resource_id}}}}})
+        print("Turned on iCloud for the App ID (the key-value store the app shares the reader's place with).")
+        return True
+    except AppleError as e:
+        print(f"::warning::Couldn't turn on iCloud for the App ID ({e}). This build won't share the reader's "
+              "place between devices. Turn on iCloud for the App ID in Certificates, Identifiers & Profiles "
+              "> Identifiers, then build again (docs/device-sync.md).")
+        return False
+
+
 def recreate_profile(token, bundle_resource_id, cert_id):
     old = call(token, "GET", f"/profiles?filter[name]={urllib.parse.quote(PROFILE_NAME)}&limit=200")
     for item in old.get("data", []):
@@ -231,10 +254,19 @@ def main():
     try:
         cert_id, cert = find_or_create_certificate(token, key)
         bundle_resource_id = bundle_id_resource(token, bundle)
+        ensure_icloud(token, bundle_resource_id)
         uuid, profile = recreate_profile(token, bundle_resource_id, cert_id)
     except AppleError as e:
         fail(f"App Store Connect refused a signing request ({e}).")
     print(f"Made the App Store profile '{PROFILE_NAME}' for {bundle}.")
+    # The profile is a signed plist: its entitlements are readable in it as they are.
+    kvstore = b"com.apple.developer.ubiquity-kvstore-identifier" in profile
+    entitlements = "Config/Editions.entitlements" if kvstore else ""
+    if kvstore:
+        print("The profile has iCloud's key-value store: the app shares the reader's place between devices.")
+    else:
+        print("::warning::The App Store profile has no iCloud key-value store: this build won't share the "
+              "reader's place between devices (docs/device-sync.md).")
 
     password = secrets.token_hex(16)
     print(f"::add-mask::{password}")
@@ -252,7 +284,7 @@ def main():
 
     with open(os.environ["GITHUB_ENV"], "a") as env:
         env.write(f"P12_PATH={p12_path}\nP12_PASSWORD={password}\n"
-                  f"PROFILE_NAME={PROFILE_NAME}\nPROFILE_UUID={uuid}\n")
+                  f"PROFILE_NAME={PROFILE_NAME}\nPROFILE_UUID={uuid}\nEDITIONS_ENTITLEMENTS={entitlements}\n")
 
 
 if __name__ == "__main__":

@@ -153,6 +153,18 @@ struct PadScreen: View {
                 dragY = 0
             }
         }
+        // Picking up in a story where the reader was, on their other device or before the app closed
+        // (docs/device-sync.md): once the deck has settled at its card, the story opens and scrolls there.
+        .onChange(of: store.resume, initial: true) { _, r in
+            guard let r else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                guard store.resume == r else { return }
+                store.resumed()
+                guard reading == nil, store.stories.indices.contains(store.page),
+                      store.stories[store.page].id == r.story else { return }
+                open(store.page, tapped: false, top: r.top > 0.01 ? min(r.top, 0.95) : nil)
+            }
+        }
     }
 
     /// The story open, or none: the one place it's set, so the story's layers and a feedback note know which it is
@@ -269,7 +281,8 @@ struct PadScreen: View {
     // MARK: Opening and closing
 
     /// Opens the story `i` in the edition: a tap on the card in front (not one ending a drag), or a swipe left.
-    private func open(_ i: Int, tapped: Bool = true) {
+    /// `top`: picking up in it where the reader was, this far into its text.
+    private func open(_ i: Int, tapped: Bool = true, top: Double? = nil) {
         guard reading == nil, !dragging, store.stories.indices.contains(i) else { return }
         if tapped && Date().timeIntervalSince(lastDrag) < 0.35 { return }
         flown = false
@@ -277,7 +290,7 @@ struct PadScreen: View {
         fading = false
         closing = false
         landed = false
-        show(PadReading(story: store.stories[i], index: i))
+        show(PadReading(story: store.stories[i], index: i, top: top))
     }
 
     /// The story's layer is on screen, its details card where the card in front is: it flies to the left as the
@@ -445,6 +458,8 @@ struct PadScreen: View {
 struct PadReading: Equatable {
     var story: Story
     var index: Int?
+    /// Picking up in the story where the reader was: how far into its text to scroll (docs/device-sync.md).
+    var top: Double? = nil
 }
 
 /// The story changing on the iPad (the owner, Dec. 16, 2026: "when you swipe up on the sidecar, it should flow
@@ -613,7 +628,7 @@ private struct PadStoryLayer: View {
                         onEdition: !fading && reading.index != nil && reading.index == store.page, close: close)
             // A story from Down the Rabbit Hole ends back on the edition.
             PadColumn(story: story, pad: pad, nextTitle: nextTitle, readOn: reading.index == nil ? close : readOn,
-                      keyScroll: keyScroll,
+                      resumeTop: reading.top, keyScroll: keyScroll,
                       report: { k, mid in report(k, mid) },
                       scrolled: { s in scrolled(s, story: story) },
                       openGallery: openGallery)
@@ -657,8 +672,10 @@ private struct PadStoryLayer: View {
     private func scrolled(_ s: PadScroll, story: Story) {
         // Sliding away as the story changes, its column still scrolls: it doesn't count as reading it again.
         guard !done, motion.padStoryID == story.id else { return }
-        let length: Double = max(1, s.content)
-        store.look(story, top: s.offset / length, bottom: (s.offset + s.visible) / length)
+        // As fractions of the text (from its first card to the end of its last), as on the phone, so a place in
+        // it means the same on both (docs/device-sync.md).
+        let length: Double = max(1, s.textEnd - s.textTop)
+        store.look(story, top: (s.offset - s.textTop) / length, bottom: (s.offset + s.visible - s.textTop) / length)
         if s.offset < -pad.pullToClose {
             done = true
             close()
@@ -686,6 +703,9 @@ private struct PadScroll: Equatable {
     var offset: Double
     var content: Double
     var visible: Double
+    /// Where the story's text starts and ends in the column (its first card's top, its last card's bottom).
+    var textTop: Double = 0
+    var textEnd: Double = 0
 }
 
 /// The story's photo behind everything, covering the screen, its subject in the middle of the window, the empty
@@ -733,6 +753,8 @@ private struct PadColumn: View {
     let pad: PadLayout
     let nextTitle: String
     let readOn: () -> Void
+    /// Picking up in the story where the reader was: how far into its text to scroll, once it's laid out.
+    let resumeTop: Double?
     let keyScroll: PadKeyScroll
     let report: (Int, Double) -> Void
     let scrolled: (PadScroll) -> Void
@@ -741,6 +763,10 @@ private struct PadColumn: View {
     /// Where the arrow keys scroll it to, and how far it's scrolled (not watched: only the keys read it).
     @State private var position = ScrollPosition(edge: .top)
     @State private var at = PadScrolled()
+    /// The bottom of the story's last text card in the column, and whether it has scrolled to `resumeTop`.
+    @State private var textEnd: Double?
+    @State private var resumed = false
+    private static let space = "pad-column"
     /// The first card's heading and the story's first paragraphs, measured out of sight at the card's width.
     @State private var sizes = PadCardSizes()
     /// How many paragraphs are measured: far more than cover the screen.
@@ -778,12 +804,19 @@ private struct PadColumn: View {
                         gap(k, video: k == 0 ? video : nil)
                     }
                 }
+                // The end of the text.
+                Color.clear
+                    .frame(height: 0)
+                    .onGeometryChange(for: Double.self) { g in Double(g.frame(in: .named(Self.space)).minY) } action: { y in
+                        textEnd = y
+                    }
                 nextCard
                     .padding(.top, 24 * pad.k)
                 Color.clear.frame(height: 440 * pad.k)
             }
             .frame(width: pad.storyCardWidth)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .coordinateSpace(.named(Self.space))
         }
         .scrollIndicators(.hidden)
         .scrollPosition($position)
@@ -797,12 +830,18 @@ private struct PadColumn: View {
                       content: Double(g.contentSize.height),
                       visible: Double(g.containerSize.height))
         } action: { _, now in
-            at.now = now
-            scrolled(now)
+            var s = now
+            s.textTop = start
+            s.textEnd = textEnd ?? now.content
+            at.now = s
+            scrolled(s)
+            resume(ready: ready)
         }
         .onChange(of: keyScroll) { _, keys in
             keyed(keys.way)
         }
+        .onChange(of: textEnd) { resume(ready: ready) }
+        .onChange(of: ready) { resume(ready: ready) }
         .task(id: story.id) { await store.fetchLinks(of: story) }
         .task(id: story.id) { await store.fetchVideos([story]) }
     }
@@ -846,6 +885,17 @@ private struct PadColumn: View {
         var out: [Double] = []
         while let h = heights[out.count] { out.append(h) }
         return out
+    }
+
+    /// Picking up where the reader was: once the first card's paragraphs are measured and the column laid out,
+    /// it scrolls to `resumeTop` of the text, once.
+    private func resume(ready: Bool) {
+        guard let t = resumeTop, !resumed, ready, let end = textEnd else { return }
+        let s: PadScroll = at.now
+        guard s.content > s.visible else { return }
+        resumed = true
+        let y: Double = s.textTop + t * max(1, end - s.textTop)
+        position.scrollTo(y: CGFloat(min(max(0, y), s.content - s.visible)))
     }
 
     /// The down or up arrow key: the story scrolls on or back by about half a screen, and down at its end

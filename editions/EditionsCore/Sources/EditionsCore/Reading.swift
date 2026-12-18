@@ -77,6 +77,15 @@ public struct Reading: Codable, Hashable, Sendable {
         }
     }
 
+    /// The same story read on the reader's other device: each part counts the more of what either read of it,
+    /// and how far in and the time spent are the more of the two (taken in again, nothing changes).
+    public mutating func merge(_ other: Reading) {
+        guard other.parts.count == parts.count else { return }
+        for i in parts.indices { parts[i] = max(parts[i], other.parts[i]) }
+        furthest = max(furthest, other.furthest)
+        seconds = max(seconds, other.seconds)
+    }
+
     /// The share of the text read (0–1), in whole parts.
     public var read: Double { Double(parts.filter { $0 >= Reading.partReadAt }.count) / Double(parts.count) }
 

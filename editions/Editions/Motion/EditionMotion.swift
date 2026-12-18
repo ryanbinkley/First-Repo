@@ -404,6 +404,8 @@ final class EditionMotion {
     private(set) var swiping = false
 
     @ObservationIgnored private var needTop = false
+    /// Picking up in the story: how far into its text to scroll once it's open and laid out (`resume`).
+    @ObservationIgnored private var resumeTop: Double?
     @ObservationIgnored private var backReady = false
     @ObservationIgnored private var restArmed = false
     @ObservationIgnored private var restStory: String?
@@ -418,6 +420,29 @@ final class EditionMotion {
         var dir: Double
         var dx: Double
         var pose: Motion.Pose?
+    }
+
+    /// Picking up in a story where the reader was (on their other device, or before the app closed): the
+    /// story whose card is in front opens, and once its text is laid out it scrolls to `top`, a fraction of the
+    /// text as `EditionStore.look` measures it (not quite to its end, which would read on to the next story).
+    func resume(_ id: String, top: Double) {
+        guard stories.indices.contains(idx), stories[idx].id == id, story == nil else { return }
+        resumeTop = top > 0.01 ? min(top, 0.95) : nil
+        openStory(idx)
+        if story == nil { resumeTop = nil }
+    }
+
+    /// Picking up where the reader was: once the story is open and its column laid out to The Rabbit Hole,
+    /// there (true when it scrolled).
+    @discardableResult
+    private func resumeLaidOut() -> Bool {
+        guard let t = resumeTop, phase == .open, layout.end != nil,
+              let first = layout.cards[0], let last = layout.textBottom else { return false }
+        resumeTop = nil
+        needTop = false
+        let top = Double(first.minY)
+        position.scrollTo(y: top + t * max(1, last - top))
+        return true
     }
 
     /// Tapping the card (or Read): the story opens.
@@ -494,11 +519,13 @@ final class EditionMotion {
             self.op = 1
             self.sy = self.lead
             self.position.scrollTo(y: self.lead)
+            self.resumeLaidOut()
         })
     }
 
     private func closeStory() {
         store.leaveStory()
+        resumeTop = nil
         resetPhotoStops()
         story = nil
         storyIndex = nil
@@ -575,6 +602,7 @@ final class EditionMotion {
             }
         }
         guard phase == .open || phase == .handoff else { return }
+        if resumeLaidOut() { return }
         if phase == .open { y = rest(y) }
         sy = y
         guard phase == .open, !swiping else { return }
@@ -780,6 +808,8 @@ final class EditionMotion {
             return lines
         }
         lines.append(.init(key: "Edition", value: store.title))
+        // Where the reader's place came from: this device, or their other one (docs/device-sync.md).
+        lines.append(.init(key: "Sync", value: store.syncLine))
         if PadLayout.fits(screen) {
             lines += padLines()
             return lines
@@ -1034,6 +1064,7 @@ final class EditionMotion {
         case .gap(let k): if layout.gaps[k] != frame { layout.gaps[k] = frame }
         case .end: if layout.end != frame { layout.end = frame }
         }
+        if resumeTop != nil { resumeLaidOut() }
     }
 
     /// How tall photo `k`'s caption is.

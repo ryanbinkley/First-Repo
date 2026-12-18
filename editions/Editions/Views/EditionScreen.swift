@@ -80,6 +80,17 @@ struct EditionScreen: View {
         .onChange(of: store.edition) {
             motion.reset()
         }
+        // Picking up in a story where the reader was, on their other device or before the app closed
+        // (docs/device-sync.md): once the edition has settled at its card, it opens there. The iPad's layout
+        // opens it its own way (`PadScreen`).
+        .onChange(of: store.resume, initial: true) { _, r in
+            guard let r, !pad else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                guard store.resume == r, !pad else { return }
+                store.resumed()
+                motion.resume(r.story, top: r.top)
+            }
+        }
         .sheet(isPresented: Binding(get: { store.settingsOpen }, set: { store.settingsOpen = $0 })) {
             EditionSettings(store: store, intro: store.settingsIntro, tutorial: !pad)
         }

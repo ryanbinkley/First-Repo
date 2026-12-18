@@ -71,6 +71,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         # CI's TestFlight build signs manually with an App Store profile; see .github/workflows/editions-ios.yml.
         PROVISIONING_PROFILE_SPECIFIER: $(EDITIONS_PROFILE)
+        # iCloud's key-value store, when CI's TestFlight build sets it (Config/Editions.xcconfig).
+        CODE_SIGN_ENTITLEMENTS: $(EDITIONS_ENTITLEMENTS)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   EditionsUITests:
     type: bundle.ui-testing

@@ -3,6 +3,13 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 18, 2026 (pick up on your other device where you left off)**: The phone and the iPad share the
+  reader's edition and their place in it through iCloud (the same Apple Account on both, no sign-in in the app):
+  start an edition on the phone, and the iPad shows the same edition at the same story, or opens the story you
+  were in and scrolls to where you were, and the other way around. What's read, opened, swiped past, saved and
+  clipped counts on both, and the editions and times set on one are set on the other. It usually takes a few
+  seconds; the device you pick up shows your place when you open the app, or as it comes. On one device, the app
+  also opens where you were after it has been closed. Feedback notes say where the place came from ("Sync").
 - **0.1, Dec. 18, 2026 (framing: a group that just doesn't fit, a caption about people no one found)**: Photo
   framing on the phone: a group of people a little too wide for the screen is shown smaller so all of them fit,
   centered on the group, no longer centered on its main person with the others off the screen (down to two-thirds

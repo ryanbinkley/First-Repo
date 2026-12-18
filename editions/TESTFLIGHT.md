@@ -10,6 +10,8 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
   clipped counts on both, and the editions and times set on one are set on the other. It usually takes a few
   seconds; the device you pick up shows your place when you open the app, or as it comes. On one device, the app
   also opens where you were after it has been closed. Feedback notes say where the place came from ("Sync").
+  Sharing between devices starts with build 280: build 279 went out without iCloud (Apple refused the request that
+  turns it on for the App ID), so each device kept its own place.
   On the iPad, after a photo had been open in gallery mode, a note and the reframe button went on using that photo,
   not the one in the story's window (feedback #143): gallery mode now keeps its own, and once it's closed both are
   about the window's photo again.

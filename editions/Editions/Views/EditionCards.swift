@@ -57,7 +57,7 @@ struct EditionCardFace: View {
             if shares {
                 // Centered on the published line, under Clip.
                 CardShareIcon(story: story, live: live, index: index)
-                    .padding(.bottom, Self.padding + TextStyle.byline.lineHeight / 2 - 18)
+                    .padding(.bottom, CGFloat(Self.padding) + TextStyle.byline.lineHeight / 2 - 18)
                     .padding(.trailing, 3)
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }

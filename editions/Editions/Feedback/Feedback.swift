@@ -593,6 +593,7 @@ struct FeedbackSheet: View {
             data["zoom"] = .number(h.zoom)
             data["focus_x"] = .number(h.focusX)
             data["focus_y"] = .number(h.focusY)
+            if h.free == true { data["free"] = .flag(true) }
         } else {
             data["back_to_app"] = .flag(true)
         }

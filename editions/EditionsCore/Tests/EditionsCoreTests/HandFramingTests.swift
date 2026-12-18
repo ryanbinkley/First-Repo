@@ -96,7 +96,7 @@ final class HandFramingTests: XCTestCase {
 
     /// The owner, Dec. 17, 2026: "Need to be able to move the zoomed out photo anywhere". A photo smaller than
     /// the screen moves with the finger, sideways too (it used to stay in the middle), and up and down past
-    /// where the layout held it, until it reaches the screen's edges.
+    /// where the layout held it, and past the screen's edges (feedback #138).
     func testAZoomedOutPhotoMovesAnywhereOnTheScreen() {
         var p = wide
         let start = HandFraming(zoom: 0.25, focusX: 0.5, focusY: 0.5)
@@ -107,38 +107,65 @@ final class HandFramingTests: XCTestCase {
         let after = Framing.frame(p, on: phone)
         XCTAssertEqual(after.x - before.x, -30, accuracy: 1e-9, "sideways, with the finger")
         XCTAssertEqual(after.y - before.y, 300, accuracy: 1e-9, "down, over where the card is")
-        // Into the corners, and no further: the bottom right, then the top left.
+        // Past the corners, until a quarter of it is left on the screen (feedback #138): the bottom right, then
+        // the top left.
         let corner = Framing.settled(Framing.moved(start, dx: 5000, dy: 5000, p, on: phone), p, on: phone,
                                      inStory: false)
+        XCTAssertEqual(corner.free, true)
         p.hand = corner
         let f = Framing.frame(p, on: phone)
-        XCTAssertEqual(f.x + f.width, phone.width, accuracy: 1e-6)
-        XCTAssertEqual(f.y + f.height, phone.height, accuracy: 1e-6)
+        XCTAssertEqual(f.x, phone.width - 0.25 * f.width, accuracy: 1e-6)
+        XCTAssertEqual(f.y, phone.height - 0.25 * f.height, accuracy: 1e-6)
         p.hand = Framing.moved(start, dx: -5000, dy: -5000, p, on: phone)
         let g = Framing.frame(p, on: phone)
-        XCTAssertEqual(g.x, 0, accuracy: 1e-6)
-        XCTAssertEqual(g.y, 0, accuracy: 1e-6)
+        XCTAssertEqual(g.x + g.width, 0.25 * g.width, accuracy: 1e-6)
+        XCTAssertEqual(g.y + g.height, 0.25 * g.height, accuracy: 1e-6)
         // Settled, back the other way moves at once.
         p.hand = Framing.moved(corner, dx: -10, dy: -10, p, on: phone)
         XCTAssertEqual(Framing.frame(p, on: phone).x, f.x - 10, accuracy: 1e-6)
         XCTAssertEqual(Framing.frame(p, on: phone).y, f.y - 10, accuracy: 1e-6)
     }
 
-    /// The photo stops at the screen's edges; settled, a drag past them leaves nothing to undo.
-    func testAPhotoDraggedPastTheEdgeStopsThere() {
+    /// Feedback #138: a photo can be moved anywhere, past the screen's edges too. Dragged past the screen's edge,
+    /// it goes on until a quarter of the screen's width of it is left; settled, it stays there, and a drag back
+    /// moves it at once.
+    func testAPhotoDraggedPastTheEdgeGoesOffIt() {
         var p = wide
         let start = HandFraming(zoom: 1, focusX: 0.5, focusY: 0.5)
         let far = Framing.moved(start, dx: 5000, dy: 0, p, on: phone)
         p.hand = far
         let f = Framing.frame(p, on: phone)
-        XCTAssertEqual(f.x, 0, accuracy: 1e-9, "its left edge at the screen's")
+        XCTAssertEqual(f.x, 0.75 * phone.width, accuracy: 1e-9, "a quarter of the screen's width of it left")
+        XCTAssertFalse(f.fillsScreen)
         let settled = Framing.settled(far, p, on: phone, inStory: false)
-        XCTAssertEqual(settled.focusX, 210 / f.width, accuracy: 1e-9)
+        XCTAssertEqual(settled.free, true)
         p.hand = settled
         XCTAssertEqual(Framing.frame(p, on: phone).x, f.x, accuracy: 1e-9)
         // Back the other way, it moves at once.
         p.hand = Framing.moved(settled, dx: -10, dy: 0, p, on: phone)
-        XCTAssertEqual(Framing.frame(p, on: phone).x, -10, accuracy: 1e-9)
+        XCTAssertEqual(Framing.frame(p, on: phone).x, f.x - 10, accuracy: 1e-9)
+    }
+
+    /// Moved and left inside the screen's edges, a framing is like any other: it isn't marked as past them.
+    func testAPhotoMovedWithinTheEdgesIsntFree() {
+        var p = wide
+        let start = HandFraming(zoom: 1.4, focusX: 0.5, focusY: 0.5)
+        p.hand = start
+        let settled = Framing.settled(Framing.moved(start, dx: 20, dy: 0, p, on: phone), p, on: phone,
+                                      inStory: false)
+        XCTAssertNil(settled.free)
+    }
+
+    /// Framings not put past the screen's edges by hand (from before, from the art bank, read back from a
+    /// frame) still cover the screen when the photo does: a point near the photo's edge stops at the screen's.
+    func testAFramingNotDraggedPastTheEdgeStillCoversTheScreen() {
+        var p = wide
+        p.hand = HandFraming(zoom: 1, focusX: 0, focusY: 0.5)
+        let f = Framing.frame(p, on: phone)
+        XCTAssertEqual(f.x, 0, accuracy: 1e-9)
+        XCTAssertTrue(f.fillsScreen)
+        p.hand = HandFraming(zoom: 1, focusX: 0, focusY: 0.5, free: true)
+        XCTAssertEqual(Framing.frame(p, on: phone).x, phone.width / 2, accuracy: 1e-9, "put there by hand")
     }
 
     /// Reframed in a story, the point at the open space's middle there is the one at the window's middle on

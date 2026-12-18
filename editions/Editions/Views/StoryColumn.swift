@@ -525,12 +525,11 @@ struct AuthorCardView: View {
 /// A writer's headshot: a 52-point circle, light grey until the picture arrives.
 private struct Headshot: View {
     let url: URL
-    @State private var image: UIImage?
+    /// The picture fetched, with its address: a card kept on screen as the story changes never shows the last
+    /// writer's face (as `RemotePicture`).
+    @State private var fetched: PhotoMemory.Fetched?
 
-    init(url: URL) {
-        self.url = url
-        _image = State(initialValue: PhotoMemory.image(url))
-    }
+    private var image: UIImage? { PhotoMemory.picture(url, fetched) }
 
     var body: some View {
         ZStack {
@@ -548,7 +547,9 @@ private struct Headshot: View {
         .accessibilityHidden(true)
         .task(id: url) {
             guard image == nil else { return }
-            image = await ImageLoader.shared.image(url)
+            let picture = await ImageLoader.shared.image(url)
+            guard !Task.isCancelled, let picture else { return }
+            fetched = PhotoMemory.Fetched(url: url, image: picture)
         }
     }
 }

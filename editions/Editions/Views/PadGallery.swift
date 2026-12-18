@@ -6,6 +6,9 @@ import UIKit
 struct PadGalleryOpen: Equatable {
     var story: Story
     var photo: Int
+    /// Where the photo's caption was on the screen as gallery mode opened, if it showed: it stays there
+    /// (feedback #139). None (the lead photo, opened from the top of the story): at the bottom.
+    var caption: CGRect? = nil
 }
 
 /// Gallery mode on the iPad, with the phone's controls (the owner, Dec. 15, 2026, feedback #113). A tap on a
@@ -42,6 +45,8 @@ struct PadGalleryLayer: View {
     @State private var pinched = false
     /// The move when two fingers on a trackpad started scrolling it.
     @State private var scrollBase: CGSize?
+    /// Where this layer is on the screen, to put the caption back where it was in the story.
+    @State private var origin: CGPoint = .zero
 
     var body: some View {
         let screen: ScreenSize = pad.screen
@@ -75,8 +80,20 @@ struct PadGalleryLayer: View {
                                        cancelled: { scrollEnded() }))
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
+        .onGeometryChange(for: CGPoint.self) { g in g.frame(in: .global).origin } action: { o in
+            origin = o
+        }
+        .overlay(alignment: .topLeading) {
+            // The caption stays where it was in the story, at its width (feedback #139).
+            if let photo, !photo.captionLine.isEmpty, let at = open.caption {
+                CaptionCard(text: photo.captionLine)
+                    .frame(width: at.width, alignment: .leading)
+                    .offset(x: at.minX - origin.x, y: at.minY - origin.y)
+                    .allowsHitTesting(false)
+            }
+        }
         .overlay(alignment: .bottomLeading) {
-            if let photo, !photo.captionLine.isEmpty {
+            if let photo, !photo.captionLine.isEmpty, open.caption == nil {
                 // Left, short of the feedback button in the bottom corner.
                 CaptionCard(text: photo.captionLine)
                     .frame(maxWidth: 640 * pad.k, alignment: .leading)

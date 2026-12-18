@@ -9,14 +9,14 @@ import UIKit
 /// where iOS doesn't clear them, so those stories read offline (`ImageLoader.keep`).
 struct RemotePicture: View {
     let url: URL?
-    @State private var image: UIImage?
+    /// The picture fetched, with the address it was fetched for.
+    @State private var fetched: PhotoMemory.Fetched?
 
-    /// A photo already in memory shows at once (one moving from the edition's incoming layer to its own, or
-    /// into a story, mustn't flash grey while it's fetched again).
-    init(url: URL?) {
-        self.url = url
-        _image = State(initialValue: PhotoMemory.image(url))
-    }
+    /// What shows: the picture for this address, never one fetched for another. A view kept on screen while its
+    /// photo changes (the iPad edition's photo as the deck turns) used to keep the last story's picture, drawn in
+    /// the new story's frame (feedback #133). A photo already in memory shows at once (one moving from the
+    /// edition's incoming layer to its own, or into a story, mustn't flash grey while it's fetched again).
+    private var image: UIImage? { PhotoMemory.picture(url, fetched) }
 
     var body: some View {
         ZStack {
@@ -26,12 +26,15 @@ struct RemotePicture: View {
                     .resizable()
                     .scaledToFill()
                     .transition(.opacity)
+                    .id(url)
             }
         }
         .animation(.easeOut(duration: 0.25), value: image != nil)
         .task(id: url) {
             guard let url, image == nil else { return }
-            image = await ImageLoader.shared.image(url)
+            let picture = await ImageLoader.shared.image(url)
+            guard !Task.isCancelled, let picture else { return }
+            fetched = PhotoMemory.Fetched(url: url, image: picture)
         }
     }
 }
@@ -47,6 +50,20 @@ enum PhotoMemory {
     static func image(_ url: URL?) -> UIImage? {
         guard let url else { return nil }
         return cache.object(forKey: url as NSURL)
+    }
+
+    /// A picture fetched for a view, kept with its address.
+    struct Fetched {
+        let url: URL
+        let image: UIImage
+    }
+
+    /// The picture a view shows for `url`: the one it fetched if that was for this address, or the one in
+    /// memory. Never a picture fetched for another address.
+    static func picture(_ url: URL?, _ fetched: Fetched?) -> UIImage? {
+        guard let url else { return nil }
+        if let fetched, fetched.url == url { return fetched.image }
+        return image(url)
     }
 }
 

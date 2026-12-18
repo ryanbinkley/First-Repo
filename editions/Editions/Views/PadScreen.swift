@@ -71,7 +71,7 @@ struct PadScreen: View {
                               appeared: { appeared() },
                               close: { close(fade: false) },
                               readOn: { readOn() },
-                              openGallery: { k in openGallery(reading.story, photo: k) })
+                              openGallery: { k, caption in openGallery(reading.story, photo: k, caption: caption) })
                     .id(reading.story.id)
                     .transition(storyTransition)
                     .allowsHitTesting(gallery == nil)
@@ -408,12 +408,13 @@ struct PadScreen: View {
                            removal: .move(edge: next ? .top : .bottom))
     }
 
-    /// A tap on a photo's break: the photo in gallery mode, over the story (feedback #113).
-    private func openGallery(_ story: Story, photo k: Int) {
+    /// A tap on a photo's break: the photo in gallery mode, over the story (feedback #113), its caption staying
+    /// where it was on the screen (feedback #139).
+    private func openGallery(_ story: Story, photo k: Int, caption: CGRect? = nil) {
         guard gallery == nil, !closing, !turning, reading?.story.id == story.id,
               story.imgs.indices.contains(k) else { return }
         withAnimation(.easeInOut(duration: 0.25)) {
-            gallery = PadGalleryOpen(story: story, photo: k)
+            gallery = PadGalleryOpen(story: story, photo: k, caption: caption)
         }
     }
 
@@ -598,8 +599,8 @@ private struct PadStoryLayer: View {
     let appeared: () -> Void
     let close: () -> Void
     let readOn: () -> Void
-    /// A tap on photo `k`'s break: gallery mode.
-    let openGallery: (Int) -> Void
+    /// A tap on photo `k`'s break: gallery mode, its caption where it was on the screen (if it showed).
+    let openGallery: (Int, CGRect?) -> Void
 
     @State private var photo = 0
     @State private var gaps = PadGaps()
@@ -735,7 +736,7 @@ private struct PadColumn: View {
     let keyScroll: PadKeyScroll
     let report: (Int, Double) -> Void
     let scrolled: (PadScroll) -> Void
-    let openGallery: (Int) -> Void
+    let openGallery: (Int, CGRect?) -> Void
 
     /// Where the arrow keys scroll it to, and how far it's scrolled (not watched: only the keys read it).
     @State private var position = ScrollPosition(edge: .top)
@@ -872,11 +873,11 @@ private struct PadColumn: View {
             Color.clear
                 .frame(height: height)
                 .contentShape(Rectangle())
-                .onTapGesture { openGallery(0) }
+                .onTapGesture { openGallery(0, nil) }
                 .accessibilityElement()
                 .accessibilityLabel("Open the lead photo")
                 .accessibilityAddTraits(.isButton)
-                .accessibilityAction { openGallery(0) }
+                .accessibilityAction { openGallery(0, nil) }
         }
     }
 
@@ -889,7 +890,7 @@ private struct PadColumn: View {
             // A tap on a photo's break opens it in gallery mode; the video's plays it.
             PadGap(index: k, photo: photo, pad: pad, report: report, video: video,
                    played: { v in store.videoPlayed(v, story: story) },
-                   open: video == nil && photo != nil ? { () -> Void in openGallery(k) } : nil)
+                   open: video == nil && photo != nil ? { (caption: CGRect?) -> Void in openGallery(k, caption) } : nil)
         }
     }
 
@@ -926,56 +927,44 @@ private struct PadCardSizes: Equatable {
     var heights: [Int: Double] = [:]
 }
 
-/// A card of the story's text. The first also has the section, the subhead and the byline, and covers the screen
-/// below its top. The headline is on the details card beside it, on its own there: the subhead starts the story,
-/// in bold, short of the headline's size, to set it apart (the owner, Dec. 15, 2026, feedback #112). Before, this
-/// card had the headline and subhead too (the owner, Dec. 13: "Let's keep the head and subhead here as well").
+/// A card of the story's text. The first also has the subhead, and covers the screen below its top. The headline
+/// is on the details card beside it, on its own there: the subhead starts the story, in bold, short of the
+/// headline's size, to set it apart (the owner, Dec. 15, 2026, feedback #112). Before, this card had the headline
+/// and subhead too (the owner, Dec. 13: "Let's keep the head and subhead here as well"). The section, the byline,
+/// when it was published, the reading time and the photo count are on the details card alone (feedback #134,
+/// #135).
 private struct PadTextCard: View {
     let story: Story?
     let paragraphs: [[Run]]
     let pad: PadLayout
     let minHeight: Double
-    /// Measuring, out of sight: how far below the card's top its subhead ends (its byline, without one), for
-    /// where the card starts as the story opens (`PadLayout.storyStart`).
+    /// Measuring, out of sight: how far below the card's top its subhead ends, for where the card starts as the
+    /// story opens (`PadLayout.storyStart`; without a subhead, its standard share of the card shows).
     var top: ((Double) -> Void)? = nil
     /// The story's last card: it ends with Save and Clip, icons only, as on the phone (`StoryEndActions`).
     var ends: Story? = nil
     /// The copy measured out of sight: nothing in it is named for VoiceOver or the UI test, which found its
-    /// byline as well as the card's (CI, Dec. 16, 2026).
+    /// subhead as well as the card's (CI, Dec. 16, 2026).
     var measuring = false
 
     private static let space = "pad-text-card"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let story {
-                Kicker(text: story.kicker)
-                // A real subhead only: a story without one goes on from the byline into its opening.
-                if !story.dek.isEmpty {
-                    Text(story.dek)
-                        .font(.custom("PTSerif-Bold", fixedSize: 26))
-                        .lineSpacing(5)
-                        .foregroundStyle(Theme.black)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 10)
-                        .accessibilityIdentifier(measuring ? "" : "pad-story-dek")
-                        .onGeometryChange(for: Double.self) { g in
-                            Double(g.frame(in: .named(Self.space)).maxY)
-                        } action: { y in
-                            top?(y)
-                        }
-                }
-                Text(byline(story))
-                    .textStyle(.byline, color: Theme.gray)
+            // A real subhead only: a story without one starts with its opening.
+            if let story, !story.dek.isEmpty {
+                Text(story.dek)
+                    .font(.custom("PTSerif-Bold", fixedSize: 26))
+                    .lineSpacing(5)
+                    .foregroundStyle(Theme.black)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 16)
+                    .accessibilityIdentifier(measuring ? "" : "pad-story-dek")
                     .onGeometryChange(for: Double.self) { g in
                         Double(g.frame(in: .named(Self.space)).maxY)
                     } action: { y in
-                        if story.dek.isEmpty { top?(y) }
+                        top?(y)
                     }
                     .padding(.bottom, 24)
-                    .accessibilityIdentifier(measuring ? "" : "pad-story-byline")
             }
             Passage(paragraphs: paragraphs)
             if let ends {
@@ -994,17 +983,6 @@ private struct PadTextCard: View {
                 .shadow(color: .black.opacity(0.4), radius: 17, y: 14)
         }
     }
-
-    private func byline(_ story: Story) -> String {
-        var parts: [String] = []
-        let by: String = story.byline
-        if !by.isEmpty {
-            parts.append(by.lowercased().hasPrefix("by ") || by == "Anchorage Daily News" ? by : "By " + by)
-        }
-        if let published = story.publishedLine() { parts.append(published) }
-        parts.append(readingMeta(story))
-        return parts.joined(separator: " · ")
-    }
 }
 
 /// A photo's break: the photo shows through it, its subject in the window. Its caption rises with the card above
@@ -1019,9 +997,11 @@ private struct PadGap: View {
     /// photo is (`PadWindowVideo`).
     var video: Video? = nil
     var played: (Video) -> Void = { _ in }
-    /// A tap on the break: its photo in gallery mode (feedback #113).
-    var open: (() -> Void)? = nil
+    /// A tap on the break: its photo in gallery mode (feedback #113), with where its caption is on the screen
+    /// while it shows, for gallery mode to keep it there (feedback #139).
+    var open: ((CGRect?) -> Void)? = nil
     @State private var top: Double = 10_000
+    @State private var captionFrame: CGRect?
 
     var body: some View {
         let height: Double = pad.gapHeight
@@ -1036,7 +1016,7 @@ private struct PadGap: View {
             .accessibilityElement()
             .accessibilityLabel(label)
             .accessibilityAddTraits(open == nil ? AccessibilityTraits() : AccessibilityTraits.isButton)
-            .accessibilityAction { open?() }
+            .accessibilityAction { open?(nil) }
             .accessibilityHidden(open == nil)
             .onGeometryChange(for: Double.self) { proxy in
                 Double(proxy.frame(in: .global).minY)
@@ -1055,10 +1035,13 @@ private struct PadGap: View {
                     CaptionCard(text: photo.captionLine)
                         .offset(y: offset)
                         .opacity(opacity)
+                        .onGeometryChange(for: CGRect.self) { g in g.frame(in: .global) } action: { f in
+                            captionFrame = f
+                        }
                 }
             }
             // Over the caption too. The video's own taps come first.
-            .onTapGesture { open?() }
+            .onTapGesture { open?(opacity > 0.5 ? captionFrame : nil) }
     }
 
     /// The video's play symbol, then the video, where the window is on the screen: seen through the break, as

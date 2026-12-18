@@ -360,7 +360,7 @@ final class PadLayoutTests: XCTestCase {
 
     /// A framing set by hand on the iPad: its zoom is of the size covering the part left of the deck, and its
     /// point sits in the middle of the open part; the iPad's reframing reads a frame back the same way, moves
-    /// with the finger, and stops at the edges.
+    /// with the finger, and goes past the screen's edges.
     func testHandFraming() {
         let open = PadRect(x: 0, y: 100, width: pad.deckLeft, height: 620)
         var p = Photo(src: "demo:8", width: 1600, height: 1067, roi: [0.4, 0.3, 0.6, 0.6])
@@ -379,10 +379,15 @@ final class PadLayoutTests: XCTestCase {
         var q = p
         q.hand = PadFraming.moved(p.hand!, dx: 30, dy: 0, p, box: pad.screen, open: open)
         XCTAssertEqual(PadFraming.frame(q, box: pad.screen, open: open).x, f.x + 30, accuracy: 1e-6)
-        // Dragged far right, it stops with its left edge at the screen's.
+        // Dragged far right, it goes past the screen's edge until a quarter of the screen's width of it is left
+        // (feedback #138), and stays there.
         let far = PadFraming.moved(p.hand!, dx: 5000, dy: 0, p, box: pad.screen, open: open)
         let settled = PadFraming.settled(far, p, box: pad.screen, open: open)
+        XCTAssertEqual(settled.free, true)
         q.hand = settled
+        XCTAssertEqual(PadFraming.frame(q, box: pad.screen, open: open).x, 0.75 * pad.screen.width, accuracy: 1e-6)
+        // Not put there by hand, a framing still stops with the photo's edge at the screen's.
+        q.hand = HandFraming(zoom: 1.2, focusX: 0, focusY: 0.45)
         XCTAssertEqual(PadFraming.frame(q, box: pad.screen, open: open).x, 0, accuracy: 1e-6)
         // Zoomed out, as far as half the size that shows the whole photo in the open part.
         let out = PadFraming.zoomed(p.hand!, by: 0.01, p, box: pad.screen, open: open)
@@ -391,7 +396,7 @@ final class PadLayoutTests: XCTestCase {
 
     /// The owner, Dec. 17, 2026: "it wont always let me zoom all the way out and move them around. It's
     /// constrained by the screen dimensions. Need to be able to move the zoomed out photo anywhere". Zoomed
-    /// out, a photo on the iPad moves anywhere on the screen, under the deck too, and stops at its edges; in a
+    /// out, a photo on the iPad moves anywhere on the screen, under the deck too, and past its edges; in a
     /// story it zooms out past the screen until it fits the window, and smaller.
     func testAZoomedOutPhotoMovesAnywhere() {
         let open = PadRect(x: 0, y: 100, width: pad.deckLeft, height: 620)
@@ -405,21 +410,24 @@ final class PadLayoutTests: XCTestCase {
         let after = PadFraming.frame(q, box: pad.screen, open: open)
         XCTAssertEqual(after.x - before.x, 200, accuracy: 1e-6)
         XCTAssertEqual(after.y - before.y, 150, accuracy: 1e-6)
-        // To the right, past the deck's edge, until it reaches the screen's.
+        // To the right, past the deck's edge and the screen's, until a quarter of it is left (feedback #138).
         let far = PadFraming.settled(PadFraming.moved(start, dx: 5000, dy: 5000, p, box: pad.screen, open: open),
                                      p, box: pad.screen, open: open)
         q.hand = far
         let f = PadFraming.frame(q, box: pad.screen, open: open)
-        XCTAssertEqual(f.x + f.width, pad.screen.width, accuracy: 1e-6)
-        XCTAssertEqual(f.y + f.height, pad.screen.height, accuracy: 1e-6)
+        XCTAssertEqual(f.x, pad.screen.width - 0.25 * f.width, accuracy: 1e-6)
+        XCTAssertEqual(f.y, pad.screen.height - 0.25 * f.height, accuracy: 1e-6)
         q.hand = PadFraming.moved(start, dx: -5000, dy: -5000, p, box: pad.screen, open: open)
         let g = PadFraming.frame(q, box: pad.screen, open: open)
-        XCTAssertEqual(g.x, 0, accuracy: 1e-6)
-        XCTAssertEqual(g.y, 0, accuracy: 1e-6)
-        // Still covering the screen top to bottom when it's taller than the screen, as before.
+        XCTAssertEqual(g.x + g.width, 0.25 * g.width, accuracy: 1e-6)
+        XCTAssertEqual(g.y + g.height, 0.25 * g.height, accuracy: 1e-6)
+        // Taller than the screen, dragged down, it goes off the bottom until a quarter of the screen is left.
         p.hand = HandFraming(zoom: 1.5, focusX: 0.5, focusY: 0.5)
         q.hand = PadFraming.settled(PadFraming.moved(p.hand!, dx: 0, dy: 5000, p, box: pad.screen, open: open),
                                     p, box: pad.screen, open: open)
+        XCTAssertEqual(PadFraming.frame(q, box: pad.screen, open: open).y, 0.75 * pad.screen.height, accuracy: 1e-6)
+        // Not put there by hand, it still covers the screen top to bottom, as before.
+        q.hand = HandFraming(zoom: 1.5, focusX: 0.5, focusY: 0)
         XCTAssertEqual(PadFraming.frame(q, box: pad.screen, open: open).y, 0, accuracy: 1e-6)
 
         // In a story: whole in the window, and down to half that.
@@ -433,9 +441,36 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertLessThan(s.height, w.height)
     }
 
+    /// A person low and to one side of a photo in a story (made-up numbers): covering the screen, their face
+    /// was cut by the card below the window; the owner zoomed out and centered them in it (feedback #137). The
+    /// photo now covers only the window, zoomed out as far as keeps the region's middle at the window's middle.
+    func testAPersonLowInTheStoryWindow() {
+        let w: PadRect = pad.window
+        let p = Photo(src: "demo:30", width: 3000, height: 2000, kind: .subject, roi: [0.4, 0.3, 0.96, 1.0])
+        let f = PadFraming.frame(p, box: pad.screen, open: w, inStory: true)
+        let cover: Double = max(pad.screen.width / 3000, pad.screen.height / 2000)
+        XCTAssertLessThan(f.scale, cover * 0.9, "zoomed out")
+        XCTAssertGreaterThan(f.scale, cover * 0.6)
+        XCTAssertEqual(f.x + 0.68 * f.width, w.midX, accuracy: 1e-6)
+        XCTAssertEqual(f.y + 0.65 * f.height, w.midY, accuracy: 1e-6)
+        XCTAssertLessThanOrEqual(f.x, w.x + 1e-6)
+        XCTAssertGreaterThanOrEqual(f.x + f.width, w.maxX - 1e-6, "the window covered")
+        XCTAssertLessThanOrEqual(f.y, w.y + 1e-6)
+        XCTAssertGreaterThanOrEqual(f.y + f.height, w.maxY - 1e-6)
+        // Reframing starts where it shows.
+        let hand = PadFraming.handFraming(of: f, box: pad.screen, open: w, inStory: true)
+        var q = p
+        q.hand = hand
+        let g = PadFraming.frame(q, box: pad.screen, open: w, inStory: true)
+        XCTAssertEqual(g.x, f.x, accuracy: 1e-6)
+        XCTAssertEqual(g.y, f.y, accuracy: 1e-6)
+        XCTAssertEqual(g.scale, f.scale, accuracy: 1e-9)
+    }
+
     /// In a story the photo covers the whole screen, behind the cards, its region in the middle of the window
     /// as far as the photo's edges allow (feedback #120; made-up photos): zoomed in only as far as it takes to
-    /// bring the region into the window, and never shown smaller than the screen.
+    /// bring the region into the window. If it can't show the region in the window that way, it need only
+    /// cover the window (feedback #136, #137).
     func testStoryFraming() {
         let w = pad.window
         let screen = pad.screen
@@ -462,24 +497,34 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertLessThan(n.scale, cover(near) * 1.12)
         XCTAssertTrue(inWindow(near, n))
 
-        // One at the photo's left that no zoom brings into the window: the photo covers the screen as far to the
-        // right as it goes.
+        func coversWindow(_ f: PhotoFrame) -> Bool {
+            f.x <= w.x + 1e-6 && f.x + f.width >= w.maxX - 1e-6 && f.y <= w.y + 1e-6 && f.y + f.height >= w.maxY - 1e-6
+        }
+
+        // One at the photo's left that no zoom brings into the window while the photo covers the screen: it
+        // need only cover the window (feedback #136, #137), so it comes into it, the photo's left edge at the
+        // window's, its middle at the window's middle top to bottom; the blurred copy fills the screen's left,
+        // under the details card.
         let left = Photo(src: "demo:22", width: 1600, height: 1067, roi: [0.1, 0.3, 0.4, 0.7])
         let l = story(left)
-        XCTAssertTrue(l.fillsScreen)
-        XCTAssertEqual(l.scale, cover(left), accuracy: 1e-9)
-        XCTAssertEqual(l.x, 0, accuracy: 1e-6)
+        XCTAssertFalse(l.fillsScreen)
+        XCTAssertTrue(coversWindow(l))
+        XCTAssertTrue(inWindow(left, l))
+        XCTAssertEqual(l.x, w.x, accuracy: 1e-6)
+        XCTAssertEqual(l.y + 0.5 * l.height, w.midY, accuracy: 1e-6)
 
-        // A region wider than the window still covers the screen, not shown smaller over a blurred copy.
+        // A region wider than the window is zoomed out toward fitting it, the window still covered.
         let wide = Photo(src: "demo:23", width: 1600, height: 1067, roi: [0.05, 0.2, 0.95, 0.8])
         let wf = story(wide)
-        XCTAssertTrue(wf.fillsScreen)
-        XCTAssertEqual(wf.scale, cover(wide), accuracy: 1e-9)
+        XCTAssertLessThan(wf.scale, cover(wide) * 0.9)
+        XCTAssertTrue(coversWindow(wf))
+        XCTAssertEqual(wf.x + 0.5 * wf.width, w.midX, accuracy: 1e-6)
 
-        // A tall photo, its region's middle at the window's middle, top to bottom.
+        // A tall photo, its region's middle at the window's middle, top to bottom, and the region in the window.
         let tall = Photo(src: "demo:24", width: 1067, height: 1600, roi: [0.2, 0.1, 0.8, 0.4])
         let t = story(tall)
-        XCTAssertTrue(t.fillsScreen)
+        XCTAssertTrue(coversWindow(t))
+        XCTAssertTrue(inWindow(tall, t))
         XCTAssertEqual(t.y + 0.25 * t.height, w.midY, accuracy: 1)
 
         // A map is shown whole, in the window.

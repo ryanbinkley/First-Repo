@@ -98,8 +98,8 @@ final class ScreenshotTests: XCTestCase {
         sleep(1)
         snap("pad-02-deck")
 
-        // Open it: the headline on the details card on the left, the story card (its subhead and byline) on the
-        // right (feedback #112).
+        // Open it: the headline on the details card on the left, the story card (its subhead; the byline is on the
+        // details card alone, feedback #135) on the right (feedback #112).
         tapCenter(second)
         let heading = app.staticTexts["pad-story-heading"]
         XCTAssertTrue(heading.waitForExistence(timeout: 5), "The story didn't open. \(describe(app))")
@@ -107,17 +107,14 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(waitGone(weather, timeout: 3), "The weather card is still there in a story. \(describe(app))")
         XCTAssertLessThan(heading.frame.minX, app.frame.width * 0.35,
                           "The headline isn't on the details card on the left. \(describe(app))")
-        let card = app.staticTexts["pad-story-byline"]
-        XCTAssertTrue(card.waitForExistence(timeout: 5), "No story card. \(describe(app))")
-        XCTAssertGreaterThan(card.frame.minX, app.frame.width * 0.35,
+        let dek = app.staticTexts["pad-story-dek"]
+        XCTAssertTrue(dek.waitForExistence(timeout: 5), "No story card. \(describe(app))")
+        XCTAssertGreaterThan(dek.frame.minX, app.frame.width * 0.35,
                              "The story card isn't on the right. \(describe(app))")
         // It opens with the story card low, its subhead at the bottom of the screen under the lead photo
         // (feedback #123).
-        let dek = app.staticTexts["pad-story-dek"]
-        if dek.waitForExistence(timeout: 2) {
-            XCTAssertGreaterThan(dek.frame.minY, app.frame.height * 0.5,
-                                 "The story card doesn't start low, under the lead photo. \(describe(app))")
-        }
+        XCTAssertGreaterThan(dek.frame.minY, app.frame.height * 0.5,
+                             "The story card doesn't start low, under the lead photo. \(describe(app))")
         sleep(2)
         snap("pad-03-story")
 

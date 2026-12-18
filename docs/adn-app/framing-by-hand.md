@@ -19,8 +19,10 @@ A framing set by hand (`HandFraming`) is two things, as on the art bank's framin
   and the caption. That space is lower, so the same point moves down there (the owner: "The subject should stay
   more or less in the middle of the open space").
 
-The same numbers work on every iPhone, on the edition and in the story. The photo still stops at the screen's
-edges, and one that doesn't fill the screen still covers the open space, over a blurred copy of itself.
+The same numbers work on every iPhone, on the edition and in the story. The photo stops at the screen's edges,
+and one that doesn't fill the screen still covers the open space, over a blurred copy of itself, unless it was
+dragged past the edges in the reframe screen (feedback #138): then it goes where it was put, as long as a quarter
+of it stays on the screen, and the framing is marked as put past the edges (`free`).
 
 ## In a feedback note (built)
 

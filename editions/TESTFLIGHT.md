@@ -3,6 +3,19 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 18, 2026 (the right photo every time; the iPad's story card and gallery; photos in a story's window; reframing past the edges)**:
+  A photo could show where another one belonged: a picture kept on the screen while its photo changed (the
+  iPad's edition photo as the deck turns, an author's headshot) went on showing the photo it had first loaded,
+  in the new one's frame (feedback #133). Each picture now shows only the photo it's for. On the iPad in
+  landscape: the story card on the right starts with the subhead, the section and the byline left to the details
+  card (feedback #134, #135); in gallery mode the caption stays where it was in the story, at the same width
+  (feedback #139). Behind a story on the iPad, a photo that can't show its subject in the story's window while it
+  covers the whole screen now covers only the window: its subject comes to the middle of the window, zoomed out if
+  it's too big for it, and the blurred copy fills the rest of the screen, mostly under the cards (feedback #136,
+  #137: the owner zoomed a person low in the photo out to 74% and centered them; the app now frames it at 79%,
+  centered). Reframing on the phone and the iPad, one finger moves the photo past the screen's edges too, until a
+  quarter of it is left on the screen, and it stays where it was put (feedback #138); framings not dragged past
+  the edges show as before.
 - **0.1, Dec. 17, 2026 (framing: a caption about people, a photo of a screen)**: Photo framing, phone and iPad:
   when the caption is about people (visitors, fans, residents, a crowd …) and names no one, and only one face is
   found, the photo is framed as a scene, zoomed out on everyone, no longer on that one face (feedback #131: the

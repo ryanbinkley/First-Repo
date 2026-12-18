@@ -18,11 +18,16 @@ public struct HandFraming: Codable, Hashable, Sendable {
     /// The point of the photo (0–1 across, 0–1 down) in the middle of the open space.
     public var focusX: Double
     public var focusY: Double
+    /// Put past the screen's edges by hand (feedback #138): the photo stays where it was put, as long as some of
+    /// it is on the screen. Otherwise (and in framings from before, or from the art bank) it stops at the
+    /// screen's edges, covering the screen if it's longer than it, as it always did.
+    public var free: Bool?
 
-    public init(zoom: Double, focusX: Double, focusY: Double) {
+    public init(zoom: Double, focusX: Double, focusY: Double, free: Bool? = nil) {
         self.zoom = zoom
         self.focusX = focusX
         self.focusY = focusY
+        self.free = free
     }
 
     /// The most a photo can be zoomed in by hand.
@@ -31,12 +36,15 @@ public struct HandFraming: Codable, Hashable, Sendable {
     /// 2026: "it wont always let me zoom all the way out and move them around. It's constrained by the screen
     /// dimensions"). Before, it was the whole photo on the screen, partly under the card or the caption.
     public static let leastOfWhole: Double = 0.5
+    /// A photo moved by hand can go past the screen's edges, until only this share of it is left on the screen
+    /// (of the screen, if the photo is longer than it) (feedback #138). Before, it stopped at the edges.
+    public static let leastShown: Double = 0.25
 
     /// As a feedback note says it.
     public var line: String {
         "zoom \(Int((zoom * 100).rounded()))% of the size that fills the screen; the point x "
             + String(format: "%.2f", focusX) + ", y " + String(format: "%.2f", focusY)
-            + " of the photo in the middle of the open space"
+            + " of the photo in the middle of the open space" + (free == true ? ", past the screen's edges" : "")
     }
 }
 
@@ -58,10 +66,17 @@ extension Framing {
 
     /// Where a photo set by hand can go along one side of the screen, `length` long: anywhere on the screen if
     /// it's shorter than the screen that way, covering it if longer (the owner, Dec. 17, 2026: "Need to be
-    /// able to move the zoomed out photo anywhere"), and wherever the layout let it go before, too.
-    static func handRange(_ length: Double, screen: Double, also: (lo: Double, hi: Double)? = nil)
-        -> (lo: Double, hi: Double) {
-        let lo: Double = min(0, screen - length), hi: Double = max(0, screen - length)
+    /// able to move the zoomed out photo anywhere"); `free`, past the screen's edges too, as long as
+    /// `HandFraming.leastShown` of it stays on the screen (feedback #138). And wherever the layout let it go
+    /// before, too.
+    static func handRange(_ length: Double, screen: Double, free: Bool = false,
+                          also: (lo: Double, hi: Double)? = nil) -> (lo: Double, hi: Double) {
+        var lo: Double = min(0, screen - length), hi: Double = max(0, screen - length)
+        if free {
+            let keep: Double = HandFraming.leastShown * max(0, min(length, screen))
+            lo = min(lo, keep - length)
+            hi = max(hi, screen - keep)
+        }
         guard let also else { return (lo, hi) }
         return (min(lo, also.lo), max(hi, also.hi))
     }
@@ -75,7 +90,9 @@ extension Framing {
 
     /// The photo framed by `hand`: at its zoom, its point in the middle of the edition's window and, at the
     /// photo's break in a story, in the middle of the open space there, as near as the photo's edges allow. A
-    /// photo longer than the screen, across or down, covers it that way; a shorter one can go anywhere on it.
+    /// photo longer than the screen, across or down, covers it that way; a shorter one can go anywhere on it. Put
+    /// past the screen's edges by hand (`HandFraming.free`), it stays there, as long as some of it is on the
+    /// screen (`handRange`). Where it doesn't cover the screen, the blurred copy fills the rest.
     static func handFrame(_ photo: Photo, _ hand: HandFraming, on screen: ScreenSize) -> PhotoFrame {
         if let c = photo.contentBox {
             var f = handFrame(cropped(photo, to: c), hand, on: screen)
@@ -86,27 +103,32 @@ extension Framing {
         let (w, h) = drawnSize(photo)
         let s: Double = max(W / w, H / h) * hand.zoom
         let dw = w * s, dh = h * s
-        let full = dh >= H - 0.5 && dw >= W - 0.5
-        let across = handRange(dw, screen: W)
+        let free: Bool = hand.free == true
+        let large: Bool = dh >= H - 0.5 && dw >= W - 0.5
+        let across = handRange(dw, screen: W, free: free)
         let x: Double = clamp(W / 2 - hand.focusX * dw, across.lo, across.hi)
-        let y: Double = handY(hand.focusY, dh, full, on: screen, inStory: false)
-        let storyY: Double = handY(hand.focusY, dh, full, on: screen, inStory: true)
-        let slackX: Double = dw <= W ? 0 : 22
+        let y: Double = handY(hand.focusY, dh, large: large, free: free, on: screen, inStory: false)
+        let storyY: Double = handY(hand.focusY, dh, large: large, free: free, on: screen, inStory: true)
+        // Covering the screen where it was put: across, and down on the edition and in the story.
+        let coversX: Bool = x <= 0.5 && x + dw >= W - 0.5
+        let full: Bool = coversX && y <= 0.5 && y + dh >= H - 0.5 && storyY <= 0.5 && storyY + dh >= H - 0.5
+        let slackX: Double = coversX ? 22 : 0
         let slackY: Double = full ? 16 : 8
         return PhotoFrame(
             scale: s, x: x, y: y, width: dw, height: dh, fillsScreen: full, isScene: photo.kind == .scene,
-            driftXMin: dw <= W ? 0 : max(W - dw - x, -slackX), driftXMax: dw <= W ? 0 : min(-x, slackX),
+            driftXMin: coversX ? max(W - dw - x, -slackX) : 0, driftXMax: coversX ? min(-x, slackX) : 0,
             driftYMin: full ? max(H - dh - y, -slackY) : -slackY, driftYMax: full ? min(-y, slackY) : slackY,
             storyY: storyY, whole: photo.whole && dw <= W + 0.5 && dh <= H + 0.5)
     }
 
-    /// The photo's top, set by hand: anywhere on the screen, or covering it (`handRange`); and, as before, a
-    /// photo tall enough may reach from above the window to below the card on the edition, or cover the open
-    /// space in a story.
-    static func handY(_ focusY: Double, _ dh: Double, _ full: Bool, on screen: ScreenSize, inStory: Bool) -> Double {
+    /// The photo's top, set by hand: anywhere on the screen, or covering it if it covers the screen both ways
+    /// (`large`), or past its edges if put there (`free`, `handRange`); and, as before, a photo tall enough may
+    /// reach from above the window to below the card on the edition, or cover the open space in a story.
+    static func handY(_ focusY: Double, _ dh: Double, large: Bool, free: Bool, on screen: ScreenSize,
+                      inStory: Bool) -> Double {
         let H = screen.height
         let want: Double = openMiddle(screen, inStory: inStory) - focusY * dh
-        if full { return clamp(want, H - dh, 0) }
+        if large && !free { return clamp(want, H - dh, 0) }
         let before: (lo: Double, hi: Double)
         if inStory {
             let open = storyOpening(screen)
@@ -116,7 +138,7 @@ extension Framing {
             let topReq: Double = e.windowTop - 20, botReq: Double = e.cardTop + 45
             before = dh >= botReq - topReq ? (botReq - dh, topReq) : (0, max(0, e.cardTop - dh))
         }
-        let down = handRange(dh, screen: H, also: before)
+        let down = handRange(dh, screen: H, free: free, also: before)
         return clamp(want, down.lo, down.hi)
     }
 
@@ -140,6 +162,7 @@ extension Framing {
         var out = hand
         out.focusX = hand.focusX - dx / (w * s)
         out.focusY = hand.focusY - dy / (h * s)
+        out.free = true
         return out
     }
 
@@ -160,10 +183,23 @@ extension Framing {
         return out
     }
 
-    /// The hand framing as it shows, once the photo has stopped at the screen's edges: a drag past an edge
-    /// leaves nothing to undo.
+    /// The hand framing as it shows, once the photo has stopped where it can go (`handRange`): a drag past
+    /// that leaves nothing to undo.
     public static func settled(_ hand: HandFraming, _ photo: Photo, on screen: ScreenSize,
                                inStory: Bool) -> HandFraming {
-        handFraming(of: handFrame(photo, hand, on: screen), on: screen, inStory: inStory)
+        let shown: PhotoFrame = handFrame(photo, hand, on: screen)
+        var out: HandFraming = handFraming(of: shown, on: screen, inStory: inStory)
+        // Past the screen's edges only if it's there: a photo moved and left inside them frames as any other.
+        if hand.free == true {
+            var bound = hand
+            bound.free = nil
+            out.free = moves(shown, from: handFrame(photo, bound, on: screen)) ? true : nil
+        }
+        return out
+    }
+
+    /// Two frames of the same photo in different places.
+    static func moves(_ a: PhotoFrame, from b: PhotoFrame) -> Bool {
+        abs(a.x - b.x) > 0.5 || abs(a.y - b.y) > 0.5 || abs(a.storyY - b.storyY) > 0.5
     }
 }

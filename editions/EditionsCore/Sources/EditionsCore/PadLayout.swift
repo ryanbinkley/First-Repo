@@ -372,7 +372,8 @@ public struct PadPull: Sendable {
 /// #120, Dec. 16, 2026).
 ///
 /// If the region can't fit while the photo covers that part, the photo is shown smaller, over the blurred copy;
-/// a map or chart is shown whole in the open part. In a story the photo always covers the screen. A framing set
+/// a map or chart is shown whole in the open part. In a story the photo covers the screen if it can show its
+/// region in the window that way; if not, it need only cover the window (`windowFrame`). A framing set
 /// by hand (`Photo.hand`) is used as it is: its zoom is of the size that covers that part (the screen, in a
 /// story), and its point goes in the middle of the open part. Plain bars in
 /// the file are left out, as on the phone.
@@ -401,7 +402,7 @@ public enum PadFraming {
             return made(photo, scale: s, x: room.midX - dw / 2, y: room.midY - dh / 2, dw: dw, dh: dh, box: box)
         }
         var s: Double = max(min(part.width / w, part.height / h), min(sRoom, sCover * 0.8))
-        // In a story, never smaller than the screen: a region too big for the window goes past it, under the cards.
+        // In a story, the size that covers the screen, if it shows the region in the window (`windowFrame`).
         if photo.fill || inStory { s = sCover }
         if !photo.fill, let z = coverScale(r, w: w, h: h, part: part, room: room, from: sCover,
                                            to: min(sRoom, sCover * maxZoom)) {
@@ -417,6 +418,43 @@ public enum PadFraming {
             : place(room.midX - (r.x0 + r.x1) / 2 * dw, size: dw, from: part.x, to: part.maxX)
         let y: Double = dh < part.height - 0.5 ? part.midY - dh / 2
             : place(room.midY - (r.y0 + r.y1) / 2 * dh, size: dh, from: part.y, to: part.maxY)
+        if inStory && !photo.fill && !inside(r, x: x, y: y, dw: dw, dh: dh, room) {
+            return windowFrame(photo, w: w, h: h, region: r, box: box, window: room, cover: sCover, fit: sRoom)
+        }
+        return made(photo, scale: s, x: x, y: y, dw: dw, dh: dh, box: box)
+    }
+
+    /// The region, in a photo drawn at `x`, `y`, `dw` by `dh`, inside `room`.
+    static func inside(_ r: (x0: Double, y0: Double, x1: Double, y1: Double), x: Double, y: Double, dw: Double,
+                       dh: Double, _ room: PadRect) -> Bool {
+        x + r.x0 * dw >= room.x - 0.5 && x + r.x1 * dw <= room.maxX + 0.5
+            && y + r.y0 * dh >= room.y - 0.5 && y + r.y1 * dh <= room.maxY + 0.5
+    }
+
+    /// In a story, a photo that can't show its region in the window while it covers the screen need only cover
+    /// the window: the cards cover most of the rest, and the blurred copy fills what's left. Its region's middle
+    /// goes in the window's middle, and a region too big for the window is zoomed out toward fitting it, but
+    /// only as far as keeps its middle there with the window covered. Where the photo's edge keeps the region's
+    /// middle from the window's middle even at the size that covers the screen, the photo's edge stops at the
+    /// window's. The owner reframed two such photos in a story so (feedback #136, #137, Dec. 17, 2026): a face
+    /// low in the photo, cut by the card below the window, zoomed out to 74% and centered in it; a row of people
+    /// at a long table zoomed out to 85%, more of them in the window.
+    static func windowFrame(_ photo: Photo, w: Double, h: Double,
+                            region r: (x0: Double, y0: Double, x1: Double, y1: Double), box: ScreenSize,
+                            window: PadRect, cover sCover: Double, fit sFit: Double) -> PhotoFrame {
+        let cx: Double = (r.x0 + r.x1) / 2, cy: Double = (r.y0 + r.y1) / 2
+        // The least size that covers the window, and on each side, the least at which the region's middle can
+        // sit at the window's middle with the window covered (none, if not even at the size covering the screen).
+        let sWindow: Double = max(window.width / w, window.height / h)
+        func centered(_ c: Double, _ length: Double, _ photoLength: Double) -> Double {
+            let need: Double = length / (2 * max(1e-3, min(c, 1 - c))) / photoLength
+            return need <= sCover + 1e-9 ? need : 0
+        }
+        let need: Double = max(sWindow, centered(cx, window.width, w), centered(cy, window.height, h))
+        let s: Double = min(sCover, max(sFit, need))
+        let dw: Double = w * s, dh: Double = h * s
+        let x: Double = place(window.midX - cx * dw, size: dw, from: window.x, to: window.maxX)
+        let y: Double = place(window.midY - cy * dh, size: dh, from: window.y, to: window.maxY)
         return made(photo, scale: s, x: x, y: y, dw: dw, dh: dh, box: box)
     }
 
@@ -475,7 +513,10 @@ public enum PadFraming {
     /// part, around the same point.
     public static func scenery(_ photo: Photo) -> Photo {
         var p = photo
-        if let h = p.hand, h.zoom < 1 { p.hand = HandFraming(zoom: 1, focusX: h.focusX, focusY: h.focusY) }
+        if var h = p.hand, h.zoom < 1 {
+            h.zoom = 1
+            p.hand = h
+        }
         return p
     }
 
@@ -483,7 +524,8 @@ public enum PadFraming {
     /// in a story), its point in the middle of the open part (the story's window), as near as the photo's
     /// edges allow. Shorter than the screen, across or down, it can go anywhere on it (the owner, Dec. 17,
     /// 2026: "Need to be able to move the zoomed out photo anywhere"); longer, it covers it, or the part left of
-    /// the deck, as before.
+    /// the deck, as before. Put past the screen's edges by hand (`HandFraming.free`), it stays there, as long as
+    /// some of it is on the screen (feedback #138).
     static func handFrame(_ photo: Photo, _ hand: HandFraming, box: ScreenSize, open: PadRect?,
                           inStory: Bool = false) -> PhotoFrame {
         let (w, h) = Framing.drawnSize(photo)
@@ -491,22 +533,27 @@ public enum PadFraming {
         let part: PadRect = covered(box, open, inStory: inStory)
         let s: Double = max(part.width / w, part.height / h) * hand.zoom
         let dw: Double = w * s, dh: Double = h * s
+        let free: Bool = hand.free == true
         let x: Double = handPlace(room.midX - hand.focusX * dw, size: dw, from: part.x, to: part.maxX,
-                                  screen: box.width)
+                                  screen: box.width, free: free)
         let y: Double = handPlace(room.midY - hand.focusY * dh, size: dh, from: part.y, to: part.maxY,
-                                  screen: box.height)
+                                  screen: box.height, free: free)
         return made(photo, scale: s, x: x, y: y, dw: dw, dh: dh, box: box)
     }
 
     /// An edge for a photo set by hand: where `place` would let it go, or anywhere on the screen (covering it,
-    /// if the photo is longer than the screen).
-    static func handPlace(_ want: Double, size: Double, from: Double, to: Double, screen: Double) -> Double {
+    /// if the photo is longer than the screen); `free`, past the screen's edges as long as some of it stays on
+    /// the screen (`Framing.handRange`).
+    static func handPlace(_ want: Double, size: Double, from: Double, to: Double, screen: Double,
+                          free: Bool = false) -> Double {
         let before: (lo: Double, hi: Double) = size >= to - from ? (to - size, from) : (from, to - size)
-        let r = Framing.handRange(size, screen: screen, also: before)
+        let r = Framing.handRange(size, screen: screen, free: free, also: before)
         return min(r.hi, max(r.lo, want))
     }
 
-    /// The framing a frame shows, as a framing set by hand: where reframing on the iPad starts.
+    /// The framing a frame shows, as a framing set by hand: where reframing on the iPad starts. A frame a
+    /// framing set by hand couldn't show inside the screen's edges (a photo in a story covering only the
+    /// window, `windowFrame`) is marked as put past them, so it shows where it was.
     public static func handFraming(of f: PhotoFrame, box: ScreenSize, open: PadRect?,
                                    inStory: Bool = false) -> HandFraming {
         let s: Double = max(1e-9, f.scale)
@@ -514,9 +561,12 @@ public enum PadFraming {
         let room: PadRect = self.room(box, open)
         let part: PadRect = covered(box, open, inStory: inStory)
         let cover: Double = max(part.width / w, part.height / h)
-        return HandFraming(zoom: f.scale / cover,
-                           focusX: (room.midX - f.x) / max(1, f.width),
-                           focusY: (room.midY - f.y) / max(1, f.height))
+        var out = HandFraming(zoom: f.scale / cover,
+                              focusX: (room.midX - f.x) / max(1, f.width),
+                              focusY: (room.midY - f.y) / max(1, f.height))
+        let photo = Photo(src: "", width: w, height: h)
+        if Framing.moves(handFrame(photo, out, box: box, open: open, inStory: inStory), from: f) { out.free = true }
+        return out
     }
 
     /// A hand framing moved by a finger's drag of `dx`, `dy` points: the photo follows the finger.
@@ -528,6 +578,7 @@ public enum PadFraming {
         var out = hand
         out.focusX = hand.focusX - dx / (w * s)
         out.focusY = hand.focusY - dy / (h * s)
+        out.free = true
         return out
     }
 
@@ -551,8 +602,16 @@ public enum PadFraming {
     public static func settled(_ hand: HandFraming, _ photo: Photo, box: ScreenSize, open: PadRect?,
                                inStory: Bool = false) -> HandFraming {
         let p: Photo = photo.contentBox.map { Framing.cropped(photo, to: $0) } ?? photo
-        return handFraming(of: handFrame(p, hand, box: box, open: open, inStory: inStory), box: box, open: open,
-                           inStory: inStory)
+        let shown: PhotoFrame = handFrame(p, hand, box: box, open: open, inStory: inStory)
+        var out: HandFraming = handFraming(of: shown, box: box, open: open, inStory: inStory)
+        // Past the screen's edges only if it's there (`Framing.settled`).
+        if hand.free == true {
+            var bound = hand
+            bound.free = nil
+            out.free = Framing.moves(shown, from: handFrame(p, bound, box: box, open: open, inStory: inStory))
+                ? true : nil
+        }
+        return out
     }
 }
 

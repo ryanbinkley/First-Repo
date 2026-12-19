@@ -327,7 +327,9 @@ public enum PhotoAnalysis {
                        + (group ? "and the group they stand with" : "and where the eye goes")
                        + " are kept on the screen (x \(f2(max(0, box.x0)))–\(f2(min(1, box.x1))))")
         }
-        let place: String? = pick == nil ? captionPlace(photo.caption) : nil
+        // A caption that pairs its first-named person with another ("Pat Example, left, and Lee Sample wrestled …")
+        // is about both: the place is one of them, not the subject's side (feedback #146).
+        let place: String? = pick == nil && !captionPair(photo.caption) ? captionPlace(photo.caption) : nil
         if place == nil, let beings, beings.people > 0, !beings.animals.isEmpty {
             withAnimals(&out, beings.box, beings.animals, d, settings: s, why: &why)
         }
@@ -1087,6 +1089,18 @@ public enum PhotoAnalysis {
         }
         guard let m = captionWhere.firstMatch(first), m.numberOfRanges > 1 else { return nil }
         return (first as NSString).substring(with: m.range(at: 1))
+    }
+
+    /// The caption's first-named person, given a place, and another person after "and", the two the subject of
+    /// what follows: "Pat Example of Made-Up Town, left, and Lee Sample of Other Town wrestled …" (feedback #146).
+    public static func captionPair(_ caption: String) -> Bool {
+        let ns = caption as NSString
+        guard let br = captionBreak.firstMatch(caption), ns.substring(with: br.range) == "and" else { return false }
+        let first = ns.substring(to: br.range.location)
+        guard let m = captionWhere.firstMatch(first) else { return false }
+        // The place ends where "and" starts: "…, left, and …" or "… (left) and …".
+        let rest = (first as NSString).substring(from: m.range.location + m.range.length)
+        return rest.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     // MARK: - Scenes

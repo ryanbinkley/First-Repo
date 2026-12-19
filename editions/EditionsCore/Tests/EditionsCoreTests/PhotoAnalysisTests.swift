@@ -296,6 +296,23 @@ final class PhotoAnalysisTests: XCTestCase {
         XCTAssertEqual(empty.anchorX!, 0, accuracy: 1e-9)
     }
 
+    /// #146: "Pat Example, left, and Lee Sample wrestled …" is about both: no one found, the photo isn't pushed to
+    /// the left side (the owner moved one from x 0.20 to 0.59, the two in the middle).
+    func testACaptionPairingTwoPeopleIsAboutBoth() {
+        let caption = "Pat Example of Made-Up Town, left, and Lee Sample of Other Town wrestled under a light."
+        XCTAssertTrue(PhotoAnalysis.captionPair(caption))
+        XCTAssertTrue(PhotoAnalysis.captionPair("Jane Doe (left) and John Roe talk in Juneau."))
+        XCTAssertFalse(PhotoAnalysis.captionPair("Brooke Rollins, left, is joined by Robert Kennedy."))
+        XCTAssertFalse(PhotoAnalysis.captionPair("Jane Doe, left, speaks with John Roe and Pat Example."))
+        XCTAssertFalse(PhotoAnalysis.captionPair("A moose, left, crosses the road."))
+        let p = PhotoAnalysis.analyze(photo(caption), Detections())
+        XCTAssertFalse(p.why.contains { $0.hasPrefix("the caption puts its subject at") }, p.why.joined(separator: " | "))
+        XCTAssertGreaterThan(p.anchorX ?? 0.5, 0.2)
+        // One person given a place, alone: still toward that side.
+        let one = PhotoAnalysis.analyze(photo("Pat Example, left, wrestled under a light."), Detections())
+        XCTAssertEqual(one.anchorX!, 0, accuracy: 1e-9)
+    }
+
     /// #9: headshots put together in two rows are shown whole; so is a photo whose caption reads its people
     /// out by rows.
     func testAGridOfPortraitsIsShownWhole() {

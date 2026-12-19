@@ -9,6 +9,9 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
   more (feedback #144–#146). When adn.com has published more than six hours past the homepage feed's last
   update, the app now takes it as stopped and makes the editions from adn.com's latest stories instead, Anchorage
   first, until the feed updates again. Feedback notes say which feed the stories came from ("Feed").
+  Photo framing: a caption that names two people together ("Pat Example, left, and Lee Sample wrestled …") is
+  about both, so when the phone finds no one in the photo it's no longer pushed toward the first person's side
+  (feedback #146: the owner moved a wrestling photo from x 0.20 to 0.59; the app now frames it at 0.61).
 - **0.1, Dec. 18, 2026 (pick up on your other device where you left off; Share; the iPad's reframe button)**: The phone and the iPad share the
   reader's edition and their place in it through iCloud (the same Apple Account on both, no sign-in in the app):
   start an edition on the phone, and the iPad shows the same edition at the same story, or opens the story you

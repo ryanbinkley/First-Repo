@@ -54,6 +54,7 @@ batches: when the app opens or goes to the background, and every 50 events.
 | `story_read` | it first counts as read (two-thirds of it read) | `words` |
 | `saved`, `unsaved`, `clipped`, `unclipped` | Save or Clip | |
 | `share_opened` | Share: the share sheet opened with the story's link (whether it was sent isn't known) | |
+| `feed_stopped` | The homepage feed had stopped (adn.com published well past its last build), so the editions follow adn.com's latest stories; once per stop | `feed`, `hours` (since its last build) |
 | `more_tapped` | More of today | `edition_size` |
 | `edition_end` | the reader reaches the edition's end | `size`, `read` |
 | `app_opened`, `app_left` | the app comes to the front, or goes to the background | |

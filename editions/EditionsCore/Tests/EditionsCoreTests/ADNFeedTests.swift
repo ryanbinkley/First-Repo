@@ -100,6 +100,37 @@ final class ADNFeedTests: XCTestCase {
         XCTAssertEqual(line(400 * 24 * 3600), "Published Nov. 3, 2025")
     }
 
+    /// The homepage feed's last build, from its channel.
+    func testWhenTheFeedWasBuilt() throws {
+        let rss = """
+        <?xml version="1.0"?><rss version="2.0"><channel><title>T</title>
+        <lastBuildDate>Thu, 17 Dec 2026 06:30:08 +0000</lastBuildDate>
+        <item><title>A</title><link>https://www.adn.com/a/2026/12/16/a/</link></item></channel></rss>
+        """
+        let built = try XCTUnwrap(ADNFeed.builtAt(Data(rss.utf8)))
+        XCTAssertEqual(built.timeIntervalSince1970, 1_797_489_008, accuracy: 1)
+        XCTAssertNil(ADNFeed.builtAt(Data("<rss><channel></channel></rss>".utf8)))
+    }
+
+    /// A homepage feed adn.com has published well past (feedback #144–#146) has stopped; a quiet night hasn't.
+    func testAStoppedHomepageFeed() {
+        let built = Date(timeIntervalSince1970: 1_797_489_008)
+        func story(_ hours: Double) -> Story {
+            Story(id: "s\(hours)", title: "s", published: built.addingTimeInterval(hours * 3600))
+        }
+        // Stories two and a half days newer than the feed: stopped.
+        XCTAssertTrue(ADNFeed.stopped(built: built, homepage: [], latest: [story(-30), story(62)]))
+        // Nothing new for a few hours (a quiet night), or nothing published since: not stopped.
+        XCTAssertFalse(ADNFeed.stopped(built: built, homepage: [], latest: [story(5)]))
+        XCTAssertFalse(ADNFeed.stopped(built: built, homepage: [], latest: [story(-2)]))
+        // No build date: the homepage's newest story stands in for it.
+        XCTAssertTrue(ADNFeed.stopped(built: nil, homepage: [story(-1), story(0)], latest: [story(10)]))
+        XCTAssertFalse(ADNFeed.stopped(built: nil, homepage: [story(0)], latest: [story(4)]))
+        // Nothing to compare with: not stopped.
+        XCTAssertFalse(ADNFeed.stopped(built: built, homepage: [], latest: []))
+        XCTAssertFalse(ADNFeed.stopped(built: nil, homepage: [Story(id: "x", title: "x")], latest: [story(40)]))
+    }
+
     func testNotRSS() {
         XCTAssertThrowsError(try ADNFeed.items(Data("<html><body>Not a feed</body></html>".utf8)))
         XCTAssertThrowsError(try ADNFeed.items(Data("not even xml".utf8)))

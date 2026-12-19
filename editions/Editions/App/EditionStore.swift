@@ -78,6 +78,9 @@ final class EditionStore {
     private(set) var source: FeedSource = .demo
     /// The feed's order: the homepage editors', or Anchorage first for adn.com's latest stories.
     private(set) var order: ADNFeed.Order = .editors
+    /// When the homepage feed was last built, if it has stopped (`ADNFeed.stopped`): the editions follow adn.com's
+    /// latest stories instead, Anchorage first, until it's built again.
+    private(set) var homepageStopped: Date?
     private(set) var loading = false
     /// The last try at adn.com didn't work.
     private(set) var offline = false
@@ -351,14 +354,28 @@ final class EditionStore {
         defer { loading = false }
         let latest = Task { @MainActor in await self.fetchLatest() }
         for (url, order) in [(ADNFeed.homepage, ADNFeed.Order.editors), (ADNFeed.latest, ADNFeed.Order.anchorageFirst)] {
-            guard var fresh = await fetch(url, order: order) else { continue }
+            guard let got = await fetch(url, order: order) else { continue }
+            var fresh = got.feed
             if order == .editors {
                 latestStories = await latest.value
+                // A homepage feed that has stopped while adn.com goes on publishing: its "top stories" are days
+                // old (feedback #144–#146), so the latest stories make the editions instead.
+                if ADNFeed.stopped(built: got.built, homepage: fresh.all, latest: latestStories) {
+                    let built: Date = got.built ?? fresh.all.compactMap(\.published).max() ?? Date()
+                    if homepageStopped == nil {
+                        record("feed_stopped", ["feed": .text("homepage"),
+                                                "hours": .number((Date().timeIntervalSince(built) / 3600).rounded())])
+                    }
+                    homepageStopped = built
+                    continue
+                }
+                homepageStopped = nil
                 fresh = fresh.adding(latestStories)
             } else {
                 latest.cancel()
                 latestStories = []
             }
+            keep(got.data, order: order)
             offline = false
             // The edition's first photos are analyzed before it shows, so they appear framed (PhotoLab); a
             // slow connection doesn't hold it up for more than a couple of seconds.
@@ -462,9 +479,10 @@ final class EditionStore {
         return await LeadArts.shared.filled(parsed)
     }
 
-    /// One feed's editions, saved on the phone for the next launch; nil if it can't be fetched or read.
+    /// One feed's editions, with the feed as it came and when it was last built; nil if it can't be fetched or
+    /// read. `keep` saves it on the phone for the next launch.
     @MainActor
-    private func fetch(_ url: URL, order: ADNFeed.Order) async -> Feed? {
+    private func fetch(_ url: URL, order: ADNFeed.Order) async -> (feed: Feed, data: Data, built: Date?)? {
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode ?? 200 == 200,
@@ -475,9 +493,12 @@ final class EditionStore {
         let stories: [Story] = await LeadArts.shared.filled(parsed)
         let fresh = ADNFeed.feed(from: stories, order: order)
         guard !fresh.morning.isEmpty else { return nil }
+        return (fresh, data, ADNFeed.builtAt(data))
+    }
+
+    private func keep(_ data: Data, order: ADNFeed.Order) {
         try? data.write(to: Self.feedFile, options: .atomic)
         defaults.set(order.rawValue, forKey: Self.orderKey)
-        return fresh
     }
 
     /// Fetches the feed again when it's more than `age` seconds old (coming back to the app later).
@@ -1520,6 +1541,24 @@ final class EditionStore {
     }
 
     /// For feedback notes: where the reader's place came from, and how big the shared values are.
+    /// Where the editions' stories come from, for a feedback note.
+    var feedLine: String {
+        switch source {
+        case .live(let date):
+            let at: String = date.formatted(date: .abbreviated, time: .shortened)
+            if let stopped = homepageStopped {
+                return "adn.com's latest stories, fetched \(at); the homepage feed stopped, last built "
+                    + stopped.formatted(date: .abbreviated, time: .shortened)
+            }
+            return (order == .editors ? "the homepage feed" : "adn.com's latest stories") + ", fetched \(at)"
+        case .saved(let date):
+            return "the stories saved on this device (offline), fetched "
+                + date.formatted(date: .abbreviated, time: .shortened)
+        case .demo:
+            return "the demo stories"
+        }
+    }
+
     var syncLine: String {
         guard live else { return "off (demo stories)" }
         guard let p = place else { return "no place yet; shared: \(DeviceSync.shared.sizes)" }

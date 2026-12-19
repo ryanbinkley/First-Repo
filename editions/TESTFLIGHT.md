@@ -3,6 +3,12 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 19, 2026 (old stories when the homepage feed stops)**: The editions lead with the homepage's top
+  stories, from a feed of adn.com's homepage. That feed stopped updating on Dec. 16 in the evening, so the next
+  editions still led with its stories, three days old, and a top story the reader had swiped past came back once
+  more (feedback #144–#146). When adn.com has published more than six hours past the homepage feed's last
+  update, the app now takes it as stopped and makes the editions from adn.com's latest stories instead, Anchorage
+  first, until the feed updates again. Feedback notes say which feed the stories came from ("Feed").
 - **0.1, Dec. 18, 2026 (pick up on your other device where you left off; Share; the iPad's reframe button)**: The phone and the iPad share the
   reader's edition and their place in it through iCloud (the same Apple Account on both, no sign-in in the app):
   start an edition on the phone, and the iPad shows the same edition at the same story, or opens the story you

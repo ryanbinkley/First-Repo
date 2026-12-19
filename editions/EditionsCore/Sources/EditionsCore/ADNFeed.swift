@@ -314,6 +314,29 @@ public enum ADNFeed {
             tags: s.item.tags)
     }
 
+    /// How far adn.com can publish past the homepage feed's last build before the feed counts as stopped: it's
+    /// rebuilt every few minutes. On Dec. 16, 2026 it stopped, and three days later the editions still led with
+    /// its stories, "top stories" from three days before (the owner, Dec. 19, feedback #144–#146: "This story is
+    /// old, I've seen it a few times").
+    public static let stoppedAfter: TimeInterval = 6 * 3600
+
+    /// When the feed was last built: its channel's `lastBuildDate`; nil if it doesn't say.
+    public static func builtAt(_ data: Data) -> Date? {
+        let head = String(decoding: data.prefix(16_384), as: UTF8.self)
+        guard let open = head.range(of: "<lastBuildDate>"),
+              let close = head.range(of: "</lastBuildDate>", range: open.upperBound..<head.endIndex) else { return nil }
+        return date(String(head[open.upperBound..<close.lowerBound]))
+    }
+
+    /// The homepage feed has stopped: adn.com's newest story (`latest`, adn.com's latest stories) came out more
+    /// than `stoppedAfter` after the feed was last built (`built`, or else its own newest story). A quiet night,
+    /// when nothing new comes out, doesn't count; nor does a feed with no dates, or no latest stories to compare.
+    public static func stopped(built: Date?, homepage: [Story], latest: [Story]) -> Bool {
+        guard let last = built ?? homepage.compactMap(\.published).max(),
+              let newest = latest.compactMap(\.published).max() else { return false }
+        return newest.timeIntervalSince(last) > stoppedAfter
+    }
+
     /// The feed's dates: "Mon, 07 Dec 2026 23:27:46 +0000" (RFC 822, with or without the day's name, a zone
     /// name or an offset).
     static func date(_ text: String) -> Date? {

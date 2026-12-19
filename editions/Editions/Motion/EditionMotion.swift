@@ -816,6 +816,7 @@ final class EditionMotion {
         lines.append(.init(key: "Edition", value: store.title))
         // Where the reader's place came from: this device, or their other one (docs/device-sync.md).
         lines.append(.init(key: "Sync", value: store.syncLine))
+        lines.append(.init(key: "Feed", value: store.feedLine))
         if PadLayout.fits(screen) {
             lines += padLines()
             return lines

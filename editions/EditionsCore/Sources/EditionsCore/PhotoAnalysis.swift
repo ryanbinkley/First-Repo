@@ -352,14 +352,23 @@ public enum PhotoAnalysis {
                 why.append("the caption puts its subject at \(place): framed toward that side")
             }
         } else if keep == nil, pick == nil, !out.fill, d.bodies.isEmpty, d.animals.isEmpty, let o = bigObject(d, settings: s) {
-            let half: Double = min(o.w, s.bigShare) / 2
+            // An animal the caption names (a fish, a moose: the phone finds only cats and dogs) is what stands out,
+            // and an animal isn't cut by the screen's sides, however wide (feedback #147: the owner zoomed a fish
+            // from 15% of the fill size to 12%, to see all of it).
+            let animal: String? = captionAnimal(photo.caption)
+            let half: Double = (animal == nil ? min(o.w, s.bigShare) : o.w) / 2
             keep = (max(0, o.midX - half), o.y, min(1, o.midX + half), o.y + o.h)
-            label = "what stands out"
+            label = animal.map { "the \($0)" } ?? "what stands out"
             out.anchorX = o.midX
             out.mainX = o.midX
-            why.append("no people or animals; something big stands out at x \(f2(o.x))–\(f2(o.x + o.w)) (a building or "
-                       + "the like): the photo is about all of it, kept on the screen"
-                       + (o.w > s.bigShare ? " (\(percent(s.bigShare)) of the photo's width at most)" : ""))
+            if let animal {
+                why.append("no people or animals found; something big stands out at x \(f2(o.x))–\(f2(o.x + o.w)) and the "
+                           + "caption names an animal (\(animal)): it's the \(animal), kept whole on the screen")
+            } else {
+                why.append("no people or animals; something big stands out at x \(f2(o.x))–\(f2(o.x + o.w)) (a building or "
+                           + "the like): the photo is about all of it, kept on the screen"
+                           + (o.w > s.bigShare ? " (\(percent(s.bigShare)) of the photo's width at most)" : ""))
+            }
         } else if keep == nil, pick == nil, d.bodies.isEmpty, d.animals.isEmpty, !d.objects.isEmpty,
                   let crowd = captionCrowd(photo.caption) {
             // The caption is about people and none were found (in hoods, turned away, far off): what stands out
@@ -809,6 +818,24 @@ public enum PhotoAnalysis {
     public static func captionCrowd(_ caption: String) -> String? {
         guard let m = crowdWords.firstMatch(caption), m.numberOfRanges > 1 else { return nil }
         return (caption as NSString).substring(with: m.range(at: 1))
+    }
+
+    /// Animals a caption may name, those the phone's animal finder doesn't know (it finds cats and dogs): Alaska's
+    /// fish, wildlife and birds, and farm and sled animals. Singular and plural; not "fishing" or "fishermen".
+    /// In lowercase only, so place and team names aren't animals ("Eagle River", "Moose Pass", "Bear Valley").
+    private static let animalWords = Pattern(
+        #"\b(king salmon|fish|salmon|sockeye|coho|burbot|halibut|trout|grayling|pike|whitefish|sheefish|cod|pollock|herring|eulachon|hooligan|smelt|lamprey|crabs?|moose|bears?|grizzl(?:y|ies)|caribou|reindeer|wol(?:f|ves)|fox(?:es)?|coyotes?|lynx(?:es)?|wolverines?|beavers?|otters?|porcupines?|hares?|squirrels?|marmots?|muskox(?:en)?|musk ox(?:en)?|bison|sheep|mountain goats?|goats?|deer|elk|whales?|belugas?|orcas?|seals?|sea lions?|walrus(?:es)?|eagles?|ravens?|owls?|hawks?|falcons?|ptarmigan|geese|goose|ducks?|swans?|puffins?|gulls?|birds?|chickens?|horses?|cows?(?!\s+(?:moose|caribou|elk|bison|muskox|whales?|belugas?|orcas?|seals?|walrus|sea lions?))|cattle|pigs?|llamas?|alpacas?|yaks?|sled dogs?)\b"#)
+
+    /// The animal a caption names, if any: the first one, lowercased ("A burbot is seen …" → "burbot"). A caption
+    /// that starts with one ("Salmon swim …") counts too, unless the next word is capitalized, a name ("Moose Pass").
+    public static func captionAnimal(_ caption: String) -> String? {
+        var text: String = caption
+        let words = caption.split(separator: " ", maxSplits: 2)
+        if words.count >= 2, words[1].first?.isLowercase == true, let first = text.first {
+            text = first.lowercased() + text.dropFirst()
+        }
+        guard let m = animalWords.firstMatch(text), m.numberOfRanges > 1 else { return nil }
+        return (text as NSString).substring(with: m.range(at: 1))
     }
 
     /// A caption that says the image is a photo of something on a screen ("appears on a computer monitor in this

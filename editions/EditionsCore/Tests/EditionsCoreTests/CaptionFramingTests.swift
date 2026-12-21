@@ -388,6 +388,33 @@ final class CaptionFramingTests: XCTestCase {
         XCTAssertEqual(Framing.frame(q, on: phone).scale, span / 1200, accuracy: 1e-9)
     }
 
+    /// #147: no one in it, nothing the phone knows as an animal (it finds cats and dogs), and something big
+    /// stands out from edge to edge: a fish, the caption says. Kept to 80% of the photo's width like a building,
+    /// its ends were cut; the owner zoomed out from 15% of the fill size to 12% to see all of it. An animal the
+    /// caption names is kept whole (made-up numbers).
+    func testAnAnimalTheCaptionNamesIsKeptWhole() {
+        let photo = Photo(src: "demo:fish", width: 2400, height: 800, caption: "A made-up burbot is seen in this undated photo.")
+        let fish = Thing(x: 0.02, y: 0.2, w: 0.97, h: 0.55, confidence: 0.8)
+        let p = PhotoAnalysis.analyze(photo, Detections(objects: [fish]))
+        XCTAssertEqual(p.keepLabel, "the burbot", p.why.joined(separator: " | "))
+        let f = Framing.frame(p, on: phone)
+        onScreen(f, 0.02, 0.99, "the whole fish")
+        // Named as a building, it's still kept to 80% of the photo's width.
+        var building = photo
+        building.caption = "A made-up warehouse is seen in this undated photo."
+        let q = PhotoAnalysis.analyze(building, Detections(objects: [fish]))
+        XCTAssertEqual(q.keepLabel, "what stands out")
+        XCTAssertGreaterThan(Framing.frame(q, on: phone).scale, f.scale * 1.1)
+        // Animals in lowercase, or starting the caption; names aren't animals.
+        XCTAssertEqual(PhotoAnalysis.captionAnimal("Salmon swim up a made-up creek."), "salmon")
+        XCTAssertEqual(PhotoAnalysis.captionAnimal("A cow moose and her calf cross a made-up road."), "moose")
+        XCTAssertEqual(PhotoAnalysis.captionAnimal("King salmon return to a made-up river."), "king salmon")
+        XCTAssertNil(PhotoAnalysis.captionAnimal("Moose Pass residents meet on Thursday."))
+        XCTAssertNil(PhotoAnalysis.captionAnimal("A made-up office building in Eagle River."))
+        XCTAssertNil(PhotoAnalysis.captionAnimal("Fishermen mend nets on a made-up dock."))
+        XCTAssertNil(PhotoAnalysis.captionAnimal("A made-up crane stands at a made-up dock."))
+    }
+
     // MARK: - Charts
 
     /// #63: a chart whose caption doesn't say it's one; the text finder found only three bits of lettering, the

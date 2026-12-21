@@ -3,6 +3,13 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 20, 2026 (an animal the caption names isn't cut off)**: Photo framing. With no one in a photo and
+  something big standing out, the app keeps up to 80% of the photo's width on the screen, for buildings and the like.
+  The phone's animal finder knows only cats and dogs, so a fish from edge to edge was treated like a building and
+  its ends were cut (feedback #147: the owner zoomed it out from 15% of the fill size to 12%). When the caption names
+  an animal (a fish, a moose, a bird), what stands out is that animal, kept whole on the screen like people and
+  animals already are: the app now frames that photo at 12%. Place names in capitals aren't animals ("Eagle River",
+  "Moose Pass"). Of the 144 notes replayed, only #147 changes.
 - **0.1, Dec. 19, 2026 (old stories when the homepage feed stops)**: The editions lead with the homepage's top
   stories, from a feed of adn.com's homepage. That feed stopped updating on Dec. 16 in the evening, so the next
   editions still led with its stories, three days old, and a top story the reader had swiped past came back once

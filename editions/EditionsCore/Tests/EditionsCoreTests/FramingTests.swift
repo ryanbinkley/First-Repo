@@ -80,6 +80,18 @@ final class FramingTests: XCTestCase {
             let layout: FrameLayout = e.layout == "edition" ? .edition(screen) : .story(screen)
             let f = Framing.frame(photo, on: screen, layout: layout)
             let tag = "\(e.photo) on \(Int(e.width))x\(Int(e.height)), \(e.layout)"
+            if e.photo == "scene" {
+                // Since feedback #148 the app shows a texture with no one to keep at `Framing.textureZoom` of the
+                // size that fills the screen, as wide as the screen at least, over a blurred copy; the mockup
+                // still fills the screen with it.
+                let cover = max(e.width / photo.width, e.height / photo.height)
+                XCTAssertEqual(f.scale, max(e.width / photo.width, cover * Framing.textureZoom), accuracy: 1e-9, tag)
+                XCTAssertFalse(f.fillsScreen, tag)
+                XCTAssertEqual(f.isScene, e.scene, tag)
+                XCTAssertLessThanOrEqual(f.x, 1e-9, tag)
+                XCTAssertGreaterThanOrEqual(f.x + f.width, e.width - 1e-9, tag)
+                continue
+            }
             XCTAssertEqual(f.scale, e.s, accuracy: 1e-9, tag)
             XCTAssertEqual(f.x, e.x, accuracy: 1e-6, tag)
             XCTAssertEqual(f.y, e.y, accuracy: 1e-6, tag)

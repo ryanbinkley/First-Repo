@@ -93,6 +93,12 @@ public enum Framing {
     /// A photo that doesn't fill the screen is shown at no more than this share of the size that would (the
     /// owner zoomed out from full screen on 40 of their 47 framings; 0.85 is the middle of their zooms).
     public static let band: Double = 0.85
+    /// A texture (detail spread evenly, no one to frame on) is shown at this share of the size that fills the
+    /// screen, and no narrower than the screen, with where the eye goes in the middle of the window and, in a
+    /// story, of the open space there, over a blurred copy (feedback #125 and #148: the owner zoomed two textures
+    /// in stories out from filling the screen to 84% and 93%, and moved where the eye goes into the middle of the
+    /// open space; a texture filling the screen can't move, and the second's subject sat high on the screen).
+    public static let textureZoom: Double = 0.88
     /// A group a little too wide for the screen (`groupWide` of its width) is shown smaller, so it takes no more
     /// than `groupRoom` of the width, centered on it, down to `groupLeast` of the size it would have; one wider
     /// than that is centered on its main person (feedback #140: the owner zoomed a row of three people out from
@@ -316,14 +322,20 @@ public enum Framing {
         let coverH: Double = h * sCover
         let roomy: Bool = sFit >= sCover
         let above: Bool = max(H - coverH, wy0 - r.y0 * coverH) <= min(0, wy1 - r.y1 * coverH) + 0.5
-        let fills: Bool = photo.fill || (fillable && roomy && above)
+        // A texture with no one in it to keep whole is shown a little smaller (`textureZoom`); with people or
+        // animals to keep, it fills the screen and is made smaller only as they need (feedback #71: the owner praised two dogs kept whole).
+        let texture: Bool = photo.fill && photo.keepBox == nil
+        let fills: Bool = (photo.fill && !texture) || (fillable && roomy && above && !texture)
         var s = fills ? sCover : max(sFloor, min(sFit, sCover * band))
+        if texture { s = max(sFloor, sCover * textureZoom) }
         if why != nil {
             let share = Int((sFit / sCover * 100).rounded())
             let zoom = Int((s / sCover * 100).rounded())
             if photo.whole {
             } else if photo.fill {
-                why?.append("a texture: fills the screen")
+                why?.append(s < sCover - 1e-9
+                            ? "a texture: shown at \(zoom)% of the fill zoom, where the eye goes in the middle of the open space, over a blurred copy"
+                            : "a texture: fills the screen")
             } else if fills {
                 why?.append("at the size that fills the screen, the region fits in the window with room around it (it fits at \(share)% of the fill zoom) and sits above the card: fills the screen")
             } else if !fillable {
@@ -541,7 +553,11 @@ public enum Framing {
             let open = storyOpening(screen)
             let want: Double = (open.top + open.bottom) / 2 - (r.y0 + r.y1) / 2 * dh
             let centered: Double = (open.top + open.bottom) / 2 - dh / 2
-            let middle: Double = dh >= open.bottom - open.top ? clamp(want, open.bottom - dh, open.top)
+            // A texture may come down from the top of the open space, the blurred copy above it, until its bottom
+            // is at the bottom of the screen (feedback #148: the owner moved one down, so what it's about was in
+            // the middle of the open space, not high on the screen).
+            let ceiling: Double = texture ? max(open.top, H - dh) : open.top
+            let middle: Double = dh >= open.bottom - open.top ? clamp(want, open.bottom - dh, ceiling)
                 : clamp(centered + storyLean * (want - centered), open.top, open.bottom - dh)
             storyY = max(oy, middle)
         }

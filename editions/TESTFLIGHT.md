@@ -3,6 +3,14 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 21, 2026 (a texture's subject in the middle of the story)**: Photo framing on the phone. A photo with
+  detail spread evenly and no one found in it (a "texture": a crowd, a field) filled the screen and couldn't move, so
+  in a story what it's about could sit high on the screen (feedback #148: the owner zoomed one out to 93% of the fill
+  size and moved its subject down into the middle of the open space; feedback #125, earlier: 84%). Such a photo is now
+  shown at 88% of the fill size, never narrower than the screen, over a blurred copy, and in a story it comes down so
+  what it's about is in the middle of the open space, until its bottom is at the bottom of the screen. A texture with
+  people or animals to keep whole fills the screen as before. Of the notes replayed, only #125 and #148 change, both
+  closer to the owner's framing.
 - **0.1, Dec. 20, 2026 (an animal the caption names isn't cut off)**: Photo framing. With no one in a photo and
   something big standing out, the app keeps up to 80% of the photo's width on the screen, for buildings and the like.
   The phone's animal finder knows only cats and dogs, so a fish from edge to edge was treated like a building and

@@ -178,7 +178,9 @@ final class FramingRulesTests: XCTestCase {
         let c = Framing.frame(cover, on: phone)
         XCTAssertEqual(c.storyY, (phone.height - c.height) / 2, accuracy: 1e-9)
 
-        let fills = Framing.frame(Photo(src: "demo:fill", width: 1600, height: 1067, kind: .scene, fill: true), on: phone)
+        // A texture with people kept whole fills the screen and is where it was.
+        let fills = Framing.frame(Photo(src: "demo:fill", width: 1600, height: 1067, kind: .scene, fill: true,
+                                        keep: [0.4, 0.3, 0.6, 0.7], keepLabel: "two dogs"), on: phone)
         XCTAssertTrue(fills.fillsScreen)
         XCTAssertEqual(fills.storyY, fills.y)
     }
@@ -448,6 +450,31 @@ final class FramingRulesTests: XCTestCase {
                       why.joined(separator: " | "))
     }
 
+    /// Feedback #125 and #148: the owner zoomed two textures (detail spread evenly, no one found to frame on) out
+    /// from filling the screen, to 84% and 93%, and moved where the eye goes down into the middle of the open space.
+    /// A texture with no one to keep is shown at `Framing.textureZoom`; in a story it comes down from the top of the
+    /// open space, until its bottom is at the bottom of the screen. Made-up numbers, not the photos.
+    func testATextureIsALittleSmallerAndComesDownInAStory() {
+        let open = Framing.storyOpening(phone)
+        let middle: Double = (open.top + open.bottom) / 2
+        let high = Photo(src: "demo:arena", width: 1600, height: 1067, kind: .scene, roi: [0.2, 0.1, 0.8, 0.5], fill: true)
+        let f = Framing.frame(high, on: phone)
+        let cover = max(phone.width / 1600, phone.height / 1067)
+        XCTAssertEqual(f.scale, cover * Framing.textureZoom, accuracy: 1e-9)
+        XCTAssertFalse(f.fillsScreen)
+        XCTAssertGreaterThanOrEqual(f.width, phone.width)
+        // What it's about is high in the photo: the photo comes down as far as it may, its bottom at the screen's.
+        XCTAssertGreaterThan(f.storyY, open.top)
+        XCTAssertEqual(f.storyY + f.height, phone.height, accuracy: 1e-6)
+        let eye = f.storyY + 0.3 * f.height
+        XCTAssertLessThan(abs(eye - middle), abs(open.top + 0.3 * f.height - middle), "closer to the middle than at the top")
+        XCTAssertTrue(Framing.reasons(high, on: phone).contains { $0.hasPrefix("a texture: shown at 88% of the fill zoom") })
+        // With someone to keep whole, a texture fills the screen and is made smaller only as they need (feedback #71).
+        let kept = Photo(src: "demo:sled", width: 1600, height: 1067, kind: .scene, roi: [0.2, 0.1, 0.8, 0.5], fill: true,
+                         keep: [0.45, 0.25, 0.55, 0.4], keepLabel: "two dogs")
+        XCTAssertEqual(Framing.frame(kept, on: phone).scale, cover, accuracy: 1e-9)
+    }
+
     /// The owner, Dec. 6, 2026: their framings put the subject in the middle of the space above the edition's
     /// card; in a story the open space reaches down to the caption, and the subject moves down to stay in its
     /// middle. The photo covers the open space; one made smaller than it is wholly in it.
@@ -474,11 +501,14 @@ final class FramingRulesTests: XCTestCase {
         XCTAssertEqual(g.storyY + 0.5 * g.height, middle, accuracy: 1e-6)
         XCTAssertGreaterThanOrEqual(g.storyY, open.top)
         XCTAssertLessThanOrEqual(g.storyY + g.height, open.bottom)
-        // A photo that fills the screen stays where it is.
+        // A texture with no one to keep (feedback #148) is a little smaller than the screen and comes down so its
+        // middle is in the middle of the open space, still covering it.
         let texture = Photo(src: "demo:crowd", width: 1600, height: 1067, kind: .scene, fill: true)
         let t = Framing.frame(texture, on: phone)
-        XCTAssertTrue(t.fillsScreen)
-        XCTAssertEqual(t.storyY, t.y)
+        XCTAssertFalse(t.fillsScreen)
+        XCTAssertEqual(t.storyY + 0.5 * t.height, middle, accuracy: 1e-6)
+        XCTAssertGreaterThanOrEqual(t.storyY + t.height, open.bottom - 1e-6)
+        XCTAssertLessThanOrEqual(t.storyY + t.height, phone.height + 1e-6)
     }
 
     /// #49 (the owner liked it): one person standing, small in a photo that fills the screen. Centered on their

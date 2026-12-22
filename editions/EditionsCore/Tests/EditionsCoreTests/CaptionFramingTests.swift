@@ -277,6 +277,36 @@ final class CaptionFramingTests: XCTestCase {
         XCTAssertNil(PhotoAnalysis.captionCrowd("A made-up crane lifts nets for workers."))
     }
 
+    /// #149: travelers in a long line along one side of an airport hall, a big sign on the other; the caption is
+    /// about the travelers. No face was found in the photo at 1024 pixels, so it was framed on where the eye goes,
+    /// the middle; the owner moved to the line (x 0.81). The phone now looks for faces in the photo's parts when
+    /// the caption is about people, and a crowd of faces is what the photo is framed on (made-up numbers).
+    func testACrowdTheCaptionIsAboutIsWhatThePhotoIsFramedOn() {
+        var faces: [Face] = []
+        for i in 0..<14 {
+            let x: Double = 0.6 + Double(i % 7) * 0.05, y: Double = 0.25 + Double(i / 7) * 0.2
+            faces.append(Face(x: x, y: y, w: 0.018, h: 0.027, confidence: 0.8, sharpness: 40))
+        }
+        let map = eyeMap([(0.35, 0.4, 0.25, 0.2, 0.7), (0.75, 0.45, 0.1, 0.1, 0.3)])
+        let found = Detections(faces: faces, saliency: map, columns: 34, rows: 34)
+        let hall = Photo(src: "demo:hall", width: 6000, height: 4000,
+                         caption: "Travelers wait in long made-up lines at a made-up airport.")
+        let p = PhotoAnalysis.analyze(hall, found)
+        XCTAssertEqual(p.kind, .scene)
+        XCTAssertTrue(p.why.contains { $0.hasPrefix("the caption is about travelers and 14 faces are found, a crowd") },
+                      p.why.joined(separator: " | "))
+        XCTAssertEqual(p.anchorX ?? 0, 0.76, accuracy: 0.03)
+        let f = Framing.frame(p, on: phone, layout: .story(phone))
+        let middle: Double = (phone.width / 2 - f.x) / f.width
+        XCTAssertGreaterThan(middle, 0.7, "on the line, not the middle of the hall")
+        // Captioned about something else, or with too few faces, it's framed on where the eye goes, as before.
+        var sign = hall
+        sign.caption = "A made-up sign welcomes visitors' bags at a made-up airport."
+        XCTAssertFalse(PhotoAnalysis.analyze(sign, found).why.contains { $0.contains("a crowd: framed on them") })
+        let few = PhotoAnalysis.analyze(hall, Detections(faces: Array(faces.prefix(3)), saliency: map, columns: 34, rows: 34))
+        XCTAssertFalse(few.why.contains { $0.contains("a crowd: framed on them") })
+    }
+
     /// #132: a photo of a computer monitor, big type on its screen. The large type made it a cover or poster,
     /// shown whole on black at 31%; the owner framed it at 52% on the words. The caption says it's on a monitor
     /// in a photo: framed as a photo, the lettering kept on the screen.

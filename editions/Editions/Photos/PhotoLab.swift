@@ -37,7 +37,7 @@ final class PhotoLab {
     @ObservationIgnored private var keepsHands = true
 
     /// Bump when what Vision is asked changes, so photos are analyzed again.
-    private static let version = 4
+    private static let version = 5
 
     init() {
         if let data = try? Data(contentsOf: Self.handsFile),
@@ -162,7 +162,8 @@ final class PhotoLab {
             return saved.detections
         }
         guard let image = await ImageLoader.shared.image(url), let cg = image.cgImage else { return nil }
-        let found: Detections? = await Task.detached(priority: .utility) { PhotoLab.detect(cg) }.value
+        let crowd: Bool = PhotoAnalysis.captionCrowd(p.caption) != nil
+        let found: Detections? = await Task.detached(priority: .utility) { PhotoLab.detect(cg, crowd: crowd) }.value
         if let found, let data = try? JSONEncoder().encode(Saved(version: version, detections: found)) {
             try? data.write(to: file, options: .atomic)
         }
@@ -187,7 +188,9 @@ final class PhotoLab {
 
     /// Faces (with how sharp each is), the attention map, the edge grid, bodies, animals, objects and text, on
     /// the photo at 1024 pixels. The last four are each asked for on their own: one that fails leaves the rest.
-    private static func detect(_ photo: CGImage) -> Detections? {
+    /// `crowd`: the caption is about people (`PhotoAnalysis.captionCrowd`); if too few faces are found, they're
+    /// looked for again in the photo's parts (`partFaces`).
+    private static func detect(_ photo: CGImage, crowd: Bool = false) -> Detections? {
         guard let image = scaled(photo, longest: 1024) else { return nil }
         let faces = VNDetectFaceRectanglesRequest()
         let attention = VNGenerateAttentionBasedSaliencyImageRequest()
@@ -206,6 +209,11 @@ final class PhotoLab {
             let crop = CGRect(x: x * W, y: y * H, width: w * W, height: h * H).integral
             let sharp: Double = PhotoAnalysis.sharpness(gray: gray(image, crop: crop, width: 64, height: 64), size: 64)
             list.append(Detections.Face(x: x, y: y, w: w, h: h, confidence: Double(o.confidence), sharpness: sharp))
+        }
+        if crowd, list.count < AnalysisSettings.standard.crowdCount {
+            for f in partFaces(photo) where !list.contains(where: { $0.covers(f.x + f.w / 2, f.y + f.h / 2) }) {
+                list.append(f)
+            }
         }
         var map: (values: [Double], columns: Int, rows: Int) = ([], 0, 0)
         if let buffer = attention.results?.first?.pixelBuffer {
@@ -252,6 +260,42 @@ final class PhotoLab {
             reader.minimumTextHeight = Float(big * 0.6)
             if (try? handler.perform([reader])) != nil {
                 out.lines = (reader.results ?? []).map { thing($0.boundingBox, $0.confidence) }
+            }
+        }
+        return out
+    }
+
+    /// Faces too small to find in the photo at 1024 pixels, looked for in its parts, each at up to 1024 pixels
+    /// from the photo as downloaded (feedback #149: a line of travelers far off, the caption about them, no face
+    /// found in the whole photo). Three parts across and two down (two across and three down if it's tall),
+    /// overlapping by a sixth; a face found twice where they overlap counts once.
+    private static func partFaces(_ photo: CGImage) -> [Detections.Face] {
+        let W = Double(photo.width), H = Double(photo.height)
+        let across: Int = W >= H ? 3 : 2, down: Int = W >= H ? 2 : 3
+        let tw: Double = W / Double(across), th: Double = H / Double(down)
+        let ox: Double = tw / 6, oy: Double = th / 6
+        var out: [Detections.Face] = []
+        for row in 0..<down {
+            for col in 0..<across {
+                let x0: Double = max(0, Double(col) * tw - ox), y0: Double = max(0, Double(row) * th - oy)
+                let x1: Double = min(W, Double(col + 1) * tw + ox), y1: Double = min(H, Double(row + 1) * th + oy)
+                let rect = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0).integral
+                guard let part = photo.cropping(to: rect), let image = scaled(part, longest: 1024) else { continue }
+                let faces = VNDetectFaceRectanglesRequest()
+                let handler = VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])
+                guard (try? handler.perform([faces])) != nil else { continue }
+                let pw = Double(image.width), ph = Double(image.height)
+                for o in faces.results ?? [] {
+                    let b: CGRect = o.boundingBox
+                    let bx = Double(b.minX), by = 1 - Double(b.maxY), bw = Double(b.width), bh = Double(b.height)
+                    let crop = CGRect(x: bx * pw, y: by * ph, width: bw * pw, height: bh * ph).integral
+                    let sharp: Double = PhotoAnalysis.sharpness(gray: gray(image, crop: crop, width: 64, height: 64), size: 64)
+                    let rw = Double(rect.width), rh = Double(rect.height)
+                    let f = Detections.Face(x: (Double(rect.minX) + bx * rw) / W, y: (Double(rect.minY) + by * rh) / H,
+                                            w: bw * rw / W, h: bh * rh / H, confidence: Double(o.confidence),
+                                            sharpness: sharp)
+                    if !out.contains(where: { $0.covers(f.x + f.w / 2, f.y + f.h / 2) }) { out.append(f) }
+                }
             }
         }
         return out

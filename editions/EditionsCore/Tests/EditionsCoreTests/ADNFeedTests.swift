@@ -533,6 +533,29 @@ final class ADNFeedTests: XCTestCase {
         XCTAssertEqual(feed.rabbitHole.map(\.title), ["A made-up story without a photo"])
     }
 
+    /// Feedback #150–#153: four stories in one edition built from adn.com's latest stories were the Alaska Journal's
+    /// weekly issue, ADN stories from one to two weeks before reprinted under new addresses dated the issue's day.
+    /// They're left out of editions built from the latest stories, and of the latest stories added after the
+    /// homepage's; the editors' homepage keeps one if they put it there. Made-up stories.
+    func testTheAlaskaJournalsReprintsAreLeftOut() throws {
+        let items = [
+            Self.item("alaska-journal/news/2026/12/21/made-up-reprint/", title: "A made-up reprint",
+                      paras: Self.plainParas, imgs: [(0, "Made up.")]),
+            Self.item("alaska-news/anchorage/2026/12/21/made-up-assembly/", title: "A made-up Assembly story",
+                      paras: Self.plainParas, imgs: [(0, "Made up.")]),
+            Self.item("alaska-journal/opinions/2026/12/21/made-up-journal-column/", title: "A made-up Journal column",
+                      paras: Self.plainParas),
+        ]
+        let stories = try ADNFeed.stories(Self.rss(items), year: 2026)
+        XCTAssertEqual(stories.map { ADNFeed.reprint($0.link) }, [true, false, true])
+        let latest = ADNFeed.feed(from: stories, order: .anchorageFirst)
+        XCTAssertEqual(latest.all.map(\.title), ["A made-up Assembly story"])
+        let editors = ADNFeed.feed(from: stories, order: .editors)
+        XCTAssertEqual(editors.morning.map(\.title), ["A made-up reprint", "A made-up Assembly story"])
+        let home = Feed(morning: [stories[1]], moreOfToday: [], rabbitHole: [])
+        XCTAssertEqual(home.adding(stories).all.map(\.title), ["A made-up Assembly story"])
+    }
+
     func testTheEditorsOrder() throws {
         let items = [
             Self.item("opinions/2026/12/04/made-up-column/", title: "A made-up column", paras: Self.plainParas,

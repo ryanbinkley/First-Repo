@@ -25,6 +25,9 @@ public struct Detections: Codable, Hashable, Sendable {
 
         var midX: Double { x + w / 2 }
         var midY: Double { y + h / 2 }
+
+        /// Whether the point (fractions of the photo) is inside the face.
+        public func covers(_ px: Double, _ py: Double) -> Bool { px >= x && px <= x + w && py >= y && py <= y + h }
     }
 
     /// Something Vision found: a person's body, an animal, an object that stands out, a piece of text.
@@ -272,6 +275,19 @@ public enum PhotoAnalysis {
             out.chin = pick.group.map { $0.y + $0.h }.max()
         } else {
             scene(&out, d, settings: s, why: &why)
+            // The caption is about people, names no one, and they're a crowd of faces (far off, found in the
+            // photo's parts): the photo is framed on them, not on where the eye goes (feedback #149: a line of
+            // travelers along one side; the eye went to a sign on the other, and the owner moved to the line).
+            if names.isEmpty, let crowd = captionCrowd(photo.caption), let c = crowdBox(faces, settings: s) {
+                out.roi = padded(c, s.pad)
+                let cx: Double = (c.x0 + c.x1) / 2, cy: Double = (c.y0 + c.y1) / 2
+                out.anchorX = cx
+                out.anchorY = cy
+                out.mainX = cx
+                out.mainY = cy
+                why.append("the caption is about \(crowd.lowercased()) and \(faces.count) faces are found, a crowd: framed "
+                           + "on them (x \(f2(c.x0))–\(f2(c.x1))), not on where the eye goes")
+            }
         }
         // What mustn't be cut by the screen's sides: the people and animals, or else an object that stands out. In
         // a scene, someone outside where the eye goes is a bystander (feedback #59).
@@ -1070,6 +1086,20 @@ public enum PhotoAnalysis {
     }
 
     /// No one to frame on: keep where the eye goes, at the scene's breadth; a texture fills the screen.
+    /// Where a crowd is (at least `crowdCount` faces): the middle 80% of their faces across and down, with a
+    /// face's width at the sides and room for their bodies below. Nil with fewer faces.
+    static func crowdBox(_ faces: [Face], settings s: AnalysisSettings) -> Box? {
+        guard faces.count >= s.crowdCount else { return nil }
+        func trimmed(_ values: [Double]) -> (Double, Double) {
+            let v = values.sorted()
+            let cut: Int = Int((Double(v.count) * 0.1).rounded(.down))
+            return (v[cut], v[v.count - 1 - cut])
+        }
+        let (x0, x1) = trimmed(faces.map(\.midX)), (y0, y1) = trimmed(faces.map(\.midY))
+        let fw: Double = faces.map(\.w).sorted()[faces.count / 2], fh: Double = faces.map(\.h).sorted()[faces.count / 2]
+        return (max(0, x0 - fw), max(0, y0 - fh), min(1, x1 + fw), min(1, y1 + 2 * fh))
+    }
+
     static func scene(_ p: inout Photo, _ d: Detections, settings s: AnalysisSettings, why: inout [String]) {
         p.kind = .scene
         p.solo = false

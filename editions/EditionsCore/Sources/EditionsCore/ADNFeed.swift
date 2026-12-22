@@ -105,7 +105,8 @@ public enum ADNFeed {
     }
 
     public static func feed(from stories: [Story], order: Order = .editors) -> Feed {
-        let kept = stories.filter { !($0.paras.isEmpty && $0.imgs.isEmpty) }
+        // With no editors' choice (adn.com's latest stories), the Alaska Journal's reprints are left out.
+        let kept = stories.filter { !($0.paras.isEmpty && $0.imgs.isEmpty) && (order == .editors || !reprint($0.link)) }
         let ranked: [Story]
         switch order {
         case .editors:
@@ -124,6 +125,12 @@ public enum ADNFeed {
         return Feed(morning: morning, moreOfToday: shown.filter { !ids.contains($0.id) },
                     rabbitHole: ranked.filter { $0.imgs.isEmpty })
     }
+
+    /// The Alaska Journal's weekly issue (adn.com's `/alaska-journal/` section) comes out in one batch, mostly ADN
+    /// stories from the past two weeks reprinted under new addresses dated the issue's day, so they look new
+    /// (feedback #150–#153: four in one edition built from the latest stories, first run on adn.com 7 to 14 days
+    /// before). Left out of the editions unless the editors put one on the homepage.
+    public static func reprint(_ link: String) -> Bool { sections(link).0 == "alaska-journal" }
 
     /// Where a story goes in an edition: Anchorage (0), the rest of Alaska and the paper's other local
     /// sections (1), national and world news and wire stories (2), opinion (3).

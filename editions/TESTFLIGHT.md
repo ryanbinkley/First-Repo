@@ -3,6 +3,15 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 21, 2026 (no Alaska Journal reprints; a crowd the caption is about)**: While the homepage feed is
+  stopped, the editions come from adn.com's latest stories, and the Alaska Journal's weekly issue had filled half of
+  one: ADN stories from 7 to 14 days before, reprinted under new addresses dated the issue's day, so they looked new
+  (feedback #150–#153). The Journal's stories are now left out of editions built from the latest stories, and of the
+  latest stories added after the homepage's; the editors can still put one on the homepage. Photo framing: when the
+  caption is about people ("Travelers wait in long lines …") and too few faces are found in the photo, the phone
+  looks again in six parts of it, closer up, and a crowd of faces is what the photo is framed on, not where the eye
+  goes (feedback #149: no face found in a long line of travelers along one side; the owner moved to the line). Photos
+  are analyzed again once with this build.
 - **0.1, Dec. 21, 2026 (a texture's subject in the middle of the story)**: Photo framing on the phone. A photo with
   detail spread evenly and no one found in it (a "texture": a crowd, a field) filled the screen and couldn't move, so
   in a story what it's about could sit high on the screen (feedback #148: the owner zoomed one out to 93% of the fill

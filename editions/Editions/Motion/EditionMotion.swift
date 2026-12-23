@@ -87,12 +87,16 @@ final class EditionMotion {
         var story: Story
         /// The photo in the story's window.
         var photo: Int
+        /// The open space above the story card, while the lead photo is there as the story opens (feedback #166).
+        var opening: PadRect? = nil
         /// The photo open in gallery mode (feedback #113): which, its zoom and move.
         var gallery: PadGalleryView? = nil
         /// The photo on screen: gallery mode's while it's open, otherwise the one in the window. Gallery mode
         /// keeps its own, so once it's closed a note or a reframe is about the window's photo again (feedback
         /// #143: the reframe screen showed the photo last opened in gallery mode, not the one in the window).
         var shown: Int { gallery?.photo ?? photo }
+        /// Where the photo on screen has its subject, if that's not its break's window.
+        var shownOpening: PadRect? { shown == 0 ? opening : nil }
     }
     struct PadGalleryView {
         var photo: Int
@@ -763,7 +767,8 @@ final class EditionMotion {
             return ReframeTarget(photo: p, inStory: false, storyID: c.story.id, editionID: store.editionID)
         }
         if let r = padOpenNow {
-            return ReframeTarget(photo: p, inStory: true, storyID: r.story.id, editionID: store.editionID)
+            return ReframeTarget(photo: p, inStory: true, storyID: r.story.id, editionID: store.editionID,
+                                 opening: r.shownOpening)
         }
         let id: String = story?.id ?? (stories.indices.contains(idx) ? stories[idx].id : "")
         return ReframeTarget(photo: p, inStory: story != nil, storyID: id, editionID: store.editionID)
@@ -986,7 +991,8 @@ final class EditionMotion {
         let p: Photo = PhotoLab.shared.photo(photo)
         let pad = PadLayout(screen: screen)
         let box: ScreenSize = screen
-        let w: PadRect = pad.window
+        let opening: PadRect? = padReading?.shownOpening
+        let w: PadRect = opening ?? pad.window
         let f: PhotoFrame = PadFraming.frame(p, box: box, open: inStory ? w : pad.editionOpen, inStory: inStory)
         let r = p.region
         var out: [FeedbackItem.Line] = []
@@ -1005,7 +1011,8 @@ final class EditionMotion {
         } else if f.fillsScreen {
             how = "fills the screen"
         }
-        let place: String = inStory ? ", subject centered on the story's window (\(Int(w.x)), \(Int(w.y)), "
+        let spot: String = opening == nil ? "the story's window" : "the space above the story card"
+        let place: String = inStory ? ", subject centered on \(spot) (\(Int(w.x)), \(Int(w.y)), "
             + "\(Int(w.width)) x \(Int(w.height)))" : ""
         out.append(.init(key: "iPad framing", value: "scale \(Self.f3(f.scale)), at \(Int(f.x)), \(Int(f.y)), "
             + "\(Int(f.width)) x \(Int(f.height)), \(how)\(place)"))

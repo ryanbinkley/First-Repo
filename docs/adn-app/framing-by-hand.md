@@ -26,7 +26,9 @@ of it stays on the screen, and the framing is marked as put past the edges (`fre
 
 On the iPad in landscape, the edition and the story give the photo spaces of different shapes, so each keeps its own
 framing there: one set on the edition is used on the edition, one set in a story in the story (Dec. 23, 2026, feedback
-#158).
+#158). In a story there are two spaces: above the story card as the
+story opens, and the window in the photo's break. One framing serves both, its point in the middle of whichever it is
+(feedback #166); the reframe screen shows the one the photo was in.
 
 ## In a feedback note (built)
 

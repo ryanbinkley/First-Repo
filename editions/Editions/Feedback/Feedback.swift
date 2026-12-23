@@ -557,7 +557,8 @@ struct FeedbackSheet: View {
         var record: FeedbackReframe?
         if let r = reframed, let t = draft.reframe {
             let app: HandFraming = ReframeView.appFraming(t, on: draft.screen)
-            let place: String = t.inStory ? "in the story, at the photo's break" : "on the edition"
+            let inStory: String = t.opening == nil ? "in the story, at the photo's break" : "in the story, as it opens"
+            let place: String = t.inStory ? inStory : "on the edition"
             context.append(.init(key: "Reframed by hand", value: (r.hand?.line ?? "back to the app's own framing")
                                  + ", " + place))
             context.append(.init(key: "The app's framing", value: app.line))
@@ -590,9 +591,9 @@ struct FeedbackSheet: View {
         var auto: PhotoFrame = Framing.frame(p, on: screen)
         var reasons: String = Framing.reasons(p, on: screen).joined(separator: "; ")
         if let pad {
-            let at = ReframeView.padPlace(pad, inStory: t.inStory)
+            let at = ReframeView.padPlace(pad, t)
             auto = PadFraming.frame(p, box: at.box, open: at.open, inStory: at.inStory)
-            reasons = t.inStory ? "the iPad's: covering the screen, the region in the middle of the story's window"
+            reasons = t.inStory ? "the iPad's: covering the screen, the region in the middle of the story's open space"
                                 : "the iPad's: the region in the open space left of the deck, above the weather card"
         }
         let r0 = p.region

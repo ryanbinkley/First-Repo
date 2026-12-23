@@ -620,15 +620,20 @@ private struct PadStoryLayer: View {
     @State private var photo = 0
     @State private var gaps = PadGaps()
     @State private var done = false
+    /// Where the story's first card starts, once the column says, and whether the lead photo is still in the open
+    /// space above it (until the column scrolls, it is, unless the story picks up further down).
+    @State private var start: Double?
+    @State private var atStart: Bool?
 
     var body: some View {
         let story: Story = reading.story
         ZStack(alignment: .topLeading) {
-            PadBackdrop(pad: pad, story: story, photo: photo, shown: shown,
+            PadBackdrop(pad: pad, story: story, photo: photo, opening: opening, shown: shown,
                         onEdition: !fading && reading.index != nil && reading.index == store.page, close: close)
             // A story from Down the Rabbit Hole ends back on the edition.
             PadColumn(story: story, pad: pad, nextTitle: nextTitle, readOn: reading.index == nil ? close : readOn,
                       resumeTop: reading.top, keyScroll: keyScroll,
+                      starts: { y in start = y },
                       report: { k, mid in report(k, mid) },
                       scrolled: { s in scrolled(s, story: story) },
                       openGallery: openGallery)
@@ -645,8 +650,19 @@ private struct PadStoryLayer: View {
                 store.photoShown(story.imgs[k], story: story.id, place: "pad story")
             }
             // For a feedback note: the story open and the photo in the window.
-            motion.padReading = EditionMotion.PadOpen(story: story, photo: k)
+            motion.padReading = EditionMotion.PadOpen(story: story, photo: k, opening: opening)
         }
+        .onChange(of: opening) { _, now in
+            guard motion.padStoryID == story.id else { return }
+            motion.padReading?.opening = now
+        }
+    }
+
+    /// The open space above the story card, while the lead photo is there: as the story opens, until the card has
+    /// covered it (feedback #166). Then the photo is in its break's window.
+    private var opening: PadRect? {
+        guard atStart ?? (reading.top == nil) else { return nil }
+        return pad.opening(start: start ?? pad.storyStart(cardTop: nil))
     }
 
     /// The headline of the story after this one in the edition, for the card at the end.
@@ -677,6 +693,8 @@ private struct PadStoryLayer: View {
     private func scrolled(_ s: PadScroll, story: Story) {
         // Sliding away as the story changes, its column still scrolls: it doesn't count as reading it again.
         guard !done, motion.padStoryID == story.id else { return }
+        let above: Bool = pad.showsOpening(cardTop: s.textTop - s.offset, breakMid: gaps.mids[0])
+        if above != atStart { atStart = above }
         // As fractions of the text (from its first card to the end of its last), as on the phone, so a place in
         // it means the same on both (docs/device-sync.md).
         let length: Double = max(1, s.textEnd - s.textTop)
@@ -721,6 +739,8 @@ private struct PadBackdrop: View {
     let pad: PadLayout
     let story: Story
     let photo: Int
+    /// Where the lead photo's subject goes while the story is opening: above its card. Nil: the window.
+    let opening: PadRect?
     let shown: Bool
     /// Opening from the edition, or flying back into it: its lead photo is the edition's, so it's there from the
     /// start, over the same photo framed the same way, and stays as it moves.
@@ -733,8 +753,7 @@ private struct PadBackdrop: View {
         ZStack(alignment: .topLeading) {
             Color.black
             ForEach(near, id: \.self) { k in
-                PadPhoto(photo: imgs[k], box: pad.screen, open: shown ? pad.window : pad.editionOpen,
-                         inStory: shown)
+                PadPhoto(photo: imgs[k], box: pad.screen, open: shown ? place(k) : pad.editionOpen, inStory: shown)
                     .opacity(k == photo ? 1 : 0)
             }
         }
@@ -746,6 +765,10 @@ private struct PadBackdrop: View {
         .accessibilityLabel("Back to the edition")
         .opacity(shown || (onEdition && photo == 0) ? 1 : 0)
     }
+
+    /// The open space photo `k`'s subject goes in: its break's window, or, for the lead photo as the story opens, the
+    /// space above the story card.
+    private func place(_ k: Int) -> PadRect { k == 0 ? opening ?? pad.window : pad.window }
 }
 
 /// The story card and the rest of the story on the right: its photos' breaks, each with its caption, and at the
@@ -761,6 +784,8 @@ private struct PadColumn: View {
     /// Picking up in the story where the reader was: how far into its text to scroll, once it's laid out.
     let resumeTop: Double?
     let keyScroll: PadKeyScroll
+    /// Where the first card starts, as measured.
+    let starts: (Double) -> Void
     let report: (Int, Double) -> Void
     let scrolled: (PadScroll) -> Void
     let openGallery: (Int, CGRect?) -> Void
@@ -845,6 +870,7 @@ private struct PadColumn: View {
         .onChange(of: keyScroll) { _, keys in
             keyed(keys.way)
         }
+        .onChange(of: start, initial: true) { _, y in starts(y) }
         .onChange(of: textEnd) { resume(ready: ready) }
         .onChange(of: ready) { resume(ready: ready) }
         .task(id: story.id) { await store.fetchLinks(of: story) }

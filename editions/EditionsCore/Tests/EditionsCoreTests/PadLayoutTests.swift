@@ -192,6 +192,69 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertEqual(pad.storyStart(cardTop: 900), pad.columnTop, accuracy: 1e-9)
     }
 
+    /// As a story opens, the open space is above its card (feedback #166); the lead photo moves on to its break's
+    /// window once the card has covered it, and back as the card comes down again.
+    func testStoryOpening() throws {
+        let start = pad.storyStart(cardTop: nil)
+        let o = try XCTUnwrap(pad.opening(start: start))
+        XCTAssertEqual(o.y, pad.columnTop, accuracy: 1e-9)
+        XCTAssertEqual(o.maxY, start - 12 * pad.k, accuracy: 1e-9)
+        XCTAssertEqual(o.midX, pad.window.midX, accuracy: 1e-9)
+        XCTAssertLessThan(o.midY, pad.window.midY - 60 * pad.k)
+        // So long a subhead that little is open above the card: none.
+        XCTAssertNil(pad.opening(start: pad.columnTop))
+        let far = start + 800 + pad.gapHeight / 2
+        XCTAssertTrue(pad.showsOpening(cardTop: start, breakMid: far))
+        XCTAssertTrue(pad.showsOpening(cardTop: start, breakMid: nil))
+        XCTAssertFalse(pad.showsOpening(cardTop: -1, breakMid: far - start - 1))
+        // A short first card, its break already in sight: the larger of the two.
+        XCTAssertTrue(pad.showsOpening(cardTop: 500, breakMid: 700 + pad.gapHeight / 2))
+        XCTAssertFalse(pad.showsOpening(cardTop: 300, breakMid: 500 + pad.gapHeight / 2))
+    }
+
+    /// Two people side by side are in the middle of the opening, clear of the card; in the break, of the window. A
+    /// framing set by hand goes with them, unless it was set before there was an opening.
+    func testTheLeadPhotoInTheOpening() throws {
+        let o = try XCTUnwrap(pad.opening(start: pad.storyStart(cardTop: nil))), w = pad.window
+        var p = Photo(src: "demo:pair", width: 2800, height: 2000, kind: .subject, roi: [0.05, 0.05, 0.95, 0.95])
+        func frame(_ open: PadRect) -> PhotoFrame { PadFraming.frame(p, box: pad.screen, open: open, inStory: true) }
+        for open in [o, w] {
+            let f = frame(open)
+            XCTAssertEqual(f.y + f.height / 2, open.midY, accuracy: 1)
+            XCTAssertGreaterThanOrEqual(f.y + 0.05 * f.height, open.y - 1)
+            XCTAssertLessThanOrEqual(f.y + 0.95 * f.height, open.maxY + 1)
+        }
+        p.storyHand = HandFraming(zoom: 0.7, focusX: 0.5, focusY: 0.45)
+        XCTAssertEqual(frame(o), frame(w))
+        p.storyHand?.follows = true
+        XCTAssertEqual(frame(o).y - frame(w).y, o.midY - w.midY, accuracy: 1e-6)
+        // Where reframing starts, in either place: a framing that goes with the photo.
+        XCTAssertEqual(PadFraming.handFraming(of: frame(o), box: pad.screen, open: o, inStory: true).follows, true)
+        XCTAssertNil(PadFraming.handFraming(of: frame(o), box: pad.screen, open: pad.editionOpen).follows)
+    }
+
+    /// One person alone in a story is large, not zoomed out until all of them fits the window (feedback #167; a
+    /// made-up photo): their face at least 42% of its height, the top of their head in it. A face already that large
+    /// is as before.
+    func testOnePersonInAStoryIsLarge() {
+        let w = pad.window
+        var p = Photo(src: "demo:one", width: 3000, height: 2000, kind: .subject, roi: [0.2, 0.15, 0.65, 0.85], solo: true)
+        func frame() -> PhotoFrame { PadFraming.frame(p, box: pad.screen, open: w, inStory: true) }
+        let whole = frame()
+        p.heads = [0.35, 0.35 + 0.16 * 1.3]
+        p.headTop = 0.24
+        let f = frame()
+        XCTAssertGreaterThan(f.width, whole.width * 1.2)
+        XCTAssertGreaterThanOrEqual(0.16 * f.width, w.height * 0.42 - 1)
+        XCTAssertGreaterThanOrEqual(f.y + 0.24 * f.height, w.y - 0.5)
+        p.heads = [0.3, 0.3 + 0.3 * 1.3]
+        XCTAssertEqual(frame().width, whole.width, accuracy: 1e-6)
+        // Not a group: they all fit.
+        p.solo = false
+        p.heads = [0.35, 0.35 + 0.16 * 1.3]
+        XCTAssertEqual(frame().width, whole.width, accuracy: 1e-6)
+    }
+
     /// A photo's subject goes above the weather card, which stands at the lower left of the edition (feedback
     /// #154, #161).
     func testTheSubjectsPlaceIsClearOfTheWeatherCard() {

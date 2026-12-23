@@ -262,6 +262,24 @@ public struct PadLayout: Hashable, Sendable {
         return PadRect(x: columnX, y: y, width: w, height: h)
     }
 
+    /// The open space as a story opens: right of the details card, from its top to the story card, which starts at
+    /// `start`. The lead photo's subject goes in the middle of it (the owner, Dec. 23, 2026, feedback #166), and
+    /// moves to the window, further down, for the photo's break. Nil if a long subhead leaves little open above the
+    /// card: the photo is in the window from the start.
+    public func opening(start: Double) -> PadRect? {
+        let height: Double = start - 12 * k - columnTop
+        guard height >= window.height / 2 else { return nil }
+        return PadRect(x: window.x, y: columnTop, width: window.width, height: height)
+    }
+
+    /// Whether the lead photo shows in the story's opening rather than in its break: more of the screen is open above
+    /// the first card, its top at `cardTop`, than below it, where the break has come up (its middle at `breakMid`;
+    /// nil, no break). The first card covers the screen in between (`cardBreaks`), so the photo moves behind it.
+    public func showsOpening(cardTop: Double, breakMid: Double?) -> Bool {
+        let below: Double = breakMid.map { screen.height - ($0 - gapHeight / 2) } ?? 0
+        return cardTop > max(0, below)
+    }
+
     /// Where a caption stops as it rises with the card above it, and holds until the next card covers it:
     /// just under the window.
     public var captionStop: Double { window.maxY + 12 * k }
@@ -424,7 +442,9 @@ public enum PadFraming {
             return f
         }
         if let hand = photo.hand(inPadStory: inStory) {
-            return handFrame(photo, hand, box: box, open: open, inStory: inStory)
+            // One set in a story before it had an opening of its own is measured from the window.
+            let from: PadRect? = inStory && hand.follows != true ? open.map { _ in PadLayout(screen: box).window } : open
+            return handFrame(photo, hand, box: box, open: from, inStory: inStory)
         }
         let (w, h) = Framing.drawnSize(photo)
         let room: PadRect = self.room(box, open)
@@ -526,6 +546,9 @@ public enum PadFraming {
         var least: Double = sRoom
         if photo.kind == .scene {
             least = max(sRoom, (box.width * box.height / (w * h)).squareRoot())
+        } else if photo.solo, let head = headWidth(photo) {
+            // One person alone needn't fit whole: only far enough out that their face is still large (feedback #167).
+            least = max(sRoom, room.height * storyFace / (head * w))
         }
         return windowFrame(photo, w: w, h: h, region: r, box: box, window: room, cover: sCover, fit: least)
     }
@@ -535,6 +558,16 @@ public enum PadFraming {
     /// owner zoomed photos at 65-77% to 92-95%; two scenes were left at 76%, only moved).
     static let leastCover: Double = 0.92
     static let leastFoot: Double = 0.8
+    /// In a story, one person's face is at least this share of the window's height, as far as the photo's size that
+    /// covers the screen allows. The three the owner zoomed by hand are 42%, 47% and 63% of it (feedback #167, #136,
+    /// and Dec. 14, 2026).
+    static let storyFace: Double = 0.42
+
+    /// The main face's width, as a fraction of the photo's: `Photo.heads` has each a little wider than the face.
+    static func headWidth(_ photo: Photo) -> Double? {
+        let spans: [Double] = stride(from: 0, to: photo.heads.count - 1, by: 2).map { photo.heads[$0 + 1] - photo.heads[$0] }
+        return spans.max().flatMap { $0 > 0 ? $0 / 1.3 : nil }
+    }
     /// One person alone is brought closer until their region takes this share of the screen, up to `soloZoom`
     /// times the size that covers the part left of the deck (feedback #157: zoomed by hand from 100% to 141%).
     static let soloShare: Double = 0.7
@@ -597,7 +630,11 @@ public enum PadFraming {
         let s: Double = min(sCover, max(sFit, need))
         let dw: Double = w * s, dh: Double = h * s
         let x: Double = place(window.midX - cx * dw, size: dw, from: window.x, to: window.maxX)
-        let y: Double = place(window.midY - cy * dh, size: dh, from: window.y, to: window.maxY)
+        var y: Double = place(window.midY - cy * dh, size: dh, from: window.y, to: window.maxY)
+        // One person too large to fit whole: the top of their head stays in the window.
+        if photo.kind == .subject, photo.solo, (r.y1 - r.y0) * dh > window.height, let top = photo.headTop {
+            y = min(window.y, max(y, window.y - top * dh))
+        }
         return made(photo, scale: s, x: x, y: y, dw: dw, dh: dh, box: box)
     }
 
@@ -716,6 +753,7 @@ public enum PadFraming {
                               focusY: (room.midY - f.y) / max(1, f.height))
         let photo = Photo(src: "", width: w, height: h)
         if Framing.moves(handFrame(photo, out, box: box, open: open, inStory: inStory), from: f) { out.free = true }
+        if inStory { out.follows = true }
         return out
     }
 

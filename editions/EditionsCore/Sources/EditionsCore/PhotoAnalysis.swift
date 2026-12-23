@@ -217,6 +217,11 @@ public struct AnalysisSettings: Hashable, Sendable {
     /// Lettering the screen's sides mustn't cut in the middle of a word (feedback #28): lines of text at least
     /// `letterHeight` of the photo's height, in a photo with no people or animals.
     public var letterHeight = 0.05
+    /// A patch taller than `tallPatch` that the text finder took for type is lettering only if the lines the text
+    /// reader read in it cover at least `readShare` of it (feedback #168: small print covered 2% of one; on a screen
+    /// of big type, the reader's line covered 73%).
+    public var tallPatch = 0.25
+    public var readShare = 0.1
 
     public static let standard = AnalysisSettings()
 
@@ -238,7 +243,7 @@ public enum PhotoAnalysis {
         d.text = lettering(found, settings: s)
         if d.text.count < found.text.count {
             let n: Int = found.text.count - d.text.count
-            why.append("\(n) patch\(n == 1 ? "" : "es") taken for text that the text reader couldn't read: not lettering")
+            why.append("\(n) patch\(n == 1 ? "" : "es") taken for text that the text reader couldn't read, or read only small print in: not lettering")
         }
         let faces = d.faces
         var pick = mainSubject(faces, settings: s, why: &why)
@@ -454,13 +459,20 @@ public enum PhotoAnalysis {
     }
 
     /// The text finder's pieces that are lettering. With a piece at least `letterHeight` tall the phone runs the
-    /// text reader too; a tall piece it reads nothing in (no line it read overlaps it) isn't lettering (feedback #89, #92, #95: patches of three
-    /// photos were taken for type, and the photos were shown whole, as a poster or a map).
+    /// text reader too; a tall piece it reads nothing in (no line it read overlaps it) isn't lettering (feedback #89,
+    /// #92, #95: patches of three photos were taken for type, and the photos were shown whole, as a poster or a map).
+    /// Nor is a patch over much of the photo's height with only a little small print in it (`readShare`; feedback
+    /// #168): the print counts, as the lines the reader found, and the patch doesn't.
     static func lettering(_ d: Detections, settings s: AnalysisSettings) -> [Detections.Thing] {
         d.text.filter { t in
-            t.h < s.letterHeight || d.lines.contains { l in
-                l.x < t.x + t.w && t.x < l.x + l.w && l.y < t.y + t.h && t.y < l.y + l.h
+            if t.h < s.letterHeight { return true }
+            let read: [Double] = d.lines.compactMap { l in
+                let w: Double = min(l.x + l.w, t.x + t.w) - max(l.x, t.x)
+                let h: Double = min(l.y + l.h, t.y + t.h) - max(l.y, t.y)
+                return w > 0 && h > 0 ? w * h : nil
             }
+            guard !read.isEmpty else { return false }
+            return t.h <= s.tallPatch || read.reduce(0, +) >= s.readShare * t.w * t.h
         }
     }
 

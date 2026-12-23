@@ -3,6 +3,14 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 23, 2026 (iPad: the lead photo in the open space as a story opens)**: Three notes from the owner's iPad
+  on the build before (feedback #166–#168). As a story opens, its lead photo's subject is now in the middle of the
+  space above the story card, about 120 points higher than before; it moves down to its break's place while the
+  card covers it. A note or a reframe made then is about that space, and the reframe screen draws the story card where
+  it is. A framing set by hand in a story goes in the middle of either space; one set on the build before stays where
+  it was put. One person alone in a story is larger: their face is at least 42% of the window's height, as far as the
+  size that covers the screen allows. Small print in a photo no longer makes the app take it for a cover or poster,
+  shown whole with sharp edges on black (phone and iPad). Of the phone's 162 earlier notes replayed, none changes.
 - **0.1, Dec. 23, 2026 (iPad: larger photos, clear of the weather card)**: Twelve notes from the owner's iPad (feedback
   #154–#165). On the edition, a photo's subject now goes in the open space above the weather card, not in the middle
   of everything left of the deck, and photos are larger: at least 92% of the

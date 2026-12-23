@@ -22,12 +22,17 @@ public struct HandFraming: Codable, Hashable, Sendable {
     /// it is on the screen. Otherwise (and in framings from before, or from the art bank) it stops at the
     /// screen's edges, covering the screen if it's longer than it, as it always did.
     public var free: Bool?
+    /// Set in a story on the iPad: its point goes in the middle of the open space wherever that is, above the story
+    /// card as the story opens (`PadLayout.opening`) or in the photo's break. Framings from before there were two
+    /// (feedback #166) don't have it, and stay where they were put, measured from the break's window.
+    public var follows: Bool?
 
-    public init(zoom: Double, focusX: Double, focusY: Double, free: Bool? = nil) {
+    public init(zoom: Double, focusX: Double, focusY: Double, free: Bool? = nil, follows: Bool? = nil) {
         self.zoom = zoom
         self.focusX = focusX
         self.focusY = focusY
         self.free = free
+        self.follows = follows
     }
 
     /// The most a photo can be zoomed in by hand.

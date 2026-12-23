@@ -623,13 +623,28 @@ final class FramingRulesTests: XCTestCase {
         let p = PhotoAnalysis.analyze(photo, Detections(objects: [platter, plates], text: [patch]))
         XCTAssertFalse(p.whole)
         XCTAssertFalse(Framing.frame(p, on: phone).whole)
-        XCTAssertTrue(p.why.contains("1 patch taken for text that the text reader couldn't read: not lettering"),
+        XCTAssertTrue(p.why.contains("1 patch taken for text that the text reader couldn't read, or read only small print in: not lettering"),
                       p.why.joined(separator: " | "))
         XCTAssertFalse(p.why.contains { $0.hasPrefix("large type across it") }, p.why.joined(separator: " | "))
         let read = Thing(x: 0.3, y: 0.1, w: 0.45, h: 0.12)
         let cover = PhotoAnalysis.analyze(photo, Detections(objects: [platter, plates], text: [patch], lines: [read]))
         XCTAssertTrue(cover.whole)
         XCTAssertTrue(cover.why.contains { $0.hasPrefix("large type across it") }, cover.why.joined(separator: " | "))
+    }
+
+    /// #168: a tall patch with only small print read in it (labels on things on a shelf, made up here) isn't large type
+    /// either: a photo, not a cover shown whole.
+    func testATallPatchWithSmallPrintIsntType() {
+        let patch = Thing(x: 0.3, y: 0.05, w: 0.35, h: 0.7)
+        let labels: [Thing] = [0.2, 0.35, 0.5, 0.62].map { Thing(x: 0.42, y: $0, w: 0.02, h: 0.055) }
+        let shelf = Thing(x: 0.32, y: 0.1, w: 0.34, h: 0.6, confidence: 0.6)
+        let p = PhotoAnalysis.analyze(Photo(src: "demo:shelf", width: 6000, height: 4000),
+                                      Detections(objects: [shelf], text: [patch], lines: labels))
+        XCTAssertFalse(p.whole, p.why.joined(separator: " | "))
+        // The same patch no taller than a big line of type stays lettering, whatever the reader made of it.
+        let line = Thing(x: 0.1, y: 0.3, w: 0.7, h: 0.2)
+        XCTAssertTrue(PhotoAnalysis.analyze(Photo(src: "demo:shelf", width: 6000, height: 4000),
+                                            Detections(objects: [shelf], text: [line], lines: labels)).whole)
     }
 
     /// #89: five patches of "text" over four ninths of a made-up photo of an outdoor event made it a map; the two
@@ -641,7 +656,7 @@ final class FramingRulesTests: XCTestCase {
         let tall: [Thing] = [Thing(x: 0.41, y: 0.17, w: 0.24, h: 0.09), Thing(x: 0.41, y: 0.28, w: 0.22, h: 0.12)]
         let p = PhotoAnalysis.analyze(photo, Detections(text: small + tall))
         XCTAssertFalse(p.whole, p.why.joined(separator: " | "))
-        XCTAssertTrue(p.why.contains("2 patches taken for text that the text reader couldn't read: not lettering"),
+        XCTAssertTrue(p.why.contains("2 patches taken for text that the text reader couldn't read, or read only small print in: not lettering"),
                       p.why.joined(separator: " | "))
         // Read, they're lettering again, and the five pieces over four ninths are a map.
         let map = PhotoAnalysis.analyze(photo, Detections(text: small + tall, lines: tall))

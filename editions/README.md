@@ -39,7 +39,9 @@ adn.com's public feed on the phone.
 3. **Upload to TestFlight**, beside step 2 (after step 1), only when the commit message includes
    `[testflight]` and the four Apple secrets are set, or in a manual run with "Upload to TestFlight" on. A
    manual run with "Run the UI tests" off, for a commit that already passed them, needs only the upload's
-   Mac. Build numbers are 100 plus the run number. `TESTFLIGHT.md` notes what each build is for.
+   Mac. Build numbers are 100 plus the run number. `TESTFLIGHT.md` notes what each build is for. A manual run
+   with "check_build" set to a build number builds nothing: it waits until Apple has that build ready for
+   testers (`scripts/testflight_status.py`), and takes a run number.
 
 TestFlight builds are moving to Xcode Cloud, which builds on Apple's Macs (`docs/XCODE_CLOUD.md`).
 

@@ -27,11 +27,16 @@ on:
         type: choice
         options: [default, macos-15, macos-26, macos-15-intel]
         default: default
+      check_build:
+        description: Only wait for this build number to be ready on TestFlight (builds nothing)
+        type: string
+        default: ""
 
 concurrency:
   # A newer push replaces a build in progress, but never cuts off a TestFlight upload: those runs (a
   # [testflight] commit, or a manual run with "Upload to TestFlight") have a group of their own.
-  group: editions-ios-${{ github.ref }}-${{ (contains(github.event.head_commit.message, '[testflight]') || inputs.testflight) && 'testflight' || 'build' }}
+  # A wait for a build ("check_build") has one too, so it holds up nothing.
+  group: editions-ios-${{ github.ref }}-${{ inputs.check_build && 'check' || (contains(github.event.head_commit.message, '[testflight]') || inputs.testflight) && 'testflight' || 'build' }}
   cancel-in-progress: ${{ !contains(github.event.head_commit.message, '[testflight]') && !inputs.testflight }}
 
 defaults:
@@ -41,6 +46,7 @@ defaults:
 jobs:
   core:
     name: Core tests (Linux)
+    if: ${{ !inputs.check_build }}
     runs-on: ubuntu-latest
     # The official Swift image from AWS's mirror of Docker's official images: Docker Hub refuses the shared
     # runners' pulls when they're over its rate limit (Dec. 16, 2026).
@@ -59,6 +65,7 @@ jobs:
 
   story-service:
     name: Story service tests (Node)
+    if: ${{ !inputs.check_build }}
     # The story service's converter (editions/supabase/functions/story): Node reads its TypeScript as is.
     runs-on: ubuntu-latest
     steps:
@@ -264,6 +271,27 @@ jobs:
         with:
           name: editions-xcodebuild-log
           path: editions/build/*.log
+
+  testflight-status:
+    name: Wait for a build on TestFlight
+    # Asks Apple, once a minute, whether an uploaded build is ready for testers. Reads only, on Linux.
+    if: ${{ inputs.check_build }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait until testers can install it
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          CHECK_BUILD: ${{ inputs.check_build }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography
+          BUNDLE_ID=$(sed -n 's/^EDITIONS_BUNDLE_ID *= *//p' Config/Editions.xcconfig) \
+            "$RUNNER_TEMP/venv/bin/python" scripts/testflight_status.py
 
   testflight:
     name: Upload to TestFlight

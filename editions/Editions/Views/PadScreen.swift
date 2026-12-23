@@ -505,7 +505,7 @@ private struct PadEditionPhotos: View {
     private func photo(_ i: Int) -> Photo? {
         let stories = store.stories
         if stories.indices.contains(i) { return stories[i].imgs.first }
-        if i == stories.count { return store.padEndPhoto }
+        if i == stories.count { return store.padEndPhoto(on: pad.screen) }
         return nil
     }
 }
@@ -664,6 +664,11 @@ private struct PadStoryLayer: View {
         let mids: [Double] = keys.map { gaps.mids[$0] ?? 0 }
         let i: Int = pad.photoIndex(gapMids: mids)
         let now: Int = keys.indices.contains(i) ? keys[i] : 0
+        // For a feedback note, here too: when the photo picked changes twice in one frame, `onChange` can miss the
+        // second change, and a note about the lead photo named the next one (feedback #158).
+        if motion.padStoryID == reading.story.id {
+            motion.padReading?.photo = now
+        }
         if now != photo {
             withAnimation(.easeInOut(duration: 0.6)) { photo = now }
         }

@@ -24,6 +24,10 @@ and one that doesn't fill the screen still covers the open space, over a blurred
 dragged past the edges in the reframe screen (feedback #138): then it goes where it was put, as long as a quarter
 of it stays on the screen, and the framing is marked as put past the edges (`free`).
 
+On the iPad in landscape, the edition and the story give the photo spaces of different shapes, so each keeps its own
+framing there: one set on the edition is used on the edition, one set in a story in the story (Dec. 23, 2026, feedback
+#158).
+
 ## In a feedback note (built)
 
 The feedback sheet has **Reframe the photo** when a photo is on screen. It opens the photo full screen, framed

@@ -744,7 +744,7 @@ final class EditionMotion {
             return s.imgs.indices.contains(k) ? s.imgs[k] : nil
         }
         // The end card's scenery.
-        if idx == count { return PadLayout.fits(screen) ? store.padEndPhoto : store.endPhoto }
+        if idx == count { return PadLayout.fits(screen) ? store.padEndPhoto(on: screen) : store.endPhoto }
         guard stories.indices.contains(idx) else { return nil }
         let s = stories[idx]
         // The iPad's edition shows each story's first photo (`PadEditionPhotos`); the phone's turns through them,
@@ -963,7 +963,7 @@ final class EditionMotion {
             }
         } else {
             lines.append(.init(key: "Where", value: "the end of the edition"))
-            if let end = store.padEndPhoto {
+            if let end = store.padEndPhoto(on: screen) {
                 lines += padPhotoLines(end, number: 0, of: 1, inStory: false)
             }
         }
@@ -996,7 +996,7 @@ final class EditionMotion {
                                                                          : "made-up photo: its region is set by hand")
                                              : p.why.joined(separator: "; ")
         out.append(.init(key: "Analysis", value: analysis))
-        if let h = p.hand { out.append(.init(key: "Framed by hand", value: h.line)) }
+        if let h = p.hand(inPadStory: inStory) { out.append(.init(key: "Framed by hand", value: h.line)) }
         let region: String = "x \(Self.f2(r.x0))-\(Self.f2(r.x1)), y \(Self.f2(r.y0))-\(Self.f2(r.y1))"
         out.append(.init(key: "Region kept in view", value: region))
         var how: String = inStory ? "over a blurred copy" : "subject left of the deck, a blurred copy past the photo"

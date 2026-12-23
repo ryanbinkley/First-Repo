@@ -464,6 +464,25 @@ final class CaptionFramingTests: XCTestCase {
                                              Detections(text: found)).whole)
     }
 
+    /// #155, #162: signs all over a news photo aren't a map's labels (made-up numbers). With a person in it, or
+    /// something big standing out, and a caption that says the day or is about a crowd, it's framed as a photo;
+    /// without either, text all over it is still a chart.
+    func testSignsInANewsPhotoDontMakeItAChart() {
+        let signs = [Thing(x: 0.02, y: 0.2, w: 0.06, h: 0.03), Thing(x: 0.45, y: 0.2, w: 0.15, h: 0.04),
+                     Thing(x: 0.7, y: 0.25, w: 0.06, h: 0.03), Thing(x: 0.45, y: 0.45, w: 0.08, h: 0.02),
+                     Thing(x: 0.03, y: 0.4, w: 0.04, h: 0.02)]
+        func whole(_ caption: String, bodies: [Thing] = [], objects: [Thing] = []) -> Bool {
+            PhotoAnalysis.analyze(Photo(src: "demo:signs", width: 3000, height: 2000, caption: caption),
+                                  Detections(bodies: bodies, objects: objects, text: signs)).whole
+        }
+        let person = Thing(x: 0, y: 0, w: 0.35, h: 0.85)
+        let big = Thing(x: 0.05, y: 0.1, w: 0.8, h: 0.7, confidence: 0.75)
+        XCTAssertFalse(whole("A shopper walks through a made-up market on Tuesday.", bodies: [person]))
+        XCTAssertFalse(whole("Visitors pass the made-up market.", objects: [big]))
+        XCTAssertTrue(whole("Sales by hour at a made-up market.", objects: [big]))
+        XCTAssertTrue(whole("Sales at a made-up market on Tuesday."))
+    }
+
     // MARK: - Faces above the card
 
     /// #69: a close-up, a big face low in a tall photo. With room above her head, her chin went under the

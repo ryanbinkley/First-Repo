@@ -248,6 +248,11 @@ public struct Photo: Codable, Hashable, Sendable {
     public var chin: Double?
     /// Its framing set by hand, if it has one (`HandFraming`): shown instead of the automatic framing.
     public var hand: HandFraming?
+    /// Its framing set by hand in a story on the iPad, where the photo fills a wider space than behind the edition
+    /// and its subject goes somewhere else: a framing set in one place doesn't suit the other (the owner, Dec. 23,
+    /// 2026, feedback #158: one set on the edition cut the subject off in the story). On the
+    /// phone the two are alike, and `hand` serves both. Kept on the iPad it was set on, never in the feed.
+    public var storyHand: HandFraming?
 
     public init(src: String, width: Double = 1600, height: Double = 1067, kind: Kind = .scene,
                 roi: [Double] = [0.15, 0.15, 0.85, 0.85], fill: Bool = false,
@@ -285,6 +290,14 @@ public struct Photo: Codable, Hashable, Sendable {
         self.headTop = headTop
         self.hand = hand
         self.chin = chin
+    }
+
+    /// The framing set by hand for a place on the iPad: the edition's, or a story's.
+    public func hand(inPadStory: Bool) -> HandFraming? { inPadStory ? storyHand : hand }
+
+    /// Whether what's kept whole is people or an animal, and not just what stands out (a building, a truck).
+    public var keepsLiving: Bool {
+        keepBox != nil && !keepLabel.isEmpty && keepLabel != "what stands out" && keepLabel != "the main object"
     }
 
     /// What to keep whole, if there's anything.

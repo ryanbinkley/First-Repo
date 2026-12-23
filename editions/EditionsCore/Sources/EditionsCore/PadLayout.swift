@@ -62,9 +62,36 @@ public struct PadLayout: Hashable, Sendable {
     public var deckStep: Double { cardHeight * 0.7 }
     /// Where the deck starts: the photo's open part is to the left of it.
     public var deckLeft: Double { deckX - cardWidth / 2 - 24 * k }
-    /// Behind the edition, where a photo's subject goes: left of the deck, under the masthead.
+    /// Behind the edition, the open part: left of the deck, under the masthead. A framing set by hand is measured
+    /// from its middle. The weather card covers its lower left, so a photo's subject goes above that
+    /// (`editionSubject`), and a map or chart above it or beside it (`editionWhole`).
     public var editionOpen: PadRect {
         PadRect(x: 0, y: 110 * k, width: deckLeft, height: screen.height - 140 * k)
+    }
+
+    /// Where the day's weather card stands on the edition: at the foot of the details card's place, as wide as it.
+    /// Its text doesn't scale with the screen, so its height with a full forecast is about the same on every iPad.
+    public var weatherCard: PadRect {
+        let height: Double = 296
+        return PadRect(x: infoCard.x, y: infoCard.maxY - height, width: infoCard.width, height: height)
+    }
+
+    /// Behind the edition, where a photo's subject goes: the open part less the weather card (the owner, Dec. 23,
+    /// 2026, feedback #154, #161). From the masthead to a little below the weather card's top, and a
+    /// little right of the middle, since the space right of the card is open too: where the owner put the
+    /// subjects of eight photos that day, by hand.
+    public var editionSubject: PadRect {
+        let x: Double = 110 * k, y: Double = editionOpen.y
+        return PadRect(x: x, y: y, width: deckLeft - x, height: weatherCard.y + 44 * k - y)
+    }
+
+    /// Behind the edition, where a map or chart is shown whole, none of it under the weather card: above the card,
+    /// or beside it.
+    public var editionWhole: [PadRect] {
+        let y: Double = editionOpen.y, gap: Double = 12 * k
+        let side: Double = weatherCard.maxX + gap
+        return [PadRect(x: 0, y: y, width: deckLeft, height: weatherCard.y - gap - y),
+                PadRect(x: side, y: y, width: deckLeft - side, height: editionOpen.height)]
     }
 
     /// A card `rel` steps from the one in front (negative: above it), as in the mockup: upright, in a straight
@@ -178,10 +205,16 @@ public struct PadLayout: Hashable, Sendable {
     /// above the screen's bottom, the lead photo filling the screen above it; scrolled, the card rises over the
     /// photo (the owner, Dec. 16, 2026, feedback #123). `cardTop` is how far below the card's top its subhead
     /// ends, as measured; until it is, a guess. A subhead too long for that leaves the card at `columnTop`.
+    /// However short the subhead, the card starts no lower than `storyStartShare` of the way down, some of the
+    /// story's text under it (feedback #156).
     public func storyStart(cardTop: Double?) -> Double {
         let shown: Double = (cardTop ?? 150 * k) + 16 * k
-        return max(columnTop, screen.height - shown)
+        return max(columnTop, min(screen.height * Self.storyStartShare, screen.height - shown))
     }
+
+    /// The lowest a story's first card starts, as a share of the screen's height: where the owner put it (Dec. 23,
+    /// 2026, feedback #156).
+    public static let storyStartShare: Double = 0.615
 
     /// Where the story's text breaks for its photos on the iPad (feedback #116, #118, #122). The feed puts the
     /// lead photo's break about four paragraphs in, for the phone; on the iPad's wider card those fill a third
@@ -239,9 +272,12 @@ public struct PadLayout: Hashable, Sendable {
     public var gapHeight: Double { window.height + 140 * k }
 
     /// The photo to show in the window: the one whose break is nearest the window's middle. `gapMids` are the
-    /// middles of the story's breaks on the screen, in order; no breaks, the lead photo.
+    /// middles of the story's breaks on the screen, in order; no breaks, the lead photo. Every break still below
+    /// the screen is the story's start: the lead photo, whichever break is nearest. While the breaks are laid out
+    /// again as a story opens, a later one's old place can be nearer than the first one's new place, and for a
+    /// moment the second photo was picked (feedback #158: a note about the lead photo named the second).
     public func photoIndex(gapMids: [Double]) -> Int {
-        guard !gapMids.isEmpty else { return 0 }
+        guard gapMids.contains(where: { $0 <= screen.height }) else { return 0 }
         var best = 0
         var bestDistance: Double = .infinity
         for (i, mid) in gapMids.enumerated() {
@@ -363,20 +399,22 @@ public struct PadPull: Sendable {
 }
 
 /// Framing on the iPad. Behind the edition, the photo's subject goes in the open space left of the deck (the
-/// owner, Dec. 14, 2026: "framings on the iPad need to gravitate to the open space on the left"): the photo
-/// covers the screen from its left edge to the deck, top to bottom, and its region of interest is brought into
-/// the open part (`open`: left of the deck, under the masthead), its middle as near the middle of it as the
-/// photo's edges allow. Where the photo ends under the deck, a blurred copy of it fills the rest. In a story
-/// (`inStory`, `open` the story's window), the photo covers the whole screen, behind the cards, its region in
-/// the middle of the window, the empty space in the story where its break comes, as on the phone (feedback
+/// owner, Dec. 14, 2026: "framings on the iPad need to gravitate to the open space on the left") and above the
+/// weather card (Dec. 23, feedback #154): the photo covers the screen from its left edge to the deck, or nearly,
+/// and its region of interest is brought there (`PadLayout.editionSubject`), its middle as near the middle of it
+/// as the photo's edges allow. Where the photo ends under the deck, a blurred copy of it fills the rest. In a
+/// story (`inStory`, `open` the story's window), the photo covers the whole screen, behind the cards, its region
+/// in the middle of the window, the empty space in the story where its break comes, as on the phone (feedback
 /// #120, Dec. 16, 2026).
 ///
-/// If the region can't fit while the photo covers that part, the photo is shown smaller, over the blurred copy;
-/// a map or chart is shown whole in the open part. In a story the photo covers the screen if it can show its
-/// region in the window that way; if not, it need only cover the window (`windowFrame`). A framing set
-/// by hand (`Photo.hand`) is used as it is: its zoom is of the size that covers that part (the screen, in a
-/// story), and its point goes in the middle of the open part. Plain bars in
-/// the file are left out, as on the phone.
+/// Photos are large (the owner, Dec. 23, 2026, feedback #157). One whose
+/// region doesn't fit while it covers that part is only a little smaller than covers it, over the blurred copy;
+/// one of people is made smaller only as far as shows them all; a person small in the photo is brought closer. A
+/// map or chart is shown whole in the open part. In a story the photo covers the screen if it can show its
+/// region in the window that way; if not, it need only cover the window (`windowFrame`). A framing set by hand
+/// is used as it is, on the edition (`Photo.hand`) or in the story (`Photo.storyHand`), where it was set: its
+/// zoom is of the size that covers that part (the screen, in a story), and its point goes in the middle of the
+/// open part. Plain bars in the file are left out, as on the phone.
 public enum PadFraming {
     public static func frame(_ photo: Photo, box: ScreenSize, open: PadRect? = nil,
                              inStory: Bool = false) -> PhotoFrame {
@@ -385,43 +423,148 @@ public enum PadFraming {
             f.crop = photo.content
             return f
         }
-        if let hand = photo.hand { return handFrame(photo, hand, box: box, open: open, inStory: inStory) }
+        if let hand = photo.hand(inPadStory: inStory) {
+            return handFrame(photo, hand, box: box, open: open, inStory: inStory)
+        }
         let (w, h) = Framing.drawnSize(photo)
         let room: PadRect = self.room(box, open)
-        let part: PadRect = covered(box, open, inStory: inStory)
-        let r = photo.region
-        let rw: Double = max(0.01, r.x1 - r.x0) * w
-        let rh: Double = max(0.01, r.y1 - r.y0) * h
-        let sCover: Double = max(part.width / w, part.height / h)
-        // The region, with a little room around it, in the open part.
-        let sRoom: Double = min(room.width * 0.92 / rw, room.height * 0.92 / rh)
         if photo.whole {
-            // A map or chart: whole, in the middle of the open part.
-            let s: Double = min(room.width / w, room.height / h)
+            // A map or chart: whole, in the middle of the open part; behind the edition, clear of the weather
+            // card, above it or beside it, whichever shows it larger.
+            func fit(_ r: PadRect) -> Double { min(r.width / w, r.height / h) }
+            let rooms: [PadRect] = inStory || open == nil ? [room] : PadLayout(screen: box).editionWhole
+            let room: PadRect = rooms.max { fit($0) < fit($1) } ?? room
+            let s: Double = fit(room)
             let dw: Double = w * s, dh: Double = h * s
             return made(photo, scale: s, x: room.midX - dw / 2, y: room.midY - dh / 2, dw: dw, dh: dh, box: box)
         }
-        var s: Double = max(min(part.width / w, part.height / h), min(sRoom, sCover * 0.8))
-        // In a story, the size that covers the screen, if it shows the region in the window (`windowFrame`).
-        if photo.fill || inStory { s = sCover }
+        return inStory ? storyFrame(photo, w: w, h: h, box: box, window: room)
+            : editionFrame(photo, w: w, h: h, box: box, open: open)
+    }
+
+    /// Behind the edition: covering the part left of the deck, zoomed in no more than it takes to bring the region
+    /// into the subject's place; or, if it can't be brought there whole, a little smaller than that, over the
+    /// blurred copy, its middle there.
+    static func editionFrame(_ photo: Photo, w: Double, h: Double, box: ScreenSize, open: PadRect?) -> PhotoFrame {
+        let part: PadRect = covered(box, open)
+        let room: PadRect = subjectRoom(box, open)
+        let r = photo.region
+        let rw: Double = max(0.01, r.x1 - r.x0) * w, rh: Double = max(0.01, r.y1 - r.y0) * h
+        let sCover: Double = max(part.width / w, part.height / h)
+        // Never narrower than the part left of the deck: no blurred bars at its sides.
+        let sWide: Double = part.width / w
+        let sRoom: Double = min(room.width * 0.92 / rw, room.height * 0.92 / rh)
+        // The people or animals to keep in view, side to side: the people the photo is about, or, in a scene,
+        // whoever is in it.
+        let living: (x0: Double, x1: Double)? = photo.keepBox.flatMap { k in
+            guard photo.keepsLiving else { return nil }
+            return photo.kind == .subject ? (r.x0, r.x1) : (k.x0, k.x1)
+        }
+        var s: Double = sCover
+        if !photo.fill {
+            if let z = coverScale(r, w: w, h: h, part: part, room: room, from: sCover,
+                                  to: min(sRoom, sCover * maxZoom)) {
+                s = z
+            } else {
+                s = max(sWide, min(sCover, max(sRoom, sCover * leastCover)))
+            }
+            if photo.kind == .subject, photo.solo {
+                // One person small in the photo is brought closer, so they're large on the screen.
+                s = max(s, min(sCover * soloZoom, min(part.width / rw, part.height / rh) * soloShare))
+            }
+            // They're all in view, even if it takes the photo's whole width.
+            if let living {
+                s = max(sWide, min(s, part.width * 0.96 / (max(0.01, living.x1 - living.x0) * w)))
+            }
+            // Big lettering isn't cut in the middle of a word by the deck (feedback #163; on the phone, #28).
+            if let widest = letters(photo).map({ $0.x1 - $0.x0 }).max() {
+                s = max(sWide, min(s, part.width * 0.96 / (max(0.01, widest) * w)))
+            }
+        }
+        let dw: Double = w * s, dh: Double = h * s
+        var wantX: Double = room.midX - (r.x0 + r.x1) / 2 * dw
+        if let living {
+            wantX = brought(living.x0, living.x1, dw, into: part, from: wantX)
+        } else {
+            wantX = brought(letters(photo), dw, into: part, from: wantX)
+        }
+        let x: Double = place(wantX, size: dw, from: part.x, to: part.maxX)
+        // The region's top (a person's head) stays on the screen, however tall the region.
+        let wantY: Double = max(part.y - r.y0 * dh, room.midY - (r.y0 + r.y1) / 2 * dh)
+        // One shorter than the screen can move up, its subject clear of the weather card, a little past the top if
+        // it takes that, as long as it reaches `leastFoot` of the way down (the blurred copy below, mostly behind
+        // the weather card); it never sits below the middle (feedback #110, the owner: "it's too low, needs to be
+        // centered vertically").
+        let y: Double = dh < part.height - 0.5
+            ? min(part.midY - dh / 2, max(min(part.y, part.height * leastFoot - dh), wantY))
+            : place(wantY, size: dh, from: part.y, to: part.maxY)
+        return made(photo, scale: s, x: x, y: y, dw: dw, dh: dh, box: box)
+    }
+
+    /// Behind a story: covering the screen, if that shows the region in the window, zoomed in no more than it
+    /// takes; if not, covering only the window (`windowFrame`).
+    static func storyFrame(_ photo: Photo, w: Double, h: Double, box: ScreenSize, window room: PadRect) -> PhotoFrame {
+        let part: PadRect = covered(box, room, inStory: true)
+        let r = photo.region
+        let rw: Double = max(0.01, r.x1 - r.x0) * w, rh: Double = max(0.01, r.y1 - r.y0) * h
+        let sCover: Double = max(part.width / w, part.height / h)
+        let sRoom: Double = min(room.width * 0.92 / rw, room.height * 0.92 / rh)
+        var s: Double = sCover
         if !photo.fill, let z = coverScale(r, w: w, h: h, part: part, room: room, from: sCover,
                                            to: min(sRoom, sCover * maxZoom)) {
-            // Covering that part, zoomed in no more than it takes to bring the region into the open part.
             s = z
         }
         let dw: Double = w * s, dh: Double = h * s
-        // The region's middle at the open part's middle, as near as the photo's edges allow. A photo shown
-        // smaller than the screen's height (its region too wide to cover it) sits in the middle, top to bottom,
-        // the blurred copy alike above and below it (feedback #110, the owner: "it's too low, needs to be
-        // centered vertically"); one narrower than the part left of the deck, in the middle of that.
-        let x: Double = dw < part.width - 0.5 ? part.midX - dw / 2
-            : place(room.midX - (r.x0 + r.x1) / 2 * dw, size: dw, from: part.x, to: part.maxX)
-        let y: Double = dh < part.height - 0.5 ? part.midY - dh / 2
-            : place(room.midY - (r.y0 + r.y1) / 2 * dh, size: dh, from: part.y, to: part.maxY)
-        if inStory && !photo.fill && !inside(r, x: x, y: y, dw: dw, dh: dh, room) {
-            return windowFrame(photo, w: w, h: h, region: r, box: box, window: room, cover: sCover, fit: sRoom)
+        let x: Double = place(room.midX - (r.x0 + r.x1) / 2 * dw, size: dw, from: part.x, to: part.maxX)
+        let y: Double = place(room.midY - (r.y0 + r.y1) / 2 * dh, size: dh, from: part.y, to: part.maxY)
+        if photo.fill || inside(r, x: x, y: y, dw: dw, dh: dh, room) {
+            return made(photo, scale: s, x: x, y: y, dw: dw, dh: dh, box: box)
         }
-        return made(photo, scale: s, x: x, y: y, dw: dw, dh: dh, box: box)
+        // People are zoomed out until they fit the window (feedback #136, #137). A scene isn't: it stays as large
+        // as the screen, in area, whatever its shape (feedback #159, #160, #162, where the owner zoomed three that
+        // had been zoomed out to 50-60% back to 86-111%, and before that a tall one from 57% to 72%).
+        var least: Double = sRoom
+        if photo.kind == .scene {
+            least = max(sRoom, (box.width * box.height / (w * h)).squareRoot())
+        }
+        return windowFrame(photo, w: w, h: h, region: r, box: box, window: room, cover: sCover, fit: least)
+    }
+
+    /// Behind the edition, a photo that can't show its region while it covers the part left of the deck is at
+    /// least this share of the size that covers it. It was 0.8, and often less (feedback #155, #157, #163, #164: the
+    /// owner zoomed photos at 65-77% to 92-95%; two scenes were left at 76%, only moved).
+    static let leastCover: Double = 0.92
+    static let leastFoot: Double = 0.8
+    /// One person alone is brought closer until their region takes this share of the screen, up to `soloZoom`
+    /// times the size that covers the part left of the deck (feedback #157: zoomed by hand from 100% to 141%).
+    static let soloShare: Double = 0.7
+    static let soloZoom: Double = 1.4
+
+    /// The photo's big lettering that isn't to be cut, as on the phone: none where there's someone to keep whole.
+    static func letters(_ photo: Photo) -> [(x0: Double, x1: Double)] {
+        photo.keepsLiving ? [] : photo.letterSpans
+    }
+
+    /// A photo's left edge, `dw` wide, moved as little as brings `x0` to `x1` of it into `part`, if it fits there.
+    static func brought(_ x0: Double, _ x1: Double, _ dw: Double, into part: PadRect, from x: Double) -> Double {
+        let margin: Double = part.width * 0.02
+        guard (x1 - x0) * dw <= part.width - 2 * margin + 0.5 else { return x }
+        return min(part.maxX - margin - x1 * dw, max(part.x + margin - x0 * dw, x))
+    }
+
+    /// The same for lines of lettering: all of them, or, if they're too far apart, the widest.
+    static func brought(_ spans: [(x0: Double, x1: Double)], _ dw: Double, into part: PadRect,
+                        from x: Double) -> Double {
+        guard let widest = spans.max(by: { $0.x1 - $0.x0 < $1.x1 - $1.x0 }) else { return x }
+        let x0: Double = spans.map { $0.x0 }.min() ?? 0, x1: Double = spans.map { $0.x1 }.max() ?? 1
+        if (x1 - x0) * dw <= part.width * 0.96 + 0.5 { return brought(x0, x1, dw, into: part, from: x) }
+        return brought(widest.x0, widest.x1, dw, into: part, from: x)
+    }
+
+    /// Where a photo's subject goes behind the edition: clear of the weather card (`PadLayout.editionSubject`).
+    /// The whole box, when there's no open part.
+    static func subjectRoom(_ box: ScreenSize, _ open: PadRect?) -> PadRect {
+        open == nil ? room(box, nil) : PadLayout(screen: box).editionSubject
     }
 
     /// The region, in a photo drawn at `x`, `y`, `dw` by `dh`, inside `room`.
@@ -509,16 +652,23 @@ public enum PadFraming {
     /// The end card's scenery for the iPad. The art bank's framings were set on the phone, where zooming out
     /// past the size that fills the screen shows more of a wide scene across its narrow screen. On the iPad the
     /// part left of the deck already shows most of a landscape's width, and zoomed out the photo sits small over
-    /// the blurred copy: the owner reframed one from 51% to 100% there (feedback #111). There it covers that
-    /// part, around the same point.
-    public static func scenery(_ photo: Photo) -> Photo {
+    /// the blurred copy: the owner reframed one from 51% to 100% there (feedback #111), and one from 100% to 118%
+    /// (#165). There it's at least `sceneryZoom` of the size that covers that part, and the point the art bank
+    /// put in the middle of the phone's open space goes above the weather card, as a story's subject does.
+    public static func scenery(_ photo: Photo, on screen: ScreenSize) -> Photo {
         var p = photo
-        if var h = p.hand, h.zoom < 1 {
-            h.zoom = 1
-            p.hand = h
-        }
+        guard var h = p.hand else { return p }
+        h.zoom = max(sceneryZoom, h.zoom)
+        let pad = PadLayout(screen: screen)
+        let (dw, dh) = Framing.drawnSize(photo)
+        let part: PadRect = covered(screen, pad.editionOpen)
+        let height: Double = dh * max(part.width / dw, part.height / dh) * h.zoom
+        h.focusY += (pad.editionOpen.midY - pad.editionSubject.midY) / height
+        p.hand = h
         return p
     }
+
+    static let sceneryZoom: Double = 1.18
 
     /// The photo framed by `hand`: at its zoom of the size that covers the part left of the deck (the screen,
     /// in a story), its point in the middle of the open part (the story's window), as near as the photo's

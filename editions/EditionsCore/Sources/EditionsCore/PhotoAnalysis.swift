@@ -194,6 +194,9 @@ public struct AnalysisSettings: Hashable, Sendable {
     /// `graphicSpread` of the image's ninths; or a caption that says so (`PhotoAnalysis.captionGraphic`).
     public var graphicText = 4
     public var graphicSpread = 3
+    /// Signs in a news photo aren't a map's labels (`PhotoAnalysis.newsPhoto`): something standing out over at
+    /// least this share of it, or a person, and a caption that says the day or is about a crowd.
+    public var newsObject = 0.4
     /// Large type across it (a book cover, a poster), with no one in focus: also shown whole. A line of text
     /// at least `typeWidth` of the width, or text over at least `typeArea` of the image.
     public var typeWidth = 0.6
@@ -912,10 +915,31 @@ public enum PhotoAnalysis {
             ninths.insert(row * 3 + column)
         }
         guard ninths.count >= s.graphicSpread else { return false }
+        if let news = newsPhoto(p.caption, d, settings: s) {
+            why.append("\(pieces.count) pieces of text spread over \(ninths.count) ninths of the image, but \(news): a "
+                       + "photo with signs in it, not a map or chart")
+            return false
+        }
         why.append("\(pieces.count) pieces of text spread over \(ninths.count) ninths of the image: a map, chart or "
                    + "diagram, shown whole")
         return true
     }
+
+    /// Why text all over an image doesn't make it a map or chart, if it doesn't: the caption is a news photo's (it
+    /// says what day it was taken, or is about a crowd), and there's a person in it or something big standing out
+    /// (feedback #155, #162: two news photos with signs in them had been shown whole, small, on black; the owner
+    /// zoomed them to 95% and 86% of the size that fills the space).
+    static func newsPhoto(_ caption: String, _ d: Detections, settings s: AnalysisSettings) -> String? {
+        guard !d.bodies.isEmpty || d.objects.contains(where: { $0.confidence >= s.bigConfidence && $0.w * $0.h >= s.newsObject })
+        else { return nil }
+        let what: String = d.bodies.isEmpty ? "something big stands out" : "there's a person in it"
+        if let m = weekday.firstMatch(caption) {
+            return "\(what) and the caption says it was taken on a \((caption as NSString).substring(with: m.range))"
+        }
+        return captionCrowd(caption).map { "\(what) and the caption is about \($0)" }
+    }
+
+    private static let weekday = Pattern(#"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b"#)
 
     /// The main face and the group around it (left to right), or nil for a scene.
     static func mainSubject(_ faces: [Face], settings s: AnalysisSettings, why: inout [String]) -> (main: Face, group: [Face])? {

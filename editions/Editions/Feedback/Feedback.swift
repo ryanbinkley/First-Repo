@@ -567,7 +567,9 @@ struct FeedbackSheet: View {
             shot = Feedback.beforeAfter(draft.screenshot, r.picture,
                                         afterLabel: r.hand == nil ? "The app's framing" : "Reframed by hand")
             record = FeedbackReframe(photo: t.photo.src, hand: r.hand, app: app, inStory: t.inStory)
-            PhotoLab.shared.setHand(r.hand, for: t.photo.src)
+            // On the iPad, a framing set in a story is the story's, not the edition's too (feedback #158).
+            PhotoLab.shared.setHand(r.hand, for: t.photo.src,
+                                    inPadStory: t.inStory && ReframeView.padLayout(on: draft.screen) != nil)
             recordReframe(r, t, app: app)
         }
         feedback.add(note: text, context: context, screenshot: shot, detections: draft.detections, reframe: record)
@@ -591,7 +593,7 @@ struct FeedbackSheet: View {
             let at = ReframeView.padPlace(pad, inStory: t.inStory)
             auto = PadFraming.frame(p, box: at.box, open: at.open, inStory: at.inStory)
             reasons = t.inStory ? "the iPad's: covering the screen, the region in the middle of the story's window"
-                                : "the iPad's: the region in the open space left of the deck"
+                                : "the iPad's: the region in the open space left of the deck, above the weather card"
         }
         let r0 = p.region
         var data: [String: EventValue] = [

@@ -699,8 +699,8 @@ final class EditionStore {
     var endPhoto: Photo? { endScenery?.photo }
 
     /// The same on the iPad: covering the part left of the deck, not zoomed out as on the phone
-    /// (`PadFraming.scenery`, feedback #111).
-    var padEndPhoto: Photo? { endPhoto.map(PadFraming.scenery) }
+    /// (`PadFraming.scenery`, feedback #111, #165).
+    func padEndPhoto(on screen: ScreenSize) -> Photo? { endPhoto.map { PadFraming.scenery($0, on: screen) } }
 
     /// The scenery behind the end card (`endPhoto`).
     var endScenery: Scenery? {
@@ -1229,7 +1229,7 @@ final class EditionStore {
         photosShown.insert(key)
         let lab: PhotoLab = PhotoLab.shared
         let shown: Photo = lab.photo(photo)
-        let framing: String = shown.hand != nil ? "hand" : (lab.analyzed[photo.src] != nil ? "auto" : "plain")
+        let framing: String = shown.hand(inPadStory: place == "pad story") != nil ? "hand" : (lab.analyzed[photo.src] != nil ? "auto" : "plain")
         record("photo_shown", story: story, ["photo": .text(photo.src), "place": .text(place),
                                             "kind": .text(shown.kind.rawValue), "framing": .text(framing)])
     }

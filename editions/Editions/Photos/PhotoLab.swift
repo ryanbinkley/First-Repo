@@ -37,7 +37,7 @@ final class PhotoLab {
     @ObservationIgnored private var keepsHands = true
 
     /// Bump when what Vision is asked changes, so photos are analyzed again.
-    private static let version = 5
+    private static let version = 6
 
     init() {
         if let data = try? Data(contentsOf: Self.handsFile),
@@ -53,6 +53,7 @@ final class PhotoLab {
     func photo(_ p: Photo) -> Photo {
         var out: Photo = analyzed[p.src] ?? p
         out.hand = hands[p.src] ?? p.hand
+        out.storyHand = hands[Self.padStoryKey(p.src)] ?? p.storyHand
         return out
     }
 
@@ -60,6 +61,7 @@ final class PhotoLab {
     func photoNow(_ p: Photo) -> Photo {
         var out: Photo = settled[p.src] ?? p
         out.hand = handsNow[p.src] ?? p.hand
+        out.storyHand = handsNow[Self.padStoryKey(p.src)] ?? p.storyHand
         return out
     }
 
@@ -67,13 +69,17 @@ final class PhotoLab {
     func automatic(_ p: Photo) -> Photo {
         var out: Photo = analyzed[p.src] ?? p
         out.hand = nil
+        out.storyHand = nil
         return out
     }
 
-    /// Keeps a framing set by hand for this photo on this phone (nil: back to the automatic framing).
-    func setHand(_ hand: HandFraming?, for src: String) {
-        hands[src] = hand
-        handsNow[src] = hand
+    /// Keeps a framing set by hand for this photo on this phone (nil: back to the automatic framing). One set in
+    /// a story on the iPad (`inPadStory`) is the story's alone, and the edition's stays the edition's
+    /// (`Photo.storyHand`, feedback #158).
+    func setHand(_ hand: HandFraming?, for src: String, inPadStory: Bool = false) {
+        let key: String = inPadStory ? Self.padStoryKey(src) : src
+        hands[key] = hand
+        handsNow[key] = hand
         guard keepsHands else { return }
         if let data = try? JSONEncoder().encode(hands) {
             try? data.write(to: Self.handsFile, options: .atomic)
@@ -86,6 +92,9 @@ final class PhotoLab {
         hands = [:]
         handsNow = [:]
     }
+
+    /// Where a photo's framing in a story on the iPad is kept, beside the photo's own address.
+    private static func padStoryKey(_ src: String) -> String { src + "#pad-story" }
 
     private static var handsFile: URL {
         let dir: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -250,16 +259,27 @@ final class PhotoLab {
             out.text = (text.results ?? []).map { thing($0.boundingBox, $0.confidence) }
         }
         // With large text, Vision's text reader too: it finds big display type that the text finder can miss,
-        // so the framing doesn't cut it in the middle of a word (feedback #28).
-        // Only then: reading is slower than finding.
+        // so the framing doesn't cut it in the middle of a word (feedback #28). And in a photo with no faces, where
+        // lettering may be what the eye goes to: the text finder missed a long word, and the iPad's deck cut it
+        // (feedback #163). Only then: reading is slower than finding.
+        // There, only big, clear words count, so a pattern read as a letter or two isn't lettering.
         let big: Double = AnalysisSettings.standard.letterHeight
-        if out.text.contains(where: { $0.h >= big }) {
+        let bigFound: Bool = out.text.contains { $0.h >= big }
+        if bigFound || out.faces.isEmpty {
             let reader = VNRecognizeTextRequest()
             reader.recognitionLevel = .accurate
             reader.usesLanguageCorrection = false
             reader.minimumTextHeight = Float(big * 0.6)
             if (try? handler.perform([reader])) != nil {
-                out.lines = (reader.results ?? []).map { thing($0.boundingBox, $0.confidence) }
+                var read: [VNRecognizedTextObservation] = reader.results ?? []
+                if !bigFound {
+                    read = read.filter { o in
+                        let word: String = o.topCandidates(1).first?.string ?? ""
+                        return Double(o.boundingBox.height) >= big && o.confidence >= 0.5
+                            && word.filter { $0.isLetter }.count >= 3
+                    }
+                }
+                out.lines = read.map { thing($0.boundingBox, $0.confidence) }
             }
         }
         return out

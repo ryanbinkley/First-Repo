@@ -3,6 +3,19 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 23, 2026 (iPad: larger photos, clear of the weather card)**: Twelve notes from the owner's iPad (feedback
+  #154–#165). On the edition, a photo's subject now goes in the open space above the weather card, not in the middle
+  of everything left of the deck, and photos are larger: at least 92% of the
+  size that covers that space (it was often 65–77%), with one person small in a photo brought closer, up to 140%, and
+  a group made smaller only as far as shows them all. In a story, a photo with no one in it stays as large as the
+  screen instead of shrinking to fit the window. The end card's scenery is at 118% of the covering size or more. Signs
+  in a news photo no longer make the app take it for a map or chart, which it shows whole and small with sharp edges on
+  black (phone and iPad). Big lettering isn't cut by the iPad's deck, and the text reader now looks for it in every
+  photo with no faces, so photos are analyzed again once with this build. A framing set by hand on the iPad's edition
+  is used only there, and one set in a story only in the story: the edition's could cut the subject off as the story
+  opened. Maps and charts are clear of the weather card too. (Framings set in a story on the iPad before this build aren't used any more.) A story's first card
+  starts no lower than 61.5% of the way down the screen. The reframe screen shows where the weather card is. A
+  note about the lead photo no longer names the second one. Of the phone's 150 notes replayed, none changes.
 - **0.1, Dec. 21, 2026 (no Alaska Journal reprints; a crowd the caption is about)**: While the homepage feed is
   stopped, the editions come from adn.com's latest stories, and the Alaska Journal's weekly issue had filled half of
   one: ADN stories from 7 to 14 days before, reprinted under new addresses dated the issue's day, so they looked new

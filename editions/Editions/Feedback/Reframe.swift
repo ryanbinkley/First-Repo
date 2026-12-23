@@ -56,10 +56,14 @@ struct ReframeView: View {
         _pinchFrom = State(initialValue: start)
     }
 
-    /// The photo with the framing as it is now.
+    /// The photo with the framing as it is now: the edition's, or, in a story on the iPad, the story's.
     private var shown: Photo {
         var p: Photo = PhotoLab.shared.automatic(target.photo)
-        p.hand = live
+        if pad != nil && target.inStory {
+            p.storyHand = live
+        } else {
+            p.hand = live
+        }
         return p
     }
 
@@ -115,7 +119,8 @@ struct ReframeView: View {
     }
 
     /// Where the iPad draws over the photo: the deck down the right side (the card in front, and the ones above
-    /// and below it, smaller); in a story, the caption under the window and the story's details on the left.
+    /// and below it, smaller) and the weather card at the lower left (feedback #154); in a story, the caption under
+    /// the window and the story's details on the left.
     @ViewBuilder
     private func padGuides(_ pad: PadLayout) -> some View {
         ZStack(alignment: .topLeading) {
@@ -140,6 +145,10 @@ struct ReframeView: View {
                     .frame(width: w.width, height: 44 * pad.k)
                     .offset(x: w.x, y: pad.captionStop)
             } else {
+                let weather: PadRect = pad.weatherCard
+                cover(label: "Weather")
+                    .frame(width: weather.width, height: weather.height)
+                    .offset(x: weather.x, y: weather.y)
                 ForEach([-2, 2, -1, 1, 0], id: \.self) { rel in
                     let pose = pad.cardPose(Double(rel))
                     let cw: Double = pad.cardWidth * pose.scale

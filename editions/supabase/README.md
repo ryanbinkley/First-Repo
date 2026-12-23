@@ -89,7 +89,8 @@ for it to see the framing improve as they test (Dec. 10, 2026).
   ryanbinkley/editions-feedback. Without the key it answers 503 and notes wait on the phones.
 - **Deploying:** `supabase functions deploy feedback --no-verify-jwt`, or through the management API, as the story
   service (metadata `{"entrypoint_path": "index.ts", "name": "feedback", "verify_jwt": false}`, files `index.ts`
-  and `note.ts`). Version 3 deployed Dec. 16, 2026.
+  and `note.ts`). Version 5 deployed Dec. 23, 2026: a note a phone sends again, never having got the answer to its
+  first try, is answered with the issue it already has, not filed twice (feedback #169).
 - **Checking it:** `GET /functions/v1/feedback` answers `{"ready": true}` once the key reaches the repo.
 
 ## The story service

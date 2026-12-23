@@ -2,7 +2,7 @@
 // 22.18 or later reads TypeScript as is; earlier, add --experimental-strip-types). Deno runs them too.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { body, check, encode, quiet, Refused, title } from "./note.ts";
+import { body, check, encode, filed, quiet, Refused, title } from "./note.ts";
 
 const note = (extra: Record<string, unknown> = {}) => ({
   id: "2026-12-05-233012-ab12cd34",
@@ -69,6 +69,17 @@ test("the issue: the note quoted, who, when, the screenshot, where the app was, 
   assert.ok(!body(check(request(note(), null)).note, "someone/editions-feedback", false, "r").includes("<img"));
   assert.equal(title(n), "Pat: The photo is too low.");
   assert.equal(title({ ...n, note: "y".repeat(80) }), "Pat: " + "y".repeat(69) + "…");
+});
+
+test("a note sent again is the issue it already has", () => {
+  const n = check(request(note())).note;
+  const other = check(request(note({ id: "2026-12-05-233013-ab12cd34" }))).note;
+  // Another note that names this one's folder in its text isn't it.
+  const naming = check(request(note({ id: "2026-12-05-233014-ab12cd34", note: `See\nFiles: [notes/${n.id}](x)` }))).note;
+  const issue = (number: number, m: typeof n) => ({ number, body: body(m, "a/b", false, "r") });
+  assert.equal(filed(n.id, [issue(9, naming), issue(8, other), issue(7, n)]), 7);
+  assert.equal(filed(n.id, [issue(9, naming), issue(8, other), { number: 6, body: null }]), null);
+  assert.equal(filed(n.id, { message: "Not Found" }), null);
 });
 
 test("a note can't mention anyone on GitHub", () => {

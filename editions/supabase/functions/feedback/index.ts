@@ -13,7 +13,7 @@
 // (Contents and Issues, read and write); FEEDBACK_REPO, only to use another repo than ryanbinkley/editions-feedback.
 // SUPABASE_URL is the project's own.
 
-import { body, check, encode, Refused, title } from "./note.ts";
+import { body, check, encode, filed, Refused, title } from "./note.ts";
 
 const timeout = 15000;
 const github = "https://api.github.com";
@@ -56,11 +56,22 @@ async function call(token: string, path: string, method: string, payload?: unkno
   }).catch(() => null);
 }
 
-/** One file of the note. 422: it's there already, from an earlier try that got this far (never replaced). */
-async function put(token: string, repo: string, path: string, content: string, message: string): Promise<void> {
+/** One file of the note. True if it was there already, from an earlier try that got this far (422; never replaced). */
+async function put(token: string, repo: string, path: string, content: string, message: string): Promise<boolean> {
   const r = await call(token, `repos/${repo}/contents/${path}`, "PUT", { message, content });
   await r?.body?.cancel();
   if (!r || ![200, 201, 422].includes(r.status)) throw new Refused(502, `GitHub answered ${r?.status ?? 0} for ${path}`);
+  return r.status === 422;
+}
+
+/** The issue of a note sent before, among the 100 newest; null if that try never got to filing one. */
+async function already(token: string, repo: string, id: string): Promise<number | null> {
+  const r = await call(token, `repos/${repo}/issues?state=all&sort=created&direction=desc&per_page=100`, "GET");
+  if (r?.status !== 200) {
+    await r?.body?.cancel();
+    throw new Refused(502, `GitHub answered ${r?.status ?? 0} for the issues`);
+  }
+  return filed(id, await r.json());
 }
 
 /** Whether the key reaches the repo: asked at most every ten minutes per instance. */
@@ -94,8 +105,10 @@ Deno.serve(async (req) => {
     const folder = `notes/${note.id}`;
     if (screenshot) await put(s.token, s.repo, `${folder}/screen.jpg`, encode(screenshot), `Screenshot for ${note.id}`);
     const by = note.from ? note.from : `phone ${note.phone}`;
-    await put(s.token, s.repo, `${folder}/feedback.json`, encode(new TextEncoder().encode(json)),
+    const again = await put(s.token, s.repo, `${folder}/feedback.json`, encode(new TextEncoder().encode(json)),
       `Note ${note.id} from ${by}`);
+    const before = again ? await already(s.token, s.repo, note.id) : null;
+    if (before !== null) return answer(201, { issue: before });
     const r = await call(s.token, `repos/${s.repo}/issues`, "POST", {
       title: title(note),
       body: body(note, s.repo, screenshot !== null, who),

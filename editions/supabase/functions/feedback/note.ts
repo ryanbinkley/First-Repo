@@ -119,6 +119,18 @@ export function title(n: Note): string {
   return quiet(`${n.from}: ${short}`);
 }
 
+/** The issue a note already has, among the repo's issues; null if none. A phone sends a note again when it never
+ * got the answer to the first try (the app closed while sending): the note was filed twice then (feedback #169). */
+export function filed(id: string, issues: unknown): number | null {
+  if (!Array.isArray(issues)) return null;
+  for (const i of issues as { number?: unknown; body?: unknown }[]) {
+    if (typeof i?.number === "number" && typeof i.body === "string" && i.body.includes(`\nFiles: [notes/${id}](`)) {
+      return i.number;
+    }
+  }
+  return null;
+}
+
 /** The issue's text: the note, who, when and on what, the screenshot, where the app was, and the guest sign-in
  * it came with (`reader`: the reader ID in the Editions database, which the relay checked). */
 export function body(n: Note, repo: string, hasScreenshot: boolean, reader: string): string {

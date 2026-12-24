@@ -270,7 +270,7 @@ final class PadLayoutTests: XCTestCase {
         }
     }
 
-    /// The window shows the photo whose break is nearest its middle.
+    /// The window shows the photo whose break is up.
     /// A swipe sideways in a story goes back to the edition, either way (feedback #121); up and down don't.
     func testSwipesBack() {
         let pad = PadLayout(screen: ScreenSize(width: 1180, height: 820))
@@ -370,14 +370,99 @@ final class PadLayoutTests: XCTestCase {
         }
     }
 
+    /// #174: the photo changes just before the next one's caption appears at the bottom, whatever the length of the card
+    /// between their breaks.
+    func testThePhotoChangesJustBeforeTheNextCaptionAppears() {
+        let screen = pad.screen.height, half = pad.gapHeight / 2
+        for card in [120.0, 270, 600, 1400] {
+            // The second break's top, from well below the screen up.
+            for top in stride(from: screen + 400, through: 0, by: -5) {
+                let first: Double = top - card - half, second: Double = top + half
+                let i = pad.photoIndex(gapMids: [first, second, second + 3000])
+                if top + pad.captionFollow <= screen { XCTAssertEqual(i, 1, "its caption is on the screen (\(card), \(top))") }
+                if top > screen + pad.photoLead { XCTAssertEqual(i, 0, "it isn't near yet (\(card), \(top))") }
+            }
+        }
+        XCTAssertGreaterThan(pad.photoLead, 0)
+        XCTAssertLessThan(pad.photoLead, screen / 5)
+    }
+
+    /// #175: a name across a building (made-up numbers), its last word cut by the screen's side in a story: the photo moves
+    /// over just enough for all of it, between the details card and the screen's edge. #173: with no lettering, the object
+    /// in focus, low and to the left, comes out from behind the details card and up over the caption.
+    func testAStorysLetteringAndMainObjectAreInTheOpen() {
+        let big = PadLayout(screen: ScreenSize(width: 1376, height: 1032))
+        let w = big.window, left = big.infoCard.maxX
+        func story(_ p: Photo, _ open: PadRect) -> PhotoFrame { PadFraming.frame(p, box: big.screen, open: open, inStory: true) }
+        var p = Photo(src: "demo:name", width: 1600, height: 1067, roi: [0.12, 0.14, 0.9, 0.72])
+        p.keep = [0.33, 0.56, 0.54, 0.79]
+        p.keepLabel = Photo.mainObject
+        let before = story(p, w)
+        p.letters = [0.29, 0.47, 0.52, 0.7, 0.69, 0.86]
+        let f = story(p, w)
+        XCTAssertGreaterThanOrEqual(f.x + 0.29 * f.width, left)
+        XCTAssertLessThanOrEqual(f.x + 0.86 * f.width, big.screen.width)
+        XCTAssertGreaterThanOrEqual(f.scale, before.scale * PadFraming.leastCover - 1e-9)
+        XCTAssertLessThanOrEqual(f.x, w.x + 1e-6)
+        XCTAssertGreaterThanOrEqual(f.x + f.width, w.maxX - 1e-6)
+        // Lettering at one side isn't chased: the photo stays where it was.
+        p.keepLabel = "what stands out"
+        p.letters = []
+        let plain = story(p, w)
+        p.letters = [0.02, 0.2]
+        XCTAssertEqual(story(p, w), plain)
+        // Lines too far apart to fit are no reason to make it small.
+        p.letters = [0.02, 0.4, 0.6, 0.98]
+        XCTAssertEqual(story(p, w).scale, before.scale, accuracy: 1e-9)
+        // One line most of the photo's width: it's a photo of a sign, all of it shown (#176).
+        p.letters = [0.05, 0.95]
+        let sign = story(p, w)
+        XCTAssertLessThan(sign.scale, before.scale * 0.8)
+        XCTAssertGreaterThanOrEqual(sign.x + 0.05 * sign.width, left)
+        XCTAssertLessThanOrEqual(sign.x + 0.95 * sign.width, big.screen.width)
+        XCTAssertLessThanOrEqual(sign.x, w.x + 1e-6)
+        XCTAssertGreaterThanOrEqual(sign.y + sign.height, w.maxY - 1e-6)
+
+        var m = Photo(src: "demo:plaque", width: 6000, height: 4000, roi: [0.14, 0.12, 0.92, 0.72])
+        let scene = story(m, w)
+        XCTAssertLessThan(scene.x + 0.05 * scene.width, left, "behind the details card")
+        m.keep = [0.05, 0.55, 0.3, 0.8]
+        m.keepLabel = Photo.mainObject
+        for open in [w, big.opening(start: big.storyStart(cardTop: nil)) ?? w] {
+            let g = story(m, open)
+            XCTAssertEqual(g.scale, scene.scale, accuracy: 1e-9)
+            XCTAssertGreaterThanOrEqual(g.x + 0.05 * g.width, left)
+            XCTAssertLessThanOrEqual(g.y + 0.8 * g.height, open.maxY + 1e-6)
+            XCTAssertGreaterThanOrEqual(g.y + 0.55 * g.height, open.y - 1e-6)
+            XCTAssertLessThanOrEqual(g.x, open.x + 1e-6)
+            XCTAssertGreaterThanOrEqual(g.y + g.height, open.maxY - 1e-6)
+        }
+        // A bigger, surer object beside it: nothing moves for the small one.
+        m.outdone = true
+        XCTAssertEqual(story(m, w), scene)
+        m.outdone = false
+        // Already in the open: nothing moves.
+        m.keep = [0.45, 0.35, 0.6, 0.5]
+        XCTAssertEqual(story(m, w), scene)
+        let small = Detections.Thing(x: 0.03, y: 0.5, w: 0.25, h: 0.35, confidence: 0.49)
+        let large = Detections.Thing(x: 0.27, y: 0.08, w: 0.62, h: 0.9, confidence: 0.7)
+        func found(_ things: [Detections.Thing]) -> Photo { PhotoAnalysis.analyze(m, Detections(objects: things)) }
+        XCTAssertEqual(found([small]).keepLabel, Photo.mainObject)
+        XCTAssertFalse(found([small]).outdone)
+        XCTAssertEqual(found([small, large]).keepLabel, Photo.mainObject)
+        XCTAssertTrue(found([small, large]).outdone)
+    }
+
     func testPhotoIndex() {
         XCTAssertEqual(pad.photoIndex(gapMids: []), 0)
         XCTAssertEqual(pad.photoIndex(gapMids: [900, 1800]), 0)
         XCTAssertEqual(pad.photoIndex(gapMids: [-300, 600]), 1)
-        XCTAssertEqual(pad.photoIndex(gapMids: [-900, 100, 800]), 1)
+        XCTAssertEqual(pad.photoIndex(gapMids: [-900, 100, 1300]), 1)
+        XCTAssertEqual(pad.photoIndex(gapMids: [-900, 100, 800]), 2)
         // The story's start: every break is below the screen, so it's the lead photo, even while the breaks are
         // being laid out again and the second one's old place is nearer (feedback #158).
         XCTAssertEqual(pad.photoIndex(gapMids: [1600, 1500]), 0)
+        XCTAssertEqual(pad.photoIndex(gapMids: [1600, 500]), 0)
     }
 
     /// A landscape photo whose subject fits covers the screen from its left edge to the deck, its subject's middle

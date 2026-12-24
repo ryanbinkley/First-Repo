@@ -330,6 +330,45 @@ final class CaptionFramingTests: XCTestCase {
         XCTAssertTrue(cover17.whole)
     }
 
+    /// #176: a sign outside an office, its big letters across the photo, was taken for a poster, shown whole on black.
+    /// The caption says it's a sign, or gives the day it was taken: a photo, with blurred edges (made-up numbers). A
+    /// cover, a poster and a chart are still whole.
+    func testAnOutdoorSignIsntAPosterOrAChart() {
+        let words = [Thing(x: 0.07, y: 0.5, w: 0.86, h: 0.3), Thing(x: 0.05, y: 0.75, w: 0.88, h: 0.22)]
+        let board = Thing(x: 0.04, y: 0.12, w: 0.69, h: 0.7, confidence: 0.73)
+        let map = eyeMap([(0.4, 0.55, 0.3, 0.25, 0.7)])
+        func analyzed(_ caption: String, _ text: [Thing]) -> Photo {
+            PhotoAnalysis.analyze(Photo(src: "demo:sign", width: 2700, height: 1800, caption: caption),
+                                  Detections(saliency: map, columns: 34, rows: 34, objects: [board], text: text, lines: text))
+        }
+        for caption in ["A sign for a made-up agency is displayed outside its offices.",
+                        "The made-up agency’s headquarters, March 3, 2021."] {
+            let p = analyzed(caption, words)
+            XCTAssertFalse(p.whole, p.why.joined(separator: " | "))
+            let pad = PadLayout(screen: ScreenSize(width: 1376, height: 1032))
+            let f = PadFraming.frame(p, box: pad.screen, open: pad.editionOpen)
+            XCTAssertFalse(f.whole, "blurred edges, not on black")
+            XCTAssertGreaterThanOrEqual(f.width, pad.deckLeft - 0.5, "across the open part")
+            XCTAssertFalse(Framing.frame(p, on: phone).whole)
+        }
+        for caption in ["The cover of a made-up book.", "A made-up book.", "A poster for a sign shop, March 3, 2021.", ""] {
+            XCTAssertTrue(analyzed(caption, words).whole, caption)
+        }
+        // Small type all over: a chart, unless it's of signs.
+        let labels = [Thing(x: 0.1, y: 0.1, w: 0.2, h: 0.03), Thing(x: 0.7, y: 0.1, w: 0.2, h: 0.03),
+                      Thing(x: 0.1, y: 0.8, w: 0.2, h: 0.03), Thing(x: 0.7, y: 0.8, w: 0.2, h: 0.03)]
+        XCTAssertTrue(analyzed("Made-up spending shows signs of recovery.", labels).whole)
+        XCTAssertFalse(analyzed("Made-up signs along the highway.", labels).whole)
+
+        XCTAssertEqual(PhotoAnalysis.captionSign("The large neon sign at a made-up diner."), "The large neon sign")
+        XCTAssertEqual(PhotoAnalysis.captionSign("Signs point to a made-up trail."), "Signs")
+        XCTAssertNotNil(PhotoAnalysis.captionSign("A billboard near town."))
+        for other in ["The governor signs a bill.", "Players sign autographs.", "She signs on to the plan.", "A class in sign language.",
+                      "The sign language class.", "Signs of spring.", "The city’s design plan."] {
+            XCTAssertNil(PhotoAnalysis.captionSign(other), other)
+        }
+    }
+
     /// #54 (the owner liked it): a player celebrating, the only face a fan's, badly blurred. Not people in a
     /// scene: framed as before, from above the window to below the card.
     func testASceneWithOneBlurredFaceIsFramedAsBefore() {
@@ -497,12 +536,12 @@ final class CaptionFramingTests: XCTestCase {
                                   Detections(saliency: map, columns: 34, rows: 34, objects: [flag], text: signs,
                                              lines: signs))
         }
-        let p = analyzed("A person crosses the street, Sunday, Nov. 1, 2026, in a made-up downtown.")
+        let p = analyzed("A person crosses the street, Sunday, June 7, 2026, in a made-up downtown.")
         XCTAssertFalse(p.whole)
         XCTAssertFalse(p.fill)
         XCTAssertEqual(p.keepLabel, Photo.eyeScene)
         XCTAssertFalse(p.keepsLiving)
-        XCTAssertTrue(p.why.contains { $0.contains("gives the day it was taken (Sunday, Nov. 1, 2026)") }, p.why.joined(separator: " | "))
+        XCTAssertTrue(p.why.contains { $0.contains("gives the day it was taken (Sunday, June 7, 2026)") }, p.why.joined(separator: " | "))
         let k = try XCTUnwrap(p.keepBox)
         let f = Framing.frame(p, on: phone)
         XCTAssertFalse(f.whole, "blurred edges, not on black")

@@ -197,6 +197,9 @@ public struct AnalysisSettings: Hashable, Sendable {
     /// Signs in a news photo aren't a map's labels (`PhotoAnalysis.newsPhoto`): something standing out over at
     /// least this share of it, or a person, and a caption that says the day or is about a crowd.
     public var newsObject = 0.4
+    /// Another object at least this many times as sure, and as big, as the one in focus: `Photo.outdone`.
+    public var outdoneOver = 1.2
+    public var outdoneSize = 2.0
     /// Large type across it (a book cover, a poster), with no one in focus: also shown whole. A line of text
     /// at least `typeWidth` of the width, or text over at least `typeArea` of the image.
     public var typeWidth = 0.6
@@ -411,6 +414,12 @@ public enum PhotoAnalysis {
             out.mainY = o.midY
             why.append("no people or animals; an object stands out at x \(f2(o.x))–\(f2(o.x + o.w)): it's the focus, "
                        + "kept whole")
+            if let more = d.objects.first(where: { $0.confidence >= s.outdoneOver * o.confidence
+                                                       && $0.w * $0.h >= s.outdoneSize * o.w * o.h }) {
+                out.outdone = true
+                why.append("a bigger, surer one is beside it (x \(f2(more.x))–\(f2(more.x + more.w))): an iPad story isn't "
+                           + "moved for it")
+            }
             // With a focus it isn't a texture: it doesn't fill the screen, so there's setting around the focus
             // (feedback #89, #95: the owner zoomed two such photos out to 54–57%).
             if out.fill {
@@ -426,8 +435,10 @@ public enum PhotoAnalysis {
         }
         if let pick {
             out.heads = heads(d.faces, main: pick.main, settings: s)
-        } else if keep == nil, d.bodies.isEmpty, d.animals.isEmpty {
-            out.letters = letters(d, settings: s, why: &why)
+        } else if keep == nil || label == Photo.mainObject, d.bodies.isEmpty, d.animals.isEmpty {
+            // With an object in focus too, only the iPad keeps it uncut (feedback #175: the name across a building,
+            // cut by the screen's side in a story; a lamp by its door was the object).
+            out.letters = letters(d, settings: s, onPad: keep != nil, why: &why)
         }
         let isGrid = grid(out, d.faces, settings: s, why: &why)
         var signs = false
@@ -496,12 +507,12 @@ public enum PhotoAnalysis {
 
     /// The lettering not to cut in the middle of a word (feedback #28): each big line
     /// of text the text finder or the text reader found, as [x0, x1, x0, x1, …] fractions of the width.
-    static func letters(_ d: Detections, settings s: AnalysisSettings, why: inout [String]) -> [Double] {
+    static func letters(_ d: Detections, settings s: AnalysisSettings, onPad: Bool = false, why: inout [String]) -> [Double] {
         let big: [Detections.Thing] = (d.text + d.lines).filter { $0.h >= s.letterHeight && $0.w > 0 }
         guard !big.isEmpty else { return [] }
         let x0: Double = big.map { $0.x }.min() ?? 0, x1: Double = big.map { $0.x + $0.w }.max() ?? 1
         why.append("lettering (\(big.count) line\(big.count == 1 ? "" : "s"), x \(f2(x0))–\(f2(x1))): the screen's sides "
-                   + "don't cut it in the middle of a word")
+                   + "don't cut it in the middle of a word" + (onPad ? " (on the iPad)" : ""))
         return big.flatMap { [max(0, $0.x), min(1, $0.x + $0.w)] }
     }
 
@@ -926,6 +937,12 @@ public enum PhotoAnalysis {
             return false
         }
         if widest >= s.typeWidth || area >= s.typeArea {
+            // A sign, or the day a photo was taken: neither is in a cover's or poster's caption.
+            if let sign = captionSign(p.caption) ?? captionDate(p.caption) {
+                why.append("large type across it, but the caption says \"\(sign)\": a photo of a sign or the like, not a "
+                           + "cover, poster or graphic")
+                return false
+            }
             why.append("large type across it (a line \(percent(widest)) of the width, text over \(percent(area)) of it): "
                        + "a cover, poster or graphic, shown whole")
             return true
@@ -953,9 +970,10 @@ public enum PhotoAnalysis {
                        + "photo with signs in it, not a map or chart")
             return false
         }
-        if let day = captionDateline(p.caption) {
-            why.append("\(pieces.count) pieces of text spread over \(ninths.count) ninths of the image, but the caption gives the "
-                       + "day it was taken (\(day)): a photo with signs in it, not a map or chart")
+        if let said = captionDateline(p.caption).map({ "gives the day it was taken (\($0))" })
+            ?? captionSign(p.caption).map({ "says \"\($0)\"" }) {
+            why.append("\(pieces.count) pieces of text spread over \(ninths.count) ninths of the image, but the caption "
+                       + "\(said): a photo with signs in it, not a map or chart")
             signs = true
             return false
         }
@@ -982,10 +1000,30 @@ public enum PhotoAnalysis {
     private static let dateline = Pattern(
         #"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, (?:Jan|Feb|March|April|May|June|July|Aug|Sept?|Oct|Nov|Dec)[a-z]*\.? \d{1,2}, \d{4}\b"#)
 
-    /// The full date in a news photo's caption, day of the week and all ("Sunday, Nov. 1, 2026"): when it was taken.
+    /// The full date in a news photo's caption, day of the week and all ("Sunday, June 7, 2026"): when it was taken.
     /// A chart's or cover's caption doesn't give one (feedback #172). Nil if there's none.
     public static func captionDateline(_ caption: String) -> String? {
         dateline.firstMatch(caption).map { (caption as NSString).substring(with: $0.range) }
+    }
+
+    private static let date = Pattern(
+        #"\b(?:Jan|Feb|March|April|May|June|July|Aug|Sept?|Oct|Nov|Dec)[a-z]*\.? \d{1,2}, \d{4}\b"#)
+
+    /// The date in a photo's caption, with or without the day of the week ("March 3, 2021"). Nil if there's none.
+    static func captionDate(_ caption: String) -> String? {
+        date.firstMatch(caption).map { (caption as NSString).substring(with: $0.range) }
+    }
+
+    /// Signs out in the world, as nouns: "a sign", "the large neon sign", "signs along the road", a billboard. Not "signs
+    /// a bill", "signs of recovery" or "sign language".
+    private static let signWords = Pattern(
+        #"\b(?:an?|the|this|its|their|his|her|one|no) (?:[\w.’'-]+ ){0,3}?sign\b(?! language)|\bsigns\b(?= (?:for|at|on|in|outside|near|along|by|above|over|with|that|are|were|hang|point|direct|warn|mark|read|posted|displayed|seen)\b)(?! (?:on|in) (?:to|with|for)\b)|\b(?:signage|billboards?|marquees?)\b"#,
+        [.caseInsensitive])
+
+    /// The words in a caption that say it's a photo of a sign, if any (feedback #176: a sign outside an office, its big
+    /// letters across the photo, was taken for a poster; the owner wants the two told apart).
+    public static func captionSign(_ caption: String) -> String? {
+        signWords.firstMatch(caption).map { (caption as NSString).substring(with: $0.range) }
     }
 
     /// The main face and the group around it (left to right), or nil for a scene.

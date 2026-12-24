@@ -632,7 +632,7 @@ private struct PadStoryLayer: View {
                         onEdition: !fading && reading.index != nil && reading.index == store.page, close: close)
             // A story from Down the Rabbit Hole ends back on the edition.
             PadColumn(story: story, pad: pad, nextTitle: nextTitle, readOn: reading.index == nil ? close : readOn,
-                      resumeTop: reading.top, keyScroll: keyScroll,
+                      resumeTop: reading.top, keyScroll: keyScroll, shown: photo,
                       starts: { y in start = y },
                       report: { k, mid in report(k, mid) },
                       scrolled: { s in scrolled(s, story: story) },
@@ -673,7 +673,7 @@ private struct PadStoryLayer: View {
         return stories[i + 1].title
     }
 
-    /// A photo's break has moved on the screen: the window shows the photo whose break is nearest its middle.
+    /// A photo's break has moved on the screen: the photo behind the story is the last one whose break is up, or about to be.
     private func report(_ k: Int, _ mid: Double) {
         gaps.mids[k] = mid
         let keys: [Int] = gaps.mids.keys.sorted()
@@ -784,6 +784,8 @@ private struct PadColumn: View {
     /// Picking up in the story where the reader was: how far into its text to scroll, once it's laid out.
     let resumeTop: Double?
     let keyScroll: PadKeyScroll
+    /// The photo behind the story now.
+    let shown: Int
     /// Where the first card starts, as measured.
     let starts: (Double) -> Void
     let report: (Int, Double) -> Void
@@ -968,10 +970,13 @@ private struct PadColumn: View {
         if video == nil, let photo, PhotoLab.shared.photoNow(photo).abstract {
             Color.clear.frame(height: 16 * pad.k)
         } else {
-            // A tap on a photo's break opens it in gallery mode; the video's plays it.
-            PadGap(index: k, photo: photo, pad: pad, report: report, video: video,
+            // A tap on a photo's break opens the photo that shows in it in gallery mode (with a short card between two
+            // breaks, the next one's shows in both, feedback #174); the video's plays it.
+            PadGap(index: k, photo: photo, pad: pad, current: k == shown, report: report, video: video,
                    played: { v in store.videoPlayed(v, story: story) },
-                   open: video == nil && photo != nil ? { (caption: CGRect?) -> Void in openGallery(k, caption) } : nil)
+                   open: video == nil && photo != nil ? { (caption: CGRect?) -> Void in
+                       openGallery(story.imgs.indices.contains(shown) ? shown : k, caption)
+                   } : nil)
         }
     }
 
@@ -1073,6 +1078,8 @@ private struct PadGap: View {
     let index: Int
     let photo: Photo?
     let pad: PadLayout
+    /// Its photo is the one behind the story. If not, its caption doesn't show: it fades with its photo.
+    let current: Bool
     let report: (Int, Double) -> Void
     /// The story's video, in the lead photo's break: it plays in the window, seen through the break as the
     /// photo is (`PadWindowVideo`).
@@ -1089,7 +1096,7 @@ private struct PadGap: View {
         let offset: Double = min(height, max(pad.captionFollow, pad.captionStop - top))
         // Gone once the next card has come up over it, so it doesn't show again below that card.
         let covered: Double = top + height - (top + offset)
-        let opacity: Double = min(1, max(0, (covered - 10) / 40))
+        let opacity: Double = current ? min(1, max(0, (covered - 10) / 40)) : 0
         let label: String = open == nil ? "" : "Open the photo"
         Color.clear
             .frame(height: height)

@@ -289,23 +289,20 @@ public struct PadLayout: Hashable, Sendable {
     /// A photo's break between two cards: the window's height and room for its caption.
     public var gapHeight: Double { window.height + 140 * k }
 
-    /// The photo to show in the window: the one whose break is nearest the window's middle. `gapMids` are the
-    /// middles of the story's breaks on the screen, in order; no breaks, the lead photo. Every break still below
-    /// the screen is the story's start: the lead photo, whichever break is nearest. While the breaks are laid out
-    /// again as a story opens, a later one's old place can be nearer than the first one's new place, and for a
-    /// moment the second photo was picked (feedback #158: a note about the lead photo named the second).
+    /// How far below the screen's bottom a photo's break is when the photo changes to it.
+    public var photoLead: Double { 80 * k }
+
+    /// The photo to show in the window: the last one whose break is on the screen, or is about to come up on it. So
+    /// it changes just before its caption appears at the bottom (the owner, Dec. 24, 2026, feedback #174). It was the
+    /// one whose break was nearest the window's middle: after a short card, the next photo's caption was up under the
+    /// one before. `gapMids` are the
+    /// middles of the story's breaks on the screen, in order; no breaks, the lead photo. A break counts only if those
+    /// before it do: while the breaks are laid out again as a story opens, a later one's old place can be above the
+    /// first one's new place, and for a moment the second photo was picked (feedback #158: a note about the lead
+    /// photo named the second).
     public func photoIndex(gapMids: [Double]) -> Int {
-        guard gapMids.contains(where: { $0 <= screen.height }) else { return 0 }
-        var best = 0
-        var bestDistance: Double = .infinity
-        for (i, mid) in gapMids.enumerated() {
-            let d: Double = abs(mid - window.midY)
-            if d < bestDistance {
-                best = i
-                bestDistance = d
-            }
-        }
-        return best
+        let line: Double = screen.height + photoLead + gapHeight / 2
+        return max(0, gapMids.prefix { $0 <= line }.count - 1)
     }
 
     /// Pulled down this far past the story's top, it closes.
@@ -538,7 +535,7 @@ public enum PadFraming {
         let x: Double = place(room.midX - (r.x0 + r.x1) / 2 * dw, size: dw, from: part.x, to: part.maxX)
         let y: Double = place(room.midY - (r.y0 + r.y1) / 2 * dh, size: dh, from: part.y, to: part.maxY)
         if photo.fill || inside(r, x: x, y: y, dw: dw, dh: dh, room) {
-            return made(photo, scale: s, x: x, y: y, dw: dw, dh: dh, box: box)
+            return kept(made(photo, scale: s, x: x, y: y, dw: dw, dh: dh, box: box), photo, w: w, h: h, box: box, window: room)
         }
         // People are zoomed out until they fit the window (feedback #136, #137). A scene isn't: it stays as large
         // as the screen, in area, whatever its shape (feedback #159, #160, #162, where the owner zoomed three that
@@ -550,7 +547,42 @@ public enum PadFraming {
             // One person alone needn't fit whole: only far enough out that their face is still large (feedback #167).
             least = max(sRoom, room.height * storyFace / (head * w))
         }
-        return windowFrame(photo, w: w, h: h, region: r, box: box, window: room, cover: sCover, fit: least)
+        return kept(windowFrame(photo, w: w, h: h, region: r, box: box, window: room, cover: sCover, fit: least), photo,
+                    w: w, h: h, box: box, window: room)
+    }
+
+    /// In a story, a scene's big lettering isn't cut by the screen's side or the details card (feedback #175: the last
+    /// word across a building was), if there's a good deal of it (`storyLettering`), not a sign at one side; with none,
+    /// the object in focus is whole in the window (feedback #173: a memorial's plaque was behind the details card and the
+    /// caption), unless a bigger, surer one is beside it (`Photo.outdone`). The photo moves as little as that takes, still
+    /// covering the window, and is only slightly smaller (`leastCover`) if that's what all the lettering needs. A photo
+    /// of a sign, a line of it most of the photo's width (`signWidth`), is as small as shows it all (feedback #176).
+    static func kept(_ f: PhotoFrame, _ photo: Photo, w: Double, h: Double, box: ScreenSize, window: PadRect) -> PhotoFrame {
+        guard photo.kind == .scene, !photo.fill, !photo.keepsLiving else { return f }
+        let left: Double = PadLayout(screen: box).infoCard.maxX
+        let space = PadRect(x: left, y: window.y, width: box.width - left, height: window.height)
+        let spans = lettering(photo) >= storyLettering ? letters(photo) : []
+        let sign: Bool = spans.contains { $0.x1 - $0.x0 >= signWidth }
+        var s: Double = f.scale, x: Double = f.x, y: Double = f.y
+        if let x0 = spans.map({ $0.x0 }).min(), let x1 = spans.map({ $0.x1 }).max() {
+            let fits: Double = max(space.width * 0.96 / (max(0.01, x1 - x0) * w), window.width / w, window.height / h)
+            if fits < s, sign || fits >= s * leastCover {
+                x = window.midX - (window.midX - x) / s * fits
+                y = window.midY - (window.midY - y) / s * fits
+                s = fits
+            }
+            x = brought(spans, w * s, into: space, from: x)
+        } else if photo.keepLabel == Photo.mainObject, !photo.outdone, let k = photo.keepBox {
+            x = brought(k.x0, k.x1, w * s, into: space, from: x)
+            // The same, up and down: `brought` with the window on its side.
+            y = brought(k.y0, k.y1, h * s, into: PadRect(x: space.y, y: 0, width: space.height, height: 0), from: y)
+        } else {
+            return f
+        }
+        let dw: Double = w * s, dh: Double = h * s
+        x = place(x, size: dw, from: window.x, to: window.maxX)
+        y = place(y, size: dh, from: window.y, to: window.maxY)
+        return made(photo, scale: s, x: x, y: y, dw: dw, dh: dh, box: box)
     }
 
     /// Behind the edition, a photo that can't show its region while it covers the part left of the deck is at
@@ -572,6 +604,21 @@ public enum PadFraming {
     /// times the size that covers the part left of the deck (feedback #157: zoomed by hand from 100% to 141%).
     static let soloShare: Double = 0.7
     static let soloZoom: Double = 1.4
+
+    /// The least of the photo's width its big lettering is across, for a story to keep it uncut, and a line's width that
+    /// makes it a photo of a sign.
+    static let storyLettering: Double = 0.4
+    static let signWidth: Double = 0.6
+
+    /// How much of the photo's width its big lettering is across, its lines side by side.
+    static func lettering(_ photo: Photo) -> Double {
+        var total: Double = 0, end: Double = 0
+        for t in letters(photo).sorted(by: { $0.x0 < $1.x0 }) {
+            total += max(0, t.x1 - max(t.x0, end))
+            end = max(end, t.x1)
+        }
+        return total
+    }
 
     /// The photo's big lettering that isn't to be cut, as on the phone: none where there's someone to keep whole.
     static func letters(_ photo: Photo) -> [(x0: Double, x1: Double)] {

@@ -3,6 +3,17 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 24, 2026 (iPad: the photo changes with its caption; signs; what a story's photo shows)**: Four notes from
+  the owner's iPad (feedback #173–#176). In a story, the photo now changes just before the next one's caption appears at
+  the bottom; it waited until that photo's break was nearest the middle of the screen, so after a short card the next
+  caption was up under the photo before. A caption fades with its own photo. Big lettering across a photo (a name on a
+  building) is no longer cut by the screen's side or the details card in a story, or by the deck on the edition, even
+  when something else was found to be the focus. With no such lettering, a photo's main object is whole in a story's
+  open space, not behind the details card or the caption, unless something bigger and surer is beside it. And a photo
+  with large type across it is no longer taken for a cover or poster if its caption says it's a sign, or gives the date
+  it was taken: it has blurred edges, as large as shows all of the lettering (phone and iPad). Of the earlier notes'
+  photos replayed, none changes on the iPhone or on the iPad's edition; 16 move in an iPad story, two of them for their
+  lettering, the rest to show their main object.
 - **0.1, Dec. 23, 2026 (a crowd in the middle; a big object centered above the card; signs aren't a chart)**: Three
   photos the owner reframed on the iPhone (feedback #170–#172). A crowd too many to keep whole was centered where the eye goes, and the
   screen's side could cut someone in half; it's now centered on the most people who fit whole on the screen, and the
@@ -11,7 +22,7 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
   truck low, close to the card. Smaller objects stay with their setting, and in stories nothing changes for them. Of
   the 160 earlier notes replayed, two change, both big objects on the edition, by 3 and 36 points. And a street full of
   signs, no person or big object found in it, was still taken for a chart, shown whole and small on black. A caption
-  with the full date the photo was taken ("Sunday, Nov. 1, 2026") now makes it a photo, with blurred edges, as large as
+  with the full date the photo was taken ("Sunday, June 7, 2026") now makes it a photo, with blurred edges, as large as
   shows all of where the eye goes (42% of the fill size for that one, as the owner had it; phone and iPad).
 - **0.1, Dec. 23, 2026 (iPad: the lead photo in the open space as a story opens)**: Three notes from the owner's iPad
   on the build before (feedback #166–#168). As a story opens, its lead photo's subject is now in the middle of the

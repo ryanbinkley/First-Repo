@@ -223,6 +223,8 @@ public struct Photo: Codable, Hashable, Sendable {
     /// empty if none), and what they are ("the people", "the dog"…), for the reasons.
     public var keep: [Double]
     public var keepLabel: String
+    /// A bigger, surer object is beside the one to keep: on the iPad, a story isn't moved for it (feedback #173).
+    public var outdone = false
     /// The people's heads, which the screen's sides mustn't cut in half (the owner, Dec. 5, 2026): each from
     /// left to right, as fractions of the width, one after the other ([x0, x1, x0, x1, …]).
     public var heads: [Double]
@@ -350,7 +352,7 @@ public struct Photo: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case src, width = "w", height = "h", kind, roi, fill, anchorX = "ax", anchorY = "ay",
              mainX = "mx", mainY = "my", groupWidth = "gw", solo, caption = "cap", credit, at, why, whole, keep,
-             keepLabel, heads, abstract, content, cell, cellRegion, letters, headTop, hand, chin, crowd
+             keepLabel, heads, abstract, content, cell, cellRegion, letters, headTop, hand, chin, crowd, outdone
     }
 
     public init(from decoder: Decoder) throws {
@@ -384,6 +386,7 @@ public struct Photo: Codable, Hashable, Sendable {
         hand = try? c.decodeIfPresent(HandFraming.self, forKey: .hand)
         chin = try c.decodeIfPresent(Double.self, forKey: .chin)
         crowd = try c.decodeIfPresent([Double].self, forKey: .crowd) ?? []
+        outdone = try c.decodeIfPresent(Bool.self, forKey: .outdone) ?? false
     }
 }
 

@@ -301,8 +301,10 @@ public enum PhotoAnalysis {
         // a scene, someone outside where the eye goes is a bystander (feedback #59).
         var keep: Box?
         var label = ""
+        var crowd: [Double] = []
         let region: Box? = pick == nil && hasEyeMap(d) ? Photo.box(out.roi) : nil
-        let beings = living(d, region: region, main: main, hidden: names.count > faces.count, settings: s, why: &why)
+        let beings = living(d, region: region, main: main, hidden: names.count > faces.count, settings: s,
+                            crowd: &crowd, why: &why)
         if let beings {
             keep = beings.box
             label = beings.label
@@ -402,7 +404,7 @@ public enum PhotoAnalysis {
                        + "the focus; framed on where the eye goes")
         } else if keep == nil, pick == nil, d.bodies.isEmpty, d.animals.isEmpty, let o = mainObject(d, settings: s) {
             keep = (o.x, o.y, o.x + o.w, o.y + o.h)
-            label = "the main object"
+            label = Photo.mainObject
             out.anchorX = o.midX
             out.anchorY = o.midY
             out.mainX = o.midX
@@ -419,6 +421,8 @@ public enum PhotoAnalysis {
         if let k = keep {
             out.keep = [max(0, k.x0), max(0, k.y0), min(1, k.x1), min(1, k.y1)]
             out.keepLabel = label
+        } else if pick == nil {
+            out.crowd = crowd
         }
         if let pick {
             out.heads = heads(d.faces, main: pick.main, settings: s)
@@ -616,8 +620,9 @@ public enum PhotoAnalysis {
     /// With someone in focus (`main`), a person whose face isn't found (turned away, hidden) is beside the
     /// subject, not one: not kept whole (feedback #127). Unless `hidden`: the caption names more people than
     /// there are faces, so someone named has their face hidden (feedback #85).
+    /// A crowd's people go in `crowd`, each one's left and right edges (feedback #170).
     static func living(_ d: Detections, region: Box? = nil, main: Face? = nil, hidden: Bool = false,
-                       settings s: AnalysisSettings, why: inout [String])
+                       settings s: AnalysisSettings, crowd: inout [Double], why: inout [String])
         -> (box: Box, label: String, animals: [Detections.Thing], people: Int, group: Bool)? {
         var things: [(thing: Detections.Thing, animal: Bool)] = d.bodies.map { ($0, false) }
         things += d.animals.map { ($0, true) }
@@ -682,6 +687,7 @@ public enum PhotoAnalysis {
             && !big.contains { $0.animal }
         if big.count >= s.livingCrowd, !group {
             why.append("\(big.count) people or animals: a crowd, they can't all be kept whole")
+            crowd = big.map(\.thing).sorted { $0.x < $1.x }.flatMap { [$0.x, $0.x + $0.w] }
             return nil
         }
         if group {

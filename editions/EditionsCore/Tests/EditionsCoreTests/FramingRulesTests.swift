@@ -531,6 +531,77 @@ final class FramingRulesTests: XCTestCase {
         XCTAssertFalse(why.contains { $0.hasPrefix("moved down") }, why.joined(separator: " | "))
     }
 
+    /// #170: students walking away from the camera, too many to keep whole. The photo was centered where the eye
+    /// goes, and the screen's side cut one of them in half; the owner moved it so four were whole, in the middle.
+    /// Made-up numbers, not the photo.
+    func testACrowdIsCenteredOnThePeopleWhoFitWhole() {
+        let map = eyeMap([(0.47, 0.35, 0.1, 0.1, 0.7)])
+        let people: [(Double, Double, Double)] = [(0.08, 0.12, 0.45), (0.35, 0.1, 0.5), (0.46, 0.08, 0.42), (0.53, 0.1, 0.62),
+                                                  (0.62, 0.1, 0.4), (0.76, 0.1, 0.56), (0.9, 0.1, 0.7)]
+        let bodies: [Thing] = people.map { Thing(x: $0.0, y: 0.9 - $0.2, w: $0.1, h: $0.2) }
+        let photo = Photo(src: "demo:hallway", width: 3000, height: 2000)
+        let p = PhotoAnalysis.analyze(photo, Detections(saliency: map, columns: 34, rows: 34, bodies: bodies))
+        XCTAssertEqual(p.kind, .scene)
+        XCTAssertTrue(p.why.contains { $0.contains("a crowd, they can't all be kept whole") }, p.why.joined(separator: " | "))
+        XCTAssertEqual(p.crowdSpans.count, 6, "not the one the photo's own edge cuts")
+        let f = Framing.frame(p, on: phone)
+        XCTAssertEqual(f.x + (0.35 + 0.72) / 2 * f.width, phone.width / 2, accuracy: 1e-6, "the four in the middle")
+        for d in [f.driftXMin, 0, f.driftXMax] {
+            for b in people[1...4] {
+                XCTAssertGreaterThanOrEqual(f.x + d + b.0 * f.width, 0, "drift \(d)")
+                XCTAssertLessThanOrEqual(f.x + d + (b.0 + b.1) * f.width, phone.width, "drift \(d)")
+            }
+        }
+        let why = Framing.reasons(p, on: phone)
+        XCTAssertTrue(why.contains { $0.hasPrefix("a crowd: centered instead on the 4 people") }, why.joined(separator: " | "))
+        // The size is the scene's, as before.
+        var plain = p
+        plain.crowd = []
+        XCTAssertEqual(f.scale, Framing.frame(plain, on: phone).scale, accuracy: 1e-9)
+        // Where the eye goes stays on the screen, even if more people fit somewhere else.
+        XCTAssertNil(Framing.crowdBox([(0.7, 0.8), (0.82, 0.9)], room: 0.4, eye: 0.2, reach: 0.2))
+        // Of two places for as many people, the one nearer to where the eye goes.
+        let two = Framing.crowdBox([(0.1, 0.2), (0.22, 0.3), (0.6, 0.7), (0.72, 0.8)], room: 0.3, eye: 0.6, reach: 0.5)
+        XCTAssertEqual(two?.x0, 0.6)
+        XCTAssertEqual(two?.count, 2)
+    }
+
+    /// #171: a big truck low in a wide winter scene. On the edition the scene was centered in the space above the
+    /// card, and the truck sat low, close to the card; the owner moved it up into the middle. A small object stays
+    /// with its setting, and in the story nothing changes. Made-up numbers, not the photo.
+    func testABigMainObjectIsCenteredAboveTheEditionsCard() {
+        let map = eyeMap([(0.55, 0.45, 0.2, 0.2, 0.7)])
+        func framed(_ o: Thing) -> (photo: Photo, frame: PhotoFrame) {
+            let p = PhotoAnalysis.analyze(Photo(src: "demo:truck", width: 3200, height: 1900),
+                                          Detections(saliency: map, columns: 34, rows: 34, objects: [o]))
+            return (p, Framing.frame(p, on: phone))
+        }
+        let edition = FrameLayout.edition(phone)
+        let middle: Double = (edition.windowTop + edition.cardTop - 14) / 2
+        let big = framed(Thing(x: 0.5, y: 0.38, w: 0.33, h: 0.44, confidence: 0.6))
+        XCTAssertEqual(big.photo.keepLabel, Photo.mainObject)
+        XCTAssertFalse(big.frame.fillsScreen)
+        XCTAssertEqual(big.frame.y + 0.6 * big.frame.height, middle, accuracy: 1e-6)
+        XCTAssertGreaterThanOrEqual(big.frame.y + big.frame.height, edition.cardTop + Framing.objectBelow - 1e-6)
+        let why = Framing.reasons(big.photo, on: phone)
+        XCTAssertTrue(why.contains { $0.contains("the main object, a big one, centered up and down") }, why.joined(separator: " | "))
+        // Without the rule (the same photo, what stands out not its focus): lower, and the same in the story.
+        var before = big.photo
+        before.keepLabel = "what stands out"
+        let b = Framing.frame(before, on: phone)
+        XCTAssertLessThan(big.frame.y, b.y - 20)
+        XCTAssertEqual(big.frame.storyY, b.storyY, accuracy: 1e-6)
+        XCTAssertEqual(big.frame.x, b.x, accuracy: 1e-6)
+        XCTAssertEqual(big.frame.scale, b.scale, accuracy: 1e-9)
+        // One about a fifth of the photo's height stays where its scene puts it.
+        let small = framed(Thing(x: 0.55, y: 0.5, w: 0.2, h: 0.2, confidence: 0.6))
+        XCTAssertEqual(small.photo.keepLabel, Photo.mainObject)
+        XCTAssertNil(Framing.objectMiddle(small.photo))
+        // Very low in the photo: up only as far as the photo still ends below the card's top.
+        let low = framed(Thing(x: 0.5, y: 0.55, w: 0.33, h: 0.42, confidence: 0.6))
+        XCTAssertEqual(low.frame.y + low.frame.height, edition.cardTop + Framing.objectBelow, accuracy: 1e-6)
+    }
+
     /// #46: a person with dogs, only one of which the animal finder found; the eye map shows where the rest
     /// are. The dog found is kept whole with the person, and the photo is centered on all of them.
     func testAPersonWithDogsIsCenteredOnThemAll() {

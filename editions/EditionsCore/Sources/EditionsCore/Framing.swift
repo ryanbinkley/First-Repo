@@ -106,6 +106,12 @@ public enum Framing {
     public static let groupWide: Double = 0.86
     public static let groupRoom: Double = 0.7
     public static let groupLeast: Double = 2.0 / 3.0
+    /// On the edition, a main object at least this tall (a share of the photo's height), with no one in the photo,
+    /// is centered in the window itself, not with the scene around it, and the photo may end this far below the
+    /// card's top for it (feedback #171: the owner moved a truck, 42% of the photo's height, up into the middle of
+    /// the space above the card. Three smaller objects, about a fifth of it, they left lower, with their setting).
+    public static let objectTall: Double = 0.4
+    public static let objectBelow: Double = 20
     /// A caption's height for the open space in a story, about three lines (the caption is measured only when
     /// it's drawn).
     public static let storyCaption: Double = 90
@@ -231,6 +237,11 @@ public enum Framing {
             letters += [x(t.x0), x(t.x1)]
         }
         p.letters = letters
+        var crowd: [Double] = []
+        for b in photo.crowdSpans where b.x0 >= c.x0 && b.x1 <= c.x1 {
+            crowd += [x(b.x0), x(b.x1)]
+        }
+        p.crowd = crowd
         p.content = []
         p.cell = []
         p.cellRegion = []
@@ -258,7 +269,9 @@ public enum Framing {
             lines = ["the story's framing (it zooms in more than the edition's, so opening the story never zooms)"] + (b ?? [])
             shown = onEdition(story, photo, on: screen)
             if abs(shown.y - story.y) > 0.5 {
-                lines.append("on the edition, placed so what it's about is above the card (\(Int(shown.y.rounded())) from the top, "
+                let place: String = objectMiddle(photo) == nil ? "placed so what it's about is above the card"
+                    : "the main object, a big one, centered up and down in the space above the card"
+                lines.append("on the edition, \(place) (\(Int(shown.y.rounded())) from the top, "
                              + "\(Int(story.y.rounded())) for the story's own window)")
             }
         } else {
@@ -311,6 +324,14 @@ public enum Framing {
         let wy0 = layout.windowTop, wy1 = layout.cardTop - 14, winH = wy1 - wy0
         let edge = layout.blurAtMiddle ? layout.cardTop + layout.cardHeight / 2 : layout.cardTop
         let topReq = wy0 - 20, botReq = edge + 45
+        // On the edition, a big main object is what goes in the middle of the window (`objectTall`).
+        var middleY: Double = (r.y0 + r.y1) / 2
+        var least: Double = botReq
+        if layout == .edition(screen), let y = objectMiddle(photo) {
+            middleY = y
+            least = layout.cardTop + objectBelow
+            why?.append("the main object, a big one, centered up and down in the space above the card (y \(String(format: "%.2f", y)))")
+        }
         let rw = (r.x1 - r.x0) * w, rh = (r.y1 - r.y0) * h
         let sCover = max(W / w, H / h)
         let sFit = min(W * fit / rw, winH * fit / rh)
@@ -431,6 +452,16 @@ public enum Framing {
         } else if why != nil {
             why?.append(photo.kind == .subject ? "centered on the region" : "a scene: centered on its region")
         }
+        // A crowd, too many to keep whole: centered on the most of them that fit whole on the screen, and those
+        // are kept whole (feedback #170).
+        if keep == nil, !photo.whole, dw > W + 0.5,
+           let c = crowdBox(photo.crowdSpans, room: (W - 2 * margin) / dw, eye: cx, reach: W / 2 / dw) {
+            cx = (c.x0 + c.x1) / 2
+            keep = (x0: c.x0, y0: 0, x1: c.x1, y1: 1)
+            keepWhat = "the people in front"
+            why?.append("a crowd: centered instead on the \(c.count) people who fit whole on the screen "
+                        + "(x \(String(format: "%.2f", c.x0))–\(String(format: "%.2f", c.x1)))")
+        }
         var ox = dw <= W ? (W - dw) / 2 : clamp(W / 2 - cx * dw, W - dw, 0)
         // ...but moved, if need be, so the people and animals are on the screen.
         // The photo's left edge may go from keepLo (what's kept starts a margin in from the screen's left) to
@@ -483,7 +514,7 @@ public enum Framing {
                             : "the lettering is cut by the side of the screen wherever the photo goes")
             }
         }
-        var oy = (wy0 + wy1) / 2 - (r.y0 + r.y1) / 2 * dh
+        var oy = (wy0 + wy1) / 2 - middleY * dh
         if photo.whole {
             // In the middle of the window if it fits there; otherwise as high as it needs to be to show it all.
             oy = max(0, min((wy0 + wy1) / 2 - dh / 2, H - dh))
@@ -493,7 +524,7 @@ public enum Framing {
             // Too small to reach from above the window to below the card: in the middle of the window.
             oy = max(0, (wy0 + wy1) / 2 - dh / 2)
         } else {
-            oy = clamp(oy, botReq - dh, topReq)
+            oy = clamp(oy, least - dh, topReq)
         }
         // Room above the main person's head (the owner, Dec. 6, 2026, feedback #43 and #44): its top at least
         // `headroom` of the screen's height down. The photo moves down for it, over its blurred copy; one that
@@ -567,6 +598,34 @@ public enum Framing {
             driftYMin: full ? max(H - dh - oy, -slackY) : (photo.whole ? 0 : -slackY),
             driftYMax: full ? min(-oy, slackY) : (photo.whole ? 0 : slackY),
             storyY: storyY, whole: photo.whole)
+    }
+
+    /// The middle, up and down, of a main object big enough to be centered itself on the edition (`objectTall`).
+    static func objectMiddle(_ photo: Photo) -> Double? {
+        guard photo.kind == .scene, !photo.whole, photo.keepLabel == Photo.mainObject, let k = photo.keepBox,
+              k.y1 - k.y0 >= objectTall else { return nil }
+        return (k.y0 + k.y1) / 2
+    }
+
+    /// The most people in a crowd, side by side, who fit whole in `room` (a share of the photo's width): their left
+    /// and right edges. Where the eye goes (`eye`) stays on the screen, no more than `reach` from their middle; of
+    /// two places for as many, the one nearer to it. Nil if no two fit.
+    static func crowdBox(_ people: [(x0: Double, x1: Double)], room: Double, eye: Double,
+                         reach: Double) -> (x0: Double, x1: Double, count: Int)? {
+        var best: (x0: Double, x1: Double, count: Int)?
+        for a in people {
+            for b in people where b.x1 > a.x0 && b.x1 - a.x0 <= room {
+                let middle: Double = (a.x0 + b.x1) / 2
+                let n: Int = people.filter { $0.x0 >= a.x0 && $0.x1 <= b.x1 }.count
+                guard n >= 2, abs(middle - eye) <= reach else { continue }
+                if let t = best {
+                    let nearer: Bool = abs(middle - eye) < abs((t.x0 + t.x1) / 2 - eye)
+                    if n < t.count || (n == t.count && !nearer) { continue }
+                }
+                best = (a.x0, b.x1, n)
+            }
+        }
+        return best
     }
 
     /// Whether some place for the photo's left edge (from `W - dw` to 0) has every span on the screen or off it.

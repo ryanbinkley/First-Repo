@@ -229,6 +229,9 @@ public struct Photo: Codable, Hashable, Sendable {
     /// Big lettering, which the screen's sides mustn't cut in the middle of a word (feedback #28): each line
     /// from left to right, as fractions of the width ([x0, x1, x0, x1, …]).
     public var letters: [Double]
+    /// The people in a crowd too many to keep whole (feedback #170): each from left to right, as fractions of the
+    /// width ([x0, x1, x0, x1, …]). The photo is centered on the most of them that fit whole on the screen.
+    public var crowd: [Double]
     /// No photo break in the story for it: a stock image (iStock and the like), or one with nothing in it to frame.
     public var abstract: Bool
     /// The picture inside plain bars that are part of the file (a photo padded to another shape, feedback
@@ -261,7 +264,7 @@ public struct Photo: Codable, Hashable, Sendable {
                 why: [String] = [], whole: Bool = false, keep: [Double] = [], keepLabel: String = "",
                 heads: [Double] = [], abstract: Bool = false, content: [Double] = [], cell: [Double] = [],
                 cellRegion: [Double] = [], letters: [Double] = [], headTop: Double? = nil, hand: HandFraming? = nil,
-                chin: Double? = nil) {
+                chin: Double? = nil, crowd: [Double] = []) {
         self.src = src
         self.width = width
         self.height = height
@@ -290,6 +293,7 @@ public struct Photo: Codable, Hashable, Sendable {
         self.headTop = headTop
         self.hand = hand
         self.chin = chin
+        self.crowd = crowd
     }
 
     /// The framing set by hand for a place on the iPad: the edition's, or a story's.
@@ -297,8 +301,11 @@ public struct Photo: Codable, Hashable, Sendable {
 
     /// Whether what's kept whole is people or an animal, and not just what stands out (a building, a truck).
     public var keepsLiving: Bool {
-        keepBox != nil && !keepLabel.isEmpty && keepLabel != "what stands out" && keepLabel != "the main object"
+        keepBox != nil && !keepLabel.isEmpty && keepLabel != "what stands out" && keepLabel != Photo.mainObject
     }
+
+    /// `keepLabel` for an object that stands out, with no people or animals in the photo: its focus.
+    static let mainObject = "the main object"
 
     /// What to keep whole, if there's anything.
     public var keepBox: (x0: Double, y0: Double, x1: Double, y1: Double)? {
@@ -325,6 +332,9 @@ public struct Photo: Codable, Hashable, Sendable {
     /// The lines of big lettering, as left and right edges.
     public var letterSpans: [(x0: Double, x1: Double)] { Photo.spans(letters) }
 
+    /// The people in a crowd, as left and right edges.
+    public var crowdSpans: [(x0: Double, x1: Double)] { Photo.spans(crowd) }
+
     static func spans(_ a: [Double]) -> [(x0: Double, x1: Double)] {
         stride(from: 0, to: a.count - 1, by: 2).map { (a[$0], a[$0 + 1]) }
     }
@@ -337,7 +347,7 @@ public struct Photo: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case src, width = "w", height = "h", kind, roi, fill, anchorX = "ax", anchorY = "ay",
              mainX = "mx", mainY = "my", groupWidth = "gw", solo, caption = "cap", credit, at, why, whole, keep,
-             keepLabel, heads, abstract, content, cell, cellRegion, letters, headTop, hand, chin
+             keepLabel, heads, abstract, content, cell, cellRegion, letters, headTop, hand, chin, crowd
     }
 
     public init(from decoder: Decoder) throws {
@@ -370,6 +380,7 @@ public struct Photo: Codable, Hashable, Sendable {
         headTop = try c.decodeIfPresent(Double.self, forKey: .headTop)
         hand = try? c.decodeIfPresent(HandFraming.self, forKey: .hand)
         chin = try c.decodeIfPresent(Double.self, forKey: .chin)
+        crowd = try c.decodeIfPresent([Double].self, forKey: .crowd) ?? []
     }
 }
 

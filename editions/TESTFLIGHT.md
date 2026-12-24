@@ -3,6 +3,13 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 23, 2026 (a crowd in the middle; a big object centered above the card)**: Two photos the owner reframed
+  on the iPhone (feedback #170, #171). A crowd too many to keep whole was centered where the eye goes, and the
+  screen's side could cut someone in half; it's now centered on the most people who fit whole on the screen, and the
+  slow drift keeps them there. On the edition, a big main object with no one in the photo (a truck, at least 40% of the
+  photo's height) is now itself in the middle of the space above the card; it was the scene around it, which left the
+  truck low, close to the card. Smaller objects stay with their setting, and in stories nothing changes for them. Of
+  the owner's 160 earlier notes replayed, two change, both big objects on the edition, by 3 and 36 points.
 - **0.1, Dec. 23, 2026 (iPad: the lead photo in the open space as a story opens)**: Three notes from the owner's iPad
   on the build before (feedback #166–#168). As a story opens, its lead photo's subject is now in the middle of the
   space above the story card, about 120 points higher than before; it moves down to its break's place while the

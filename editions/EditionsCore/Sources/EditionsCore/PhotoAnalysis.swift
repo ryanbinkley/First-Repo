@@ -430,7 +430,21 @@ public enum PhotoAnalysis {
             out.letters = letters(d, settings: s, why: &why)
         }
         let isGrid = grid(out, d.faces, settings: s, why: &why)
-        out.whole = isGrid || graphic(out, d, subject: pick != nil || beings != nil, settings: s, why: &why)
+        var signs = false
+        out.whole = isGrid || graphic(out, d, subject: pick != nil || beings != nil, settings: s, signs: &signs, why: &why)
+        // Signs all over a scene, no one found and nothing big in it: it's about the scene, so all of where the eye goes is
+        // on the screen, not one small thing in it (feedback #172: the owner zoomed a downtown street to 42%).
+        if signs, !out.whole, let r = sceneRegion(d, settings: s) {
+            out.fill = false
+            out.keep = [max(0, r.box.x0), max(0, r.box.y0), min(1, r.box.x1), min(1, r.box.y1)]
+            out.keepLabel = Photo.eyeScene
+            out.anchorX = (r.box.x0 + r.box.x1) / 2
+            out.anchorY = (r.box.y0 + r.box.y1) / 2
+            out.mainX = out.anchorX
+            out.mainY = out.anchorY
+            why.append("signs all over it, no one and nothing big standing out: the scene is what it's about, kept on the screen "
+                       + "as far as the eye goes (x \(f2(r.box.x0))–\(f2(r.box.x1)))")
+        }
         if isGrid, let pick, let c = cell(pick.main, d, settings: s) {
             out.cell = c.cell
             out.cellRegion = c.region
@@ -896,8 +910,9 @@ public enum PhotoAnalysis {
     /// A map, chart, diagram or cover: the caption says so, there's large type across it, or there's text all
     /// over it (and no faces). Never with a person in focus or a person or animal to keep whole (`subject`): a
     /// sign behind them isn't a map (feedback #48: a dog by a sign).
+    /// `signs`: it's a photo with signs all over it, and no one and nothing big standing out.
     static func graphic(_ p: Photo, _ d: Detections, subject: Bool, settings s: AnalysisSettings,
-                        why: inout [String]) -> Bool {
+                        signs: inout Bool, why: inout [String]) -> Bool {
         guard !subject else { return false }
         if let word = captionGraphic(p.caption) {
             why.append("the caption says \"\(word)\": a map, chart, diagram or cover, shown whole")
@@ -938,6 +953,12 @@ public enum PhotoAnalysis {
                        + "photo with signs in it, not a map or chart")
             return false
         }
+        if let day = captionDateline(p.caption) {
+            why.append("\(pieces.count) pieces of text spread over \(ninths.count) ninths of the image, but the caption gives the "
+                       + "day it was taken (\(day)): a photo with signs in it, not a map or chart")
+            signs = true
+            return false
+        }
         why.append("\(pieces.count) pieces of text spread over \(ninths.count) ninths of the image: a map, chart or "
                    + "diagram, shown whole")
         return true
@@ -958,6 +979,14 @@ public enum PhotoAnalysis {
     }
 
     private static let weekday = Pattern(#"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b"#)
+    private static let dateline = Pattern(
+        #"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, (?:Jan|Feb|March|April|May|June|July|Aug|Sept?|Oct|Nov|Dec)[a-z]*\.? \d{1,2}, \d{4}\b"#)
+
+    /// The full date in a news photo's caption, day of the week and all ("Sunday, Nov. 1, 2026"): when it was taken.
+    /// A chart's or cover's caption doesn't give one (feedback #172). Nil if there's none.
+    public static func captionDateline(_ caption: String) -> String? {
+        dateline.firstMatch(caption).map { (caption as NSString).substring(with: $0.range) }
+    }
 
     /// The main face and the group around it (left to right), or nil for a scene.
     static func mainSubject(_ faces: [Face], settings s: AnalysisSettings, why: inout [String]) -> (main: Face, group: [Face])? {

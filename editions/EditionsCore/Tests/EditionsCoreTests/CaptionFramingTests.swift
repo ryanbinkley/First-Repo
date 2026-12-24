@@ -483,6 +483,42 @@ final class CaptionFramingTests: XCTestCase {
         XCTAssertTrue(whole("Sales at a made-up market on Tuesday."))
     }
 
+    /// #172: a downtown street full of signs, no person or big object found in it, was shown whole and small on
+    /// black, as a chart. The caption gives the full date it was taken, as news photos' do: it's a photo, and all of
+    /// where the eye goes is on the screen (made-up numbers; the owner zoomed to 42%).
+    func testAStreetFullOfSignsIsAPhotoOfTheWholeScene() throws {
+        let signs = [Thing(x: 0.3, y: 0.15, w: 0.3, h: 0.06), Thing(x: 0.62, y: 0.3, w: 0.08, h: 0.03),
+                     Thing(x: 0.35, y: 0.55, w: 0.1, h: 0.05), Thing(x: 0.75, y: 0.7, w: 0.05, h: 0.03),
+                     Thing(x: 0.4, y: 0.62, w: 0.05, h: 0.03)]
+        let flag = Thing(x: 0.4, y: 0.05, w: 0.15, h: 0.12, confidence: 0.35)
+        let map = eyeMap([(0.4, 0.3, 0.2, 0.2, 0.7)])
+        func analyzed(_ caption: String) -> Photo {
+            PhotoAnalysis.analyze(Photo(src: "demo:street", width: 6000, height: 4000, caption: caption),
+                                  Detections(saliency: map, columns: 34, rows: 34, objects: [flag], text: signs,
+                                             lines: signs))
+        }
+        let p = analyzed("A person crosses the street, Sunday, Nov. 1, 2026, in a made-up downtown.")
+        XCTAssertFalse(p.whole)
+        XCTAssertFalse(p.fill)
+        XCTAssertEqual(p.keepLabel, Photo.eyeScene)
+        XCTAssertFalse(p.keepsLiving)
+        XCTAssertTrue(p.why.contains { $0.contains("gives the day it was taken (Sunday, Nov. 1, 2026)") }, p.why.joined(separator: " | "))
+        let k = try XCTUnwrap(p.keepBox)
+        let f = Framing.frame(p, on: phone)
+        XCTAssertFalse(f.whole, "blurred edges, not on black")
+        XCTAssertGreaterThan(f.width, phone.width)
+        XCTAssertGreaterThanOrEqual(f.x + k.x0 * f.width, -0.5)
+        XCTAssertLessThanOrEqual(f.x + k.x1 * f.width, phone.width + 0.5)
+        let cover: Double = max(phone.width / p.width, phone.height / p.height)
+        XCTAssertEqual(f.scale / cover, 0.42, accuracy: 0.05)
+        // No full date: what it was, a chart or a display of brochures (#62, which the owner praised).
+        XCTAssertTrue(analyzed("Made-up brochures displayed on Oct. 22, 2026, at a convention.").whole)
+        XCTAssertTrue(analyzed("Trips by hour downtown.").whole)
+        XCTAssertNil(PhotoAnalysis.captionDateline("Sales on Tuesday."))
+        XCTAssertEqual(PhotoAnalysis.captionDateline("Runners, Saturday, September 5, 2026, in town."), "Saturday, September 5, 2026")
+        XCTAssertEqual(PhotoAnalysis.captionDateline("Thursday, March 19, 2026."), "Thursday, March 19, 2026")
+    }
+
     // MARK: - Faces above the card
 
     /// #69: a close-up, a big face low in a tall photo. With room above her head, her chin went under the

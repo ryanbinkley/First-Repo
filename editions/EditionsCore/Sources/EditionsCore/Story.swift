@@ -302,10 +302,13 @@ public struct Photo: Codable, Hashable, Sendable {
     /// Whether what's kept whole is people or an animal, and not just what stands out (a building, a truck).
     public var keepsLiving: Bool {
         keepBox != nil && !keepLabel.isEmpty && keepLabel != "what stands out" && keepLabel != Photo.mainObject
+            && keepLabel != Photo.eyeScene
     }
 
     /// `keepLabel` for an object that stands out, with no people or animals in the photo: its focus.
     static let mainObject = "the main object"
+    /// `keepLabel` for a scene kept whole across, as far as the eye goes (a street full of signs, feedback #172).
+    static let eyeScene = "where the eye goes"
 
     /// What to keep whole, if there's anything.
     public var keepBox: (x0: Double, y0: Double, x1: Double, y1: Double)? {

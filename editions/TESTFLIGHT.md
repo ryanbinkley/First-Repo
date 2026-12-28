@@ -3,6 +3,12 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 27, 2026 (a close-up's face in the middle above the card)**: A photo the owner reframed on the iPhone
+  (feedback #177). The rule for room above a person's head (13% of the screen's height) pushed a close-up's face down
+  by the card, with a band of the blurred copy above it. On the edition, that room now goes only as far as puts the
+  face in the middle of the space above the card; the top of the head stays on the screen, and the size is the same.
+  People farther off keep all of the room, and in stories nothing changes. Of the 168 notes' photos replayed, nine move
+  up on the iPhone's edition, all close-ups, by 14 to 78 points (seven of them by 39 or more); none changes on the iPad.
 - **0.1, Dec. 24, 2026 (iPad: the photo changes with its caption; signs; what a story's photo shows)**: Four notes from
   the owner's iPad (feedback #173–#176). In a story, the photo now changes just before the next one's caption appears at
   the bottom; it waited until that photo's break was nearest the middle of the screen, so after a short card the next

@@ -85,6 +85,14 @@ public enum Framing {
     /// The least room above the main person's head: its top this share of the screen's height down from the
     /// top (119 points on a 912-point screen; feedback #43 and #44).
     public static let headroom: Double = 0.13
+    /// On the edition, the room above one person's head puts the middle of their face no lower than this share of
+    /// the way down the space above the card: a close-up has its face in the middle, with less room above
+    /// (feedback #69, #80 and #177: the owner put three close-ups' faces 52%, 58% and 56% of the way down, with
+    /// the top of the head 39 to 64 points from the top of the screen; the room had put them low, by the card).
+    public static let faceLowest: Double = 0.55
+    /// However large the face, centering it leaves the top of the head at least this share of the screen's height
+    /// down (36 points on a 912-point screen): a head is never cut for it (feedback #80).
+    public static let headLeast: Double = 0.04
 
     /// The region of interest takes at most this share of the window, so there's some setting around it (the
     /// owner's own framings of the art bank, Dec. 6, 2026: the subject took 55–75% of the window's width; it was
@@ -531,16 +539,29 @@ public enum Framing {
         // fills the screen only as far as its own top edge, and none so far that the person's chin goes below the
         // window (feedback #69). A head that reaches the photo's top edge has the edge for its top, so the edge
         // comes down on the screen (feedback #80: it had been left above it, and the head was cut).
+        // In a story there's more space, and all of that room: the least its top is down there.
+        var storyLeast: Double = oy
         if !photo.whole, photo.kind == .subject, let top = photo.headTop {
             let line: Double = headroom * H
             var moved: Double = line - top * dh
             if full { moved = min(moved, 0) }
             if !full { moved = min(moved, max(oy, H - dh)) }
             if let low = photo.chin ?? photo.mainY ?? photo.anchorY { moved = min(moved, max(oy, wy1 - low * dh)) }
+            storyLeast = max(oy, moved)
+            // On the edition, only until a close-up's face is in the middle of the window (feedback #177).
+            var close = false
+            if layout == .edition(screen), photo.solo, let face = photo.mainY {
+                let middle: Double = max(oy, wy0 + faceLowest * winH - face * dh, headLeast * H - top * dh)
+                close = middle < moved - 0.5
+                moved = min(moved, middle)
+            }
             if moved > oy + 0.5 {
                 let what: String = top < 0.01 ? "the top of the photo, where their head reaches," : "its top"
-                why?.append("moved down \(Int((moved - oy).rounded())) for room above the person's head (\(what) at least "
-                            + "\(Int(line.rounded())) from the top of the screen)")
+                let how: String = close
+                    ? "\(what) \(Int((moved + top * dh).rounded())) from the top of the screen: a close-up, so no further "
+                        + "than puts their face in the middle of the space above the card"
+                    : "\(what) at least \(Int(line.rounded())) from the top of the screen"
+                why?.append("moved down \(Int((moved - oy).rounded())) for room above the person's head (\(how))")
                 oy = moved
             }
         }
@@ -577,7 +598,7 @@ public enum Framing {
         // is centered on the screen; a photo that fills the screen stays where it is.
         let story = FrameLayout.story(screen)
         let storySpan: Double = (story.cardTop + story.cardHeight / 2 + 45) - (story.windowTop - 20)
-        var storyY: Double = oy
+        var storyY: Double = storyLeast
         if photo.whole {
             if !full && dh < storySpan - 0.5 { storyY = (H - dh) / 2 }
         } else if !full {
@@ -590,7 +611,7 @@ public enum Framing {
             let ceiling: Double = texture ? max(open.top, H - dh) : open.top
             let middle: Double = dh >= open.bottom - open.top ? clamp(want, open.bottom - dh, ceiling)
                 : clamp(centered + storyLean * (want - centered), open.top, open.bottom - dh)
-            storyY = max(oy, middle)
+            storyY = max(storyLeast, middle)
         }
         return PhotoFrame(
             scale: s, x: ox, y: oy, width: dw, height: dh, fillsScreen: full, isScene: scene,

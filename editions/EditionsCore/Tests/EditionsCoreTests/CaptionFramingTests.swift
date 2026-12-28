@@ -561,7 +561,8 @@ final class CaptionFramingTests: XCTestCase {
     // MARK: - Faces above the card
 
     /// #69: a close-up, a big face low in a tall photo. With room above her head, her chin went under the
-    /// edition's card. Now the photo is a little smaller: her head and chin fit above the card, with room.
+    /// edition's card. Now the photo is a little smaller: her head and chin fit above the card, with room (on the
+    /// edition, as much as leaves her face in the middle there, #177).
     func testNoChinUnderTheCard() throws {
         let face = Face(x: 0.2, y: 0.18, w: 0.6, h: 0.47, sharpness: 1000)
         let body = Thing(x: 0.02, y: 0.02, w: 0.96, h: 0.98)
@@ -574,7 +575,8 @@ final class CaptionFramingTests: XCTestCase {
         let line: Double = Framing.headroom * phone.height
         let f = Framing.frame(p, on: phone)
         XCTAssertLessThanOrEqual(f.y + 0.65 * f.height, edition.cardTop - 14 + 0.5, "her chin is above the card")
-        XCTAssertGreaterThanOrEqual(f.y + 0.02 * f.height, line - 0.5, "with room above her head")
+        XCTAssertGreaterThanOrEqual(f.y + 0.02 * f.height, 40, "with room above her head")
+        XCTAssertGreaterThanOrEqual(f.storyY + 0.02 * f.height, line - 0.5, "all of it in the story")
         let open = Framing.storyOpening(phone)
         XCTAssertLessThanOrEqual(f.storyY + 0.65 * f.height, open.bottom, "in the story, above the caption")
         let why = Framing.reasons(p, on: phone)
@@ -583,6 +585,7 @@ final class CaptionFramingTests: XCTestCase {
         // Before, her chin was under the card.
         var before = p
         before.chin = nil
+        before.mainY = nil
         let b = Framing.frame(before, on: phone)
         XCTAssertGreaterThan(b.y + 0.65 * b.height, edition.cardTop)
     }

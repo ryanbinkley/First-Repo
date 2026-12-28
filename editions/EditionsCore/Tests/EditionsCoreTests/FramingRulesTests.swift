@@ -399,7 +399,8 @@ final class FramingRulesTests: XCTestCase {
     /// the picture's top. The face finder's box started low on the forehead, so half a face above it was above
     /// the photo, and the head was taken as already cut: no room was made above it, and the photo was placed
     /// with its top, and the head's, above the screen, under the masthead. Now the photo's top edge is the
-    /// head's top: it comes down to the headroom line, the chin still above the card.
+    /// head's top: in the story it comes down to the headroom line; on the edition, as far as puts his face in the
+    /// middle of the space above the card (#177), on the screen either way, the chin above the card.
     func testAHeadThatReachesThePhotosTopIsNotCutOff() throws {
         let face = Face(x: 0.36, y: 0.14, w: 0.25, h: 0.46, sharpness: 900)
         let photo = Photo(src: "demo:headshot", width: 1600, height: 900,
@@ -409,7 +410,7 @@ final class FramingRulesTests: XCTestCase {
         let line: Double = Framing.headroom * phone.height
         let f = Framing.frame(p, on: phone)
         XCTAssertFalse(f.fillsScreen)
-        XCTAssertGreaterThanOrEqual(f.y, line - 0.5, "on the edition, the top of the photo and of the head on the screen")
+        XCTAssertGreaterThanOrEqual(f.y, 30, "on the edition, the top of the photo and of the head on the screen")
         XCTAssertGreaterThanOrEqual(f.storyY, line - 0.5, "and in the story")
         let chin: Double = try XCTUnwrap(p.chin)
         XCTAssertLessThanOrEqual(f.y + chin * f.height, FrameLayout.edition(phone).cardTop - 14 + 0.5,
@@ -421,6 +422,47 @@ final class FramingRulesTests: XCTestCase {
         var before = p
         before.headTop = nil
         XCTAssertLessThan(Framing.frame(before, on: phone).y, 0)
+    }
+
+    /// #177: a close-up, a face in a hood that reaches the photo's top. The room above the head put the photo so
+    /// low that the face was by the card, with a band of the blurred copy above it. Now, on the edition, the face is
+    /// in the middle of the space above the card, at the same size, and the photo's top is still on the screen. In
+    /// the story it's where it was, in the middle of the bigger space there.
+    func testACloseUpsFaceIsInTheMiddleAboveTheCard() throws {
+        let face = Face(x: 0.31, y: 0.32, w: 0.25, h: 0.42, sharpness: 2000)
+        let body = Thing(x: 0.02, y: 0.005, w: 0.96, h: 0.995)
+        let p = PhotoAnalysis.analyze(Photo(src: "demo:hood", width: 3900, height: 2600, caption: "Pat Example on a cold day."),
+                                      Detections(faces: [face], bodies: [body]))
+        XCTAssertEqual(try XCTUnwrap(p.headTop), 0, accuracy: 1e-9)
+        XCTAssertTrue(p.solo)
+        let edition = FrameLayout.edition(phone)
+        let room: Double = edition.cardTop - 14 - edition.windowTop
+        let f = Framing.frame(p, on: phone)
+        let middle: Double = (f.y + face.midY * f.height - edition.windowTop) / room
+        XCTAssertEqual(middle, 0.55, accuracy: 0.03, "the face in the middle of the space above the card")
+        XCTAssertGreaterThan(f.y, 20, "the top of the photo, and of the hood, on the screen")
+        let line: Double = Framing.headroom * phone.height
+        XCTAssertLessThan(f.y, line - 40, "it was at the headroom line, the face low")
+        XCTAssertGreaterThanOrEqual(f.storyY, line - 0.5, "in the story, all of the room")
+        let open = Framing.storyOpening(phone)
+        XCTAssertEqual(f.storyY + face.midY * f.height, (open.top + open.bottom) / 2, accuracy: 30)
+
+        // A face so large that centering it would put the top of the head off the screen: the head isn't cut (#80).
+        let huge = PhotoAnalysis.analyze(Photo(src: "demo:huge", width: 1200, height: 1800),
+                                         Detections(faces: [Face(x: 0.22, y: 0.35, w: 0.56, h: 0.373, sharpness: 2000)],
+                                                    bodies: [Thing(x: 0, y: 0.05, w: 1, h: 0.95)]))
+        let k = Framing.frame(huge, on: phone)
+        let head: Double = try XCTUnwrap(huge.headTop)
+        XCTAssertLessThan(edition.windowTop + Framing.faceLowest * room + (head - huge.mainY!) * k.height,
+                          Framing.headLeast * phone.height - 1, "centered, the head's top would be higher")
+        XCTAssertEqual(k.y + head * k.height, Framing.headLeast * phone.height, accuracy: 0.5)
+
+        // A head and shoulders farther off keeps all of its room (#43).
+        let far = PhotoAnalysis.analyze(Photo(src: "demo:speaker", width: 3900, height: 2600),
+                                        Detections(faces: [Face(x: 0.44, y: 0.19, w: 0.17, h: 0.25, sharpness: 850)],
+                                                   bodies: [Thing(x: 0.1, y: 0.035, w: 0.75, h: 0.965)]))
+        let g = Framing.frame(far, on: phone)
+        XCTAssertEqual(g.y + 0.035 * g.height, line, accuracy: 0.5)
     }
 
     /// The owner's own framings (Dec. 6, 2026): a small subject low in a wide photo. Filling the screen would put

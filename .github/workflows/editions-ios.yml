@@ -299,8 +299,8 @@ jobs:
 
   testflight-feedback:
     name: Collect TestFlight feedback (encrypted)
-    # What testers sent through TestFlight itself. This repository is public: the log says only how many there are,
-    # and the file is encrypted to the key the run was given. It's kept a day at most.
+    # What testers sent through TestFlight itself. This repository is public: the log says how many there are, and
+    # the rest is in it encrypted to the key the run was given.
     if: ${{ inputs.feedback_key }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -315,15 +315,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography pillow
           BUNDLE_ID=$(sed -n 's/^EDITIONS_BUNDLE_ID *= *//p' Config/Editions.xcconfig) \
-            "$RUNNER_TEMP/venv/bin/python" scripts/testflight_feedback.py collect "$RUNNER_TEMP/feedback.enc"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: feedback-encrypted
-          path: ${{ runner.temp }}/feedback.enc
-          retention-days: 1
-          if-no-files-found: error
+            "$RUNNER_TEMP/venv/bin/python" scripts/testflight_feedback.py collect
 
   testflight:
     name: Upload to TestFlight

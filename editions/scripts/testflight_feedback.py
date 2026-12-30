@@ -1,12 +1,14 @@
 """Collects what testers sent through TestFlight itself (screenshots with comments, and crash reports), encrypted.
 
 Only reads. This repository is public, and so are its logs and files, so nothing from the feedback is printed (only
-how many there are) and the file it writes can be opened only by whoever made FEEDBACK_KEY: the public half of an
-X25519 key pair, in base64, whose private half never leaves their machine. "open" reverses it there.
+how many there are) and the rest goes to the log encrypted: only whoever made FEEDBACK_KEY can open it, the public
+half of an X25519 key pair, in base64, whose private half never leaves their machine. "open" does, from the log.
+(The log, not a file kept with the run: a cloud session can read logs, but not the host GitHub keeps the files on.)
+Delete the run's log afterwards.
 
 Run by a manual run with "feedback_key" set. Env in: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, BUNDLE_ID, FEEDBACK_KEY.
-  testflight_feedback.py collect OUT.enc
-  testflight_feedback.py open PRIVATE.key IN.enc OUT.zip
+  testflight_feedback.py collect
+  testflight_feedback.py open PRIVATE.key RUN.log OUT.zip
 """
 
 import base64
@@ -29,6 +31,9 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from testflight_status import API, pem, tidy
 
 INFO = b"editions testflight feedback 1"
+MARK = "sealed:"
+WIDE = 4000
+TALLEST = 1600
 KINDS = {"screenshots": "betaFeedbackScreenshotSubmissions", "crashes": "betaFeedbackCrashSubmissions"}
 
 
@@ -52,6 +57,27 @@ def unseal(sealed, private):
     head, nonce, body = sealed[:32], sealed[32:44], sealed[44:]
     key = secret(private, X25519PublicKey.from_public_bytes(head), head + raw(private.public_key()))
     return AESGCM(key).decrypt(nonce, body, INFO)
+
+
+def lines(sealed):
+    """For the log: the sealed data in base64, in lines of WIDE characters that start with MARK."""
+    text = base64.b64encode(sealed).decode()
+    return [MARK + text[i:i + WIDE] for i in range(0, len(text), WIDE)]
+
+
+def unlines(log):
+    return base64.b64decode("".join(re.findall(rf"(?m)\b{MARK}([A-Za-z0-9+/=]+)", log)), validate=True)
+
+
+def smaller(picture):
+    """The picture as a JPEG at most TALLEST pixels high, to keep the log short."""
+    from PIL import Image
+
+    image = Image.open(io.BytesIO(picture)).convert("RGB")
+    image.thumbnail((TALLEST, TALLEST))
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=80)
+    return out.getvalue()
 
 
 def everything(get, app, kind):
@@ -78,8 +104,8 @@ def pack(get, download, app):
             for item in found["data"]:
                 for n, shot in enumerate(item["attributes"].get("screenshots") or []):
                     try:
-                        z.writestr(f"screenshots/{item['id']}-{n + 1}", download(shot["url"]))
-                    except (urllib.error.URLError, TimeoutError, KeyError):
+                        z.writestr(f"screenshots/{item['id']}-{n + 1}.jpg", download(shot["url"]))
+                    except (OSError, KeyError):  # not there, or not a picture
                         counts["pictures missing"] = counts.get("pictures missing", 0) + 1
                 if name == "crashes":
                     try:
@@ -89,7 +115,7 @@ def pack(get, download, app):
     return out.getvalue(), counts
 
 
-def collect(path):
+def collect():
     import jwt
 
     public = X25519PublicKey.from_public_bytes(base64.b64decode(os.environ["FEEDBACK_KEY"].strip(), validate=True))
@@ -111,7 +137,7 @@ def collect(path):
     def download(url):
         # Apple's address for a picture is signed already: no key is sent with it.
         with urllib.request.urlopen(url, timeout=60) as r:
-            return r.read()
+            return smaller(r.read())
 
     wanted = os.environ["BUNDLE_ID"].strip().lower()
     apps = json.loads(get(f"{API}/apps?" + urllib.parse.urlencode({"fields[apps]": "bundleId", "limit": 200})))["data"]
@@ -119,20 +145,19 @@ def collect(path):
     if app is None:
         sys.exit("::error::The app isn't in App Store Connect.")
     data, counts = pack(get, download, app)
-    with open(path, "wb") as f:
-        f.write(seal(data, public))
+    print("\n".join(lines(seal(data, public))))
     print("::notice::TestFlight feedback, encrypted: " + ", ".join(f"{n} {what}" for what, n in counts.items()))
 
 
 def main():
     if sys.argv[1] == "open":
-        with open(sys.argv[2], "rb") as k, open(sys.argv[3], "rb") as f:
-            data = unseal(f.read(), X25519PrivateKey.from_private_bytes(k.read()))
+        with open(sys.argv[2], "rb") as k, open(sys.argv[3]) as f:
+            data = unseal(unlines(f.read()), X25519PrivateKey.from_private_bytes(k.read()))
         with open(sys.argv[4], "wb") as f:
             f.write(data)
         return
     try:
-        collect(sys.argv[2])
+        collect()
     except urllib.error.HTTPError as e:
         sys.exit(f"::error::App Store Connect answered HTTP {e.code}.")
     except Exception as e:  # its text could quote the feedback

@@ -471,8 +471,17 @@ final class ScreenshotTests: XCTestCase {
         let field = app.descendants(matching: .any).matching(identifier: "feedback-note").firstMatch
         field.tap()
         field.typeText("A test note: the photo is cut off.")
-        // A note needs a name; Save says so instead of staying grey (the owner, Dec. 14 and 18, 2026).
-        XCTAssertTrue(app.buttons["Save"].isEnabled, "Save didn't come on with a note. \(describe(app))")
+        // A note needs a name; Save says so instead of staying grey (the owner, Dec. 14 and 18, 2026). On a slow
+        // simulator the typing can still be on its way (Dec. 30, 2026): what each field holds says where it went.
+        let typed = Date()
+        let atOnce = app.buttons["Save"].isEnabled
+        while !app.buttons["Save"].isEnabled && Date().timeIntervalSince(typed) < 10 { usleep(250_000) }
+        let on = app.buttons["Save"].isEnabled
+        let held = "the note holds “\(field.value ?? "nothing")”, the name “\(name.value ?? "nothing")”"
+        print("NOTE Save \(on ? "on" : "off") \(String(format: "%.1f", Date().timeIntervalSince(typed))) s after "
+              + "typing (at once: \(atOnce)); \(held)")
+        if !on { snap("15-feedback-save-off") }
+        XCTAssertTrue(on, "Save didn't come on with a note: \(held). \(describe(app))")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["feedback-needs-name"].waitForExistence(timeout: 3),
                       "Save without a name didn't ask for one. \(describe(app))")

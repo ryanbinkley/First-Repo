@@ -51,6 +51,10 @@ on:
         description: Run only this one of the iPhone's UI tests (testPosts), and print its pictures into the log
         type: string
         default: ""
+      only_times:
+        description: How many times to run that one test, for one that fails only now and then
+        type: string
+        default: "1"
 
 concurrency:
   # A newer push replaces a build in progress, but never cuts off a TestFlight upload: those runs (a
@@ -182,16 +186,20 @@ jobs:
         env:
           TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/editions/screenshots
           ONLY: ${{ inputs.only_test }}
+          TIMES: ${{ inputs.only_times || '1' }}
         run: |
           set -o pipefail
           mkdir -p screenshots build
+          AGAIN=()
+          if [ -n "$ONLY" ] && [[ "$TIMES" =~ ^[2-9]$|^1[0-9]$ ]]; then AGAIN=(-test-iterations "$TIMES"); fi
           xcodebuild test \
             -project Editions.xcodeproj -scheme Editions \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             ${ONLY:+-only-testing:EditionsUITests/ScreenshotTests/$ONLY} \
+            ${AGAIN[@]+"${AGAIN[@]}"} \
             -resultBundlePath build/Tests.xcresult -derivedDataPath build/dd \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/xcodebuild.log \
-            | grep --line-buffered -E "error:|warning: .*Editions|Test Case|TEST|BUILD|^POST|^SwiftCompile .*/Editions/|^ +t = " || true
+            | grep --line-buffered -E "error:|warning: .*Editions|Test Case|TEST|BUILD|^POST|^NOTE|^SwiftCompile .*/Editions/|^ +t = " || true
           if ! grep -q "TEST SUCCEEDED" build/xcodebuild.log; then
             grep -E "error:|failed|Failing tests|Testing failed" build/xcodebuild.log | awk '!seen[$0]++' | head -10 \
               | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::${line:0:900}"; done

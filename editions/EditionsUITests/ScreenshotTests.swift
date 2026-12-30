@@ -311,6 +311,9 @@ final class ScreenshotTests: XCTestCase {
                   + "\(any.allElementsBoundByIndex.map { "\($0.identifier) \($0.frame)" })")
             snap("post-\(n)-down")
         }
+        // All of a post that shows is drawn, its foot too, a few seconds after the story moved.
+        sleep(5)
+        snap("post-8-settled")
         // Still in the story, and it still scrolls with a finger on a post.
         XCTAssertTrue(app.staticTexts["story-heading"].exists, "The story closed. \(describe(app))")
     }

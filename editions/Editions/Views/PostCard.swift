@@ -226,7 +226,7 @@ private struct LivePost: UIViewRepresentable {
         config.mediaTypesRequiringUserActionForPlayback = .all
         config.defaultWebpagePreferences.preferredContentMode = .mobile
         config.userContentController.add(context.coordinator, name: SocialPost.messageHandler)
-        let web = WKWebView(frame: .zero, configuration: config)
+        let web = PostWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
         web.allowsLinkPreview = false
@@ -291,6 +291,23 @@ private struct LivePost: UIViewRepresentable {
         private func tapped(_ url: URL?) {
             guard let url, url.scheme == "https" || url.scheme == "http" else { return }
             parent.open(url)
+        }
+    }
+}
+
+/// iOS draws only the part of a web page that shows, and one that doesn't scroll itself isn't told when the story does: the
+/// lower part of a long post stayed blank. This one looks again each time the story moves.
+private final class PostWebView: WKWebView {
+    private var scrolled: NSKeyValueObservation?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        scrolled = nil
+        guard window != nil else { return }
+        var above: UIView? = superview
+        while let view = above, !(view is UIScrollView) { above = view.superview }
+        scrolled = (above as? UIScrollView)?.observe(\.contentOffset) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.setNeedsLayout() }
         }
     }
 }

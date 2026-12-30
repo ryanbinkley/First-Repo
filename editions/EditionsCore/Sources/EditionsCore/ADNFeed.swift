@@ -244,7 +244,7 @@ public enum ADNFeed {
         }.map(\.element)
     }
 
-    static func trimmedLink(_ link: String) -> String {
+    public static func trimmedLink(_ link: String) -> String {
         var l = link
         while l.hasSuffix("/") { l.removeLast() }
         return l
@@ -371,10 +371,10 @@ public enum ADNFeed {
     }
 
     static let kickers: [String: String] = [
-        "alaska-news/anchorage": "Anchorage", "alaska-news/": "Alaska", "alaska-news/crime-courts": "Crime & courts",
+        "alaska-news/anchorage": "Anchorage", "alaska-news/": "Alaska", "alaska-news/crime-courts": "Crime & Courts",
         "politics/": "Politics", "sports/uaa-athletics": "Sports · UAA", "outdoors-adventure/iditarod": "Iditarod",
-        "arts/": "Things to do", "alaska-news/military": "Military", "alaska-news/aviation": "Aviation",
-        "nation-world/": "Nation & world", "opinions/": "Opinion", "alaska-life/advice": "Life",
+        "arts/": "Things to Do", "alaska-news/military": "Military", "alaska-news/aviation": "Aviation",
+        "nation-world/": "Nation & World", "opinions/": "Opinion", "alaska-life/advice": "Life",
         // A letter to the editor says Letter, not Opinion (the owner, Dec. 11, 2026, feedback #96).
         "opinions/letters": "Letter",
         "business-economy/": "Business", "sports/national-sports": "Sports",

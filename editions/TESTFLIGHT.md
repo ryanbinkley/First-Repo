@@ -3,6 +3,16 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 29, 2026 (full bylines; real headlines in The Rabbit Hole; bios; labels; stock photos)**: Seven fixes from
+  a tester's feedback that the owner approved. A writer from another newsroom has it in the byline, as on adn.com
+  ("Name, Newsroom"); the feed has only the name, so the phone reads it from the story's page, ahead of the reader. The
+  Rabbit Hole shows a linked story's own headline once it has come, not one made from its address with names in lower
+  case, and says what it is: "More on this story", and where from. A staff writer's bio was missing for a month if the
+  first page read with their name was a reprint with nothing about them; they're now looked up again on their next
+  story. Section labels are "Crime & Courts", "Nation & World" and "Things to Do". Where a story's photo is a stock
+  image, the text goes on in one card, with no gap. And when a caption names one person, and the one person found whole
+  has their face hidden, the photo is framed on them, not on a face found in the crowd. Of the 168 notes' photos
+  replayed, none changes, on the iPhone or the iPad.
 - **0.1, Dec. 27, 2026 (a close-up's face in the middle above the card)**: A photo the owner reframed on the iPhone
   (feedback #177). The rule for room above a person's head (13% of the screen's height) pushed a close-up's face down
   by the card, with a band of the blurred copy above it. On the edition, that room now goes only as far as puts the

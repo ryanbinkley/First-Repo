@@ -160,6 +160,9 @@ final class EditionStore {
     /// story (`fetchLinks`), and the addresses asked for since the app started.
     @ObservationIgnored private var linked: [Story] = []
     @ObservationIgnored private var linksAsked: Set<String> = []
+    /// The stories the open stories link to, by address without the last slash, for The Rabbit Hole's headlines
+    /// (`related`): until one has come, its title there is made from its address.
+    private var linkedAt: [String: Story] = [:]
     /// The scenery behind the end of an edition (EditionsCore's `Scenery`): the list our CDP's art bank last gave,
     /// kept on the phone, and when it was fetched.
     private(set) var scenery: [Scenery] = []
@@ -393,8 +396,8 @@ final class EditionStore {
     }
 
     /// The Rabbit Hole for a story: as the feed last made it (with the section feeds' stories), or as the story
-    /// came.
-    func related(_ story: Story) -> Related { latestRelated[story.id] ?? story.related }
+    /// came, with the headlines of the linked stories that have come since.
+    func related(_ story: Story) -> Related { (latestRelated[story.id] ?? story.related).with { linkedAt[$0] } }
 
     /// The section feeds of the homepage's stories (`ADNFeed.sectionPaths`, ADN's section feeds, Dec. 10, 2026)
     /// for The Rabbit Hole: stories on the same subject from the last few weeks come up, and the stories the
@@ -439,11 +442,19 @@ final class EditionStore {
     @MainActor
     func fetchLinks(of story: Story) async {
         guard live else { return }
-        let wanted: [String] = ADNFeed.storyLinks(story).filter { address in
-            !linksAsked.contains(address) && URL(string: address).flatMap { self.story(at: $0) } == nil
+        var wanted: [String] = []
+        for address in ADNFeed.storyLinks(story) {
+            if let have = URL(string: address).flatMap({ self.story(at: $0) }) {
+                linkedAt[ADNFeed.trimmedLink(address)] = have
+            } else if !linksAsked.contains(address) {
+                wanted.append(address)
+            }
         }
         guard !wanted.isEmpty else { return }
-        let ask: [String] = Array(wanted.prefix(12))
+        // Those in its Rabbit Hole first.
+        let shown: Set<String> = Set(related(story).items.map { ADNFeed.trimmedLink($0.href) })
+        let first: [String] = wanted.filter { shown.contains(ADNFeed.trimmedLink($0)) }
+        let ask: [String] = Array((first + wanted.filter { !shown.contains(ADNFeed.trimmedLink($0)) }).prefix(12))
         linksAsked.formUnion(ask)
         guard let data = await EventRecorder.shared.linkedStories(ask) else {
             linksAsked.subtract(ask)
@@ -458,6 +469,7 @@ final class EditionStore {
         let have = Set(library.map(\.id))
         let new: [Story] = found.filter { !have.contains($0.id) && !($0.paras.isEmpty && $0.imgs.isEmpty) }
         linked += new
+        for s in new { linkedAt[ADNFeed.trimmedLink(s.link)] = s }
         PhotoLab.shared.want(new.compactMap { $0.imgs.first })
         record("linked_stories", story: story.id, ["asked": .number(Double(ask.count)), "found": .number(Double(new.count))])
     }
@@ -1162,6 +1174,8 @@ final class EditionStore {
             PhotoLab.shared.want(leads + others)
             // And the videos in its stories, before the reader opens them.
             await self.fetchVideos(list)
+            // And its writers the phone doesn't know yet.
+            if self.live { await Authors.shared.learn(ahead: list) }
         }
     }
 

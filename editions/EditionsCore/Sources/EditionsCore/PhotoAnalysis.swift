@@ -226,6 +226,13 @@ public struct AnalysisSettings: Hashable, Sendable {
     public var tallPatch = 0.25
     public var readShare = 0.1
 
+    /// The one person the caption names, standing with their face hidden (`PhotoAnalysis.named`): at least this share of
+    /// the photo's height, the face found on someone else at most `hiddenFace` of their height (no one nearer).
+    public var hiddenPerson = 0.4
+    public var hiddenFace = 0.2
+    /// How much of them, from the top, stays above the card.
+    public var hiddenShown = 0.6
+
     public static let standard = AnalysisSettings()
 
     public init() {}
@@ -248,11 +255,22 @@ public enum PhotoAnalysis {
             let n: Int = found.text.count - d.text.count
             why.append("\(n) patch\(n == 1 ? "" : "es") taken for text that the text reader couldn't read, or read only small print in: not lettering")
         }
-        let faces = d.faces
+        var faces: [Face] { d.faces }
         var pick = mainSubject(faces, settings: s, why: &why)
         // Everyone the caption names is shown (the owner, Dec. 7, 2026, feedback #57, #67, #70): as many of the
         // clearest faces as it names people join the group, blurred a little or not.
         let names: [Named] = captionNames(photo.caption)
+        // The caption names one person, and they stand in it with their face hidden (under a hat, turned away): the
+        // photo is of them, not of the face found in the crowd (the owner, Dec. 29, 2026).
+        var whole: Detections.Thing?
+        if let chosen = pick, names.count == 1, let person = named(photo, d, main: chosen.main, settings: s) {
+            d.faces.append(person.head)
+            pick = (person.head, [person.head])
+            whole = person.body
+            why.append("the caption names one person (\(names[0].name)), and the one person found whole (x "
+                       + "\(f2(person.body.x))–\(f2(person.body.x + person.body.w))) has no face found: they're the "
+                       + "subject, not the face found on someone else")
+        }
         // The caption is about people ("Fans cheer …") and names no one, and only one
         // face is found: the photo is of them all, a scene, not that one person's (feedback #131: a party, the
         // one face found at the side; the owner framed the table and the people around it).
@@ -279,6 +297,9 @@ public enum PhotoAnalysis {
         if let pick {
             main = subject(&out, main: pick.main, group: pick.group, names: names, settings: s, why: &why)
             showing(&out, main: pick.main, d.bodies, why: &why)
+            // With their face hidden, what they're doing is what there is to see: down to about their knees, not only
+            // their head and shoulders.
+            if let b = whole { out.roi = padded((b.x, b.y, b.x + b.w, b.y + s.hiddenShown * b.h), s.pad) }
             // Room above everyone's head, and no one's face under the card: the highest head's top and the lowest
             // chin (feedback #69). A head that reaches the photo's own top edge has that edge for its top (#80).
             let tops: [Double] = pick.group.compactMap { headTop($0, d.bodies) }
@@ -1086,6 +1107,19 @@ public enum PhotoAnalysis {
         }
         why.append(line)
         return (main, group)
+    }
+
+    /// The only person found whole, when the caption names one person and none of the faces found is theirs, with where
+    /// their head would be: at the top of them, a standing person's size, in focus. Nil if they're small or cut by the photo's
+    /// edge, or if the main face is too big to be behind or beside them.
+    static func named(_ photo: Photo, _ d: Detections, main: Face, settings s: AnalysisSettings)
+        -> (body: Detections.Thing, head: Face)? {
+        guard d.bodies.count == 1, let b = d.bodies.first, b.h >= s.hiddenPerson, b.w <= s.livingWide,
+              b.x >= s.livingEdge, b.x + b.w <= 1 - s.livingEdge, main.h <= s.hiddenFace * b.h,
+              !d.faces.contains(where: { around($0, [b]) != nil }) else { return nil }
+        let h: Double = 0.115 * b.h
+        let w: Double = min(b.w, photo.width > 0 && photo.height > 0 ? h * photo.height / photo.width : h)
+        return (b, Face(x: b.midX - w / 2, y: b.y + 0.02 * b.h, w: w, h: h, confidence: b.confidence))
     }
 
     /// A photo of people: keep their heads and shoulders in view; center one person's face, or the group's

@@ -392,4 +392,34 @@ final class PhotoAnalysisTests: XCTestCase {
         sharp.sharpness = 400
         XCTAssertEqual(PhotoAnalysis.analyze(photo(), Detections(faces: [sharp], bodies: [fan])).keep.count, 4)
     }
+
+    /// The caption names one person, who stands with their face hidden, and the one face found is someone's in the crowd:
+    /// the photo is framed on the person named (the owner, Dec. 29, 2026).
+    func testThePersonNamedWithTheirFaceHiddenIsTheSubject() {
+        let caption = "Guide Robin Made-Up shows a made-up trick to visitors at a made-up park."
+        let person = Detections.Thing(x: 0.20, y: 0.22, w: 0.16, h: 0.60, confidence: 0.6)
+        let stray = Detections.Face(x: 0.88, y: 0.12, w: 0.05, h: 0.07, confidence: 0.6, sharpness: 60)
+        func framed(_ caption: String, _ bodies: [Detections.Thing], _ faces: [Detections.Face]) -> Photo {
+            PhotoAnalysis.analyze(Photo(src: "made-up", width: 1500, height: 1000, caption: caption),
+                                  Detections(faces: faces, bodies: bodies))
+        }
+        let p = framed(caption, [person], [stray])
+        XCTAssertEqual(p.kind, .subject)
+        XCTAssertEqual(p.anchorX ?? 0, 0.28, accuracy: 0.001)
+        XCTAssertEqual(p.keep.count, 4)
+        XCTAssertEqual([p.keep[0], p.keep[2], p.keep[3]], [0.20, 0.36, 0.82], "all of them, not the face at the side")
+        XCTAssertTrue(p.why.contains { $0.contains("not the face found on someone else") })
+        let screen = ScreenSize(width: 393, height: 852)
+        let f = Framing.frame(p, on: screen)
+        XCTAssertEqual((393 / 2 - f.x) / f.width, 0.28, accuracy: 0.01, "in the middle of the screen")
+
+        // The face is theirs, or someone nearer's, or there's another person, or the caption names no one: as before.
+        let own = Detections.Face(x: 0.26, y: 0.24, w: 0.05, h: 0.07)
+        XCTAssertEqual(framed(caption, [person], [own]).anchorX ?? 0, 0.285, accuracy: 0.001)
+        let near = Detections.Face(x: 0.70, y: 0.15, w: 0.18, h: 0.27)
+        XCTAssertEqual(framed(caption, [person], [near]).anchorX ?? 0, 0.79, accuracy: 0.001)
+        let other = Detections.Thing(x: 0.55, y: 0.30, w: 0.15, h: 0.50, confidence: 0.6)
+        XCTAssertEqual(framed(caption, [person, other], [stray]).anchorX ?? 0, 0.905, accuracy: 0.001)
+        XCTAssertEqual(framed("A made-up trick at a made-up park.", [person], [stray]).anchorX ?? 0, 0.905, accuracy: 0.001)
+    }
 }

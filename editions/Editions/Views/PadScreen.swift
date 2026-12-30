@@ -821,16 +821,21 @@ private struct PadColumn: View {
         // A story with a video has the lead photo's break after its first card, where the video plays, even if
         // its text has no other.
         let breaks: Int = max(passages.count - 1, video == nil ? 0 : 1)
+        // A stock image has no break: the text goes straight on in one card.
+        let cards: [TextCard] = TextCard.cards(passages) { k in
+            !(k == 0 && video != nil) && StoryColumn.stock(story, k)
+        }
         // It opens with the first card low, only its section and subhead showing, the lead photo filling the
         // screen above it (feedback #123); a story without a photo starts at the top.
         let start: Double = story.imgs.isEmpty ? pad.columnTop : pad.storyStart(cardTop: measuring ? sizes.top : nil)
         ScrollView(.vertical) {
             VStack(spacing: 0) {
                 startSpace(start)
-                ForEach(passages.indices, id: \.self) { k in
-                    PadTextCard(story: k == 0 ? story : nil, paragraphs: passages[k], pad: pad,
-                                minHeight: k == 0 && !ready ? pad.firstCardMinHeight : 0,
-                                ends: k == passages.count - 1 ? story : nil)
+                ForEach(cards.indices, id: \.self) { c in
+                    let k: Int = cards[c].passages.upperBound
+                    PadTextCard(story: c == 0 ? story : nil, paragraphs: cards[c].paragraphs, pad: pad,
+                                minHeight: c == 0 && !ready ? pad.firstCardMinHeight : 0,
+                                ends: c == cards.count - 1 ? story : nil)
                         .zIndex(1)
                     if k < breaks {
                         gap(k, video: k == 0 ? video : nil)
@@ -967,17 +972,13 @@ private struct PadColumn: View {
     @ViewBuilder
     private func gap(_ k: Int, video: Video?) -> some View {
         let photo: Photo? = story.imgs.indices.contains(k) ? story.imgs[k] : nil
-        if video == nil, let photo, PhotoLab.shared.photoNow(photo).abstract {
-            Color.clear.frame(height: 16 * pad.k)
-        } else {
-            // A tap on a photo's break opens the photo that shows in it in gallery mode (with a short card between two
-            // breaks, the next one's shows in both, feedback #174); the video's plays it.
-            PadGap(index: k, photo: photo, pad: pad, current: k == shown, report: report, video: video,
-                   played: { v in store.videoPlayed(v, story: story) },
-                   open: video == nil && photo != nil ? { (caption: CGRect?) -> Void in
-                       openGallery(story.imgs.indices.contains(shown) ? shown : k, caption)
-                   } : nil)
-        }
+        // A tap on a photo's break opens the photo that shows in it in gallery mode (with a short card between two
+        // breaks, the next one's shows in both, feedback #174); the video's plays it.
+        PadGap(index: k, photo: photo, pad: pad, current: k == shown, report: report, video: video,
+               played: { v in store.videoPlayed(v, story: story) },
+               open: video == nil && photo != nil ? { (caption: CGRect?) -> Void in
+                   openGallery(story.imgs.indices.contains(shown) ? shown : k, caption)
+               } : nil)
     }
 
     private var nextCard: some View {
@@ -1678,7 +1679,7 @@ private struct PadDetailsContent: View {
                 Text("The Rabbit Hole")
                     .textStyle(.boxHeading, color: Theme.black)
                     .accessibilityAddTraits(.isHeader)
-                Text(RabbitHoleFace.subhead(related))
+                Text(related.reason)
                     .textStyle(.byline, color: Theme.gray)
                     .fixedSize(horizontal: false, vertical: true)
                 ForEach(items.indices, id: \.self) { k in

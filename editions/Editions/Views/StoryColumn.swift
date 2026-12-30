@@ -25,40 +25,38 @@ struct StoryColumn: View, Equatable {
 
     var body: some View {
         let geometry = StoryGeometry(screen: screen)
-        let passages = Self.passages(story)
+        let cards = Self.cards(story)
         VStack(spacing: 0) {
             Color.clear.frame(height: leadSpace)
                 // Down The Rabbit Hole: the small card saying so, with the way back, just above the first card.
                 .overlay(alignment: .bottom) {
                     RabbitHoleBack(story: story, place: "top")
                 }
-            ForEach(passages.indices, id: \.self) { k in
+            ForEach(cards.indices, id: \.self) { c in
+                let card: TextCard = cards[c]
+                let k: Int = card.passages.upperBound
                 Group {
                     // The last card ends with Save and Clip, icons only, for a reader who wants to keep the story
                     // after reading it (the owner, Dec. 16, 2026).
-                    let ends: Story? = k == passages.count - 1 ? story : nil
-                    if k == 0 {
-                        FirstCard(story: story, paragraphs: passages[0], ends: ends)
+                    let ends: Story? = c == cards.count - 1 ? story : nil
+                    if c == 0 {
+                        FirstCard(story: story, paragraphs: card.paragraphs, ends: ends)
                     } else {
-                        StoryCard(story: nil, paragraphs: passages[k], ends: ends)
+                        StoryCard(story: nil, paragraphs: card.paragraphs, ends: ends)
                     }
                 }
                 .onGeometryChange(for: CGRect.self) { proxy in
                     proxy.frame(in: .named(StoryColumn.space))
                 } action: { frame in
-                    motion.report(.card(k), frame)
+                    // By passage: the photo behind goes by them (`EditionMotion.storyPhoto`).
+                    for p in card.passages { motion.report(.card(p), frame) }
                 }
                 .zIndex(1)
-                if k < passages.count - 1 {
+                if c < cards.count - 1 {
                     // Each photo has its gap: the lead photo's comes after the opening, so it shows again
-                    // there, whole. Not a stock abstract (the owner, Dec. 5, 2026, feedback #15): the text
-                    // goes straight on.
-                    let photo: Photo? = story.imgs.indices.contains(k) ? story.imgs[k] : nil
-                    if let photo, PhotoLab.shared.photoNow(photo).abstract {
-                        Color.clear.frame(height: 16)
-                    } else {
-                        PhotoGap(index: k, photo: photo, screen: screen, height: geometry.gapTotal)
-                    }
+                    // there, whole.
+                    PhotoGap(index: k, photo: story.imgs.indices.contains(k) ? story.imgs[k] : nil, screen: screen,
+                             height: geometry.gapTotal)
                 }
             }
             StoryAuthor(story: story)
@@ -75,6 +73,17 @@ struct StoryColumn: View, Equatable {
         .task(id: story.id) { await store.fetchLinks(of: story) }
         // Its videos, when it didn't come in an edition (down The Rabbit Hole).
         .task(id: story.id) { await store.fetchVideos([story]) }
+    }
+
+    /// The story's text cards: its paragraphs split at its photo breaks, but not at a stock image's, where the text
+    /// goes straight on in one card (the owner, Dec. 5, 2026, feedback #15).
+    static func cards(_ story: Story) -> [TextCard] {
+        TextCard.cards(passages(story)) { stock(story, $0) }
+    }
+
+    /// Whether the story's photo `k` is a stock image, with no break of its own.
+    static func stock(_ story: Story, _ k: Int) -> Bool {
+        story.imgs.indices.contains(k) && PhotoLab.shared.photoNow(story.imgs[k]).abstract
     }
 
     /// The story's paragraphs split at its photo breaks.
@@ -291,7 +300,7 @@ struct StoryHeading: View {
 
     /// "By Pat Example", as adn.com writes it; a byline that is only the paper stays as it is.
     private var byline: String {
-        let by = story.byline
+        let by = Authors.shared.byline(for: story)
         if by.isEmpty || by == "Anchorage Daily News" || by.lowercased().hasPrefix("by ") { return by }
         return "By " + by
     }
@@ -676,8 +685,9 @@ struct RabbitHoleFace: View {
                 .font(TextStyle.listHeading.font)
                 .foregroundStyle(Theme.black)
                 .accessibilityAddTraits(.isHeader)
-            Text(subhead)
+            Text(related.reason)
                 .textStyle(.byline, color: Theme.gray)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
                 .padding(.bottom, 10)
             ForEach(related.items.prefix(3).indices, id: \.self) { k in
@@ -709,21 +719,6 @@ struct RabbitHoleFace: View {
         }
         .paperCard(padding: EdgeInsets(top: 18, leading: 20, bottom: 8, trailing: 20))
         .allowsHitTesting(open != nil)
-    }
-
-    /// Why these stories, as in the mockup.
-    private var subhead: String { Self.subhead(related) }
-
-    /// Why these stories, under the heading (the phone's Rabbit Hole and the iPad's details card).
-    static func subhead(_ related: Related) -> String {
-        let why = Set(related.items.map(\.why))
-        if why.contains("link") && why.contains("topic") { return "From this story’s links, and more on the topic" }
-        if why.contains("link") { return "Earlier coverage linked in this story" }
-        if why.contains("topic") { return "More on this topic" }
-        if !related.sub.isEmpty { return related.sub }
-        if related.head.isEmpty { return "Also on adn.com today" }
-        // adn.com's own heading for its list isn't ours (the owner: "'Keep reading' should be Rabbit Hole").
-        return related.head == "Keep reading" ? "Stories to read next" : related.head
     }
 }
 

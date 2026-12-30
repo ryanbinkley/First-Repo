@@ -223,7 +223,7 @@ final class ADNFeedTests: XCTestCase {
                                                                 creator: "Made-Up Daily News editorial board",
                                                                 paras: Self.plainParas)]))[0]
         let card = try XCTUnwrap(editorial.author)
-        XCTAssertEqual(AuthorPage.due(card, checked: [:], before: Date()), ["Made-Up Daily News editorial board"])
+        XCTAssertEqual(AuthorPage.due(card, known: [:], story: "a", before: Date()), ["Made-Up Daily News editorial board"])
 
         let tagline = "<p>&lt;i&gt;Robin Made-Up is a made-up teacher in a made-up town .&lt;/i&gt;</p>"
         let opinion = try ADNFeed.stories(Self.rss([Self.item("opinions/2026/12/04/made-up/", title: "Made up",
@@ -276,7 +276,7 @@ final class ADNFeedTests: XCTestCase {
         let court = try ADNFeed.stories(Self.rss([Self.item("alaska-news/crime-courts/2026/12/04/made-up/", title: "Made up",
                                                             paras: Self.plainParas)]))[0]
         XCTAssertEqual(court.tone, "quiet")
-        XCTAssertEqual(court.kicker, "Crime & courts")
+        XCTAssertEqual(court.kicker, "Crime & Courts")
         let grim = ["<p>Made-up words: killed, fatal and a victim.</p>"]
         XCTAssertEqual(try ADNFeed.stories(Self.rss([Self.item("politics/2026/12/04/made-up/", title: "Made up",
                                                                paras: grim)]))[0].tone, "quiet")
@@ -373,7 +373,7 @@ final class ADNFeedTests: XCTestCase {
             Self.item("politics/2026/12/04/made-up-vote/", title: "Assembly votes", paras: Self.plainParas),
         ]
         let stories = try ADNFeed.stories(Self.rss(items), year: 2026)
-        XCTAssertEqual(stories[0].related.head, "Nothing more on this today. The latest in Things to do")
+        XCTAssertEqual(stories[0].related.head, "Nothing more on this today. The latest in Things to Do")
         XCTAssertEqual(stories[0].related.items.map(\.title), ["Orchestra rehearses"])
         XCTAssertEqual(stories[0].related.items[0].why, "section")
     }
@@ -392,7 +392,7 @@ final class ADNFeedTests: XCTestCase {
         ]
         let stories = try ADNFeed.stories(Self.rss(items), year: 2026)
         let r = stories[0].related
-        XCTAssertEqual(r.head, "Nothing more on this today. The latest in Crime & courts")
+        XCTAssertEqual(r.head, "Nothing more on this today. The latest in Crime & Courts")
         XCTAssertEqual(r.items.map(\.title), ["Jury picked for trial"], "not the section's other stories")
         XCTAssertEqual(r.items[0].why, "section")
         // A subsection with nothing else today: the section's.
@@ -483,7 +483,7 @@ final class ADNFeedTests: XCTestCase {
         ]
         let (stories, _) = ADNFeed.stories(from: try ADNFeed.items(Self.rss(home)),
                                            more: try ADNFeed.items(Self.rss(section)), year: 2026)
-        XCTAssertEqual(stories[0].related.head, "Nothing more on this lately. The latest in Crime & courts")
+        XCTAssertEqual(stories[0].related.head, "Nothing more on this lately. The latest in Crime & Courts")
         XCTAssertEqual(stories[0].related.items.map(\.title), ["Jury picked", "Appeal filed"])
     }
 

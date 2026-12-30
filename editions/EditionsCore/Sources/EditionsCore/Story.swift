@@ -468,6 +468,31 @@ public struct Related: Codable, Hashable, Sendable {
     public var sub: String
     public var items: [Item]
 
+    /// With the stories the phone has since got (`story`, by address without its last slash) in place of titles made
+    /// from their addresses: a story's own headline, so its names are capitalized, and it opens in the app.
+    public func with(_ story: (String) -> Story?) -> Related {
+        var out = self
+        for k in out.items.indices where out.items[k].id.isEmpty {
+            guard let s = story(ADNFeed.trimmedLink(out.items[k].href)) else { continue }
+            out.items[k].title = s.title
+            out.items[k].id = s.id
+        }
+        return out
+    }
+
+    /// What The Rabbit Hole is, under its heading: more on this story, and where from (the owner, Dec. 29, 2026:
+    /// it wasn't clear what it's for). With nothing more on the story, it says so and what these are instead.
+    public var reason: String {
+        let why = Set(items.map(\.why))
+        if why.contains("link") && why.contains("topic") { return "More on this story: its links, and recent coverage" }
+        if why.contains("link") { return "More on this story: earlier coverage it links to" }
+        if why.contains("topic") { return "More on this story: recent coverage of the topic" }
+        if !sub.isEmpty { return sub }
+        if head.isEmpty { return "Also on adn.com today" }
+        // adn.com's own heading for its list isn't ours (the owner: "'Keep reading' should be Rabbit Hole").
+        return head == "Keep reading" ? "Stories to read next" : head
+    }
+
     public init(head: String = "The Rabbit Hole", sub: String = "", items: [Item] = []) {
         self.head = head
         self.sub = sub

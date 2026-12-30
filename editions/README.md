@@ -45,7 +45,9 @@ adn.com's public feed on the phone.
    collects what testers sent through TestFlight itself, encrypted to that key, since this repository is public
    (`scripts/testflight_feedback.py`); it takes a run number too. One with "photos" and "photos_key" set runs the
    phone's photo detection on those photos, encrypted the same way (`scripts/photo_detections.py`), to replay a
-   framing that went wrong with no note to replay; it takes a run number as well.
+   framing that went wrong with no note to replay; it takes a run number as well. It gives each photo's detections
+   twice, the second time on the main processor alone, as when iOS wakes the app in the background. One with
+   "only_test" set to a UI test's name (`testPosts`) runs that one on the iPhone, and prints its pictures in the log.
 
 TestFlight builds are moving to Xcode Cloud, which builds on Apple's Macs (`docs/XCODE_CLOUD.md`).
 

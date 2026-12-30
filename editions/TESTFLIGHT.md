@@ -3,6 +3,15 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 30, 2026 (the edition ready before it's opened; posts from X and Instagram)**: iOS now wakes the app soon
+  after each edition's time, for about 30 seconds: it gets the stories, makes the edition, and downloads and frames the
+  first photos. It shows at once when the reader opens it within two hours; later than that, newer stories are looked
+  for first. iOS decides when, and whether: not if the app was swiped closed, or with Background App Refresh off or Low
+  Power Mode on; then it loads as before. Nothing made ahead counts as shown, or as reading, until the app is open. And a
+  story's posts from X and Instagram, which the app left out, show where adn.com has them, live, with their pictures and
+  video. They load as the reader nears them; until then, or without a connection, the post's words show. A tap on one's
+  link opens it in the app's browser. Neither can be fully tried on a simulator: how they do on the readers' phones is in
+  the events (`background_refresh`, `post_loaded`).
 - **0.1, Dec. 29, 2026, second (a new edition shows sooner; one person in a story's photo)**: The edition waited until its
   first three photos were downloaded and analyzed, one after another, for up to 2.5 seconds; in 16 of the 27 editions
   that could be checked, that ran out before the first was done. Now all three are downloaded at once, only the first is waited for,

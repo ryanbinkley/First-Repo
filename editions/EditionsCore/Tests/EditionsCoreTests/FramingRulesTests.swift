@@ -947,11 +947,47 @@ final class FramingRulesTests: XCTestCase {
         XCTAssertNil(Framing.storyPerson(q, height: 700, on: phone))
     }
 
-    /// Notes and photos kept from before a person's figure, and a face's turn, were kept still read.
+    /// Notes and photos kept from before a person's figure, and a head's width, were kept still read.
     func testPhotosFromBeforeTheFigureStillRead() throws {
         let p = try JSONDecoder().decode(Photo.self, from: Data(#"{"src":"demo:1"}"#.utf8))
         XCTAssertEqual(p.figure, [])
         let f = try JSONDecoder().decode(Face.self, from: Data(#"{"x":0.1,"y":0.1,"w":0.2,"h":0.2,"confidence":1,"sharpness":9}"#.utf8))
-        XCTAssertNil(f.yaw)
+        XCTAssertNil(f.head)
+        XCTAssertEqual(p.wholeHead, [])
+    }
+
+    /// #178: a head turned to the side (made up here). Centered on the face, the screen's side cut the back of it; the
+    /// whole head is centered instead. One that's all on the screen anyway stays centered on the face.
+    func testTheScreensSideDoesntCutTheBackOfAHead() throws {
+        let photo = Photo(src: "demo:turned", width: 4800, height: 3200, caption: "Pat Example speaks on Monday.")
+        let body = Thing(x: 0, y: 0.03, w: 0.75, h: 0.97)
+        func x(_ head: [Double]?) -> (left: Double, right: Double, middle: Double, why: [String]) {
+            let face = Face(x: 0.3, y: 0.25, w: 0.26, h: 0.39, sharpness: 800, head: head)
+            let p = PhotoAnalysis.analyze(photo, Detections(faces: [face], bodies: [body]))
+            let f = Framing.frame(p, on: phone)
+            return (f.x + 0.18 * f.width, f.x + 0.58 * f.width, f.x + 0.43 * f.width, Framing.reasons(p, on: phone))
+        }
+        let before = x(nil), after = x([0.18, 0.58]), narrow = x([0.27, 0.58])
+        XCTAssertEqual(before.middle, phone.width / 2, accuracy: 0.5)
+        XCTAssertLessThan(before.left, 0, "the back of the head was off the screen")
+        XCTAssertGreaterThan(after.left, 0)
+        XCTAssertEqual((after.left + after.right) / 2, phone.width / 2, accuracy: 0.5)
+        XCTAssertTrue(after.why.contains { $0.hasPrefix("centered on the whole of the person's head") }, after.why.joined(separator: " | "))
+        XCTAssertEqual(narrow.middle, phone.width / 2, accuracy: 0.5, "all on the screen: centered on the face")
+    }
+
+    /// The width of a head from the outline of the people in a photo (a made-up one, 100 by 100).
+    func testTheWidthOfAHead() throws {
+        let face = Face(x: 0.4, y: 0.3, w: 0.2, h: 0.3)
+        var mask = [UInt8](repeating: 0, count: 10_000)
+        for y in 22..<55 { for x in 32..<62 { mask[y * 100 + x] = 255 } }
+        for y in 60..<100 { for x in 10..<90 { mask[y * 100 + x] = 255 } }
+        let span = try XCTUnwrap(PhotoAnalysis.headSpan(mask: mask, columns: 100, rows: 100, face: face))
+        XCTAssertEqual(span[0], 0.32, accuracy: 1e-9, "the shoulders, below, don't count")
+        XCTAssertEqual(span[1], 0.62, accuracy: 1e-9)
+        for x in 62..<100 { mask[40 * 100 + x] = 255 }
+        XCTAssertNil(PhotoAnalysis.headSpan(mask: mask, columns: 100, rows: 100, face: face), "someone beside them")
+        XCTAssertNil(PhotoAnalysis.headSpan(mask: [UInt8](repeating: 0, count: 10_000), columns: 100, rows: 100, face: face))
+        XCTAssertNil(PhotoAnalysis.headSpan(mask: [], columns: 0, rows: 0, face: face))
     }
 }

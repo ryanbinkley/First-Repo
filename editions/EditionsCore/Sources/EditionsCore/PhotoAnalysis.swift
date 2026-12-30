@@ -13,19 +13,20 @@ public struct Detections: Codable, Hashable, Sendable {
         /// Detail inside the face (`PhotoAnalysis.sharpness`): high in focus, low blurred. Only compared
         /// between faces of the same photo.
         public var sharpness: Double
-        /// How far the face is turned to a side, in radians, as Vision gives it (0 toward the camera); nil in what
-        /// was found before the phone kept it.
-        public var yaw: Double?
+        /// The left and right of the whole head, hair and ears included, as fractions of the photo's width
+        /// (`PhotoAnalysis.headSpan`): the face finder's box is the face alone. Only for a big face, and nil if it
+        /// couldn't be measured, or in what was found before the phone measured it.
+        public var head: [Double]?
 
         public init(x: Double, y: Double, w: Double, h: Double, confidence: Double = 1, sharpness: Double = 100,
-                    yaw: Double? = nil) {
+                    head: [Double]? = nil) {
             self.x = x
             self.y = y
             self.w = w
             self.h = h
             self.confidence = confidence
             self.sharpness = sharpness
-            self.yaw = yaw
+            self.head = head
         }
 
         var midX: Double { x + w / 2 }
@@ -193,6 +194,9 @@ public struct AnalysisSettings: Hashable, Sendable {
     public var bigArea = 0.8
     public var bigConfidence = 0.5
     public var bigShare = 0.8
+    /// A face at least this wide (a share of the photo's width) is a close-up's: the whole head's width is measured too
+    /// (`headSpan`), so the screen's side doesn't cut the back of it (feedback #178).
+    public var bigFace = 0.15
     public var bigOver = 1.5
     /// A map, chart or diagram (shown whole; the owner: "maps and diagrams usually need to be shown full size
     /// to understand them"): no faces, and at least `graphicText` pieces of text over at least
@@ -311,6 +315,7 @@ public enum PhotoAnalysis {
             out.headTop = tops.count == pick.group.count ? tops.min() : nil
             out.chin = pick.group.map { $0.y + $0.h }.max()
             // All of one person that the photo shows: in a story, they go in the middle (feedback #179).
+            if out.solo { out.wholeHead = pick.main.head ?? [] }
             if out.solo, let b = whole ?? around(pick.main, d.bodies) {
                 out.figure = [max(0, min(b.y, out.headTop ?? b.y)), min(1, b.y + b.h)]
             }
@@ -872,6 +877,31 @@ public enum PhotoAnalysis {
         p.mainX = x
         why.append("the caption says the person \(word) something: centered between their face and all of them "
                    + "(x \(f2(x)), what they hold included)")
+    }
+
+    /// The left and right of the head a face is on, from the outline of the people in the photo (`mask`, 0 to 255, row
+    /// by row from the top): the widest the outline is around the face's middle, from the hair to the mouth, above the
+    /// shoulders. Nil if the face isn't in the outline, or if it goes on past where a head could (someone beside
+    /// them, a raised arm).
+    public static func headSpan(mask: [UInt8], columns: Int, rows: Int, face: Detections.Face) -> [Double]? {
+        guard columns > 1, rows > 1, mask.count >= columns * rows else { return nil }
+        let W = Double(columns), H = Double(rows)
+        let middle: Int = min(columns - 1, max(0, Int(face.midX * W)))
+        let first: Int = max(0, Int((face.y - 0.3 * face.h) * H))
+        let last: Int = min(rows - 1, Int((face.y + 0.6 * face.h) * H))
+        guard first <= last else { return nil }
+        var left = columns, right = -1
+        for y in first...last where mask[y * columns + middle] >= 128 {
+            var a = middle, b = middle
+            while a > 0, mask[y * columns + a - 1] >= 128 { a -= 1 }
+            while b < columns - 1, mask[y * columns + b + 1] >= 128 { b += 1 }
+            left = min(left, a)
+            right = max(right, b)
+        }
+        guard right >= left else { return nil }
+        let x0: Double = min(face.x, Double(left) / W), x1: Double = max(face.x + face.w, Double(right + 1) / W)
+        guard face.x - x0 <= 0.75 * face.w, x1 - face.x - face.w <= 0.75 * face.w else { return nil }
+        return [max(0, x0), min(1, x1)]
     }
 
     /// The body the person with this face belongs to: the smallest that holds the face's middle.

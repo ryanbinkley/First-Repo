@@ -31,8 +31,14 @@ enum PhotoDetector {
             let x = Double(b.minX), y = 1 - Double(b.maxY), w = Double(b.width), h = Double(b.height)
             let crop = CGRect(x: x * W, y: y * H, width: w * W, height: h * H).integral
             let sharp: Double = PhotoAnalysis.sharpness(gray: gray(image, crop: crop, width: 64, height: 64), size: 64)
-            list.append(Detections.Face(x: x, y: y, w: w, h: h, confidence: Double(o.confidence), sharpness: sharp,
-                                        yaw: o.yaw?.doubleValue))
+            list.append(Detections.Face(x: x, y: y, w: w, h: h, confidence: Double(o.confidence), sharpness: sharp))
+        }
+        // How wide a close-up's whole head is, from the outline of the people (feedback #178: the screen's side cut
+        // off the back of a head that the face finder's box leaves out).
+        if list.contains(where: { $0.w >= AnalysisSettings.standard.bigFace }), let mask = outline(handler) {
+            for k in list.indices where list[k].w >= AnalysisSettings.standard.bigFace {
+                list[k].head = PhotoAnalysis.headSpan(mask: mask.values, columns: mask.columns, rows: mask.rows, face: list[k])
+            }
         }
         if crowd, list.count < AnalysisSettings.standard.crowdCount {
             for f in partFaces(photo) where !list.contains(where: { $0.covers(f.x + f.w / 2, f.y + f.h / 2) }) {
@@ -128,7 +134,7 @@ enum PhotoDetector {
                     let rw = Double(rect.width), rh = Double(rect.height)
                     let f = Detections.Face(x: (Double(rect.minX) + bx * rw) / W, y: (Double(rect.minY) + by * rh) / H,
                                             w: bw * rw / W, h: bh * rh / H, confidence: Double(o.confidence),
-                                            sharpness: sharp, yaw: o.yaw?.doubleValue)
+                                            sharpness: sharp)
                     if !out.contains(where: { $0.covers(f.x + f.w / 2, f.y + f.h / 2) }) { out.append(f) }
                 }
             }
@@ -166,6 +172,27 @@ enum PhotoDetector {
             ctx.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
         }
         return pixels
+    }
+
+    /// The outline of the people in the photo, 0 to 255, row by row from the top.
+    private static func outline(_ handler: VNImageRequestHandler) -> (values: [UInt8], columns: Int, rows: Int)? {
+        let people = VNGeneratePersonSegmentationRequest()
+        people.qualityLevel = .balanced
+        people.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        guard (try? handler.perform([people])) != nil, let buffer = people.results?.first?.pixelBuffer,
+              CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_OneComponent8 else { return nil }
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
+        let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer)
+        let perRow = CVPixelBufferGetBytesPerRow(buffer)
+        var out: [UInt8] = []
+        out.reserveCapacity(w * h)
+        for y in 0..<h {
+            let row = base.advanced(by: y * perRow).assumingMemoryBound(to: UInt8.self)
+            out.append(contentsOf: UnsafeBufferPointer(start: row, count: w))
+        }
+        return (out, w, h)
     }
 
     /// Vision's attention map (a small grey picture of floats), row by row from the top.

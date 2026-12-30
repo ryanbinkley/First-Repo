@@ -255,6 +255,9 @@ public struct Photo: Codable, Hashable, Sendable {
     /// empty for anything else): in a story, they go in the middle of the open space, not only their head and
     /// shoulders (the owner, Dec. 29, 2026, feedback #179).
     public var figure: [Double] = []
+    /// The left and right of that one person's whole head, hair and ears included, in a close-up (fractions of the
+    /// width; empty if it wasn't measured): the screen's sides don't cut it (feedback #178).
+    public var wholeHead: [Double] = []
     /// Its framing set by hand, if it has one (`HandFraming`): shown instead of the automatic framing.
     public var hand: HandFraming?
     /// Its framing set by hand in a story on the iPad, where the photo fills a wider space than behind the edition
@@ -356,7 +359,7 @@ public struct Photo: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case src, width = "w", height = "h", kind, roi, fill, anchorX = "ax", anchorY = "ay",
              mainX = "mx", mainY = "my", groupWidth = "gw", solo, caption = "cap", credit, at, why, whole, keep,
-             keepLabel, heads, abstract, content, cell, cellRegion, letters, headTop, hand, chin, crowd, outdone, figure
+             keepLabel, heads, abstract, content, cell, cellRegion, letters, headTop, hand, chin, crowd, outdone, figure, wholeHead
     }
 
     public init(from decoder: Decoder) throws {
@@ -392,6 +395,7 @@ public struct Photo: Codable, Hashable, Sendable {
         crowd = try c.decodeIfPresent([Double].self, forKey: .crowd) ?? []
         outdone = try c.decodeIfPresent(Bool.self, forKey: .outdone) ?? false
         figure = try c.decodeIfPresent([Double].self, forKey: .figure) ?? []
+        wholeHead = try c.decodeIfPresent([Double].self, forKey: .wholeHead) ?? []
     }
 }
 

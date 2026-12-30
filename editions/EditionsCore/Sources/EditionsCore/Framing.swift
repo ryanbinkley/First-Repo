@@ -223,6 +223,7 @@ public enum Framing {
         p.heads = []
         p.letters = []
         p.figure = []
+        p.wholeHead = []
         return p
     }
 
@@ -244,6 +245,7 @@ public enum Framing {
         p.headTop = photo.headTop.map(y)
         p.chin = photo.chin.map(y)
         p.figure = photo.figure.map(y)
+        p.wholeHead = photo.wholeHead.map(x)
         p.groupWidth = min(1, photo.groupWidth / cw)
         if let k = photo.keepBox {
             let keep: [Double] = [x(k.x0), y(k.y0), x(k.x1), y(k.y1)]
@@ -463,7 +465,10 @@ public enum Framing {
         } else if photo.kind == .subject, let ax = photo.anchorX {
             cx = (photo.solo || photo.groupWidth * dw > W * groupWide + 0.5) ? (photo.mainX ?? ax) : ax
             if why != nil {
-                if photo.solo {
+                if photo.solo, headCut(photo, dw, W, at: cx, margin: margin) != nil {
+                    why?.append("centered on the whole of the person's head: centered on their face, it would be cut by the "
+                                + "side of the screen")
+                } else if photo.solo {
                     why?.append("centered on the person's face")
                 } else if photo.groupWidth * dw > W * groupWide + 0.5 {
                     why?.append("the group is too wide for the screen (\(Int(photo.groupWidth * dw)) of \(Int(W)) points): centered on the main person")
@@ -471,6 +476,7 @@ public enum Framing {
                     why?.append("the group fits on the screen: centered on the group")
                 }
             }
+            if let middle = headCut(photo, dw, W, at: cx, margin: margin) { cx = middle }
         } else if photo.kind == .scene, let ax = photo.anchorX {
             cx = ax
             why?.append("a scene: centered where the eye goes (x \(String(format: "%.2f", ax)))")
@@ -696,6 +702,16 @@ public enum Framing {
             places += [-t.x0 * dw, W - t.x1 * dw, -t.x1 * dw, W - t.x0 * dw]
         }
         return places.contains { o in o >= W - dw - 1e-9 && o <= 1e-9 && !cutsHead(o, spans, dw, W) }
+    }
+
+    /// The middle of a close-up's whole head, if the screen's side would cut it, or be within `margin` of it, with the
+    /// photo centered at `cx` (feedback #178). Nil if it wouldn't, if the head is wider than the screen, or if it
+    /// wasn't measured.
+    static func headCut(_ photo: Photo, _ dw: Double, _ W: Double, at cx: Double, margin: Double) -> Double? {
+        guard photo.solo, photo.wholeHead.count == 2, dw > W else { return nil }
+        let a: Double = photo.wholeHead[0], b: Double = photo.wholeHead[1]
+        guard (b - a) * dw <= W, W / 2 + (a - cx) * dw < margin || W / 2 + (b - cx) * dw > W - margin else { return nil }
+        return (a + b) / 2
     }
 
     /// Whether the screen's sides cut a head, with the photo's left edge at `ox`.

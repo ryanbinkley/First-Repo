@@ -31,12 +31,16 @@ on:
         description: Only wait for this build number to be ready on TestFlight (builds nothing)
         type: string
         default: ""
+      feedback_key:
+        description: Only collect testers' TestFlight feedback, encrypted to this public key (scripts/testflight_feedback.py)
+        type: string
+        default: ""
 
 concurrency:
   # A newer push replaces a build in progress, but never cuts off a TestFlight upload: those runs (a
   # [testflight] commit, or a manual run with "Upload to TestFlight") have a group of their own.
   # A wait for a build ("check_build") has one too, so it holds up nothing.
-  group: editions-ios-${{ github.ref }}-${{ inputs.check_build && 'check' || (contains(github.event.head_commit.message, '[testflight]') || inputs.testflight) && 'testflight' || 'build' }}
+  group: editions-ios-${{ github.ref }}-${{ inputs.check_build && 'check' || inputs.feedback_key && 'feedback' || (contains(github.event.head_commit.message, '[testflight]') || inputs.testflight) && 'testflight' || 'build' }}
   cancel-in-progress: ${{ !contains(github.event.head_commit.message, '[testflight]') && !inputs.testflight }}
 
 defaults:
@@ -46,7 +50,7 @@ defaults:
 jobs:
   core:
     name: Core tests (Linux)
-    if: ${{ !inputs.check_build }}
+    if: ${{ !inputs.check_build && !inputs.feedback_key }}
     runs-on: ubuntu-latest
     # The official Swift image from AWS's mirror of Docker's official images: Docker Hub refuses the shared
     # runners' pulls when they're over its rate limit (Dec. 16, 2026).
@@ -65,7 +69,7 @@ jobs:
 
   story-service:
     name: Story service tests (Node)
-    if: ${{ !inputs.check_build }}
+    if: ${{ !inputs.check_build && !inputs.feedback_key }}
     # The story service's converter (editions/supabase/functions/story): Node reads its TypeScript as is.
     runs-on: ubuntu-latest
     steps:
@@ -292,6 +296,34 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography
           BUNDLE_ID=$(sed -n 's/^EDITIONS_BUNDLE_ID *= *//p' Config/Editions.xcconfig) \
             "$RUNNER_TEMP/venv/bin/python" scripts/testflight_status.py
+
+  testflight-feedback:
+    name: Collect TestFlight feedback (encrypted)
+    # What testers sent through TestFlight itself. This repository is public: the log says only how many there are,
+    # and the file is encrypted to the key the run was given. It's kept a day at most.
+    if: ${{ inputs.feedback_key }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect and encrypt it
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          FEEDBACK_KEY: ${{ inputs.feedback_key }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography
+          BUNDLE_ID=$(sed -n 's/^EDITIONS_BUNDLE_ID *= *//p' Config/Editions.xcconfig) \
+            "$RUNNER_TEMP/venv/bin/python" scripts/testflight_feedback.py collect "$RUNNER_TEMP/feedback.enc"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feedback-encrypted
+          path: ${{ runner.temp }}/feedback.enc
+          retention-days: 1
+          if-no-files-found: error
 
   testflight:
     name: Upload to TestFlight

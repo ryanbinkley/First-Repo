@@ -41,7 +41,9 @@ adn.com's public feed on the phone.
    manual run with "Run the UI tests" off, for a commit that already passed them, needs only the upload's
    Mac. Build numbers are 100 plus the run number. `TESTFLIGHT.md` notes what each build is for. A manual run
    with "check_build" set to a build number builds nothing: it waits until Apple has that build ready for
-   testers (`scripts/testflight_status.py`), and takes a run number.
+   testers (`scripts/testflight_status.py`), and takes a run number. One with "feedback_key" set
+   collects what testers sent through TestFlight itself, encrypted to that key, since this repository is public
+   (`scripts/testflight_feedback.py`); it takes a run number too.
 
 TestFlight builds are moving to Xcode Cloud, which builds on Apple's Macs (`docs/XCODE_CLOUD.md`).
 

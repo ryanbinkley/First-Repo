@@ -363,6 +363,11 @@ struct EndCardContent {
                                   text: "Clipped stories stay until you take them out with the clip badge.",
                                   primary: "Back to today’s edition", doPrimary: today,
                                   secondary: "Back to the first story", doSecondary: restart)
+        case .posts:
+            return EndCardContent(kicker: "", title: "Those are the newest stories with posts.",
+                                  text: "X and Instagram posts come mostly with the sports roundups.",
+                                  primary: "Back to today’s edition", doPrimary: today,
+                                  secondary: "Back to the first story", doSecondary: restart)
         case .main(let edition):
             let more = store.moreOfTodayCount
             let moreOfToday: () -> Void = { if motion.canUseEdition { store.showMoreOfToday() } }

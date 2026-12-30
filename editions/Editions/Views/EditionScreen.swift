@@ -439,7 +439,7 @@ struct Masthead: View {
         let n = store.stories.count
         let count = n == 1 ? "1 story" : "\(n) stories"
         switch store.kind {
-        case .saved, .clippings: return (store.title + " · " + count).uppercased()
+        case .saved, .clippings, .posts: return (store.title + " · " + count).uppercased()
         case .main, .moreOfToday: return store.title.uppercased()
         }
     }
@@ -459,6 +459,7 @@ struct Masthead: View {
         case .main, .moreOfToday: return [saved, clips]
         case .saved: return [today, clips]
         case .clippings: return [today, saved]
+        case .posts: return [today, saved]
         }
     }
 }

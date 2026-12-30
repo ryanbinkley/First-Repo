@@ -569,6 +569,10 @@ A running record of the owner's reactions and observations, so the pieces can be
   - Someone lying down, seen from above (#180): a face, no body, and something that stands out right under the face. On the edition, the whole of them is in the middle of the space above the card (`Photo.lying`).
   - Two things that stand out alike (#181, #184): the photo is about both, centered between them, and smaller if need be (`PhotoAnalysis.second`). Only if they're at most as far across as the photo is tall, and neither is hardly found: with two things far apart in a photo of Dec. 19, the owner kept the size and moved to one.
   - A photo with detail spread evenly over it and something in focus in it can now come down in a story, as a plain texture could since #148.
+- Dec. 30, stories with posts whenever a tester wants to see one (the owner asked for a way; that day's edition had none):
+  - The day's one homepage story with posts had been opened the night before on the build without them, and a story opened doesn't come back in an edition. Most days have none at all.
+  - So testers have "See stories with posts" in Your editions (`EditionStore.showPosts`): the three newest from the sports and nation-world feeds, those with posts from both sites first. It isn't one of the reader's editions, so it has no row in `editions`. The App Store's app doesn't show the button (`Tester.testing`).
+- Dec. 30, people around a table in a dim room (feedback #185): "badly blurred" was a fixed number, which a whole photo in low light can be under. With two or more people side by side it's now next to the sharpest face when that one is soft too, and someone at the photo's edge with a face as big as theirs is kept with them (`PhotoAnalysis.living`), unless the caption names the people: then their faces decide, as before (#70).
 
 ## Open questions
 

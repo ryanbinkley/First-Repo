@@ -80,6 +80,22 @@ final class SocialPostTests: XCTestCase {
     }
 
     /// The homepage's feed leaves posts out: its story takes them from the same story in another feed, after the same words.
+    /// Testers' "See stories with posts": posts from both sites first, then the newest.
+    func testTheNewestStoriesWithPosts() throws {
+        func made(_ day: Int, _ posts: String) throws -> Story {
+            var paras = ADNFeedTests.plainParas
+            paras[2] += posts
+            var s = try story(paras, path: "sports/2026/12/0\(day)/story-\(day)/")
+            s.published = Date(timeIntervalSince1970: Double(day) * 86400)
+            return s
+        }
+        let all = [try made(1, Self.x + Self.instagram), try made(4, Self.x), try made(5, ""), try made(3, Self.instagram + Self.x),
+                   try made(2, Self.instagram)]
+        XCTAssertEqual(ADNFeed.withPosts(all, limit: 9).map(\.id), [3, 0, 1, 4].map { all[$0].id })
+        XCTAssertEqual(ADNFeed.withPosts(all).count, 3)
+        XCTAssertTrue(ADNFeed.withPosts([all[2]]).isEmpty)
+    }
+
     func testAStoryTakesItsPostsFromAnotherFeed() throws {
         let path = "sports/2026/12/04/a-made-up-story/"
         var paras = ADNFeedTests.plainParas

@@ -509,4 +509,29 @@ final class PhotoAnalysisTests: XCTestCase {
                                          Detections(objects: [one, Detections.Thing(x: 0.02, y: 0.10, w: 0.18, h: 0.24, confidence: 0.42)]))
         XCTAssertEqual(wide.keep[0], 0.40, accuracy: 1e-9, "too far apart for a phone")
     }
+
+    /// #185: three people around a table in a dim room, one half out of the photo: no face is sharp, but they're as sharp
+    /// as each other, so no one is in the background, and the one at the photo's edge is one of them: all of its width.
+    func testPeopleAroundATableInADimRoomAreAllShown() {
+        func analyzed(_ sharp: [Double], edge: Double = 0.06, caption: String = "") -> Photo {
+            let faces = [Detections.Face(x: 0.0, y: 0.26, w: edge, h: 0.09, confidence: 0.8, sharpness: sharp[0]),
+                         Detections.Face(x: 0.40, y: 0.24, w: 0.07, h: 0.10, confidence: 0.8, sharpness: sharp[1]),
+                         Detections.Face(x: 0.84, y: 0.28, w: 0.07, h: 0.10, confidence: 0.8, sharpness: sharp[2])]
+            let bodies = [Detections.Thing(x: 0.0, y: 0.20, w: 0.22, h: 0.70), Detections.Thing(x: 0.30, y: 0.20, w: 0.30, h: 0.62),
+                          Detections.Thing(x: 0.70, y: 0.22, w: 0.26, h: 0.74)]
+            return PhotoAnalysis.analyze(Photo(src: "made-up", width: 3600, height: 2400, caption: caption),
+                                         Detections(faces: faces, bodies: bodies))
+        }
+        let dim = analyzed([24, 26, 32]), why = dim.why.joined(separator: " | ")
+        XCTAssertEqual(dim.keep.first ?? 1, 0, accuracy: 0.001, why)
+        XCTAssertGreaterThanOrEqual(dim.keep.count > 2 ? dim.keep[2] : 0, 0.96, why)
+        let f = Framing.frame(dim, on: phone)
+        XCTAssertEqual(f.width, 420, accuracy: 1, "its whole width")
+        XCTAssertEqual(f.x, 0, accuracy: 1)
+        // The same in a bright room.
+        XCTAssertEqual(Framing.frame(analyzed([600, 700, 800]), on: phone).width, 420, accuracy: 1)
+        // One blurred next to the others is still in the background, and a small face at the edge isn't one of them.
+        XCTAssertGreaterThan(analyzed([20, 700, 800]).keep.first ?? 0, 0.2)
+        XCTAssertGreaterThan(analyzed([600, 700, 800], edge: 0.03).keep.first ?? 0, 0.2)
+    }
 }

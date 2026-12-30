@@ -8,6 +8,8 @@ enum EditionKind: Equatable {
     /// The reader's Early, Late or Daily Edition.
     case main(EditionSchedule.Edition)
     case moreOfToday, saved, clippings
+    /// Testers' look at the newest stories with posts from X or Instagram (`showPosts`).
+    case posts
 
     var title: String {
         switch self {
@@ -15,6 +17,7 @@ enum EditionKind: Equatable {
         case .moreOfToday: return "More of Today"
         case .saved: return "Saved Edition"
         case .clippings: return "Clippings Edition"
+        case .posts: return "Stories with Posts"
         }
     }
 
@@ -25,6 +28,7 @@ enum EditionKind: Equatable {
         case .moreOfToday: return "more_of_today"
         case .saved: return "saved"
         case .clippings: return "clippings"
+        case .posts: return "posts"
         }
     }
 
@@ -927,7 +931,7 @@ final class EditionStore {
         case .moreOfToday:
             edition = nil
             date = Date()
-        case .saved, .clippings:
+        case .saved, .clippings, .posts:
             return nil
         }
         return Scenery.pick(scenery, light: Scenery.light(for: edition, at: date), on: date)
@@ -1001,6 +1005,32 @@ final class EditionStore {
     func showClippings() {
         let list: [Story] = reader.clippingsEdition(from: library)
         present(.clippings, list, why: list.map { _ in Why(.list) })
+    }
+
+    /// The newest stories with posts from X or Instagram, for testers to see them in the app whenever they like (the
+    /// owner, Dec. 30, 2026: an edition can go days without one, and one already opened doesn't come back). Those with
+    /// posts from both come first. They're nearly all in adn.com's sports feed, which goes back about four weeks.
+    /// False if there are none, or adn.com can't be reached.
+    @MainActor
+    func showPosts() async -> Bool {
+        guard live else {
+            // The UI test's demo stories.
+            let demo: [Story] = ADNFeed.withPosts(feed.all)
+            if !demo.isEmpty { present(.posts, demo, why: demo.map { _ in Why(.list) }) }
+            return !demo.isEmpty
+        }
+        let datas: [Data] = await SectionFeeds.shared.data(["sports", "nation-world"], timeout: 15)
+        let year: Int = ADNFeed.currentYear()
+        let found: [Story] = await Task.detached(priority: .userInitiated) { () -> [Story] in
+            let items: [ADNFeed.Item] = datas.flatMap { (try? ADNFeed.items($0)) ?? [] }
+            return ADNFeed.withPosts(ADNFeed.stories(from: [], more: items, year: year).extra)
+        }.value
+        guard !found.isEmpty else { return false }
+        // Known to the app, so they can be saved and opened as any other.
+        let have = Set(library.map(\.id))
+        linked += found.filter { !have.contains($0.id) }
+        present(.posts, found, why: found.map { _ in Why(.list) })
+        return true
     }
 
     func toggleSave(_ story: Story) {
@@ -1385,8 +1415,11 @@ final class EditionStore {
     private func recordShown(_ kind: EditionKind, _ list: [Story], why reasons: [Why], new: Bool) {
         var data: [String: EventValue] = ["kind": .text(kind.record), "size": .number(Double(list.count))]
         if new {
-            EventRecorder.shared.edition(EditionRecord(id: editionID, kind: kind.record, stories: list.map(\.id),
-                                                       why: reasons))
+            // Not testers' own look at posts, which isn't one of the reader's editions.
+            if kind != .posts {
+                EventRecorder.shared.edition(EditionRecord(id: editionID, kind: kind.record, stories: list.map(\.id),
+                                                           why: reasons))
+            }
             if main?.id == editionID, let at = main?.readied {
                 data["ready_minutes"] = .rounded(Date().timeIntervalSince(at) / 60, 1)
             }

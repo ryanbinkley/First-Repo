@@ -318,6 +318,28 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["story-heading"].exists, "The story closed. \(describe(app))")
     }
 
+    /// Testers' button in Your editions: the stories with posts take the edition's place, and the way back is at the top.
+    func testSeePosts() throws {
+        let app = launch(posts: true)
+        tapWhenReady(app.buttons["edition-settings"])
+        let see = app.buttons["see-posts"]
+        for _ in 0..<4 where !(see.exists && see.isHittable) { app.swipeUp() }
+        XCTAssertTrue(see.waitForExistence(timeout: 5), "No button for stories with posts. \(describe(app))")
+        snap("post-0-button")
+        see.tap()
+        XCTAssertTrue(waitGone(see, timeout: 8), "The sheet stayed. \(describe(app))")
+        let title = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH[c] 'stories with posts'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "The stories with posts didn't come. \(describe(app))")
+        XCTAssertTrue(app.staticTexts["story-title-0"].exists, "No story. \(describe(app))")
+        XCTAssertFalse(app.staticTexts["story-title-1"].exists, "A story without a post is there. \(describe(app))")
+        sleep(1)
+        snap("post-0-edition")
+        tapCenter(app.staticTexts["story-title-0"])
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'post-'"))
+            .firstMatch.waitForExistence(timeout: 10), "No post in the story. \(describe(app))")
+    }
+
     /// Reading on past The Rabbit Hole lands on the edition at the next story.
     func testReadingOnLandsOnTheNextStory() throws {
         let app = launch()

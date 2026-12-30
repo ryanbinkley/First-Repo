@@ -39,6 +39,14 @@ public enum ADNFeed {
         return paths
     }
 
+    /// The stories with posts from X or Instagram, those with posts from both first, then the newest; at most `limit`.
+    public static func withPosts(_ stories: [Story], limit: Int = 3) -> [Story] {
+        func both(_ s: Story) -> Bool { Set(s.paras.flatMap { $0.compactMap { $0.post?.site } }).count > 1 }
+        let found: [Story] = stories.filter(\.hasPosts)
+            .sorted { ($0.published ?? .distantPast) > ($1.published ?? .distantPast) }
+        return Array((found.filter(both) + found.filter { !both($0) }).prefix(limit))
+    }
+
     /// The sections onboarding's slots draw on (`OnboardingSample.Slot`), when the homepage and the latest
     /// stories don't have one of each kind: the last slot is arts and life for variant a, advice for b.
     public static func sampleSections(_ variant: OnboardingSample.Variant) -> [String] {

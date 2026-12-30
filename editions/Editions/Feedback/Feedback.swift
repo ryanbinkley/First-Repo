@@ -100,6 +100,15 @@ enum Tester {
         return id
     }
 
+    /// A copy from TestFlight (or Xcode), not the App Store's: testers see what readers don't.
+    static let testing: Bool = {
+        #if DEBUG
+        return true
+        #else
+        return Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
+        #endif
+    }()
+
     static func forgetName() {
         UserDefaults.standard.removeObject(forKey: nameKey)
     }

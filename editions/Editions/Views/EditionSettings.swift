@@ -19,6 +19,9 @@ struct EditionSettings: View {
     /// Whether the phone lets the app remind the reader ("allowed", "denied", "not asked").
     @State private var notifications = "not asked"
     @State private var saving = false
+    /// Testers' "See stories with posts": on its way, or none could be had.
+    @State private var findingPosts = false
+    @State private var noPosts = false
 
     init(store: EditionStore, intro: Bool, onDone: (() -> Void)? = nil, tutorial: Bool = true) {
         self.store = store
@@ -88,6 +91,22 @@ struct EditionSettings: View {
                             .accessibilityIdentifier("tour-again")
                     } footer: {
                         Text("The quick tour of swiping, reading and saving stories, and its tips.")
+                    }
+                }
+                if onDone == nil && !intro && Tester.testing {
+                    Section {
+                        Button { seePosts() } label: {
+                            HStack {
+                                Text("See stories with posts")
+                                Spacer()
+                                if findingPosts { ProgressView() }
+                            }
+                        }
+                        .disabled(findingPosts)
+                        .accessibilityIdentifier("see-posts")
+                    } footer: {
+                        Text(noPosts ? "None could be loaded. Check the connection and try again."
+                                     : "The newest stories with posts from X and Instagram. Only testers see this button.")
                     }
                 }
             }
@@ -169,6 +188,17 @@ struct EditionSettings: View {
         dismiss()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             store.tourAgain()
+        }
+    }
+
+    /// The newest stories with posts, in the place of the edition; the way back is at the top of the screen.
+    private func seePosts() {
+        findingPosts = true
+        noPosts = false
+        Task { @MainActor in
+            let found: Bool = await store.showPosts()
+            findingPosts = false
+            if found { dismiss() } else { noPosts = true }
         }
     }
 

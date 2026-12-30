@@ -3,6 +3,15 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 30, 2026, second (testers can open stories with posts; a group in a dim room)**: The owner asked how to see a
+  post from X or Instagram in the app on a day their edition had none. For testers only (TestFlight, not the App Store),
+  Your editions, from the edition's name at the top of the screen, now has "See stories with posts": the three newest
+  adn.com stories with posts, those with both X and Instagram first, in the place of the edition, even ones already
+  read. And a photo the owner reframed in a story on the iPhone (feedback #185): several people around a table in a dim
+  room. The phone took them all for out of focus, since no face was sharp, and showed one of them large. In a photo that's
+  soft all over, a face is now measured against the sharpest one there; and someone at the photo's own edge with a face
+  as big as the others' is one of the group, so all of the photo's width shows. Of the 176 notes' photos replayed, only
+  that one changes.
 - **0.1, Dec. 30, 2026 (the edition ready before it's opened; posts from X and Instagram; five photos)**: iOS now wakes the app soon
   after each edition's time, for about 30 seconds: it gets the stories, makes the edition, and downloads and frames the
   first photos. It shows at once when the reader opens it within two hours; later than that, newer stories are looked

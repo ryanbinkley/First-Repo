@@ -363,8 +363,8 @@ public enum PhotoAnalysis {
         var label = ""
         var crowd: [Double] = []
         let region: Box? = pick == nil && hasEyeMap(d) ? Photo.box(out.roi) : nil
-        let beings = living(d, region: region, main: main, hidden: names.count > faces.count, settings: s,
-                            crowd: &crowd, why: &why)
+        let beings = living(d, region: region, main: main, group: pick?.group ?? [], named: named.count >= 2,
+                            hidden: names.count > faces.count, settings: s, crowd: &crowd, why: &why)
         if let beings {
             keep = beings.box
             label = beings.label
@@ -723,8 +723,12 @@ public enum PhotoAnalysis {
     /// subject, not one: not kept whole (feedback #127). Unless `hidden`: the caption names more people than
     /// there are faces, so someone named has their face hidden (feedback #85).
     /// A crowd's people go in `crowd`, each one's left and right edges (feedback #170).
-    static func living(_ d: Detections, region: Box? = nil, main: Face? = nil, hidden: Bool = false,
-                       settings s: AnalysisSettings, crowd: inout [Double], why: inout [String])
+    /// With two or more in focus side by side (`group`), someone at the photo's own edge with a face as big as theirs is
+    /// one of them, kept with them, unless the caption says who they are (`named`: they're kept by their faces). And in a
+    /// photo soft all over, "badly blurred" is next to its sharpest face (feedback #185: three people around a table
+    /// in a dim room; the owner showed the whole width).
+    static func living(_ d: Detections, region: Box? = nil, main: Face? = nil, group side: [Face] = [], named: Bool = false,
+                       hidden: Bool = false, settings s: AnalysisSettings, crowd: inout [Double], why: inout [String])
         -> (box: Box, label: String, animals: [Detections.Thing], people: Int, group: Bool)? {
         var things: [(thing: Detections.Thing, animal: Bool)] = d.bodies.map { ($0, false) }
         things += d.animals.map { ($0, true) }
@@ -745,18 +749,27 @@ public enum PhotoAnalysis {
         var outside = 0
         var faceless = 0
         var kept: [(thing: Detections.Thing, animal: Bool)] = []
+        let sharpest: Double = side.map(\.sharpness).max() ?? s.blurredFace
+        let soft: Bool = side.count >= 2 && sharpest < s.blurredFace
+        let blur: Double = soft ? s.groupSharp * sharpest : s.blurredFace
+        var beside = 0
         for t in big {
             let right: Double = t.thing.x + t.thing.w
             let face: Face? = t.animal ? nil : d.faces.first { f in
                 f.midX >= t.thing.x && f.midX <= right && f.midY >= t.thing.y && f.midY <= t.thing.y + t.thing.h
             }
             let inRegion: Double = region.map { max(0, min(right, $0.x1) - max(t.thing.x, $0.x0)) } ?? t.thing.w
-            if let face, face.sharpness < s.blurredFace {
+            if let face, face.sharpness < blur {
                 blurred += 1
             } else if t.thing.w > s.livingWide {
                 closeUps += 1
             } else if t.thing.x < s.livingEdge || right > 1 - s.livingEdge {
-                atEdge += 1
+                if side.count >= 2, !named, let face, let main, face.w >= s.groupSize * main.w {
+                    beside += 1
+                    kept.append(t)
+                } else {
+                    atEdge += 1
+                }
             } else if !t.animal, inRegion < 0.5 * t.thing.w {
                 outside += 1
             } else if !t.animal, face == nil, main != nil, !hidden {
@@ -769,6 +782,10 @@ public enum PhotoAnalysis {
         if closeUps > 0 {
             why.append(count(closeUps, "close-up") + " of a person or animal (over \(percent(s.livingWide)) of the width): "
                        + "not kept whole, a tight crop doesn't cut them in half")
+        }
+        if soft { why.append("the photo is soft all over: its people are as sharp as its sharpest face, not in the background") }
+        if beside > 0 {
+            why.append("\(beside) at the photo's own edge, with a face as big as the others': one of the group, kept with them")
         }
         if atEdge > 0 {
             why.append("\(atEdge) already cut by the photo's own edge: not kept whole")

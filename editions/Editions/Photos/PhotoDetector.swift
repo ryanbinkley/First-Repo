@@ -31,7 +31,8 @@ enum PhotoDetector {
             let x = Double(b.minX), y = 1 - Double(b.maxY), w = Double(b.width), h = Double(b.height)
             let crop = CGRect(x: x * W, y: y * H, width: w * W, height: h * H).integral
             let sharp: Double = PhotoAnalysis.sharpness(gray: gray(image, crop: crop, width: 64, height: 64), size: 64)
-            list.append(Detections.Face(x: x, y: y, w: w, h: h, confidence: Double(o.confidence), sharpness: sharp))
+            list.append(Detections.Face(x: x, y: y, w: w, h: h, confidence: Double(o.confidence), sharpness: sharp,
+                                        yaw: o.yaw?.doubleValue))
         }
         if crowd, list.count < AnalysisSettings.standard.crowdCount {
             for f in partFaces(photo) where !list.contains(where: { $0.covers(f.x + f.w / 2, f.y + f.h / 2) }) {
@@ -127,7 +128,7 @@ enum PhotoDetector {
                     let rw = Double(rect.width), rh = Double(rect.height)
                     let f = Detections.Face(x: (Double(rect.minX) + bx * rw) / W, y: (Double(rect.minY) + by * rh) / H,
                                             w: bw * rw / W, h: bh * rh / H, confidence: Double(o.confidence),
-                                            sharpness: sharp)
+                                            sharpness: sharp, yaw: o.yaw?.doubleValue)
                     if !out.contains(where: { $0.covers(f.x + f.w / 2, f.y + f.h / 2) }) { out.append(f) }
                 }
             }

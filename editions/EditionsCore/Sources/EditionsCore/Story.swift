@@ -251,6 +251,10 @@ public struct Photo: Codable, Hashable, Sendable {
     /// The bottom of the lowest face among the main people (their chin, a fraction of the height): no one's face
     /// goes under the card (the owner, Dec. 7, 2026, feedback #69). Nil if there's no one.
     public var chin: Double?
+    /// The top and bottom of the one person the photo is of, as much of them as it shows (fractions of the height;
+    /// empty for anything else): in a story, they go in the middle of the open space, not only their head and
+    /// shoulders (the owner, Dec. 29, 2026, feedback #179).
+    public var figure: [Double] = []
     /// Its framing set by hand, if it has one (`HandFraming`): shown instead of the automatic framing.
     public var hand: HandFraming?
     /// Its framing set by hand in a story on the iPad, where the photo fills a wider space than behind the edition
@@ -352,7 +356,7 @@ public struct Photo: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case src, width = "w", height = "h", kind, roi, fill, anchorX = "ax", anchorY = "ay",
              mainX = "mx", mainY = "my", groupWidth = "gw", solo, caption = "cap", credit, at, why, whole, keep,
-             keepLabel, heads, abstract, content, cell, cellRegion, letters, headTop, hand, chin, crowd, outdone
+             keepLabel, heads, abstract, content, cell, cellRegion, letters, headTop, hand, chin, crowd, outdone, figure
     }
 
     public init(from decoder: Decoder) throws {
@@ -387,6 +391,7 @@ public struct Photo: Codable, Hashable, Sendable {
         chin = try c.decodeIfPresent(Double.self, forKey: .chin)
         crowd = try c.decodeIfPresent([Double].self, forKey: .crowd) ?? []
         outdone = try c.decodeIfPresent(Bool.self, forKey: .outdone) ?? false
+        figure = try c.decodeIfPresent([Double].self, forKey: .figure) ?? []
     }
 }
 

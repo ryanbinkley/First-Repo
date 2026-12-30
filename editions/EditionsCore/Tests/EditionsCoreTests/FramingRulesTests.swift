@@ -897,4 +897,61 @@ final class FramingRulesTests: XCTestCase {
         XCTAssertLessThan(n.keep[0], 0.1, n.why.joined(separator: " | "))
         XCTAssertGreaterThan(n.keep[2], 0.8)
     }
+
+    /// #179: a person sitting (made up here), low in the photo. In the story their head and shoulders were in the
+    /// middle of the open space, the rest of them down to the caption; the owner moved the photo up until the middle
+    /// of all of them was, the photo's bottom edge above the caption.
+    func testOnePersonIsCenteredWholeInAStory() throws {
+        let photo = Photo(src: "demo:chair", width: 3900, height: 2600, caption: "Pat Example, photographed on May 6.")
+        let face = Face(x: 0.5, y: 0.46, w: 0.08, h: 0.12, sharpness: 900)
+        let body = Thing(x: 0.2, y: 0.4, w: 0.52, h: 0.6)
+        let p = PhotoAnalysis.analyze(photo, Detections(faces: [face], bodies: [body]))
+        XCTAssertEqual(p.figure.count, 2)
+        XCTAssertEqual(p.figure[0], 0.4, accuracy: 0.01)
+        XCTAssertEqual(p.figure[1], 1, accuracy: 0.01)
+        let f = Framing.frame(p, on: phone)
+        XCTAssertFalse(f.fillsScreen)
+        let open = Framing.storyOpening(phone)
+        XCTAssertEqual(f.storyY + 0.7 * f.height, (open.top + open.bottom) / 2, accuracy: 20, "the middle of them")
+        XCTAssertGreaterThanOrEqual(f.storyY + 0.4 * f.height, Framing.headroom * phone.height, "with room above their head")
+        XCTAssertGreaterThanOrEqual(f.storyY + f.height, open.bottom - Framing.storyAbove - 0.5)
+        XCTAssertGreaterThanOrEqual(f.storyY, f.y, "as the story opens it only moves down")
+        XCTAssertTrue(Framing.reasons(p, on: phone).contains { $0.hasPrefix("in the story, all of the person") })
+        // Before, only their head and shoulders were centered, and the rest of them was down to the caption.
+        var before = p
+        before.figure = []
+        XCTAssertGreaterThan(Framing.frame(before, on: phone).storyY, f.storyY + 50)
+        // Two people are framed as they were.
+        let two = [face, Face(x: 0.3, y: 0.46, w: 0.08, h: 0.12, sharpness: 900)]
+        XCTAssertEqual(PhotoAnalysis.analyze(photo, Detections(faces: two, bodies: [body])).figure, [])
+    }
+
+    /// #178: a close-up (made up here). The whole of the head, from the hair to the chin, goes in the middle of the
+    /// open space in the story: the photo comes lower than the room above the head needs, by no more than `closeDrop`.
+    func testACloseUpsWholeHeadIsCenteredInAStory() throws {
+        let photo = Photo(src: "demo:closeup", width: 4800, height: 3200, caption: "Pat Example speaks on Monday.")
+        let face = Face(x: 0.3, y: 0.25, w: 0.26, h: 0.39, sharpness: 800)
+        let body = Thing(x: 0, y: 0.03, w: 0.75, h: 0.97)
+        let p = PhotoAnalysis.analyze(photo, Detections(faces: [face], bodies: [body]))
+        let f = Framing.frame(p, on: phone)
+        let open = Framing.storyOpening(phone)
+        let line: Double = Framing.headroom * phone.height
+        XCTAssertGreaterThan(f.storyY + 0.03 * f.height, line + 10, "lower than the room above the head needs")
+        XCTAssertLessThanOrEqual(f.storyY, Framing.closeDrop * phone.height + 0.5)
+        XCTAssertEqual(f.storyY + 0.385 * f.height, (open.top + open.bottom) / 2, accuracy: 25, "the middle of the head")
+        XCTAssertLessThan(f.storyY + 0.74 * f.height, open.bottom, "the chin above the caption")
+        XCTAssertTrue(Framing.reasons(p, on: phone).contains { $0.hasPrefix("in the story, a close-up: the whole") })
+        // Farther off, the head is a small part of the space, and the person too tall for it: as it was.
+        let far = Face(x: 0.45, y: 0.12, w: 0.08, h: 0.12, sharpness: 800)
+        let q = PhotoAnalysis.analyze(photo, Detections(faces: [far], bodies: [Thing(x: 0.4, y: 0.05, w: 0.2, h: 0.95)]))
+        XCTAssertNil(Framing.storyPerson(q, height: 700, on: phone))
+    }
+
+    /// Notes and photos kept from before a person's figure, and a face's turn, were kept still read.
+    func testPhotosFromBeforeTheFigureStillRead() throws {
+        let p = try JSONDecoder().decode(Photo.self, from: Data(#"{"src":"demo:1"}"#.utf8))
+        XCTAssertEqual(p.figure, [])
+        let f = try JSONDecoder().decode(Face.self, from: Data(#"{"x":0.1,"y":0.1,"w":0.2,"h":0.2,"confidence":1,"sharpness":9}"#.utf8))
+        XCTAssertNil(f.yaw)
+    }
 }

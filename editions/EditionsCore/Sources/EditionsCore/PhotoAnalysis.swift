@@ -13,14 +13,19 @@ public struct Detections: Codable, Hashable, Sendable {
         /// Detail inside the face (`PhotoAnalysis.sharpness`): high in focus, low blurred. Only compared
         /// between faces of the same photo.
         public var sharpness: Double
+        /// How far the face is turned to a side, in radians, as Vision gives it (0 toward the camera); nil in what
+        /// was found before the phone kept it.
+        public var yaw: Double?
 
-        public init(x: Double, y: Double, w: Double, h: Double, confidence: Double = 1, sharpness: Double = 100) {
+        public init(x: Double, y: Double, w: Double, h: Double, confidence: Double = 1, sharpness: Double = 100,
+                    yaw: Double? = nil) {
             self.x = x
             self.y = y
             self.w = w
             self.h = h
             self.confidence = confidence
             self.sharpness = sharpness
+            self.yaw = yaw
         }
 
         var midX: Double { x + w / 2 }
@@ -305,6 +310,10 @@ public enum PhotoAnalysis {
             let tops: [Double] = pick.group.compactMap { headTop($0, d.bodies) }
             out.headTop = tops.count == pick.group.count ? tops.min() : nil
             out.chin = pick.group.map { $0.y + $0.h }.max()
+            // All of one person that the photo shows: in a story, they go in the middle (feedback #179).
+            if out.solo, let b = whole ?? around(pick.main, d.bodies) {
+                out.figure = [max(0, min(b.y, out.headTop ?? b.y)), min(1, b.y + b.h)]
+            }
         } else {
             scene(&out, d, settings: s, why: &why)
             // The caption is about people, names no one, and they're a crowd of faces (far off, found in the

@@ -36,7 +36,7 @@ final class PhotoLab {
     @ObservationIgnored private var keepsHands = true
 
     /// Bump when what Vision is asked changes, so photos are analyzed again.
-    private static let version = 6
+    private static let version = 7
 
     init() {
         if let data = try? Data(contentsOf: Self.handsFile),

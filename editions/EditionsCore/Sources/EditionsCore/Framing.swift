@@ -127,6 +127,18 @@ public enum Framing {
     /// having what it's about in the middle (the owner, feedback #87; of their framings in stories from build 166
     /// to 199, the eight of photos smaller than the open space fit a quarter best).
     public static let storyLean: Double = 0.25
+    /// In a story, one person who fits in the open space with room above their head is centered in it, all of them
+    /// the photo shows, and the photo may end this far above the caption for it, over its blurred copy (feedback
+    /// #179: the owner moved a man in a chair up until the middle of him, not of his head and shoulders, was in the
+    /// middle of the space).
+    public static let storyAbove: Double = 110
+    /// A close-up with all of the head in the photo, at least this much of the open space's height: the whole of it, from the
+    /// hair to the chin, goes in the middle of it (feedback #178). The face finder's box ends above the chin: the
+    /// chin is this much of the box's height lower.
+    public static let closeHead: Double = 0.5
+    public static let chinBelow: Double = 0.25
+    /// ...with the photo's top edge no lower than this share of the screen's height (the owner's was at 0.16).
+    public static let closeDrop: Double = 0.165
 
     /// The open space in a story at a photo's break: from where the cards start at the top of the screen down to
     /// the photo's caption, which stops `Motion.captionStopAbove` over the bottom of the screen.
@@ -210,6 +222,7 @@ public enum Framing {
         p.keepLabel = ""
         p.heads = []
         p.letters = []
+        p.figure = []
         return p
     }
 
@@ -230,6 +243,7 @@ public enum Framing {
         p.mainY = photo.mainY.map(y)
         p.headTop = photo.headTop.map(y)
         p.chin = photo.chin.map(y)
+        p.figure = photo.figure.map(y)
         p.groupWidth = min(1, photo.groupWidth / cw)
         if let k = photo.keepBox {
             let keep: [Double] = [x(k.x0), y(k.y0), x(k.x1), y(k.y1)]
@@ -290,6 +304,9 @@ public enum Framing {
             lines.append("in the story, moved down so what it's about is in the middle of the open space above the caption "
                          + "(\(Int(shown.storyY.rounded())) from the top, \(Int(shown.y.rounded())) on the edition); it moves there "
                          + "as the story opens")
+        }
+        if !shown.fillsScreen, let person = storyPerson(photo, height: shown.height, on: screen) {
+            lines.append("in the story, \(person.what) goes in the middle of the open space above the caption")
         }
         return lines
     }
@@ -612,6 +629,7 @@ public enum Framing {
             let middle: Double = dh >= open.bottom - open.top ? clamp(want, open.bottom - dh, ceiling)
                 : clamp(centered + storyLean * (want - centered), open.top, open.bottom - dh)
             storyY = max(storyLeast, middle)
+            if let y = storyPerson(photo, height: dh, on: screen) { storyY = max(storyLeast, y.y) }
         }
         return PhotoFrame(
             scale: s, x: ox, y: oy, width: dw, height: dh, fillsScreen: full, isScene: scene,
@@ -619,6 +637,28 @@ public enum Framing {
             driftYMin: full ? max(H - dh - oy, -slackY) : (photo.whole ? 0 : -slackY),
             driftYMax: full ? min(-oy, slackY) : (photo.whole ? 0 : slackY),
             storyY: storyY, whole: photo.whole)
+    }
+
+    /// Where a photo of one person, shown `dh` points tall, goes in a story, from the top of the screen, and what's in
+    /// the middle of the open space there: the whole of a close-up's head (`closeHead`), or all of the person the
+    /// photo shows if they fit with room above their head (`storyAbove`). Nil for anything else.
+    static func storyPerson(_ photo: Photo, height dh: Double, on screen: ScreenSize) -> (y: Double, what: String)? {
+        guard photo.kind == .subject, photo.solo, !photo.whole else { return nil }
+        let open = storyOpening(screen)
+        let center: Double = (open.top + open.bottom) / 2, space: Double = open.bottom - open.top
+        if photo.figure.count == 2, dh >= space,
+           (photo.figure[1] - photo.figure[0]) * dh <= open.bottom - headroom * screen.height {
+            let y: Double = center - (photo.figure[0] + photo.figure[1]) / 2 * dh
+            return (clamp(y, open.bottom - dh - storyAbove, open.top), "all of the person the photo shows")
+        }
+        // One that reaches the photo's top edge isn't all in the photo: its face is what's centered (#177).
+        if let top = photo.headTop, top > 0, let low = photo.chin, let face = photo.mainY, low > face {
+            let chin: Double = min(1, low + chinBelow * 2 * (low - face))
+            if (chin - top) * dh >= closeHead * space {
+                return (min(closeDrop * screen.height, center - (top + chin) / 2 * dh), "a close-up: the whole of the head")
+            }
+        }
+        return nil
     }
 
     /// The middle, up and down, of a main object big enough to be centered itself on the edition (`objectTall`).

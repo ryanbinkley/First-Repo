@@ -241,6 +241,20 @@ public struct AnalysisSettings: Hashable, Sendable {
     public var hiddenFace = 0.2
     /// How much of them, from the top, stays above the card.
     public var hiddenShown = 0.6
+    /// The object around a face with no body found is all of that person (`PhotoAnalysis.person`): at most this share of the
+    /// photo's width, the face at most `hiddenFace` of its height.
+    public var personWide = 0.6
+    /// An object below a face with no body found is the rest of them, lying down (`PhotoAnalysis.below`): at least this sure,
+    /// its top at most `belowGap` face heights under their chin.
+    public var belowSure = 0.4
+    public var belowGap = 2.0
+
+    /// A second object as much in focus as the main one (`PhotoAnalysis.second`): it stands out at least `pairLike` times
+    /// as much, both are at least `pairSure`, and the two of them are at most `pairWide` photo heights across (wider, a phone would show both only with
+    /// the photo very small).
+    public var pairLike = 0.6
+    public var pairSure = 0.35
+    public var pairWide = 1.0
 
     public static let standard = AnalysisSettings()
 
@@ -303,6 +317,9 @@ public enum PhotoAnalysis {
             }
         }
         var main: Face?
+        // One person, their body not found (leaping, bent over, behind someone): what stands out around their face is
+        // all of them (feedback #182, #183).
+        let theirs: Detections.Thing? = pick.flatMap { $0.group.count == 1 && whole == nil ? person($0.main, d, settings: s) : nil }
         if let pick {
             main = subject(&out, main: pick.main, group: pick.group, names: names, settings: s, why: &why)
             showing(&out, main: pick.main, d.bodies, why: &why)
@@ -316,8 +333,13 @@ public enum PhotoAnalysis {
             out.chin = pick.group.map { $0.y + $0.h }.max()
             // All of one person that the photo shows: in a story, they go in the middle (feedback #179).
             if out.solo { out.wholeHead = pick.main.head ?? [] }
-            if out.solo, let b = whole ?? around(pick.main, d.bodies) {
+            if out.solo, let b = whole ?? around(pick.main, d.bodies) ?? theirs {
                 out.figure = [max(0, min(b.y, out.headTop ?? b.y)), min(1, b.y + b.h)]
+            } else if out.solo, let top = out.headTop, top > 0, let o = below(pick.main, d, settings: s) {
+                out.figure = [top, min(1, o.y + o.h)]
+                out.lying = true
+                why.append("no body found around the face, and something stands out under it (y \(f2(o.y))–\(f2(o.y + o.h))): the "
+                           + "rest of them, lying down or leaning back")
             }
         } else {
             scene(&out, d, settings: s, why: &why)
@@ -355,6 +377,12 @@ public enum PhotoAnalysis {
                 if let k = keep {
                     // Keeping someone else whole never pushes the main person off the screen (feedback #57).
                     keep = union(k, headAndShoulders(main))
+                }
+                if keep == nil, let o = theirs {
+                    keep = (o.x, o.y, o.x + o.w, o.y + o.h)
+                    label = Photo.personFound
+                    why.append("no body found around the face, and something stands out around it (x \(f2(o.x))–"
+                               + "\(f2(o.x + o.w))): all of them, kept whole")
                 }
                 // The caption names more people than there are faces (feedback #85: two people, one face
                 // hidden): what stands out around the face found holds the others too, kept whole.
@@ -459,6 +487,7 @@ public enum PhotoAnalysis {
             // (feedback #89, #95: the owner zoomed two such photos out to 54–57%).
             if out.fill {
                 out.fill = false
+                out.texture = true
                 why.append("with a focus, not a texture: it doesn't fill the screen")
             }
         }
@@ -490,6 +519,19 @@ public enum PhotoAnalysis {
             out.mainY = out.anchorY
             why.append("signs all over it, no one and nothing big standing out: the scene is what it's about, kept on the screen "
                        + "as far as the eye goes (x \(f2(r.box.x0))–\(f2(r.box.x1)))")
+        }
+        // Two things stand out alike: the photo is about both, not about the surer one.
+        if out.keepLabel == Photo.mainObject, !out.whole, let o = mainObject(d, settings: s),
+           let t = second(o, photo, d, settings: s) {
+            let b: Box = union((o.x, o.y, o.x + o.w, o.y + o.h), (t.x, t.y, t.x + t.w, t.y + t.h))
+            out.keep = [max(0, b.x0), max(0, b.y0), min(1, b.x1), min(1, b.y1)]
+            out.roi = padded(b, s.pad)
+            out.anchorX = (b.x0 + b.x1) / 2
+            out.anchorY = (b.y0 + b.y1) / 2
+            out.mainX = out.anchorX
+            out.mainY = out.anchorY
+            why.append("another stands out much as it does (x \(f2(t.x))–\(f2(t.x + t.w))): the photo is about both, and both "
+                       + "are kept on the screen")
         }
         if isGrid, let pick, let c = cell(pick.main, d, settings: s) {
             out.cell = c.cell
@@ -852,6 +894,16 @@ public enum PhotoAnalysis {
         return best
     }
 
+    /// Another object that stands out much as the main one does, near enough for both to be on the screen (feedback
+    /// #181: a ship and the crowd beside it; #184: two of the same thing). Nil if there's none, or if there are more.
+    static func second(_ o: Detections.Thing, _ photo: Photo, _ d: Detections, settings s: AnalysisSettings) -> Detections.Thing? {
+        func score(_ t: Detections.Thing) -> Double { t.confidence * (t.w * t.h).squareRoot() }
+        let others = d.objects.filter { $0 != o && $0.confidence >= s.pairSure && $0.w <= s.objectWidth && score($0) >= s.pairLike * score(o) }
+        guard o.confidence >= s.pairSure, others.count == 1, let t = others.first, photo.width > 0, photo.height > 0 else { return nil }
+        let across: Double = max(o.x + o.w, t.x + t.w) - min(o.x, t.x)
+        return across * photo.width <= s.pairWide * photo.height ? t : nil
+    }
+
     // MARK: - What a person shows, and the room above their head
 
     private static let showWords = Pattern(
@@ -1148,11 +1200,31 @@ public enum PhotoAnalysis {
         return (main, group)
     }
 
+    /// All of the person a face belongs to, when the body finder didn't find them: the object that stands out around the
+    /// face, the face small in it (feedback #182, #183).
+    static func person(_ f: Face, _ d: Detections, settings s: AnalysisSettings) -> Detections.Thing? {
+        guard around(f, d.bodies) == nil, let o = around(f, d.objects, settings: s),
+              o.w <= s.personWide, f.h <= s.hiddenFace * o.h else { return nil }
+        return o
+    }
+
+    /// The rest of a person whose body wasn't found, when what stands out is under their face (feedback #180: someone
+    /// lying down, seen from above).
+    static func below(_ f: Face, _ d: Detections, settings s: AnalysisSettings) -> Detections.Thing? {
+        guard around(f, d.bodies) == nil else { return nil }
+        return d.objects.filter { o in
+            o.confidence >= s.belowSure && o.x <= f.midX && o.x + o.w >= f.midX && o.w >= 2 * f.w
+                && o.y >= f.y + f.h && o.y <= f.y + (1 + s.belowGap) * f.h
+        }.max { $0.confidence < $1.confidence }
+    }
+
     /// The only person found whole, when the caption names one person and none of the faces found is theirs, with where
     /// their head would be: at the top of them, a standing person's size, in focus. Nil if they're small or cut by the photo's
     /// edge, or if the main face is too big to be behind or beside them.
     static func named(_ photo: Photo, _ d: Detections, main: Face, settings s: AnalysisSettings)
         -> (body: Detections.Thing, head: Face)? {
+        // All of someone else is found around the face: that's the person named, and the body is a bystander's (#183).
+        if let o = person(main, d, settings: s), let b = d.bodies.first, b.midX < o.x || b.midX > o.x + o.w { return nil }
         guard d.bodies.count == 1, let b = d.bodies.first, b.h >= s.hiddenPerson, b.w <= s.livingWide,
               b.x >= s.livingEdge, b.x + b.w <= 1 - s.livingEdge, main.h <= s.hiddenFace * b.h,
               !d.faces.contains(where: { around($0, [b]) != nil }) else { return nil }

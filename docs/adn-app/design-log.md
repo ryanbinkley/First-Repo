@@ -562,6 +562,12 @@ A running record of the owner's reactions and observations, so the pieces can be
   - The text doesn't move under the reader: the live post, which is taller than its words, takes its place only while its top is on the screen or still to come. Its words show until then, and for good if it can't come. adn.com's code for an Instagram post has no words, so that one says only where it's from.
   - X is asked not to track the reader, and nothing X or Instagram leaves is kept once the app closes. They still see that someone at this address loaded the post, as on adn.com.
   - Not there yet: stories that come from the story service (older ones a story links to) don't have posts if the content API gives them as links; that would be a change to the service.
+- Dec. 30, five photos the owner reframed on the iPhone (feedback #180–#184), each replayed until it came out close to the owner's:
+  - Someone in action whose face is found and body isn't (#182, #183): what stands out around their face, up to 60% of the photo's width and at least five times as tall as the face, is all of them, kept whole (`PhotoAnalysis.person`). It's found more roughly than a body, so if it's up to a fifth too wide for the screen, a little of the side away from their face goes off, and the photo stays as big; the owner did that in one, and had praised another at that size.
+  - That also limits the Dec. 29 rule for a person named whose face is hidden: it isn't used when all of someone else is found around the face. It had framed a photo on a bystander.
+  - Someone lying down, seen from above (#180): a face, no body, and something that stands out right under the face. On the edition, the whole of them is in the middle of the space above the card (`Photo.lying`).
+  - Two things that stand out alike (#181, #184): the photo is about both, centered between them, and smaller if need be (`PhotoAnalysis.second`). Only if they're at most as far across as the photo is tall, and neither is hardly found: with two things far apart in a photo of Dec. 19, the owner kept the size and moved to one.
+  - A photo with detail spread evenly over it and something in focus in it can now come down in a story, as a plain texture could since #148.
 
 ## Open questions
 

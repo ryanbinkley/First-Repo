@@ -123,6 +123,9 @@ public enum Framing {
     /// A caption's height for the open space in a story, about three lines (the caption is measured only when
     /// it's drawn).
     public static let storyCaption: Double = 90
+    /// One person found only roughly may be this many times as wide as the screen has room for before the photo is made
+    /// smaller for them.
+    public static let roughOver: Double = 1.2
     /// In a story, a photo smaller than the open space is centered there, leaning this share of the way toward
     /// having what it's about in the middle (the owner, feedback #87; of their framings in stories from build 166
     /// to 199, the eight of photos smaller than the open space fit a quarter best).
@@ -358,6 +361,11 @@ public enum Framing {
             middleY = y
             least = layout.cardTop + objectBelow
             why?.append("the main object, a big one, centered up and down in the space above the card (y \(String(format: "%.2f", y)))")
+        } else if layout == .edition(screen), photo.lying, photo.figure.count == 2 {
+            middleY = (photo.figure[0] + photo.figure[1]) / 2
+            least = layout.cardTop + objectBelow
+            why?.append("all of the person, lying down, centered up and down in the space above the card "
+                        + "(y \(String(format: "%.2f", middleY)))")
         }
         let rw = (r.x1 - r.x0) * w, rh = (r.y1 - r.y0) * h
         let sCover = max(W / w, H / h)
@@ -418,6 +426,16 @@ public enum Framing {
         var keep = photo.keepBox
         var keepWhat: String = photo.keepWhat
         let margin: Double = 8
+        if let k = keep, !photo.whole, photo.keepLabel == Photo.personFound, let mx = photo.mainX {
+            // Found roughly, and only a little too wide: a little of the side away from their face goes off the screen,
+            // rather than the photo made smaller (feedback #182).
+            let room: Double = (W - 2 * margin) / (w * s), over: Double = (k.x1 - k.x0) / room
+            if over > 1, over <= roughOver {
+                let left: Bool = mx <= (k.x0 + k.x1) / 2
+                keep = left ? (k.x0, k.y0, k.x0 + room, k.y1) : (k.x1 - room, k.y0, k.x1, k.y1)
+                why?.append("a little too wide for the screen: the side away from their face goes off it, not smaller")
+            }
+        }
         if let k = keep, !photo.whole {
             let need = (k.x1 - k.x0) * w
             if need * s > W - 2 * margin {
@@ -630,8 +648,8 @@ public enum Framing {
             let centered: Double = (open.top + open.bottom) / 2 - dh / 2
             // A texture may come down from the top of the open space, the blurred copy above it, until its bottom
             // is at the bottom of the screen (feedback #148: the owner moved one down, so what it's about was in
-            // the middle of the open space, not high on the screen).
-            let ceiling: Double = texture ? max(open.top, H - dh) : open.top
+            // the middle of the open space, not high on the screen). So may one with something in focus in it (#184).
+            let ceiling: Double = texture || photo.texture ? max(open.top, H - dh) : open.top
             let middle: Double = dh >= open.bottom - open.top ? clamp(want, open.bottom - dh, ceiling)
                 : clamp(centered + storyLean * (want - centered), open.top, open.bottom - dh)
             storyY = max(storyLeast, middle)

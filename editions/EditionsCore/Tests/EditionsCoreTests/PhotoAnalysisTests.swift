@@ -422,4 +422,91 @@ final class PhotoAnalysisTests: XCTestCase {
         XCTAssertEqual(framed(caption, [person, other], [stray]).anchorX ?? 0, 0.905, accuracy: 0.001)
         XCTAssertEqual(framed("A made-up trick at a made-up park.", [person], [stray]).anchorX ?? 0, 0.905, accuracy: 0.001)
     }
+
+    private let phone = ScreenSize(width: 420, height: 912)
+
+    /// #183: someone leaping, their face found and their body not, and a bystander found whole. What stands out around
+    /// the face is the person named, all of them on the screen; the bystander isn't the subject.
+    func testAPersonWhoseBodyIsNotFoundIsKeptWhole() {
+        let face = Detections.Face(x: 0.30, y: 0.30, w: 0.04, h: 0.06, confidence: 0.7, sharpness: 400)
+        let leap = Detections.Thing(x: 0.12, y: 0.08, w: 0.48, h: 0.88, confidence: 0.6)
+        let bystander = Detections.Thing(x: 0.80, y: 0.20, w: 0.14, h: 0.45, confidence: 0.6)
+        func analyzed(_ objects: [Detections.Thing]) -> Photo {
+            PhotoAnalysis.analyze(Photo(src: "made-up", width: 3000, height: 2000, caption: "Robin Made-Up leaps at a made-up meet."),
+                                  Detections(faces: [face], bodies: [bystander], objects: objects))
+        }
+        let p = analyzed([leap])
+        XCTAssertEqual(p.anchorX ?? 0, 0.32, accuracy: 0.001, "their face, not the bystander")
+        XCTAssertEqual(p.keepLabel, Photo.personFound)
+        XCTAssertEqual(p.figure.count, 2)
+        let f = Framing.frame(p, on: phone)
+        XCTAssertGreaterThanOrEqual(f.x + 0.12 * f.width, 0)
+        XCTAssertLessThanOrEqual(f.x + 0.60 * f.width, 420)
+        // With nothing found around the face, the one found whole is the person named, as before.
+        XCTAssertEqual(analyzed([]).anchorX ?? 0, 0.87, accuracy: 0.001)
+        // A face that fills the object is a close-up's: nothing more to keep.
+        let near = Detections.Face(x: 0.25, y: 0.20, w: 0.22, h: 0.33, confidence: 0.8, sharpness: 400)
+        let close = PhotoAnalysis.analyze(Photo(src: "made-up", width: 3000, height: 2000), Detections(faces: [near], objects: [leap]))
+        XCTAssertTrue(close.keep.isEmpty)
+    }
+
+    /// #182: the same, only a little too wide for the screen: the photo isn't made smaller, and the side away from their
+    /// face goes off the screen.
+    func testAPersonFoundRoughlyIsNotMadeSmallerForALittle() {
+        let face = Detections.Face(x: 0.30, y: 0.38, w: 0.05, h: 0.07, confidence: 0.8, sharpness: 900)
+        func framed(_ w: Double) -> PhotoFrame {
+            let around = Detections.Thing(x: 0.20, y: 0.14, w: w, h: 0.84, confidence: 0.7)
+            let p = PhotoAnalysis.analyze(Photo(src: "made-up", width: 3000, height: 2400),
+                                          Detections(faces: [face], objects: [around]))
+            XCTAssertEqual(p.keepLabel, Photo.personFound)
+            return Framing.frame(p, on: phone)
+        }
+        let fits = framed(0.30), over = framed(0.48), far = framed(0.58)
+        XCTAssertEqual(over.scale, fits.scale, accuracy: 1e-9, "a little too wide: as big as before")
+        XCTAssertEqual(over.x + 0.20 * over.width, 8, accuracy: 1, "their near side at the screen's edge")
+        XCTAssertGreaterThan(over.x + 0.68 * over.width, 420)
+        XCTAssertLessThan(far.scale, fits.scale, "far too wide: smaller")
+        XCTAssertLessThanOrEqual(far.x + 0.78 * far.width, 413)
+    }
+
+    /// #180: someone lying down, seen from above: a face, no body, and what they wear under it. On the edition, all of
+    /// them is in the middle of the space above the card, not only their head and shoulders.
+    func testSomeoneLyingDownIsHigherOnTheEdition() {
+        let face = Detections.Face(x: 0.46, y: 0.42, w: 0.06, h: 0.09, confidence: 0.7, sharpness: 150)
+        let dress = Detections.Thing(x: 0.30, y: 0.62, w: 0.34, h: 0.36, confidence: 0.5)
+        func analyzed(_ objects: [Detections.Thing]) -> Photo {
+            PhotoAnalysis.analyze(Photo(src: "made-up", width: 4000, height: 2800), Detections(faces: [face], objects: objects))
+        }
+        let p = analyzed([dress]), plain = analyzed([])
+        XCTAssertTrue(p.lying)
+        XCTAssertFalse(plain.lying)
+        let a = Framing.shown(p, on: phone), b = Framing.shown(plain, on: phone)
+        XCTAssertEqual(a.scale, b.scale, accuracy: 1e-9)
+        XCTAssertLessThan(a.y, b.y - 40, "moved up")
+        let top = a.y + (p.headTop ?? 0) * a.height
+        XCTAssertGreaterThan(top, 0.04 * 912, "their head stays on the screen")
+        XCTAssertGreaterThanOrEqual(a.y + a.height, FrameLayout.edition(phone).cardTop, "no gap above the card")
+        // Something off to the side isn't them.
+        XCTAssertFalse(analyzed([Detections.Thing(x: 0.60, y: 0.62, w: 0.30, h: 0.30, confidence: 0.6)]).lying)
+    }
+
+    /// #184 and #181: two things stand out alike, and the photo is about both: centered between them, and smaller if
+    /// need be. Not if they're far apart, or one is hardly found.
+    func testTwoThingsThatStandOutAlikeAreBothKept() {
+        let one = Detections.Thing(x: 0.40, y: 0.40, w: 0.18, h: 0.26, confidence: 0.44)
+        func analyzed(_ x: Double, sure: Double = 0.42) -> Photo {
+            PhotoAnalysis.analyze(Photo(src: "made-up", width: 2000, height: 1500),
+                                  Detections(objects: [one, Detections.Thing(x: x, y: 0.10, w: 0.18, h: 0.24, confidence: sure)]))
+        }
+        let near = analyzed(0.60)
+        XCTAssertEqual(near.keep, [0.40, 0.10, 0.78, 0.66])
+        XCTAssertEqual(near.anchorX ?? 0, 0.59, accuracy: 0.001)
+        let f = Framing.frame(near, on: phone)
+        XCTAssertGreaterThanOrEqual(f.x + 0.40 * f.width, 0)
+        XCTAssertLessThanOrEqual(f.x + 0.78 * f.width, 420)
+        XCTAssertEqual(analyzed(0.02, sure: 0.30).keep[0], 0.40, accuracy: 1e-9, "the other is hardly found")
+        let wide = PhotoAnalysis.analyze(Photo(src: "made-up", width: 3000, height: 1500),
+                                         Detections(objects: [one, Detections.Thing(x: 0.02, y: 0.10, w: 0.18, h: 0.24, confidence: 0.42)]))
+        XCTAssertEqual(wide.keep[0], 0.40, accuracy: 1e-9, "too far apart for a phone")
+    }
 }

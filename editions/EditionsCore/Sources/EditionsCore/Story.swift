@@ -263,6 +263,12 @@ public struct Photo: Codable, Hashable, Sendable {
     /// empty for anything else): in a story, they go in the middle of the open space, not only their head and
     /// shoulders (the owner, Dec. 29, 2026, feedback #179).
     public var figure: [Double] = []
+    /// The person lies down or leans back, below their face what they wear (`PhotoAnalysis.below`): on the edition too,
+    /// `figure` goes in the middle of the space above the card (feedback #180).
+    public var lying = false
+    /// Detail spread evenly over it, with something in focus in it (`fill` is off then): in a story it may come down from
+    /// the top of the open space, as a texture does (feedback #184).
+    public var texture = false
     /// The left and right of that one person's whole head, hair and ears included, in a close-up (fractions of the
     /// width; empty if it wasn't measured): the screen's sides don't cut it (feedback #178).
     public var wholeHead: [Double] = []
@@ -324,6 +330,9 @@ public struct Photo: Codable, Hashable, Sendable {
 
     /// `keepLabel` for an object that stands out, with no people or animals in the photo: its focus.
     static let mainObject = "the main object"
+    /// `keepLabel` for one person whose body wasn't found, kept whole as what stands out around their face (its edges
+    /// are rougher than a body's: `Framing.roughOver`).
+    static let personFound = "all of the person"
     /// `keepLabel` for a scene kept whole across, as far as the eye goes (a street full of signs, feedback #172).
     static let eyeScene = "where the eye goes"
 
@@ -367,7 +376,7 @@ public struct Photo: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case src, width = "w", height = "h", kind, roi, fill, anchorX = "ax", anchorY = "ay",
              mainX = "mx", mainY = "my", groupWidth = "gw", solo, caption = "cap", credit, at, why, whole, keep,
-             keepLabel, heads, abstract, content, cell, cellRegion, letters, headTop, hand, chin, crowd, outdone, figure, wholeHead
+             keepLabel, heads, abstract, content, cell, cellRegion, letters, headTop, hand, chin, crowd, outdone, figure, wholeHead, lying, texture
     }
 
     public init(from decoder: Decoder) throws {
@@ -404,6 +413,8 @@ public struct Photo: Codable, Hashable, Sendable {
         outdone = try c.decodeIfPresent(Bool.self, forKey: .outdone) ?? false
         figure = try c.decodeIfPresent([Double].self, forKey: .figure) ?? []
         wholeHead = try c.decodeIfPresent([Double].self, forKey: .wholeHead) ?? []
+        lying = try c.decodeIfPresent(Bool.self, forKey: .lying) ?? false
+        texture = try c.decodeIfPresent(Bool.self, forKey: .texture) ?? false
     }
 }
 

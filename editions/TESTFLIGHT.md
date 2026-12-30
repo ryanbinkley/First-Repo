@@ -3,7 +3,7 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
-- **0.1, Dec. 30, 2026 (the edition ready before it's opened; posts from X and Instagram)**: iOS now wakes the app soon
+- **0.1, Dec. 30, 2026 (the edition ready before it's opened; posts from X and Instagram; five photos)**: iOS now wakes the app soon
   after each edition's time, for about 30 seconds: it gets the stories, makes the edition, and downloads and frames the
   first photos. It shows at once when the reader opens it within two hours; later than that, newer stories are looked
   for first. iOS decides when, and whether: not if the app was swiped closed, or with Background App Refresh off or Low
@@ -12,6 +12,11 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
   video. They load as the reader nears them; until then, or without a connection, the post's words show. A tap on one's
   link opens it in the app's browser. Neither can be fully tried on a simulator: how they do on the readers' phones is in
   the events (`background_refresh`, `post_loaded`).
+  And five photos the owner reframed on the iPhone (feedback #180–#184): someone leaping or bent over, whose body the phone
+  doesn't find, is kept whole on the screen (it had framed one such photo on a bystander: the rule of Dec. 29 for a
+  person with their face hidden took them for the one the caption names); someone lying down is higher on the edition,
+  all of them above the card; and when two things stand out alike, both are shown, not the surer one. Of the 175 notes'
+  photos replayed, seven move on the iPhone, those five included, and three of the five on the iPad.
 - **0.1, Dec. 29, 2026, second (a new edition shows sooner; one person in a story's photo)**: The edition waited until its
   first three photos were downloaded and analyzed, one after another, for up to 2.5 seconds; in 16 of the 27 editions
   that could be checked, that ran out before the first was done. Now all three are downloaded at once, only the first is waited for,

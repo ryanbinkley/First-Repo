@@ -43,6 +43,10 @@ on:
         description: The public key to encrypt what's found in them to
         type: string
         default: ""
+      post_pages:
+        description: Only try these pages of posts in WebKit on Linux, as JSON (scripts/post_pages.mjs)
+        type: string
+        default: ""
       only_test:
         description: Run only this one of the iPhone's UI tests (testPosts), and print its pictures into the log
         type: string
@@ -52,7 +56,7 @@ concurrency:
   # A newer push replaces a build in progress, but never cuts off a TestFlight upload: those runs (a
   # [testflight] commit, or a manual run with "Upload to TestFlight") have a group of their own.
   # A wait for a build ("check_build") has one too, so it holds up nothing.
-  group: editions-ios-${{ github.ref }}-${{ inputs.check_build && 'check' || inputs.feedback_key && 'feedback' || inputs.photos_key && 'photos' || (contains(github.event.head_commit.message, '[testflight]') || inputs.testflight) && 'testflight' || 'build' }}
+  group: editions-ios-${{ github.ref }}-${{ inputs.check_build && 'check' || inputs.feedback_key && 'feedback' || inputs.photos_key && 'photos' || inputs.post_pages && 'posts' || (contains(github.event.head_commit.message, '[testflight]') || inputs.testflight) && 'testflight' || 'build' }}
   cancel-in-progress: ${{ !contains(github.event.head_commit.message, '[testflight]') && !inputs.testflight }}
 
 defaults:
@@ -62,7 +66,7 @@ defaults:
 jobs:
   core:
     name: Core tests (Linux)
-    if: ${{ !inputs.check_build && !inputs.feedback_key && !inputs.photos_key }}
+    if: ${{ !inputs.check_build && !inputs.feedback_key && !inputs.photos_key && !inputs.post_pages }}
     runs-on: ubuntu-latest
     # The official Swift image from AWS's mirror of Docker's official images: Docker Hub refuses the shared
     # runners' pulls when they're over its rate limit (Dec. 16, 2026).
@@ -81,7 +85,7 @@ jobs:
 
   story-service:
     name: Story service tests (Node)
-    if: ${{ !inputs.check_build && !inputs.feedback_key && !inputs.photos_key }}
+    if: ${{ !inputs.check_build && !inputs.feedback_key && !inputs.photos_key && !inputs.post_pages }}
     # The story service's converter (editions/supabase/functions/story): Node reads its TypeScript as is.
     runs-on: ubuntu-latest
     steps:
@@ -93,6 +97,24 @@ jobs:
         run: node --experimental-strip-types --test supabase/functions/story/convert_test.ts
       - name: node --test (the feedback relay)
         run: node --experimental-strip-types --test supabase/functions/feedback/note_test.ts
+
+  post-pages:
+    name: Posts in WebKit (Linux)
+    if: ${{ inputs.post_pages }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Try the pages
+        env:
+          POST_PAGES: ${{ inputs.post_pages }}
+        run: |
+          npm install --no-save --silent playwright
+          npx playwright install --with-deps webkit > "$RUNNER_TEMP/webkit.log" 2>&1 || { tail -20 "$RUNNER_TEMP/webkit.log"; exit 1; }
+          node scripts/post_pages.mjs
 
   ios:
     name: Build and UI tests (iPhone and iPad simulators)

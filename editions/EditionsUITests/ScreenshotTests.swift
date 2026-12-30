@@ -477,8 +477,9 @@ final class ScreenshotTests: XCTestCase {
         let atOnce = app.buttons["Save"].isEnabled
         while !app.buttons["Save"].isEnabled && Date().timeIntervalSince(typed) < 10 { usleep(250_000) }
         let on = app.buttons["Save"].isEnabled
+        let took = String(format: "%.1f", Date().timeIntervalSince(typed))
         let held = "the note holds “\(field.value ?? "nothing")”, the name “\(name.value ?? "nothing")”"
-        print("NOTE Save \(on ? "on" : "off") \(String(format: "%.1f", Date().timeIntervalSince(typed))) s after "
+        print("NOTE Save \(on ? "on" : "off") \(took) s after "
               + "typing (at once: \(atOnce)); \(held)")
         if !on { snap("15-feedback-save-off") }
         XCTAssertTrue(on, "Save didn't come on with a note: \(held). \(describe(app))")

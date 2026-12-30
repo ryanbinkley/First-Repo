@@ -43,6 +43,10 @@ on:
         description: The public key to encrypt what's found in them to
         type: string
         default: ""
+      only_test:
+        description: Run only this one of the iPhone's UI tests (testPosts), and print its pictures into the log
+        type: string
+        default: ""
 
 concurrency:
   # A newer push replaces a build in progress, but never cuts off a TestFlight upload: those runs (a
@@ -155,15 +159,17 @@ jobs:
         timeout-minutes: 40
         env:
           TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/editions/screenshots
+          ONLY: ${{ inputs.only_test }}
         run: |
           set -o pipefail
           mkdir -p screenshots build
           xcodebuild test \
             -project Editions.xcodeproj -scheme Editions \
             -destination "id=${{ steps.sim.outputs.udid }}" \
+            ${ONLY:+-only-testing:EditionsUITests/ScreenshotTests/$ONLY} \
             -resultBundlePath build/Tests.xcresult -derivedDataPath build/dd \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/xcodebuild.log \
-            | grep --line-buffered -E "error:|warning: .*Editions|Test Case|TEST|BUILD|^SwiftCompile .*/Editions/|^ +t = " || true
+            | grep --line-buffered -E "error:|warning: .*Editions|Test Case|TEST|BUILD|^POST|^SwiftCompile .*/Editions/|^ +t = " || true
           if ! grep -q "TEST SUCCEEDED" build/xcodebuild.log; then
             grep -E "error:|failed|Failing tests|Testing failed" build/xcodebuild.log | awk '!seen[$0]++' | head -10 \
               | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::${line:0:900}"; done
@@ -173,7 +179,7 @@ jobs:
         id: pad
         # Booted as soon as the iPhone's test is done, with the iPhone's simulator shut down, so it starts up (its
         # first boot can take 10 minutes: "Waiting on Data Migration") while the newest Xcode builds the app.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.only_test }}
         run: |
           xcrun simctl shutdown "${{ steps.sim.outputs.udid }}" || true
           MAJOR=$(xcrun --sdk iphonesimulator --show-sdk-version | cut -d. -f1)
@@ -259,11 +265,15 @@ jobs:
               | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::iPad: ${line:0:900}"; done
             exit 1
           fi
-      - name: Print the iPad's screenshots into the log
+      - name: Print the iPad's screenshots into the log (or the one test's)
         # Small, where they can be read without the artifact store.
         if: ${{ !cancelled() }}
+        env:
+          ONLY: ${{ inputs.only_test }}
         run: |
-          for f in screenshots/pad-*.png; do
+          WHICH="pad-*.png"
+          if [ -n "$ONLY" ]; then WHICH="*.png"; fi
+          for f in screenshots/$WHICH; do
             [ -f "$f" ] || continue
             sips -Z 900 -s format jpeg -s formatOptions 70 "$f" --out "build/$(basename "$f" .png).jpg" >/dev/null
             echo "SHOT-BEGIN $(basename "$f" .png)"

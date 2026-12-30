@@ -10,9 +10,9 @@ final class ScreenshotTests: XCTestCase {
     /// The app on the demo stories. `still`: the photos don't drift or move on, so the app settles between
     /// gestures (XCUITest waits for it to before each step, and the drift never stops); the first test keeps
     /// them moving, so every run plays them.
-    private func launch(still: Bool = true) -> XCUIApplication {
+    private func launch(still: Bool = true, posts: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = still ? ["-demo", "-still"] : ["-demo"]
+        app.launchArguments = (still ? ["-demo", "-still"] : ["-demo"]) + (posts ? ["-posts"] : [])
         app.launch()
         XCTAssertTrue(app.staticTexts["story-title-0"].waitForExistence(timeout: 15),
                       "The edition's first story didn't appear")
@@ -286,6 +286,32 @@ final class ScreenshotTests: XCTestCase {
                       "Swiping in the story didn't move to the next one. \(describe(app))")
         sleep(1)
         snap("08-swiped-in-story")
+    }
+
+    /// Posts from X and Instagram in a story: their words, then the live ones as the reader nears them. Whether those
+    /// come depends on X and Instagram, so the test only says so ("POST …" in the log, and the pictures).
+    func testPosts() throws {
+        let app = launch(posts: true)
+        sleep(1)
+        tapCenter(app.staticTexts["story-title-0"])
+        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 10),
+                      "The story didn't open. \(describe(app))")
+        let any = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'post-'"))
+        XCTAssertTrue(any.firstMatch.waitForExistence(timeout: 5), "No post in the story. \(describe(app))")
+        snap("post-1-story")
+        let live = app.descendants(matching: .any).matching(identifier: "post-live")
+        for n in 2...7 {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+            // The live ones are on their way: up to 20 seconds the first time.
+            let deadline = Date().addingTimeInterval(n == 2 ? 22 : 4)
+            while live.count < 2 && Date() < deadline { sleep(1) }
+            print("POST after \(n - 1) drags: \(live.count) live of \(any.count), at \(any.allElementsBoundByIndex.map(\.frame))")
+            snap("post-\(n)-down")
+        }
+        // Still in the story, and it still scrolls with a finger on a post.
+        XCTAssertTrue(app.staticTexts["story-heading"].exists, "The story closed. \(describe(app))")
     }
 
     /// Reading on past The Rabbit Hole lands on the edition at the next story.

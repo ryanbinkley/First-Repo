@@ -466,6 +466,7 @@ final class EditionStore {
         extras = built.extra.filter { !($0.paras.isEmpty && $0.imgs.isEmpty) }
         fresh.rabbitHole += extras
         feed = fresh
+        takePosts(from: fresh.all)
         var related: [String: Related] = [:]
         for story in fresh.all where related[story.id] == nil { related[story.id] = story.related }
         latestRelated = related
@@ -510,6 +511,30 @@ final class EditionStore {
         for s in new { linkedAt[ADNFeed.trimmedLink(s.link)] = s }
         PhotoLab.shared.want(new.compactMap { $0.imgs.first })
         record("linked_stories", story: story.id, ["asked": .number(Double(ask.count)), "found": .number(Double(new.count))])
+    }
+
+    /// The posts from X and Instagram that a section feed has in a story on screen, which came from the homepage's feed:
+    /// it leaves them out (`Story.taking(postsOf:)`). Not in the story the reader is in.
+    private func takePosts(from pool: [Story]) {
+        let by: [String: Story] = Dictionary(pool.filter(\.hasPosts).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        guard !by.isEmpty else { return }
+        func with(_ s: Story) -> Story { s.id == readingNow ? s : by[s.id].map { s.taking(postsOf: $0) } ?? s }
+        let shown: [Story] = stories.map(with)
+        if shown != stories { stories = shown }
+        if let m = main {
+            let kept: [Story] = m.stories.map(with)
+            if kept != m.stories {
+                main?.stories = kept
+                saveEdition()
+            }
+        }
+    }
+
+    /// A post from X or Instagram the reader came near in a story: whether the live one came, and how long it took.
+    func postLoaded(_ post: SocialPost, came: Bool, seconds: Double) {
+        guard live else { return }
+        record("post_loaded", story: readingNow, ["site": .text(post.site.rawValue), "came": .flag(came),
+                                                  "seconds": .number(Self.hundredths(seconds))])
     }
 
     /// A link tapped in the app (`Links`), and whether its story opened in the app or the page in the browser.
@@ -589,7 +614,10 @@ final class EditionStore {
         days.keep(stories: ids)
         makeSample()
         let due: EditionSchedule.Slot = schedule.slot(at: Date())
-        if stays(due) { return }
+        if stays(due) {
+            takePosts(from: pool)
+            return
+        }
         startEdition(due, replacing: main?.slot == due)
     }
 

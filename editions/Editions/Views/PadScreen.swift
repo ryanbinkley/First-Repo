@@ -854,6 +854,7 @@ private struct PadColumn: View {
             .frame(width: pad.storyCardWidth)
             .frame(maxWidth: .infinity, alignment: .leading)
             .coordinateSpace(.named(Self.space))
+            .environment(\.livePosts, true)
         }
         .scrollIndicators(.hidden)
         .scrollPosition($position)

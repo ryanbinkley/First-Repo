@@ -152,7 +152,7 @@ extension Story {
     }
 }
 
-/// A run of story text: plain, bold, italic, a link, or a subhead.
+/// A run of story text: plain, bold, italic, a link, or a subhead. Or, with no text, a post from X or Instagram.
 public struct Run: Codable, Hashable, Sendable {
     public var text: String
     /// The link's address, or empty.
@@ -161,6 +161,8 @@ public struct Run: Codable, Hashable, Sendable {
     public var italic: Bool
     /// The paragraph is a subhead.
     public var subhead: Bool
+    /// A post the story carries here. A build from before them reads this as a run with no text.
+    public var post: SocialPost?
 
     public init(_ text: String, link: String = "", bold: Bool = false, italic: Bool = false, subhead: Bool = false) {
         self.text = text
@@ -170,8 +172,13 @@ public struct Run: Codable, Hashable, Sendable {
         self.subhead = subhead
     }
 
+    public init(_ post: SocialPost) {
+        self.init("")
+        self.post = post
+    }
+
     private enum CodingKeys: String, CodingKey {
-        case text = "t", link = "href", bold = "b", italic = "i", subhead = "sub"
+        case text = "t", link = "href", bold = "b", italic = "i", subhead = "sub", post
     }
 
     public init(from decoder: Decoder) throws {
@@ -181,6 +188,7 @@ public struct Run: Codable, Hashable, Sendable {
         bold = try c.decodeIfPresent(Bool.self, forKey: .bold) ?? false
         italic = try c.decodeIfPresent(Bool.self, forKey: .italic) ?? false
         subhead = try c.decodeIfPresent(Bool.self, forKey: .subhead) ?? false
+        post = (try? c.decodeIfPresent(SocialPost.self, forKey: .post)) ?? nil
     }
 }
 
@@ -546,6 +554,13 @@ public struct Feed: Hashable, Sendable {
 
     public func story(_ id: String) -> Story? { all.first { $0.id == id } }
 
+    /// Its stories with the posts of these copies of them (`Story.taking(postsOf:)`).
+    public func taking(postsOf copies: [Story]) -> Feed {
+        let by: [String: Story] = Dictionary(copies.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        func with(_ s: Story) -> Story { by[s.id].map { s.taking(postsOf: $0) } ?? s }
+        return Feed(morning: morning.map(with), moreOfToday: moreOfToday.map(with), rabbitHole: rabbitHole.map(with))
+    }
+
     /// With adn.com's latest stories after the homepage's, so an edition has new stories to fill it once the
     /// reader has read most of the homepage's (Dec. 11, 2026): each one not already here goes in More of Today
     /// after the homepage's when it has a photo, else where The Rabbit Hole can open it. A story with neither
@@ -554,6 +569,9 @@ public struct Feed: Hashable, Sendable {
     public func adding(_ more: [Story]) -> Feed {
         var seen = Set(all.map(\.id))
         var feed = self
+        // The homepage's feed leaves out a story's posts from X and Instagram; adn.com's latest stories have them.
+        let posts: [Story] = more.filter(\.hasPosts)
+        if !posts.isEmpty { feed = feed.taking(postsOf: posts) }
         for s in more where !(s.paras.isEmpty && s.imgs.isEmpty) && !ADNFeed.reprint(s.link) && seen.insert(s.id).inserted {
             if s.imgs.isEmpty { feed.rabbitHole.append(s) } else { feed.moreOfToday.append(s) }
         }

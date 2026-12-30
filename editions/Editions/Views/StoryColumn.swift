@@ -69,6 +69,7 @@ struct StoryColumn: View, Equatable {
         .padding(.horizontal, Theme.sideMargin)
         .coordinateSpace(.named(StoryColumn.space))
         .environment(\.inStoryColumn, true)
+        .environment(\.livePosts, true)
         // The stories it links to that the phone doesn't have, from the story service while the reader reads.
         .task(id: story.id) { await store.fetchLinks(of: story) }
         // Its videos, when it didn't come in an edition (down The Rabbit Hole).
@@ -385,21 +386,31 @@ struct Passage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.paragraphGap) {
             ForEach(paragraphs.indices, id: \.self) { k in
-                let runs = paragraphs[k]
-                if runs.first?.subhead == true {
-                    StyledLabel(text: runs.map(\.text).joined(), style: .subhead, color: Theme.black, isHeader: true)
-                } else {
-                    Text(Self.attributed(runs, style: .body))
-                        .lineSpacing(TextStyle.body.lineSpacing)
-                        .foregroundStyle(Theme.black)
-                        // The space a browser puts above the first line and below the last (half the
-                        // leading), so paragraphs sit 24 points apart as on adn.com.
-                        .padding(.vertical, TextStyle.body.lineSpacing / 2)
-                        .fixedSize(horizontal: false, vertical: true)
+                let parts: [ParagraphPart] = ParagraphPart.parts(paragraphs[k])
+                ForEach(parts.indices, id: \.self) { i in
+                    switch parts[i] {
+                    case .words(let runs): words(runs)
+                    // The paragraph's posts from X and Instagram, after it, where adn.com has them.
+                    case .post(let post): PostCard(post: post).id(post.address)
+                    }
                 }
             }
         }
         .tint(Theme.link)
+    }
+
+    @ViewBuilder private func words(_ runs: [Run]) -> some View {
+        if runs.first?.subhead == true {
+            StyledLabel(text: runs.map(\.text).joined(), style: .subhead, color: Theme.black, isHeader: true)
+        } else {
+            Text(Self.attributed(runs, style: .body))
+                .lineSpacing(TextStyle.body.lineSpacing)
+                .foregroundStyle(Theme.black)
+                // The space a browser puts above the first line and below the last (half the
+                // leading), so paragraphs sit 24 points apart as on adn.com.
+                .padding(.vertical, TextStyle.body.lineSpacing / 2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// The runs in the style's fonts: bold and italic runs in Lato's bold and italic faces, links underlined.

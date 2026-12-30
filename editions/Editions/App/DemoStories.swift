@@ -55,7 +55,7 @@ enum DemoStories {
             let about = shots.first(where: { $0.name == name })?.about ?? name
             imgs.append(photo(name, number: n * 10 + k, caption: "Demo photo \(k + 1) of 3: \(about)."))
         }
-        let paras: [[Run]] = (1...9).map { k in
+        var paras: [[Run]] = (1...9).map { k in
             switch k {
             case 1:
                 return [Run("This is placeholder text for the first builds of ADN Editions. "),
@@ -69,6 +69,13 @@ enum DemoStories {
             default:
                 return [Run("Paragraph \(k) of 9. Scroll on to read; between the passages, the next photo shows through. Reading two-thirds of a story counts as reading it, and takes it out of your Saved Edition.")]
             }
+        }
+        // For the UI test of posts (`-posts`): the ones X's and Instagram's own guides use as examples.
+        if n == 1, ProcessInfo.processInfo.arguments.contains("-posts") {
+            paras[1].append(Run(SocialPost(site: .x, address: "https://x.com/Interior/status/463440424141459456",
+                                           text: "Placeholder words for the post, until the live one comes.",
+                                           name: "Demo Account", handle: "Interior", date: "May 5, 2014")))
+            paras[2].append(Run(SocialPost(site: .instagram, address: "https://www.instagram.com/p/fA9uwTtkSN/")))
         }
         var related: [Related.Item] = []
         for k in [n % 12 + 1, (n + 4) % 12 + 1] {

@@ -191,11 +191,19 @@ public enum ADNFeed {
     }
 
     public static func shelf(items: [Item], more: [Item]) -> Shelf {
-        let parsed = items.map(parse)
+        var parsed = items.map(parse)
         var seen = Set(parsed.map { trimmedLink($0.item.link) })
         var others: [Parsed] = []
-        for item in more where seen.insert(trimmedLink(item.link)).inserted {
-            others.append(parse(item))
+        var places: [String: Int] = [:]
+        for (k, p) in parsed.enumerated() { places[trimmedLink(p.item.link)] = places[trimmedLink(p.item.link)] ?? k }
+        for item in more {
+            if seen.insert(trimmedLink(item.link)).inserted {
+                others.append(parse(item))
+            } else if let k = places[trimmedLink(item.link)], Pattern.post.firstMatch(item.encoded) != nil,
+                      !parsed[k].paras.contains(where: { $0.contains { $0.post != nil } }) {
+                // The homepage's feed leaves out a story's posts from X and Instagram; its section's has them.
+                parsed[k].paras = SocialPost.moved(from: parse(item).paras, to: parsed[k].paras)
+            }
         }
         let all = parsed + newestFirst(others)
         var index: [String: Int] = [:]
@@ -253,6 +261,7 @@ public enum ADNFeed {
     static func parse(_ item: Item) -> Parsed {
         let (section, sub) = sections(item.link)
         var paras: [[Run]] = []
+        var opening: [Run] = []
         var images: [(src: String, alt: String, width: Double, height: Double, at: Int)] = []
         let html = item.encoded as NSString
         for m in Pattern.block.matches(item.encoded) {
@@ -268,16 +277,24 @@ public enum ADNFeed {
                 continue
             }
             let isSubhead = html.group(m, 4) != nil
-            let inner = HTML.unescapeAll(html.group(m, 2) ?? html.group(m, 4) ?? "")
-            if Pattern.embed.firstMatch(inner) != nil { continue }
-            var r = runs(inner)
+            var inner = HTML.unescapeAll(html.group(m, 2) ?? html.group(m, 4) ?? html.group(m, 5) ?? "")
+            let posts: [Run] = SocialPost.all(in: inner).map { Run($0) }
+            if !posts.isEmpty {
+                inner = Pattern.post.removed(from: Pattern.script.removed(from: inner))
+            }
+            var r = Pattern.embed.firstMatch(inner) != nil ? [] : runs(inner)
             let text = r.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines)
-            if text.isEmpty || Pattern.separator.wholeMatch(text) { continue }
+            if text.isEmpty || Pattern.separator.wholeMatch(text) {
+                // A post goes with the paragraph before it; one before any, with the first.
+                if paras.isEmpty { opening += posts } else { paras[paras.count - 1] += posts }
+                continue
+            }
             if isSubhead {
                 for k in r.indices { r[k].subhead = true }
             }
-            paras.append(r)
+            paras.append(paras.isEmpty ? opening + r + posts : r + posts)
         }
+        if paras.isEmpty, !opening.isEmpty { paras = [opening] }
         let words = paras.reduce(0) { $0 + plain($1).split(whereSeparator: \.isWhitespace).count }
         return Parsed(item: item, section: section, sub: sub, paras: paras, images: images, words: words,
                       titleWords: titleWords(HTML.unescape(item.title)), published: date(item.pubDate))
@@ -469,7 +486,8 @@ public enum ADNFeed {
                 let bios: [Int: String] = taglines(t, names: people.map(\.name))
                 guard !bios.isEmpty, bios.keys.allSatisfy({ people[$0].bio.isEmpty }) else { continue }
                 for (who, bio) in bios { people[who].bio = bio }
-                paras.remove(at: k)
+                let posts: [Run] = paras.remove(at: k).filter { $0.post != nil }
+                if k > 0 { paras[k - 1] += posts }
                 break
             }
         }
@@ -755,12 +773,30 @@ struct Pattern: @unchecked Sendable {
         re.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length))
     }
 
+    /// The text without its matches.
+    func removed(from s: String) -> String {
+        re.stringByReplacingMatches(in: s, range: NSRange(location: 0, length: (s as NSString).length), withTemplate: "")
+    }
+
     func wholeMatch(_ s: String) -> Bool {
         guard let m = firstMatch(s) else { return false }
         return m.range.location == 0 && m.range.length == (s as NSString).length
     }
 
-    static let block = Pattern(#"<img ([^>]+?)/?>|<p>(.*?)</p>|<h([2-4])>(.*?)</h\3>"#, [.dotMatchesLineSeparators])
+    static let block = Pattern(#"<img ([^>]+?)/?>|<p>(.*?)</p>|<h([2-4])>(.*?)</h\3>|("# + quotedPost + ")",
+                               [.dotMatchesLineSeparators])
+    /// A post from X or Instagram as adn.com's code has it, a quote, escaped (between a feed's paragraphs) or not.
+    static let quotedPost = #"(?:&lt;|<)blockquote\s(?:(?!&gt;|>).)*?(?:twitter-tweet|twitter-video|instagram-media).*?"#
+        + #"(?:&lt;|<)/blockquote\s*(?:&gt;|>)"#
+    static let post = Pattern(quotedPost, [.dotMatchesLineSeparators, .caseInsensitive])
+    static let script = Pattern(#"<\s*script\b.*?<\s*/\s*script\s*>"#, [.dotMatchesLineSeparators, .caseInsensitive])
+    static let xPost = Pattern(#"<a\s[^>]*?href\s*=\s*["']https?://(?:www\.|mobile\.)?(?:twitter|x)\.com/(\w{1,20})/status(?:es)?/(\d{1,25})[^>]*>(.*?)</a>"#,
+                               [.dotMatchesLineSeparators, .caseInsensitive])
+    static let instagramPost = Pattern(#"https?://(?:www\.)?instagram\.com/(?:[\w.]+/)?(p|reel|tv)/([\w-]+)"#)
+    static let postWords = Pattern(#"<p\b[^>]*>(.*?)</p>"#, [.dotMatchesLineSeparators, .caseInsensitive])
+    static let postPicture = Pattern(#"\s*(?:https?://)?pic\.(?:twitter|x)\.com/\w+\s*$"#)
+    static let postedBy = Pattern(#"^[—–-]?\s*(.*?)\s*\(@(\w+)\)"#)
+    static let sharedBy = Pattern(#"shared by\s+(.*?)\s*\(@([\w.]+)\)"#, [.dotMatchesLineSeparators])
     static let attribute = Pattern(#"(\w+)="([^"]*)""#)
     static let embed = Pattern(#"<\s*(script|iframe|form|noscript|style)\b|<div[^>]*class="_form"#, [.caseInsensitive])
     static let token = Pattern(#"<(/?)(a|b|strong|i|em|br)\b([^>]*)>|<[^>]+>"#, [.caseInsensitive])

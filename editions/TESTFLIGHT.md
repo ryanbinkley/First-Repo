@@ -9,9 +9,9 @@ What each TestFlight build is for, newest first. To ship one, add a line here an
   for first. iOS decides when, and whether: not if the app was swiped closed, or with Background App Refresh off or Low
   Power Mode on; then it loads as before. Nothing made ahead counts as shown, or as reading, until the app is open. And a
   story's posts from X and Instagram, which the app left out, show where adn.com has them, live, with their pictures and
-  video. They load as the reader nears them; until then, or without a connection, the post's words show. A tap on one's
-  link opens it in the app's browser. Neither can be fully tried on a simulator: how they do on the readers' phones is in
-  the events (`background_refresh`, `post_loaded`).
+  video. They load as the reader nears them, however slow the connection; until then, or without one, the post's words
+  show. A tap on one's link opens it in the app's browser. An example post from each was seen live, whole, on a simulator;
+  iOS waking the app can only be tried on a phone. How both do on the readers' phones is in the events (`background_refresh`, `post_loaded`).
   And five photos the owner reframed on the iPhone (feedback #180–#184): someone leaping or bent over, whose body the phone
   doesn't find, is kept whole on the screen (it had framed one such photo on a bystander: the rule of Dec. 29 for a
   person with their face hidden took them for the one the caption names); someone lying down is higher on the edition,

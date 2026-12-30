@@ -42,15 +42,15 @@ batches: when the app opens or goes to the background, and every 50 events.
 
 | Event | When | Details |
 |---|---|---|
-| `edition_started` | an edition is made and shown; one made ready in the background, once the app is opened (also a row in `editions`, with each story's reasons in `edition_stories`); `kind` is `early`, `late`, `daily`, `more_of_today`, `saved` or `clippings` | `kind`, `size`; `ready_minutes`: how long before it had been made ready in the background, if it was (from build 310) |
+| `edition_started` | an edition is made and shown; one made ready in the background, once the app is opened (also a row in `editions`, with each story's reasons in `edition_stories`); `kind` is `early`, `late`, `daily`, `more_of_today`, `saved` or `clippings` | `kind`, `size`; `ready_minutes`: how long before it had been made ready in the background, if it was (from build 312) |
 | `edition_resumed` | the reader comes back to their edition before the next one's time (its stories not yet read) | `kind`, `size` |
 | `edition_loaded` | an edition was made from stories just fetched: how long the reader waited, and for what (from build 304) | in seconds: `stories` (all of the feeds), of which `homepage` (the homepage feed) and `art` (lead photos the feed didn't give); `photo` (the wait for the first photo), and that photo's `download` and `look` (being analyzed), if it was done; `ready` (whether it was, before the edition showed) |
-| `background_refresh` | iOS woke the app to make an edition ready (`EditionRefresh`); not the reader's doing, so not use of the app (from build 310) | `result` (`made`, `had it` or `no stories`), `edition`, `photos` (framed), `minutes` (after the edition's time), `seconds` (it took) |
+| `background_refresh` | iOS woke the app to make an edition ready (`EditionRefresh`); not the reader's doing, so not use of the app (from build 312) | `result` (`made`, `had it` or `no stories`), `edition`, `photos` (framed), `minutes` (after the edition's time), `seconds` (it took) |
 | `card_shown` | a story's card is on screen in the edition | `position` |
 | `story_opened` | the reader goes into a story | `position`, or `detour` for a Rabbit Hole story |
 | `rabbit_hole_back` | the way back to the edition, on a story down The Rabbit Hole | `place` (`top`: the card above the story; `bottom`: the one under the author's card) |
 | `linked_stories` | the story service answered for the stories a story links to that the phone didn't have | `asked`, `found` |
-| `post_loaded` | the reader came near a post from X or Instagram in a story (from build 310) | `site` (`x` or `instagram`), `came` (the live post was ready to show; else the reader went on or left first), `stage` (how far it got: `none`, `page`, `script` or `no script`, `frame`), `seconds` |
+| `post_loaded` | the reader came near a post from X or Instagram in a story (from build 312) | `site` (`x` or `instagram`), `came` (the live post was ready to show; else the reader went on or left first), `stage` (how far it got: `none`, `page`, `script` or `no script`, `frame`), `seconds` |
 | `link_opened` | a link tapped in the app | `address`, `in_app` (the story opened in the app; false: the page opened in the browser inside the app) |
 | `video_played` | the reader opened a story's video in the player | `seconds` (its length), `stream` (`hls`, or `mp4`) |
 | `story_left` | the reader leaves it | `read`, `furthest`, `words`, `seconds`, `seconds_reading`, `pace`, `counts_as_read`, `finished` |
@@ -60,7 +60,7 @@ batches: when the app opens or goes to the background, and every 50 events.
 | `feed_stopped` | The homepage feed had stopped (adn.com published well past its last build), so the editions follow adn.com's latest stories; once per stop | `feed`, `hours` (since its last build) |
 | `more_tapped` | More of today | `edition_size` |
 | `edition_end` | the reader reaches the edition's end | `size`, `read` |
-| `app_opened`, `app_left` | the app comes to the front, or goes to the background | `app_left`: `wake`, whether iOS was asked to wake the app for the next edition (`asked`; `off` or `restricted`: Background App Refresh is off; `refused`; `not yet`) (from build 310) |
+| `app_opened`, `app_left` | the app comes to the front, or goes to the background | `app_left`: `wake`, whether iOS was asked to wake the app for the next edition (`asked`; `off` or `restricted`: Background App Refresh is off; `refused`; `not yet`) (from build 312) |
 | `editions_changed` | the reader changes their editions in "Your editions" | `plan`, `reminders`, each edition's time (`early`, `late` or `daily`: "7:00 a.m.") |
 | `reminder_opened` | a tap on an edition's reminder | `edition` |
 | `photo_shown` | a photo is on screen behind the edition's card or a story's, once per photo and place each time the app starts (from build 175) | `photo`, `place` (`edition` or `story`), `kind`, `framing` (`auto`, `hand` or `plain`: not analyzed yet) |

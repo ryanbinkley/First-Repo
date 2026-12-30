@@ -34,14 +34,31 @@ let package = Package(name: "photos", platforms: [.macOS(.v14)],
 MAIN = """import EditionsCore
 import Foundation
 import ImageIO
+import Vision
 
+/// What the app finds in a photo, and the outline of the people in it (`PhotoDetector.outline`), 256 columns wide, a bit
+/// for each point: to see why a head's width came out as it did.
+struct Found: Encodable { var detections: Detections?; var columns = 0; var rows = 0; var outline = Data() }
 struct Ask: Decodable { let name: String; let file: String; let caption: String }
 let asks = try JSONDecoder().decode([Ask].self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
-var out: [String: Detections] = [:]
+var out: [String: Found] = [:]
 for a in asks {
     guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: a.file) as CFURL, nil),
           let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
-    out[a.name] = PhotoDetector.detect(image, crowd: PhotoAnalysis.captionCrowd(a.caption) != nil)
+    var found = Found(detections: PhotoDetector.detect(image, crowd: PhotoAnalysis.captionCrowd(a.caption) != nil))
+    if let o = PhotoDetector.outline(VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])) {
+        let w = 256, h = max(1, 256 * image.height / image.width)
+        var bits = [UInt8](repeating: 0, count: (w * h + 7) / 8)
+        for y in 0..<h {
+            for x in 0..<w where o.values[y * o.rows / h * o.columns + x * o.columns / w] >= 128 {
+                bits[(y * w + x) / 8] |= 1 << UInt8((y * w + x) % 8)
+            }
+        }
+        found.columns = w
+        found.rows = h
+        found.outline = Data(bits)
+    }
+    out[a.name] = found
 }
 try JSONEncoder().encode(out).write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
 """

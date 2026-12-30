@@ -175,7 +175,7 @@ enum PhotoDetector {
     }
 
     /// The outline of the people in the photo, 0 to 255, row by row from the top.
-    private static func outline(_ handler: VNImageRequestHandler) -> (values: [UInt8], columns: Int, rows: Int)? {
+    static func outline(_ handler: VNImageRequestHandler) -> (values: [UInt8], columns: Int, rows: Int)? {
         let people = VNGeneratePersonSegmentationRequest()
         people.qualityLevel = .balanced
         people.outputPixelFormat = kCVPixelFormatType_OneComponent8

@@ -355,6 +355,7 @@ final class EditionStore {
         guard live, !loading else { return }
         loading = true
         defer { loading = false }
+        let began = Date()
         let latest = Task { @MainActor in await self.fetchLatest() }
         for (url, order) in [(ADNFeed.homepage, ADNFeed.Order.editors), (ADNFeed.latest, ADNFeed.Order.anchorageFirst)] {
             guard let got = await fetch(url, order: order) else { continue }
@@ -380,12 +381,26 @@ final class EditionStore {
             }
             keep(got.data, order: order)
             offline = false
-            // The edition's first photos are analyzed before it shows, so they appear framed (PhotoLab); a
-            // slow connection doesn't hold it up for more than a couple of seconds.
-            let leads: [Photo] = fresh.morning.prefix(3).compactMap { $0.imgs.first }
-            await PhotoLab.shared.prepare(leads, within: 2.5)
+            // The photo the edition opens with is analyzed before it shows, so it appears framed (PhotoLab), and
+            // the next two are on their way; a slow connection doesn't hold it up for more than a couple of
+            // seconds. Nothing is waited for when the reader's edition stays.
+            let fetched = Date()
+            let leads: [Photo] = opening(fresh).prefix(3).compactMap { $0.imgs.first }
+            let photo: PhotoLab.Readied = await PhotoLab.shared.prepare(leads, within: 2.5)
+            let before: UUID = editionID
             self.order = order
             use(fresh, from: .live(Date()))
+            if editionID != before, !onboardingOpen {
+                // How long the reader waited for it, and for what (the owner, Dec. 29, 2026: the first story is slow).
+                var data: [String: EventValue] = [
+                    "stories": .number(Self.hundredths(fetched.timeIntervalSince(began))),
+                    "homepage": .number(Self.hundredths(got.seconds.feed)), "art": .number(Self.hundredths(got.seconds.art)),
+                    "photo": .number(Self.hundredths(photo.waited)), "ready": .flag(photo.ready),
+                ]
+                if let s = photo.download { data["download"] = .number(Self.hundredths(s)) }
+                if let s = photo.look { data["look"] = .number(Self.hundredths(s)) }
+                record("edition_loaded", data)
+            }
             // The section feeds for The Rabbit Hole come after: the edition doesn't wait for them.
             Task { @MainActor in await self.loadSections() }
             return
@@ -494,19 +509,26 @@ final class EditionStore {
     /// One feed's editions, with the feed as it came and when it was last built; nil if it can't be fetched or
     /// read. `keep` saves it on the phone for the next launch.
     @MainActor
-    private func fetch(_ url: URL, order: ADNFeed.Order) async -> (feed: Feed, data: Data, built: Date?)? {
+    private func fetch(_ url: URL, order: ADNFeed.Order) async
+        -> (feed: Feed, data: Data, built: Date?, seconds: (feed: Double, art: Double))? {
+        let began = Date()
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode ?? 200 == 200,
               let parsed = try? await Task.detached(priority: .userInitiated, operation: {
                   try ADNFeed.stories(data)
               }).value else { return nil }
+        let came = Date()
         // Stories the feed gives no photo: their lead art from adn.com (feedback #41).
         let stories: [Story] = await LeadArts.shared.filled(parsed)
+        let seconds: (feed: Double, art: Double) = (came.timeIntervalSince(began), Date().timeIntervalSince(came))
         let fresh = ADNFeed.feed(from: stories, order: order)
         guard !fresh.morning.isEmpty else { return nil }
-        return (fresh, data, ADNFeed.builtAt(data))
+        return (fresh, data, ADNFeed.builtAt(data), seconds)
     }
+
+    /// Seconds, to a hundredth.
+    private static func hundredths(_ s: Double) -> Double { (s * 100).rounded() / 100 }
 
     private func keep(_ data: Data, order: ADNFeed.Order) {
         try? data.write(to: Self.feedFile, options: .atomic)
@@ -544,11 +566,32 @@ final class EditionStore {
         days.keep(stories: ids)
         makeSample()
         let due: EditionSchedule.Slot = schedule.slot(at: Date())
-        if let m = main, m.slot == due, let f = m.fetched, f >= m.slot.start { return }
-        // One the reader has started on stays: a story they were about to read isn't swapped for another
-        // (feedback #77). The new stories go to More of Today.
-        if let m = main, m.slot == due, started, kind.isMain { return }
+        if stays(due) { return }
         startEdition(due, replacing: main?.slot == due)
+    }
+
+    /// Whether new stories leave the reader's edition as it is: it was made from stories fetched in its own time, or
+    /// the reader has started on it, so a story they were about to read isn't swapped for another (feedback #77). The
+    /// new stories go to More of Today.
+    private func stays(_ due: EditionSchedule.Slot) -> Bool {
+        guard let m = main, m.slot == due else { return false }
+        if let f = m.fetched, f >= m.slot.start { return true }
+        return started && kind.isMain
+    }
+
+    /// The stories of the edition that `use` would make from `fresh`, in order, without making it (`startEdition`): its
+    /// first photo is made ready before it shows. None if the reader's edition stays.
+    private func opening(_ fresh: Feed) -> [Story] {
+        let due: EditionSchedule.Slot = schedule.slot(at: Date())
+        if stays(due) { return [] }
+        var r: Reader = reader
+        let replacing: Bool = main?.slot == due
+        if replacing, let m = main { r.undo(led: m.led) }
+        r.resetShown(passing: !replacing)
+        var seen = Set<String>()
+        let all: [Story] = (fresh.all + library).filter { seen.insert($0.id).inserted }
+        return r.nextEdition(all: all, fresh: (fresh.morning + fresh.moreOfToday).map(withTopics), top: Reader.topStories,
+                             size: due.edition.size, interests: onboarding?.interests).list
     }
 
     /// The reader's edition was made from stories fetched before its time, and adn.com's new ones are on their

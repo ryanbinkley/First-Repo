@@ -981,6 +981,7 @@ final class FramingRulesTests: XCTestCase {
         let face = Face(x: 0.4, y: 0.3, w: 0.2, h: 0.3)
         var mask = [UInt8](repeating: 0, count: 10_000)
         for y in 22..<55 { for x in 32..<62 { mask[y * 100 + x] = 255 } }
+        for y in 45..<55 { for x in 24..<32 { mask[y * 100 + x] = 255 } }  // a shoulder beside the jaw
         for y in 60..<100 { for x in 10..<90 { mask[y * 100 + x] = 255 } }
         let span = try XCTUnwrap(PhotoAnalysis.headSpan(mask: mask, columns: 100, rows: 100, face: face))
         XCTAssertEqual(span[0], 0.32, accuracy: 1e-9, "the shoulders, below, don't count")

@@ -880,15 +880,15 @@ public enum PhotoAnalysis {
     }
 
     /// The left and right of the head a face is on, from the outline of the people in the photo (`mask`, 0 to 255, row
-    /// by row from the top): the widest the outline is around the face's middle, from the hair to the mouth, above the
-    /// shoulders. Nil if the face isn't in the outline, or if it goes on past where a head could (someone beside
+    /// by row from the top): the widest the outline is around the face's middle, from the hair to the eyes and ears. Lower
+    /// down, a shoulder can be beside the jaw (someone leaning), and counted as the head's. Nil if the face isn't in the outline, or if it goes on past where a head could (someone beside
     /// them, a raised arm).
     public static func headSpan(mask: [UInt8], columns: Int, rows: Int, face: Detections.Face) -> [Double]? {
         guard columns > 1, rows > 1, mask.count >= columns * rows else { return nil }
         let W = Double(columns), H = Double(rows)
         let middle: Int = min(columns - 1, max(0, Int(face.midX * W)))
         let first: Int = max(0, Int((face.y - 0.3 * face.h) * H))
-        let last: Int = min(rows - 1, Int((face.y + 0.6 * face.h) * H))
+        let last: Int = min(rows - 1, Int((face.y + 0.4 * face.h) * H))
         guard first <= last else { return nil }
         var left = columns, right = -1
         for y in first...last where mask[y * columns + middle] >= 128 {

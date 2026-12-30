@@ -44,6 +44,7 @@ batches: when the app opens or goes to the background, and every 50 events.
 |---|---|---|
 | `edition_started` | an edition is made and shown (also a row in `editions`, with each story's reasons in `edition_stories`); `kind` is `early`, `late`, `daily`, `more_of_today`, `saved` or `clippings` | `kind`, `size` |
 | `edition_resumed` | the reader comes back to their edition before the next one's time (its stories not yet read) | `kind`, `size` |
+| `edition_loaded` | an edition was made from stories just fetched: how long the reader waited, and for what (from build 301) | in seconds: `stories` (all of the feeds), of which `homepage` (the homepage feed) and `art` (lead photos the feed didn't give); `photo` (the wait for the first photo), and that photo's `download` and `look` (being analyzed), if it was done; `ready` (whether it was, before the edition showed) |
 | `card_shown` | a story's card is on screen in the edition | `position` |
 | `story_opened` | the reader goes into a story | `position`, or `detour` for a Rabbit Hole story |
 | `rabbit_hole_back` | the way back to the edition, on a story down The Rabbit Hole | `place` (`top`: the card above the story; `bottom`: the one under the author's card) |

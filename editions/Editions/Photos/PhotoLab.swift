@@ -27,6 +27,8 @@ final class PhotoLab {
     @ObservationIgnored private var queue: [Photo] = []
     @ObservationIgnored private var queued: Set<String> = []
     @ObservationIgnored private var running = false
+    /// How long each photo took to come and to be looked at, in seconds, by address (nil: the phone had it already).
+    @ObservationIgnored private var took: [String: (download: Double?, look: Double?)] = [:]
 
     /// Framings set by hand on this phone, in a feedback note (`HandFraming`), by address: shown instead of the
     /// automatic ones.
@@ -128,30 +130,71 @@ final class PhotoLab {
         }
     }
 
-    /// Waits for these photos' analyses, for at most `seconds`: the first photos of a new edition, so they
-    /// appear framed rather than moving into place.
+    /// How making a new edition's first photo ready went (`edition_loaded`): whether it was in time, how long the
+    /// edition waited, and how long the photo took to come and to be looked at (nil if the phone had it already, or it
+    /// wasn't done in time), in seconds.
+    struct Readied {
+        var ready = true
+        var waited: Double = 0
+        var download: Double?
+        var look: Double?
+    }
+
+    /// The first photos of a new edition, before it shows: all downloaded at once, and the first, the one it opens with,
+    /// analyzed right away, ahead of any others waiting. Waits for the first alone, for at most `seconds`, so it
+    /// appears framed rather than moving into place. (All three were waited for, one after another, until Dec. 29, 2026:
+    /// the time ran out before the first was done in 16 of 27 editions.)
     @MainActor
-    func prepare(_ photos: [Photo], within seconds: Double) async {
-        want(photos, first: true)
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline, photos.contains(where: { queued.contains($0.src) }) {
-            try? await Task.sleep(nanoseconds: 50_000_000)
+    func prepare(_ photos: [Photo], within seconds: Double) async -> Readied {
+        for p in photos where Self.analyzable(p) {
+            if let url = URL(string: p.src) { Task { _ = await ImageLoader.shared.image(url) } }
         }
+        let rest: [Photo] = Array(photos.dropFirst())
+        guard let first = photos.first, Self.analyzable(first), analyzed[first.src] == nil else {
+            want(rest, first: true)
+            return Readied()
+        }
+        let began = Date()
+        // One being analyzed already is waited for as it is.
+        if !queued.contains(first.src) || queue.contains(where: { $0.src == first.src }) {
+            queue.removeAll { $0.src == first.src }
+            queued.insert(first.src)
+            Task(priority: .userInitiated) { @MainActor in
+                await self.look(first, priority: .userInitiated)
+                self.want(rest, first: true)
+            }
+        } else {
+            want(rest, first: true)
+        }
+        let deadline = began.addingTimeInterval(seconds)
+        while Date() < deadline, queued.contains(first.src) {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let times = took[first.src]
+        return Readied(ready: analyzed[first.src] != nil, waited: Date().timeIntervalSince(began),
+                       download: times?.download, look: times?.look)
     }
 
     @MainActor
     private func work() async {
         while !queue.isEmpty {
-            let p = queue.removeFirst()
-            if let detections = await Self.detections(for: p) {
-                found[p.src] = detections
-                let photo = PhotoAnalysis.analyze(p, detections)
-                settled[p.src] = photo
-                analyzed[p.src] = photo
-            }
-            queued.remove(p.src)
+            await look(queue.removeFirst())
         }
         running = false
+    }
+
+    /// One photo, analyzed.
+    @MainActor
+    private func look(_ p: Photo, priority: TaskPriority = .utility) async {
+        let got = await Self.detections(for: p, priority: priority)
+        took[p.src] = (got.download, got.look)
+        if let detections = got.detections {
+            found[p.src] = detections
+            let photo = PhotoAnalysis.analyze(p, detections)
+            settled[p.src] = photo
+            analyzed[p.src] = photo
+        }
+        queued.remove(p.src)
     }
 
     private static func analyzable(_ p: Photo) -> Bool {
@@ -161,21 +204,24 @@ final class PhotoLab {
     // MARK: - Vision
 
     /// What Vision found in the photo: kept on the phone, or found now (the photo is fetched through the same
-    /// loader the screen uses, so it's downloaded once).
-    private static func detections(for p: Photo) async -> Detections? {
-        guard let url = URL(string: p.src) else { return nil }
+    /// loader the screen uses, so it's downloaded once). And how long the photo took to come and to be looked at.
+    private static func detections(for p: Photo, priority: TaskPriority) async
+        -> (detections: Detections?, download: Double?, look: Double?) {
+        guard let url = URL(string: p.src) else { return (nil, nil, nil) }
         let file = folder.appendingPathComponent(name(url))
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data),
            saved.version == version {
-            return saved.detections
+            return (saved.detections, nil, nil)
         }
-        guard let image = await ImageLoader.shared.image(url), let cg = image.cgImage else { return nil }
+        let began = Date()
+        guard let image = await ImageLoader.shared.image(url), let cg = image.cgImage else { return (nil, nil, nil) }
+        let came = Date()
         let crowd: Bool = PhotoAnalysis.captionCrowd(p.caption) != nil
-        let found: Detections? = await Task.detached(priority: .utility) { PhotoDetector.detect(cg, crowd: crowd) }.value
+        let found: Detections? = await Task.detached(priority: priority) { PhotoDetector.detect(cg, crowd: crowd) }.value
         if let found, let data = try? JSONEncoder().encode(Saved(version: version, detections: found)) {
             try? data.write(to: file, options: .atomic)
         }
-        return found
+        return (found, came.timeIntervalSince(began), Date().timeIntervalSince(came))
     }
 
     private struct Saved: Codable {

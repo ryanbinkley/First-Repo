@@ -3,6 +3,15 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 29, 2026, second (a new edition shows sooner; one person in a story's photo)**: The edition waited until its
+  first three photos were downloaded and analyzed, one after another, for up to 2.5 seconds; in 16 of the 27 editions
+  that could be checked, that ran out before the first was done. Now all three are downloaded at once, only the first is waited for,
+  and it's the photo the edition opens with (it had been the homepage's top story's, even if the reader had read that).
+  How long each step takes is recorded (`edition_loaded`). And two photos the owner reframed on the iPhone (feedback
+  #178, #179): in a story, one person who fits in the open space is centered in it, all of them, not only their head and
+  shoulders; a close-up has the whole head in the middle, from the hair to the chin; and the screen's side doesn't cut
+  the back of a head, which the phone now measures from the outline of the people in the photo. Of the 170 notes'
+  photos replayed, eleven move in stories on the iPhone, those two included; none on its edition, or on the iPad.
 - **0.1, Dec. 29, 2026 (full bylines; real headlines in The Rabbit Hole; bios; labels; stock photos)**: Seven fixes from
   a tester's feedback that the owner approved. A writer from another newsroom has it in the byline, as on adn.com
   ("Name, Newsroom"); the feed has only the name, so the phone reads it from the story's page, ahead of the reader. The

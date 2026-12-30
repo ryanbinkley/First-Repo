@@ -43,7 +43,9 @@ adn.com's public feed on the phone.
    with "check_build" set to a build number builds nothing: it waits until Apple has that build ready for
    testers (`scripts/testflight_status.py`), and takes a run number. One with "feedback_key" set
    collects what testers sent through TestFlight itself, encrypted to that key, since this repository is public
-   (`scripts/testflight_feedback.py`); it takes a run number too.
+   (`scripts/testflight_feedback.py`); it takes a run number too. One with "photos" and "photos_key" set runs the
+   phone's photo detection on those photos, encrypted the same way (`scripts/photo_detections.py`), to replay a
+   framing that went wrong with no note to replay; it takes a run number as well.
 
 TestFlight builds are moving to Xcode Cloud, which builds on Apple's Macs (`docs/XCODE_CLOUD.md`).
 

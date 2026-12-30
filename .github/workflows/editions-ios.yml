@@ -35,12 +35,20 @@ on:
         description: Only collect testers' TestFlight feedback, encrypted to this public key (scripts/testflight_feedback.py)
         type: string
         default: ""
+      photos:
+        description: Only run the phone's photo detection on these photos, as JSON (scripts/photo_detections.py)
+        type: string
+        default: ""
+      photos_key:
+        description: The public key to encrypt what's found in them to
+        type: string
+        default: ""
 
 concurrency:
   # A newer push replaces a build in progress, but never cuts off a TestFlight upload: those runs (a
   # [testflight] commit, or a manual run with "Upload to TestFlight") have a group of their own.
   # A wait for a build ("check_build") has one too, so it holds up nothing.
-  group: editions-ios-${{ github.ref }}-${{ inputs.check_build && 'check' || inputs.feedback_key && 'feedback' || (contains(github.event.head_commit.message, '[testflight]') || inputs.testflight) && 'testflight' || 'build' }}
+  group: editions-ios-${{ github.ref }}-${{ inputs.check_build && 'check' || inputs.feedback_key && 'feedback' || inputs.photos_key && 'photos' || (contains(github.event.head_commit.message, '[testflight]') || inputs.testflight) && 'testflight' || 'build' }}
   cancel-in-progress: ${{ !contains(github.event.head_commit.message, '[testflight]') && !inputs.testflight }}
 
 defaults:
@@ -50,7 +58,7 @@ defaults:
 jobs:
   core:
     name: Core tests (Linux)
-    if: ${{ !inputs.check_build && !inputs.feedback_key }}
+    if: ${{ !inputs.check_build && !inputs.feedback_key && !inputs.photos_key }}
     runs-on: ubuntu-latest
     # The official Swift image from AWS's mirror of Docker's official images: Docker Hub refuses the shared
     # runners' pulls when they're over its rate limit (Dec. 16, 2026).
@@ -69,7 +77,7 @@ jobs:
 
   story-service:
     name: Story service tests (Node)
-    if: ${{ !inputs.check_build && !inputs.feedback_key }}
+    if: ${{ !inputs.check_build && !inputs.feedback_key && !inputs.photos_key }}
     # The story service's converter (editions/supabase/functions/story): Node reads its TypeScript as is.
     runs-on: ubuntu-latest
     steps:
@@ -318,6 +326,22 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography pillow
           BUNDLE_ID=$(sed -n 's/^EDITIONS_BUNDLE_ID *= *//p' Config/Editions.xcconfig) \
             "$RUNNER_TEMP/venv/bin/python" scripts/testflight_feedback.py collect
+
+  photo-detections:
+    name: Look at photos as the phone does (encrypted)
+    # Apple's Vision runs only on Apple's machines. The photos' addresses are read from the run's input file, not
+    # printed, and what's found in them is in the log encrypted to the key the run was given.
+    if: ${{ inputs.photos_key }}
+    runs-on: ${{ (inputs.mac == '' || inputs.mac == 'default' || inputs.mac == null) && 'macos-15-intel' || inputs.mac }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look at them
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet cryptography
+          "$RUNNER_TEMP/venv/bin/python" scripts/photo_detections.py
 
   testflight:
     name: Upload to TestFlight

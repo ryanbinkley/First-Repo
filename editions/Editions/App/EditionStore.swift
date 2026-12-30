@@ -531,9 +531,9 @@ final class EditionStore {
     }
 
     /// A post from X or Instagram the reader came near in a story: whether the live one came, and how long it took.
-    func postLoaded(_ post: SocialPost, came: Bool, seconds: Double) {
+    func postLoaded(_ post: SocialPost, came: Bool, stage: String, seconds: Double) {
         guard live else { return }
-        record("post_loaded", story: readingNow, ["site": .text(post.site.rawValue), "came": .flag(came),
+        record("post_loaded", story: readingNow, ["site": .text(post.site.rawValue), "came": .flag(came), "stage": .text(stage),
                                                   "seconds": .number(Self.hundredths(seconds))])
     }
 

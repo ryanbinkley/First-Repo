@@ -23,14 +23,15 @@ struct PostCard: View {
     @State private var reported: Double?
     @State private var height: Double?
     @State private var drawn = false
-    /// It didn't come in time; tried again the next time the reader nears it.
+    /// How far it got, as its page says: for the record, and the UI test.
+    @State private var stage = "none"
+    /// iOS stopped its process again and again; tried once more the next time the reader nears it.
     @State private var gaveUp = false
     /// Counts the times its web view was made (iOS can stop one's process to save memory).
     @State private var made = 0
 
     /// As wide as X draws one.
     private static let widest: CGFloat = 550
-    private static let patience: Double = 20
 
     var body: some View {
         words
@@ -56,7 +57,7 @@ struct PostCard: View {
             }
             .task(id: near ? made + 1 : 0) { await wait() }
             .accessibilityElement(children: .contain)
-            .accessibilityIdentifier(drawn ? "post-live" : "post-words")
+            .accessibilityIdentifier(drawn ? "post-live" : "post-words-\(stage)")
     }
 
     @ViewBuilder private var livePost: some View {
@@ -64,6 +65,8 @@ struct PostCard: View {
             LivePost(post: post) { h in
                 reported = h
                 settle()
+            } got: { far in
+                stage = far
             } open: { url in
                 _ = Links.open(url, store: store, motion: motion)
             } lost: {
@@ -128,6 +131,7 @@ struct PostCard: View {
             gaveUp = false
             drawn = false
             reported = nil
+            stage = "none"
         }
         settle()
     }
@@ -150,16 +154,17 @@ struct PostCard: View {
         if made < 2 { made += 1 } else { gaveUp = true }
     }
 
-    /// How long it took, for the record; and if it doesn't come, its words are what there is.
+    /// How long it took to come, for the record, or how long the reader was near it without it coming. However slow the
+    /// connection is, it isn't given up: its words are there meanwhile.
     private func wait() async {
         guard live, near, !drawn else { return }
         let began = Date()
-        while reported == nil, Date().timeIntervalSince(began) < Self.patience {
+        var far = stage
+        while reported == nil, !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 250_000_000)
-            if Task.isCancelled { return }
+            if near { far = stage }
         }
-        if reported == nil { gaveUp = true }
-        store.postLoaded(post, came: reported != nil, seconds: Date().timeIntervalSince(began))
+        store.postLoaded(post, came: reported != nil, stage: far, seconds: Date().timeIntervalSince(began))
     }
 }
 
@@ -202,6 +207,7 @@ private enum PostHeights {
 private struct LivePost: UIViewRepresentable {
     let post: SocialPost
     let sized: (Double) -> Void
+    let got: (String) -> Void
     let open: (URL) -> Void
     let lost: () -> Void
 
@@ -251,8 +257,12 @@ private struct LivePost: UIViewRepresentable {
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             // Only the app's own page says so, not X's or Instagram's frame in it.
-            guard message.frameInfo.isMainFrame, let h = message.body as? Double, h > 0 else { return }
-            parent.sized(min(h, 4000))
+            guard message.frameInfo.isMainFrame else { return }
+            if let far = message.body as? String {
+                parent.got(String(far.prefix(12)))
+            } else if let h = message.body as? Double, h > 0 {
+                parent.sized(min(h, 4000))
+            }
         }
 
         /// The app's page and what X and Instagram load in it; a link the reader taps opens in the app's browser.

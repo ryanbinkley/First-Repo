@@ -221,7 +221,7 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$UDID" || true
       - name: Build with the newest Xcode (as TestFlight does)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.only_test }}
         run: |
           set -o pipefail
           XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)

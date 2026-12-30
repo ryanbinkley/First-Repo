@@ -304,10 +304,11 @@ final class ScreenshotTests: XCTestCase {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
-            // The live ones are on their way: up to 20 seconds the first time.
-            let deadline = Date().addingTimeInterval(n == 2 ? 22 : 4)
-            while live.count < 2 && Date() < deadline { sleep(1) }
-            print("POST after \(n - 1) drags: \(live.count) live of \(any.count), at \(any.allElementsBoundByIndex.map(\.frame))")
+            // The live ones are on their way: the simulator's first web page can take a minute or more.
+            let deadline = Date().addingTimeInterval(n == 2 ? 150 : 4)
+            while live.count < 2 && Date() < deadline { sleep(2) }
+            print("POST after \(n - 1) drags: \(live.count) live of \(any.count), "
+                  + "\(any.allElementsBoundByIndex.map { "\($0.identifier) \($0.frame)" })")
             snap("post-\(n)-down")
         }
         // Still in the story, and it still scrolls with a finger on a post.

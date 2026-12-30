@@ -110,7 +110,8 @@ extension SocialPost {
 
     /// The page the app shows the live post in: adn.com's code for it, and X's or Instagram's script, which puts the post
     /// in its place. Nothing shows until it has (the app shows the post's words). The page tells the app the post's
-    /// height (`messageHandler`) once it's drawn and each time it changes. X is asked not to use it for tracking.
+    /// height (`messageHandler`) once it's drawn and each time it changes, and before that how far it got: "page", "script"
+    /// (or "no script"), "frame". X is asked not to use it for tracking.
     public var page: String {
         let quote: String
         let script: String
@@ -133,32 +134,37 @@ extension SocialPost {
         #post { display: flow-root; }
         blockquote { visibility: hidden; margin: 0; }
         .twitter-tweet, .instagram-media { margin: 0 auto !important; min-width: 0 !important; }
-        .instagram-media { width: 100% !important; }
+        .instagram-media { width: 100% !important; box-sizing: border-box; }
         </style></head>
         <body><div id="post">\(quote)</div>
         <script>
         (function () {
-          var told = 0, seen = 0;
+          var told = 0, seen = 0, far = '';
+          function tell(what) { window.webkit.messageHandlers.\(Self.messageHandler).postMessage(what); }
+          function got(what) { if (what !== far) { far = what; tell(what); } }
+          got('page');
+          window.postScript = function (came) { if (far === 'page') got(came ? 'script' : 'no script'); };
           function look() {
             var frames = document.querySelectorAll('#post iframe'), drawn = false;
+            if (frames.length) got('frame');
             for (var i = 0; i < frames.length; i++) {
               var s = getComputedStyle(frames[i]);
               if (s.visibility !== 'hidden' && s.position !== 'absolute' && frames[i].offsetHeight > 100) drawn = true;
             }
             if (!drawn) return;
             var h = Math.ceil(document.getElementById('post').getBoundingClientRect().height);
-            if (h === seen && h !== told) { told = h; window.webkit.messageHandlers.\(Self.messageHandler).postMessage(h); }
+            if (h === seen && h !== told) { told = h; tell(h); }
             seen = h;
           }
           setInterval(look, 250);
         })();
         </script>
-        <script async src="\(script)" charset="utf-8"></script>
+        <script async src="\(script)" charset="utf-8" onload="postScript(true)" onerror="postScript(false)"></script>
         </body></html>
         """
     }
 
-    /// What the page's script calls to tell the app the post's height.
+    /// What the page's script calls to tell the app the post's height (a number), or how far it got (a word).
     public static let messageHandler = "postHeight"
 }
 

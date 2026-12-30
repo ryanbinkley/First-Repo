@@ -1,6 +1,7 @@
 import EditionsCore
 import Foundation
 import Observation
+import UIKit
 
 /// Which edition is on screen.
 enum EditionKind: Equatable {
@@ -46,6 +47,11 @@ struct MainEdition: Codable, Equatable {
     var led: [String]
     /// When the stories it was made from were fetched (nil: the demo stories).
     var fetched: Date?
+    /// Made while the app was in the background (or as it started), and not on screen yet: nothing in it counts as
+    /// shown, and it's made again if it waits too long (`EditionSchedule.needsNewStories`). This device's alone.
+    var unopened: Bool?
+    /// When it was made ready in the background, its first photos framed (`prepareEdition`). This device's alone.
+    var readied: Date?
 }
 
 /// Where the stories on screen came from.
@@ -115,6 +121,17 @@ final class EditionStore {
     /// The reader has started on the edition on screen: moved past its first card or opened a story. It's kept
     /// as it is then, even if it was made from stories fetched before its time (feedback #77).
     @ObservationIgnored private var started = false
+    /// The app is on screen. iOS also wakes it in the background to make the next edition ready (`prepareEdition`),
+    /// and starts it there if it isn't running: until it's on screen, nothing counts as shown to the reader.
+    @ObservationIgnored private var inFront = false
+    /// Counts the times it came on screen.
+    private(set) var fronts = 0
+    /// iOS has woken the app, and the edition is being made ready.
+    @ObservationIgnored var preparing = false
+    /// What goes on record once the app is on screen: the edition put on it, a story to pick up in, and the rest.
+    @ObservationIgnored private var unshown: (() -> Void)?
+    @ObservationIgnored private var resumeNext: ResumeRequest?
+    @ObservationIgnored private var unsaid: [() -> Void] = []
     /// Photos recorded as shown since the app started (`photoShown`), by place and address.
     @ObservationIgnored private var photosShown: Set<String> = []
     /// Where the reader is with onboarding (EditionsCore's `Onboarding`): the first launch's 8 stories to rate,
@@ -354,7 +371,11 @@ final class EditionStore {
     func loadLive() async {
         guard live, !loading else { return }
         loading = true
-        defer { loading = false }
+        defer {
+            loading = false
+            // One that waited for these stories, and stayed, is what the reader has.
+            if !editionDue { openEdition() }
+        }
         let began = Date()
         let latest = Task { @MainActor in await self.fetchLatest() }
         for (url, order) in [(ADNFeed.homepage, ADNFeed.Order.editors), (ADNFeed.latest, ADNFeed.Order.anchorageFirst)] {
@@ -383,14 +404,16 @@ final class EditionStore {
             offline = false
             // The photo the edition opens with is analyzed before it shows, so it appears framed (PhotoLab), and
             // the next two are on their way; a slow connection doesn't hold it up for more than a couple of
-            // seconds. Nothing is waited for when the reader's edition stays.
+            // seconds. Nothing is waited for when the reader's edition stays, or in the background, where nobody is
+            // waiting (`prepareEdition`).
             let fetched = Date()
             let leads: [Photo] = opening(fresh).prefix(3).compactMap { $0.imgs.first }
-            let photo: PhotoLab.Readied = await PhotoLab.shared.prepare(leads, within: 2.5)
+            let watched: Bool = UIApplication.shared.applicationState != .background
+            let photo: PhotoLab.Readied = watched ? await PhotoLab.shared.prepare(leads, within: 2.5) : PhotoLab.Readied()
             let before: UUID = editionID
             self.order = order
             use(fresh, from: .live(Date()))
-            if editionID != before, !onboardingOpen {
+            if watched, editionID != before, !onboardingOpen {
                 // How long the reader waited for it, and for what (the owner, Dec. 29, 2026: the first story is slow).
                 var data: [String: EventValue] = [
                     "stories": .number(Self.hundredths(fetched.timeIntervalSince(began))),
@@ -572,11 +595,14 @@ final class EditionStore {
 
     /// Whether new stories leave the reader's edition as it is: it was made from stories fetched in its own time, or
     /// the reader has started on it, so a story they were about to read isn't swapped for another (feedback #77). The
-    /// new stories go to More of Today.
+    /// new stories go to More of Today. One made ready in the background and not opened for two hours doesn't stay.
     private func stays(_ due: EditionSchedule.Slot) -> Bool {
         guard let m = main, m.slot == due else { return false }
-        if let f = m.fetched, f >= m.slot.start { return true }
-        return started && kind.isMain
+        return !needsNewStories(m) || (started && kind.isMain)
+    }
+
+    private func needsNewStories(_ m: MainEdition) -> Bool {
+        EditionSchedule.needsNewStories(m.slot, fetched: m.fetched, unopened: m.unopened == true, now: Date())
     }
 
     /// The stories of the edition that `use` would make from `fresh`, in order, without making it (`startEdition`): its
@@ -586,7 +612,7 @@ final class EditionStore {
         if stays(due) { return [] }
         var r: Reader = reader
         let replacing: Bool = main?.slot == due
-        if replacing, let m = main { r.undo(led: m.led) }
+        if let m = main, replacing || m.unopened == true { r.undo(led: m.led) }
         r.resetShown(passing: !replacing)
         var seen = Set<String>()
         let all: [Story] = (fresh.all + library).filter { seen.insert($0.id).inserted }
@@ -596,11 +622,12 @@ final class EditionStore {
 
     /// The reader's edition was made from stories fetched before its time, and adn.com's new ones are on their
     /// way: it will be made again from them, so the screen says it's getting today's stories rather than show
-    /// stories about to change (feedback #77).
+    /// stories about to change (feedback #77). So too with one made ready in the background that has waited too long,
+    /// or whose time has gone by, before the reader opened it.
     var editionWaiting: Bool {
-        guard live, loading, kind.isMain, let m = main, m.slot == schedule.slot(at: Date()) else { return false }
-        guard let f = m.fetched else { return true }
-        return f < m.slot.start
+        guard live, loading, kind.isMain, let m = main else { return false }
+        guard m.slot == schedule.slot(at: Date()) else { return m.unopened == true }
+        return needsNewStories(m)
     }
 
     /// When the stories on screen were fetched (nil: the demo stories).
@@ -647,8 +674,10 @@ final class EditionStore {
         followedAt = Date()
         present(.main(m.edition), r.shown.map { m.stories[$0] }, why: why, resuming: m.id)
         page = r.page
+        if live, stories.indices.contains(page), let lead = stories[page].imgs.first { PhotoLab.shared.recall(lead) }
         if p.open, let id = p.story, stories.indices.contains(page), stories[page].id == id {
-            resume = ResumeRequest(story: id, top: p.top)
+            let request = ResumeRequest(story: id, top: p.top)
+            if inFront { resume = request } else { resumeNext = request }
         }
     }
 
@@ -661,7 +690,8 @@ final class EditionStore {
     /// edition before that one's time is up (made from stories fetched before its time, or a new plan), so that
     /// one's saved stories get their turn back.
     private func startEdition(_ slot: EditionSchedule.Slot, replacing: Bool) {
-        if replacing, let m = main { reader.undo(led: m.led) }
+        // Nor did an edition made in the background that the reader never opened give them their turn.
+        if let m = main, replacing || m.unopened == true { reader.undo(led: m.led) }
         // In its own edition's place, the cards seen haven't been swiped past yet.
         reader.resetShown(passing: !replacing)
         let fresh: [Story] = (feed.morning + feed.moreOfToday).map(withTopics)
@@ -670,7 +700,7 @@ final class EditionStore {
         reader.begin(saved: next.saved, fresh: next.fresh)
         present(.main(slot.edition), next.list, why: next.why)
         main = MainEdition(id: editionID, edition: slot.edition, slot: slot, stories: next.list, why: next.why,
-                           led: next.saved.map(\.id), fetched: fetchedAt)
+                           led: next.saved.map(\.id), fetched: fetchedAt, unopened: live && !inFront ? true : nil)
         saveEdition()
         // Not a move of the reader's yet (time 0): a place the reader has moved to on another device in this
         // edition's time takes over, and its edition with it.
@@ -729,8 +759,109 @@ final class EditionStore {
         } else {
             await refresh(olderThan: 3600)
         }
+        if !loading { openEdition() }
         await loadScenery()
         await loadWeather()
+    }
+
+    // MARK: - Ready before the reader opens it
+
+    /// The app is on screen: what was put on it in the background, or as the app started, is what the reader sees, from
+    /// now. An edition about to be made again from new stories isn't, until they've come (`loadLive`).
+    func cameToFront() {
+        guard !inFront else { return }
+        inFront = true
+        fronts += 1
+        let waiting: [() -> Void] = unsaid
+        unsaid = []
+        for say in waiting { say() }
+        if let m = main, m.slot == schedule.slot(at: Date()), !needsNewStories(m) { openEdition() }
+        guard live else { return }
+        let photos: [Photo] = stories.compactMap { $0.imgs.first } + stories.flatMap { $0.imgs.dropFirst() }
+        Task { @MainActor in PhotoLab.shared.want(photos) }
+    }
+
+    func leftFront() { inFront = false }
+
+    /// The edition on screen is in front of the reader: on record as shown (`present`), and, if they were in a story,
+    /// back to it.
+    private func openEdition() {
+        guard inFront else { return }
+        if let show = unshown {
+            unshown = nil
+            show()
+            persist()
+        }
+        if main?.unopened == true, main?.id == editionID {
+            main?.unopened = nil
+            saveEdition()
+        }
+        if let r = resumeNext {
+            resumeNext = nil
+            followedAt = Date()
+            resume = r
+        }
+    }
+
+    /// Now if the app is on screen, or once it is: what the reader's other devices told this one while it was in the
+    /// background isn't reading on this one.
+    private func recordInFront(_ kind: String, story: String?, _ data: [String: EventValue]) {
+        if inFront || !live {
+            record(kind, story: story, data)
+        } else {
+            unsaid.append { [weak self] in self?.record(kind, story: story, data) }
+        }
+    }
+
+    /// When iOS is asked to wake the app (`EditionRefresh`); nil for the UI test's demo stories, and in onboarding.
+    var nextWake: Date? {
+        guard live, !onboardingOpen else { return nil }
+        return schedule.wake(after: Date(), ready: !editionDue && !(main.map(needsNewStories) ?? true))
+    }
+
+    /// iOS has woken the app in the background, after an edition's time (`EditionRefresh`): the edition is made from
+    /// adn.com's stories now, and its first photos are downloaded and framed, so it's there when the reader opens the
+    /// app (the owner's go-ahead, Dec. 29, 2026). iOS gives it about 30 seconds.
+    /// Nothing in it counts as shown until then. Without a connection the reader's last edition stays, and opening
+    /// the app gets the new one, as before.
+    @MainActor
+    func prepareEdition() async {
+        defer { preparing = false }
+        guard live, !onboardingOpen, !inFront else { return }
+        let began = Date()
+        // The reader may have started on it on another device.
+        DeviceSync.shared.refresh()
+        takeShared(showing: true)
+        // The app's own load, if iOS started it for this.
+        while loading, !Task.isCancelled { try? await Task.sleep(nanoseconds: 50_000_000) }
+        let wanted: Bool = editionDue || (main.map(needsNewStories) ?? true)
+        if wanted, !Task.isCancelled { await loadLive() }
+        // Opened meanwhile: the reader has it.
+        guard !inFront, !Task.isCancelled else { return }
+        var result = wanted ? "made" : "had it"
+        var framed = 0
+        if editionDue || (main.map(needsNewStories) ?? true) {
+            result = "no stories"
+        } else {
+            let photos: [Photo] = stories.dropFirst(page).prefix(3).compactMap { $0.imgs.first }
+            framed = await PhotoLab.shared.ready(photos, by: began.addingTimeInterval(20))
+            if wanted, main?.unopened == true {
+                main?.readied = Date()
+                saveEdition()
+            }
+            // The Rabbit Hole's stories, which come after the edition.
+            while sectionsLoading, !Task.isCancelled, Date().timeIntervalSince(began) < 24 {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        // How often iOS does this, how long after the edition's time, and how it went (not the reader's doing).
+        let due: EditionSchedule.Slot = schedule.slot(at: began)
+        record("background_refresh", [
+            "result": .text(result), "edition": .text(due.edition.rawValue), "photos": .number(Double(framed)),
+            "minutes": .rounded(began.timeIntervalSince(due.start) / 60, 1),
+            "seconds": .number(Self.hundredths(Date().timeIntervalSince(began))),
+        ])
+        EventRecorder.shared.save()
     }
 
     /// The scenery from our CDP's art bank (`Scenery`), when the app starts and then at most every six hours;
@@ -1084,6 +1215,7 @@ final class EditionStore {
         let wasEnd: Bool = page == stories.count
         page = i
         guard changed else { return }
+        openEdition()
         started = true
         moved(story: stories.indices.contains(i) ? stories[i].id : nil, open: false)
         if wasEnd { leaveEndCard() }
@@ -1106,6 +1238,7 @@ final class EditionStore {
     func look(_ story: Story, top: Double, bottom: Double) {
         let now: Double = Date().timeIntervalSinceReferenceDate
         if readingNow != story.id {
+            openEdition()
             started = true
             if let id = readingNow { leave(id, at: now) }
             readingNow = story.id
@@ -1170,7 +1303,7 @@ final class EditionStore {
         reader.markRead(id)
         days.storyRead(place: story(id).map { StoryTraits(withTopics($0)).place }, on: today)
         saveDays()
-        record("story_read", story: id, ["words": .number(Double(r.words))])
+        recordInFront("story_read", story: id, ["words": .number(Double(r.words))])
         persist()
     }
 
@@ -1192,24 +1325,21 @@ final class EditionStore {
         started = false
         why = [:]
         for (s, w) in zip(list, reasons) where why[s.id] == nil { why[s.id] = w }
+        editionID = id ?? UUID()
+        resumeNext = nil
+        // Recorded now if the app is on screen, or once it is (`openEdition`): not one made in the background until the
+        // reader opens it. One made under onboarding, and made again from the reader's answers, isn't one they saw.
         if onboardingOpen {
-            // Made under onboarding, and made again from the reader's answers: not one they saw.
-            editionID = id ?? UUID()
-        } else if let id {
-            editionID = id
-            record("edition_resumed", ["kind": .text(next.record), "size": .number(Double(list.count))])
+            unshown = nil
+        } else if inFront || !live {
+            unshown = nil
+            recordShown(next, list, why: reasons, new: id == nil)
         } else {
-            // Recorded with why each story is there ("Why this story"), and its first card shown.
-            editionID = UUID()
-            EventRecorder.shared.edition(EditionRecord(id: editionID, kind: next.record, stories: list.map(\.id),
-                                                       why: reasons))
-            record("edition_started", ["kind": .text(next.record), "size": .number(Double(list.count))])
+            let new: Bool = id == nil || (main?.id == id && main?.unopened == true)
+            unshown = { [weak self] in self?.recordShown(next, list, why: reasons, new: new) }
         }
-        if let first = list.first, !onboardingOpen {
-            record("card_shown", story: first.id, ["position": .number(0)])
-            reader.markSeen(first.id)
-            if let lead = first.imgs.first { photoShown(lead, story: first.id, place: "edition") }
-        }
+        // What was found in its first photo before, read at once, so it opens framed.
+        if live, let lead = list.first?.imgs.first { PhotoLab.shared.recall(lead) }
         // The photos, analyzed in the order they'll be seen: each story's first photo, then the rest.
         let leads: [Photo] = list.compactMap { $0.imgs.first }
         let others: [Photo] = list.flatMap { $0.imgs.dropFirst() }
@@ -1219,6 +1349,27 @@ final class EditionStore {
             await self.fetchVideos(list)
             // And its writers the phone doesn't know yet.
             if self.live { await Authors.shared.learn(ahead: list) }
+        }
+    }
+
+    /// An edition in front of the reader. A new one is recorded with why each story is there ("Why this story"), and, if
+    /// it was made ready in the background, how many minutes before. And its first card is shown.
+    private func recordShown(_ kind: EditionKind, _ list: [Story], why reasons: [Why], new: Bool) {
+        var data: [String: EventValue] = ["kind": .text(kind.record), "size": .number(Double(list.count))]
+        if new {
+            EventRecorder.shared.edition(EditionRecord(id: editionID, kind: kind.record, stories: list.map(\.id),
+                                                       why: reasons))
+            if main?.id == editionID, let at = main?.readied {
+                data["ready_minutes"] = .rounded(Date().timeIntervalSince(at) / 60, 1)
+            }
+            record("edition_started", data)
+        } else {
+            record("edition_resumed", data)
+        }
+        if let first = list.first {
+            record("card_shown", story: first.id, ["position": .number(0)])
+            reader.markSeen(first.id)
+            if let lead = first.imgs.first { photoShown(lead, story: first.id, place: "edition") }
         }
     }
 
@@ -1280,7 +1431,7 @@ final class EditionStore {
     /// fixing, build by build (the owner, Dec. 10, 2026; the `framing_trend` view). `framing` says whose framing
     /// was shown: "auto", "hand" (set in a note, or from the art bank) or "plain" (not analyzed yet).
     func photoShown(_ photo: Photo, story: String, place: String) {
-        guard live, photo.src.hasPrefix("http") else { return }
+        guard live, inFront, photo.src.hasPrefix("http") else { return }
         let key: String = place + " " + photo.src
         guard !photosShown.contains(key) else { return }
         photosShown.insert(key)
@@ -1494,7 +1645,10 @@ final class EditionStore {
         shareTask = nil
         let sync = DeviceSync.shared
         sync.put(reader, .reader)
-        if let m = main, let p = place, p.edition == m.id {
+        if var m = main, let p = place, p.edition == m.id {
+            // Whether it's been opened here, and was made ready here, is this device's.
+            m.unopened = nil
+            m.readied = nil
             let ids = Set(m.stories.map(\.id))
             sync.put(SharedEdition(place: p, edition: m, readings: readings.filter { ids.contains($0.key) }), .edition)
         }
@@ -1577,9 +1731,9 @@ final class EditionStore {
         place = shared.place
         savePlace()
         if shared.place.at > 0 { started = true }
-        record("place_taken", story: shared.place.story,
-               ["open": .flag(shared.place.open), "top": .rounded(shared.place.top),
-                "seconds_ago": .rounded(Date().timeIntervalSinceReferenceDate - shared.place.at, 0)])
+        recordInFront("place_taken", story: shared.place.story,
+                      ["open": .flag(shared.place.open), "top": .rounded(shared.place.top),
+                       "seconds_ago": .rounded(Date().timeIntervalSinceReferenceDate - shared.place.at, 0)])
         guard showing else { return }
         resumeEdition(m, at: shared.place)
     }

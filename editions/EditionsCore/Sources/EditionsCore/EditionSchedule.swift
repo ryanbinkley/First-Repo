@@ -132,6 +132,25 @@ public struct EditionSchedule: Codable, Hashable, Sendable {
         return Slot(edition: editions[0].edition, start: date)
     }
 
+    /// How long an edition made ready while the app was in the background is shown as it is when the reader opens it:
+    /// after that, adn.com's newer stories are looked for first (the owner, Dec. 29, 2026).
+    public static let readyFor: TimeInterval = 2 * 3600
+
+    /// Whether the edition for `slot` is made again from new stories before the reader sees it: its own were fetched
+    /// (`fetched`; nil: never) before its time, or it was made ready in the background more than `readyFor` ago and
+    /// hasn't been on screen (`unopened`). One the reader has opened stays.
+    public static func needsNewStories(_ slot: Slot, fetched: Date?, unopened: Bool, now: Date) -> Bool {
+        guard let fetched, fetched >= slot.start else { return true }
+        return unopened && now.timeIntervalSince(fetched) > readyFor
+    }
+
+    /// When iOS is asked to wake the app to make an edition ready: at the next one's time, or, if the one due now isn't
+    /// ready (there was no connection), in a quarter of an hour, or at the next one's time if that's sooner.
+    public func wake(after now: Date, ready: Bool, calendar: Calendar = .current) -> Date {
+        let next: Date = self.next(after: now, calendar: calendar).start
+        return ready ? next : min(next, now.addingTimeInterval(15 * 60))
+    }
+
     /// `minutes` after midnight on `day`, on the clock (an hour that a clock change skips comes out as the
     /// next one that exists).
     static func start(_ minutes: Int, on day: Date, calendar: Calendar) -> Date? {

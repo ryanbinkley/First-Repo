@@ -94,9 +94,11 @@ struct EditionScreen: View {
         .sheet(isPresented: Binding(get: { store.settingsOpen }, set: { store.settingsOpen = $0 })) {
             EditionSettings(store: store, intro: store.settingsIntro, tutorial: !pad)
         }
-        .task {
+        // Each time the app comes on screen: an edition made ready too long ago is made again then.
+        .task(id: store.fronts) {
+            patient = true
             try? await Task.sleep(nanoseconds: 8_000_000_000)
-            patient = false
+            if !Task.isCancelled { patient = false }
         }
         .task {
             // Once, after the first edition has shown: the reader's editions and their reminders.

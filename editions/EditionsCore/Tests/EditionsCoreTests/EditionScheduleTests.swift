@@ -98,6 +98,34 @@ final class EditionScheduleTests: XCTestCase {
         XCTAssertEqual(odd.early, 7 * 60)
     }
 
+    /// An edition made ready in the background is shown as it is for two hours; then newer stories are looked for first,
+    /// unless the reader has had it on screen. One made from stories fetched before its time is always made again.
+    func testAnEditionMadeReadyWaitsTwoHours() {
+        let slot = EditionSchedule.Slot(edition: .late, start: at(7, 17))
+        func again(_ fetched: Date?, unopened: Bool, _ now: Date) -> Bool {
+            EditionSchedule.needsNewStories(slot, fetched: fetched, unopened: unopened, now: now)
+        }
+        XCTAssertFalse(again(at(7, 17, 5), unopened: true, at(7, 17, 6)))
+        XCTAssertFalse(again(at(7, 17, 5), unopened: true, at(7, 19, 5)))
+        XCTAssertTrue(again(at(7, 17, 5), unopened: true, at(7, 19, 6)))
+        XCTAssertTrue(again(at(7, 17, 5), unopened: true, at(7, 21)))
+        XCTAssertFalse(again(at(7, 17, 5), unopened: false, at(7, 21)), "the reader has opened it")
+        XCTAssertTrue(again(at(7, 16, 55), unopened: false, at(7, 17, 1)), "from before its time")
+        XCTAssertTrue(again(nil, unopened: false, at(7, 17, 1)))
+        XCTAssertFalse(again(at(7, 17), unopened: true, at(7, 17)))
+    }
+
+    /// iOS is asked to wake the app at the next edition's time, or soon if the one due now isn't ready.
+    func testIOSIsAskedToWakeTheAppAtTheNextEdition() {
+        let s = EditionSchedule()
+        XCTAssertEqual(s.wake(after: at(7, 9), ready: true, calendar: calendar), at(7, 17))
+        XCTAssertEqual(s.wake(after: at(7, 17, 2), ready: true, calendar: calendar), at(8, 7))
+        XCTAssertEqual(s.wake(after: at(7, 17, 2), ready: false, calendar: calendar), at(7, 17, 17))
+        XCTAssertEqual(s.wake(after: at(7, 16, 50), ready: false, calendar: calendar), at(7, 17), "not past the next one")
+        let daily = EditionSchedule(plan: .daily, daily: 8 * 60)
+        XCTAssertEqual(daily.wake(after: at(7, 8, 5), ready: true, calendar: calendar), at(8, 8))
+    }
+
     func testTimesReadAsOnAClock() {
         XCTAssertEqual(EditionSchedule.clock(7 * 60), "7:00 a.m.")
         XCTAssertEqual(EditionSchedule.clock(17 * 60 + 30), "5:30 p.m.")

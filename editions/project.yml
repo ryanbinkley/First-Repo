@@ -49,6 +49,9 @@ targets:
         # Whether the Feedback button sends notes (for testing), through the feedback relay: "relay" in TestFlight
         # builds only (Config/Editions.xcconfig). Empty elsewhere: notes stay on the phone.
         FeedbackUpload: $(FEEDBACK_UPLOAD)
+        # iOS wakes the app after each edition's time, to make it ready (Editions/App/EditionRefresh.swift).
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.ryanbinkley.adneditions.next-edition]
         # Our own CDP (editions/supabase): where the phone sends what the reader does (Config/Editions.xcconfig).
         CDPURL: $(CDP_URL)
         CDPKey: $(CDP_KEY)

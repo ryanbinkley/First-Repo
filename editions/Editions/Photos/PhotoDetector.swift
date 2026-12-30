@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreML
 import CoreVideo
 import EditionsCore
 import Foundation
@@ -13,16 +14,15 @@ enum PhotoDetector {
     /// the photo at 1024 pixels. The last four are each asked for on their own: one that fails leaves the rest.
     /// `crowd`: the caption is about people (`PhotoAnalysis.captionCrowd`); if too few faces are found, they're
     /// looked for again in the photo's parts (`partFaces`).
-    static func detect(_ photo: CGImage, crowd: Bool = false) -> Detections? {
+    /// `onCPU`: without the graphics chip, which iOS keeps from an app in the background; there, nothing is returned if
+    /// any of them fails, so what's kept is never half of what's in the photo.
+    static func detect(_ photo: CGImage, crowd: Bool = false, onCPU: Bool = false) -> Detections? {
         guard let image = scaled(photo, longest: 1024) else { return nil }
         let faces = VNDetectFaceRectanglesRequest()
         let attention = VNGenerateAttentionBasedSaliencyImageRequest()
         let handler = VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])
-        do {
-            try handler.perform([faces, attention])
-        } catch {
-            return nil
-        }
+        func ask(_ request: VNRequest) -> Bool { perform([request], handler, onCPU: onCPU) }
+        guard perform([faces, attention], handler, onCPU: onCPU) else { return nil }
         let W = Double(image.width), H = Double(image.height)
         var list: [Detections.Face] = []
         for o in faces.results ?? [] {
@@ -35,13 +35,17 @@ enum PhotoDetector {
         }
         // How wide a close-up's whole head is, from the outline of the people (feedback #178: the screen's side cut
         // off the back of a head that the face finder's box leaves out).
-        if list.contains(where: { $0.w >= AnalysisSettings.standard.bigFace }), let mask = outline(handler) {
-            for k in list.indices where list[k].w >= AnalysisSettings.standard.bigFace {
-                list[k].head = PhotoAnalysis.headSpan(mask: mask.values, columns: mask.columns, rows: mask.rows, face: list[k])
+        if list.contains(where: { $0.w >= AnalysisSettings.standard.bigFace }) {
+            if let mask = outline(handler, onCPU: onCPU) {
+                for k in list.indices where list[k].w >= AnalysisSettings.standard.bigFace {
+                    list[k].head = PhotoAnalysis.headSpan(mask: mask.values, columns: mask.columns, rows: mask.rows, face: list[k])
+                }
+            } else if onCPU {
+                return nil
             }
         }
         if crowd, list.count < AnalysisSettings.standard.crowdCount {
-            for f in partFaces(photo) where !list.contains(where: { $0.covers(f.x + f.w / 2, f.y + f.h / 2) }) {
+            for f in partFaces(photo, onCPU: onCPU) where !list.contains(where: { $0.covers(f.x + f.w / 2, f.y + f.h / 2) }) {
                 list.append(f)
             }
         }
@@ -61,23 +65,31 @@ enum PhotoDetector {
 
         let people = VNDetectHumanRectanglesRequest()
         people.upperBodyOnly = false
-        if (try? handler.perform([people])) != nil {
+        if ask(people) {
             out.bodies = (people.results ?? []).map { thing($0.boundingBox, $0.confidence) }
+        } else if onCPU {
+            return nil
         }
         let animals = VNRecognizeAnimalsRequest()
-        if (try? handler.perform([animals])) != nil {
+        if ask(animals) {
             out.animals = (animals.results ?? []).map { o in
                 thing(o.boundingBox, o.confidence, o.labels.first?.identifier ?? "")
             }
+        } else if onCPU {
+            return nil
         }
         let objectness = VNGenerateObjectnessBasedSaliencyImageRequest()
-        if (try? handler.perform([objectness])) != nil {
+        if ask(objectness) {
             let objects: [VNRectangleObservation] = objectness.results?.first?.salientObjects ?? []
             out.objects = objects.map { thing($0.boundingBox, $0.confidence) }
+        } else if onCPU {
+            return nil
         }
         let text = VNDetectTextRectanglesRequest()
-        if (try? handler.perform([text])) != nil {
+        if ask(text) {
             out.text = (text.results ?? []).map { thing($0.boundingBox, $0.confidence) }
+        } else if onCPU {
+            return nil
         }
         // With large text, Vision's text reader too: it finds big display type that the text finder can miss,
         // so the framing doesn't cut it in the middle of a word (feedback #28). And in a photo with no faces, where
@@ -91,7 +103,7 @@ enum PhotoDetector {
             reader.recognitionLevel = .accurate
             reader.usesLanguageCorrection = false
             reader.minimumTextHeight = Float(big * 0.6)
-            if (try? handler.perform([reader])) != nil {
+            if ask(reader) {
                 var read: [VNRecognizedTextObservation] = reader.results ?? []
                 if !bigFound {
                     read = read.filter { o in
@@ -101,6 +113,8 @@ enum PhotoDetector {
                     }
                 }
                 out.lines = read.map { thing($0.boundingBox, $0.confidence) }
+            } else if onCPU {
+                return nil
             }
         }
         return out
@@ -110,7 +124,7 @@ enum PhotoDetector {
     /// from the photo as downloaded (feedback #149: a line of travelers far off, the caption about them, no face
     /// found in the whole photo). Three parts across and two down (two across and three down if it's tall),
     /// overlapping by a sixth; a face found twice where they overlap counts once.
-    private static func partFaces(_ photo: CGImage) -> [Detections.Face] {
+    private static func partFaces(_ photo: CGImage, onCPU: Bool) -> [Detections.Face] {
         let W = Double(photo.width), H = Double(photo.height)
         let across: Int = W >= H ? 3 : 2, down: Int = W >= H ? 2 : 3
         let tw: Double = W / Double(across), th: Double = H / Double(down)
@@ -124,7 +138,7 @@ enum PhotoDetector {
                 guard let part = photo.cropping(to: rect), let image = scaled(part, longest: 1024) else { continue }
                 let faces = VNDetectFaceRectanglesRequest()
                 let handler = VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])
-                guard (try? handler.perform([faces])) != nil else { continue }
+                guard perform([faces], handler, onCPU: onCPU) else { continue }
                 let pw = Double(image.width), ph = Double(image.height)
                 for o in faces.results ?? [] {
                     let b: CGRect = o.boundingBox
@@ -140,6 +154,23 @@ enum PhotoDetector {
             }
         }
         return out
+    }
+
+    /// Whether Vision could do these. `onCPU`: each stage of the work on the processor, where Vision can.
+    private static func perform(_ requests: [VNRequest], _ handler: VNImageRequestHandler, onCPU: Bool) -> Bool {
+        if onCPU {
+            for request in requests {
+                guard let stages = try? request.supportedComputeStageDevices else { continue }
+                for (stage, devices) in stages {
+                    let cpu: MLComputeDevice? = devices.first { device in
+                        if case .cpu = device { return true }
+                        return false
+                    }
+                    if let cpu { request.setComputeDevice(cpu, for: stage) }
+                }
+            }
+        }
+        return (try? handler.perform(requests)) != nil
     }
 
     /// A box Vision found, measured from the top-left as the analysis does (Vision measures from the bottom-left).
@@ -175,11 +206,11 @@ enum PhotoDetector {
     }
 
     /// The outline of the people in the photo, 0 to 255, row by row from the top.
-    static func outline(_ handler: VNImageRequestHandler) -> (values: [UInt8], columns: Int, rows: Int)? {
+    static func outline(_ handler: VNImageRequestHandler, onCPU: Bool = false) -> (values: [UInt8], columns: Int, rows: Int)? {
         let people = VNGeneratePersonSegmentationRequest()
         people.qualityLevel = .balanced
         people.outputPixelFormat = kCVPixelFormatType_OneComponent8
-        guard (try? handler.perform([people])) != nil, let buffer = people.results?.first?.pixelBuffer,
+        guard perform([people], handler, onCPU: onCPU), let buffer = people.results?.first?.pixelBuffer,
               CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_OneComponent8 else { return nil }
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }

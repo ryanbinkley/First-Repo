@@ -122,12 +122,58 @@ final class PhotoLab {
         } else {
             queue.append(contentsOf: add)
         }
-        if !running, !queue.isEmpty {
+        if !running, !queue.isEmpty, !Self.behind {
             running = true
             Task { @MainActor in
                 await self.work()
             }
         }
+    }
+
+    /// The app is in the background: photos aren't started on there, except an edition's first (`ready`), because iOS can
+    /// stop the app halfway through one, and those waiting go on when the app is back (`want`). And Vision does without
+    /// the graphics chip, which iOS keeps from an app in the background.
+    @MainActor
+    private static var behind: Bool { UIApplication.shared.applicationState == .background }
+
+    /// The first photos of an edition made while the app is in the background: downloaded together, and analyzed in
+    /// order, until `deadline`. Returns how many are ready.
+    @MainActor
+    func ready(_ photos: [Photo], by deadline: Date) async -> Int {
+        let wanted: [Photo] = photos.filter { Self.analyzable($0) }
+        for p in wanted {
+            if let url = URL(string: p.src) { Task { _ = await ImageLoader.shared.image(url) } }
+        }
+        // Those not being analyzed already.
+        let todo: [Photo] = wanted.filter { p in
+            analyzed[p.src] == nil && (!queued.contains(p.src) || queue.contains { $0.src == p.src })
+        }
+        for p in todo {
+            queue.removeAll { $0.src == p.src }
+            queued.insert(p.src)
+        }
+        Task { @MainActor in
+            for p in todo {
+                if Date() < deadline, Self.behind {
+                    await self.look(p)
+                } else {
+                    self.queued.remove(p.src)
+                    self.want([p], first: true)
+                }
+            }
+        }
+        while Date() < deadline, !Task.isCancelled, wanted.contains(where: { queued.contains($0.src) }) {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        return wanted.filter { analyzed[$0.src] != nil }.count
+    }
+
+    /// What was found in this photo before, read now rather than in its turn: the photo an edition opens with, made ready
+    /// in the background or seen before, is framed from the start.
+    func recall(_ p: Photo) {
+        guard Self.analyzable(p), analyzed[p.src] == nil, let url = URL(string: p.src),
+              let detections = Self.kept(url) else { return }
+        take(p, detections)
     }
 
     /// How making a new edition's first photo ready went (`edition_loaded`): whether it was in time, how long the
@@ -167,7 +213,7 @@ final class PhotoLab {
             want(rest, first: true)
         }
         let deadline = began.addingTimeInterval(seconds)
-        while Date() < deadline, queued.contains(first.src) {
+        while Date() < deadline, !Task.isCancelled, queued.contains(first.src) {
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
         let times = took[first.src]
@@ -177,7 +223,7 @@ final class PhotoLab {
 
     @MainActor
     private func work() async {
-        while !queue.isEmpty {
+        while !queue.isEmpty, !Self.behind {
             await look(queue.removeFirst())
         }
         running = false
@@ -186,15 +232,20 @@ final class PhotoLab {
     /// One photo, analyzed.
     @MainActor
     private func look(_ p: Photo, priority: TaskPriority = .utility) async {
-        let got = await Self.detections(for: p, priority: priority)
+        let behind: Bool = Self.behind
+        let got = await Self.detections(for: p, priority: priority, onCPU: behind)
         took[p.src] = (got.download, got.look)
-        if let detections = got.detections {
-            found[p.src] = detections
-            let photo = PhotoAnalysis.analyze(p, detections)
-            settled[p.src] = photo
-            analyzed[p.src] = photo
-        }
+        if let detections = got.detections { take(p, detections) }
         queued.remove(p.src)
+        // Cut short in the background: again, now that the app is back.
+        if got.detections == nil, behind, !Self.behind { want([p], first: true) }
+    }
+
+    private func take(_ p: Photo, _ detections: Detections) {
+        found[p.src] = detections
+        let photo = PhotoAnalysis.analyze(p, detections)
+        settled[p.src] = photo
+        analyzed[p.src] = photo
     }
 
     private static func analyzable(_ p: Photo) -> Bool {
@@ -205,23 +256,29 @@ final class PhotoLab {
 
     /// What Vision found in the photo: kept on the phone, or found now (the photo is fetched through the same
     /// loader the screen uses, so it's downloaded once). And how long the photo took to come and to be looked at.
-    private static func detections(for p: Photo, priority: TaskPriority) async
+    /// `onCPU`: without the graphics chip.
+    private static func detections(for p: Photo, priority: TaskPriority, onCPU: Bool) async
         -> (detections: Detections?, download: Double?, look: Double?) {
         guard let url = URL(string: p.src) else { return (nil, nil, nil) }
-        let file = folder.appendingPathComponent(name(url))
-        if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data),
-           saved.version == version {
-            return (saved.detections, nil, nil)
-        }
+        if let have = kept(url) { return (have, nil, nil) }
         let began = Date()
         guard let image = await ImageLoader.shared.image(url), let cg = image.cgImage else { return (nil, nil, nil) }
         let came = Date()
         let crowd: Bool = PhotoAnalysis.captionCrowd(p.caption) != nil
-        let found: Detections? = await Task.detached(priority: priority) { PhotoDetector.detect(cg, crowd: crowd) }.value
+        let found: Detections? = await Task.detached(priority: priority) {
+            PhotoDetector.detect(cg, crowd: crowd, onCPU: onCPU)
+        }.value
         if let found, let data = try? JSONEncoder().encode(Saved(version: version, detections: found)) {
-            try? data.write(to: file, options: .atomic)
+            try? data.write(to: folder.appendingPathComponent(name(url)), options: .atomic)
         }
         return (found, came.timeIntervalSince(began), Date().timeIntervalSince(came))
+    }
+
+    /// What Vision found in it before, kept on the phone.
+    private static func kept(_ url: URL) -> Detections? {
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent(name(url))),
+              let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.version == version else { return nil }
+        return saved.detections
     }
 
     private struct Saved: Codable {

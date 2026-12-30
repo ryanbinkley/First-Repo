@@ -38,14 +38,23 @@ import Vision
 
 /// What the app finds in a photo, and the outline of the people in it (`PhotoDetector.outline`), 256 columns wide, a bit
 /// for each point: to see why a head's width came out as it did.
-struct Found: Encodable { var detections: Detections?; var columns = 0; var rows = 0; var outline = Data() }
+/// And what it finds without the graphics chip, as in the background, with the seconds each took.
+struct Found: Encodable {
+    var detections: Detections?; var columns = 0; var rows = 0; var outline = Data()
+    var onCPU: Detections?; var seconds: [Double] = []
+}
 struct Ask: Decodable { let name: String; let file: String; let caption: String }
 let asks = try JSONDecoder().decode([Ask].self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
 var out: [String: Found] = [:]
 for a in asks {
     guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: a.file) as CFURL, nil),
           let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
-    var found = Found(detections: PhotoDetector.detect(image, crowd: PhotoAnalysis.captionCrowd(a.caption) != nil))
+    let crowd: Bool = PhotoAnalysis.captionCrowd(a.caption) != nil
+    let began = Date()
+    var found = Found(detections: PhotoDetector.detect(image, crowd: crowd))
+    let then = Date()
+    found.onCPU = PhotoDetector.detect(image, crowd: crowd, onCPU: true)
+    found.seconds = [then.timeIntervalSince(began), Date().timeIntervalSince(then)]
     if let o = PhotoDetector.outline(VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])) {
         let w = 256, h = max(1, 256 * image.height / image.width)
         var bits = [UInt8](repeating: 0, count: (w * h + 7) / 8)

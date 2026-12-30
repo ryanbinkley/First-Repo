@@ -9,6 +9,7 @@ import UIKit
 /// where iOS doesn't clear them, so those stories read offline (`ImageLoader.keep`).
 struct RemotePicture: View {
     let url: URL?
+    @Environment(\.scenePhase) private var scenePhase
     /// The picture fetched, with the address it was fetched for.
     @State private var fetched: PhotoMemory.Fetched?
 
@@ -30,13 +31,20 @@ struct RemotePicture: View {
             }
         }
         .animation(.easeOut(duration: 0.25), value: image != nil)
-        .task(id: url) {
+        // Again when the app comes back, if the picture hasn't come: iOS stops a download when it stops the app.
+        .task(id: Ask(url: url, behind: scenePhase == .background)) {
             guard let url, image == nil else { return }
             let picture = await ImageLoader.shared.image(url)
             guard !Task.isCancelled, let picture else { return }
             fetched = PhotoMemory.Fetched(url: url, image: picture)
         }
     }
+}
+
+/// What a picture's fetch depends on: another photo, or the app going to the background or coming back.
+private struct Ask: Equatable {
+    let url: URL?
+    let behind: Bool
 }
 
 /// Photos fetched this session, readable at once from any view.

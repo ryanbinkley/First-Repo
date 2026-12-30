@@ -62,11 +62,16 @@ struct EditionsApp: App {
                 .task { await FeedbackStore.shared.sendPending() }
                 .task { await EventRecorder.shared.send() }
         }
+        // iOS wakes the app after each edition's time, to make it ready before the reader opens it.
+        .backgroundTask(.appRefresh(EditionRefresh.id)) {
+            await EditionRefresh.run(store)
+        }
         .onChange(of: scenePhase) { _, phase in
             // Back to the app: the new edition if one has come, otherwise new stories if they're more than an
             // hour old.
             if phase == .active {
                 EventRecorder.shared.record("app_opened")
+                store.cameToFront()
                 Task { await store.becameActive() }
                 Task { await FeedbackStore.shared.sendPending() }
                 Task { await EventRecorder.shared.send() }
@@ -77,7 +82,8 @@ struct EditionsApp: App {
                 if phase == .background {
                     // The reader's place goes to their other devices now, not in a moment (docs/device-sync.md).
                     store.shareNow()
-                    EventRecorder.shared.record("app_left")
+                    store.leftFront()
+                    EventRecorder.shared.record("app_left", ["wake": .text(EditionRefresh.ask(store))])
                     EventRecorder.shared.save()
                     Task { await EventRecorder.shared.send() }
                 }

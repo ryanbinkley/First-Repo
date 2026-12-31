@@ -1,14 +1,15 @@
 // Whether X's and Instagram's scripts draw a post in the page the app shows it in (SocialPost.page), in WebKit, the
 // iPhone's browser engine, without a Mac: a manual run of the workflow with "post_pages" set to
 // [{"name": "x", "html": "<the page>"}]. For each it prints what loaded, the post's height over time and a picture.
-// With "play": true it also taps the post's video, and prints what its player does for 20 seconds.
+// With "play": true it also taps the post's video, and prints the versions X offers of it, their sizes, and what the player
+// does for 20 seconds. "script" is one to run first in every frame of the page.
 //
 //   POST_PAGES='[…]' node scripts/post_pages.mjs   (needs playwright with its WebKit)
 import { webkit, devices } from "playwright";
 
 const pages = JSON.parse(process.env.POST_PAGES);
 const browser = await webkit.launch();
-for (const { name, html, play } of pages) {
+for (const { name, html, play, script } of pages) {
   const context = await browser.newContext({ ...devices["iPhone 15"], viewport: { width: 321, height: 700 } });
   const page = await context.newPage();
   const began = Date.now();
@@ -25,6 +26,17 @@ for (const { name, html, play } of pages) {
     window.told = [];
     window.webkit = { messageHandlers: new Proxy({}, { get: () => ({ postMessage: (h) => window.told.push(h) }) }) };
   });
+  page.on("response", async (r) => {
+    if (!play || !r.url().includes("/tweet-result")) return;
+    const post = await r.json().catch(() => null);
+    for (const m of post?.mediaDetails ?? []) for (const v of m.video_info?.variants ?? []) {
+      const head = v.content_type === "video/mp4" ? await fetch(v.url, { method: "HEAD" }).catch(() => null) : null;
+      say("version", v.content_type, v.bitrate ?? "", v.url.split("?")[0].slice(-60), head?.headers.get("content-length") ?? "", "bytes",
+        "of", m.video_info.duration_millis, "ms");
+    }
+    say("first list", JSON.stringify((post?.video?.variants ?? []).map((v) => [v.type, v.src.split("?")[0].slice(-40)])));
+  });
+  if (script) await page.addInitScript({ content: script });
   // What a video's player asks of the browser, and the answer, in X's or Instagram's frame.
   await page.addInitScript(() => {
     const log = (...a) => console.log("VIDEO", ...a);
@@ -54,9 +66,9 @@ for (const { name, html, play } of pages) {
     const buttons = await frame?.evaluate(() => [...document.querySelectorAll("[role=button],button,video,[aria-label]")]
       .map((b) => `${b.tagName} ${b.dataset.testid ?? ""} ${b.getAttribute("aria-label") ?? ""}`.slice(0, 80)));
     say("buttons", JSON.stringify([...new Set(buttons)]));
-    const target = frame?.locator('[data-testid="playButton"], [aria-label*="Play" i], [data-testid="videoPlayer"], video').first();
+    const target = frame?.locator('[aria-label^="Play"], [data-testid="playButton"], video').first();
     if (await target?.count()) {
-      await target.tap({ timeout: 5000 }).catch((e) => say("tap", String(e).slice(0, 200)));
+      await target.tap({ timeout: 5000, force: true }).catch((e) => say("tap", String(e).slice(0, 200)));
       for (let n = 0; n < 5; n++) {
         await page.waitForTimeout(4000);
         say("video", JSON.stringify(await frame.evaluate(() => [...document.querySelectorAll("video")].map((v) =>

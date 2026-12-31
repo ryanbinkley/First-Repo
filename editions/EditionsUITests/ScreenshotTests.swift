@@ -327,6 +327,12 @@ final class ScreenshotTests: XCTestCase {
         for play in ["all", "audio"] {
             let diary = "/tmp/post-diary-\(play).txt"
             try? FileManager.default.removeItem(atPath: diary)
+            // Printed whatever happens.
+            defer {
+                let lines = ((try? String(contentsOfFile: diary, encoding: .utf8)) ?? "").split(separator: "\n")
+                for line in lines.prefix(120) { print("POST \(play) \(line)") }
+                played[play] = lines.contains { $0.contains(" playing ") }
+            }
             let app = launch(posts: true, settings: ["POST_VIDEO": Self.video, "POST_DIARY": diary, "POST_PLAY": play])
             sleep(1)
             tapCenter(app.staticTexts["story-title-0"])
@@ -355,21 +361,15 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(live.exists, "The post didn't come. \(describe(app))")
             sleep(3)
             snap("video-\(play)-0")
-            // X's own Play button, or the middle of the post.
-            let buttons = live.buttons.allElementsBoundByIndex
-            print("POST \(play): \(live.frame), buttons \(buttons.map { "\($0.label) \($0.frame)" })")
-            if let start = buttons.first(where: { $0.label.localizedCaseInsensitiveContains("play") }) {
-                tapCenter(start)
-            } else {
-                tapCenter(live)
-            }
+            // X's Play button is in the middle of this post. By its place on the screen: X draws its buttons anew at times,
+            // and a list of them taken just then fails the test.
+            let at: CGRect = live.frame
+            print("POST \(play): \(at)")
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: at.midX, dy: at.midY)).tap()
             for n in 1...4 {
                 sleep(n == 1 ? 4 : 9)
                 snap("video-\(play)-\(n)")
             }
-            let lines = ((try? String(contentsOfFile: diary, encoding: .utf8)) ?? "").split(separator: "\n")
-            for line in lines.prefix(120) { print("POST \(play) \(line)") }
-            played[play] = lines.contains { $0.contains(" playing ") }
             app.terminate()
         }
         print("POST played: \(played)")

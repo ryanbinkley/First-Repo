@@ -205,6 +205,10 @@ jobs:
               | sed -e 's/%/%25/g' -e 's#^.*/editions/##' | while IFS= read -r line; do echo "::error::${line:0:900}"; done
             exit 1
           fi
+      - name: Print what the posts' video players did (testPostVideo)
+        if: ${{ !cancelled() && inputs.only_test == 'testPostVideo' }}
+        run: |
+          for f in /tmp/post-diary-*.txt; do [ -f "$f" ] && head -150 "$f" | sed "s#^#POST $(basename "$f" .txt | cut -d- -f3) #"; done || true
       - name: Boot an iPad simulator
         id: pad
         # Booted as soon as the iPhone's test is done, with the iPhone's simulator shut down, so it starts up (its

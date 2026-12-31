@@ -320,11 +320,13 @@ final class ScreenshotTests: XCTestCase {
     }
 
     /// A post's video plays when it's tapped (the owner, Dec. 30, 2026: a minute of X's spinning wheel). What X's player asked
-    /// of iOS, and its answers, are printed (`PostDiary`). It's played twice: as builds up to 316 had it ("all": nothing
-    /// plays without a tap), for the record, and as the app has it.
+    /// of iOS, and its answers, are printed (`PostDiary`). It's played three times: as builds up to 316 had it ("all":
+    /// nothing plays without a tap), as Safari has it ("audio"), and as the app has it now, in a smaller version. No pictures
+    /// while it plays: a Mac without video hardware can't take one then (Dec. 30, 2026).
     func testPostVideo() throws {
+        continueAfterFailure = true
         var played: [String: Bool] = [:]
-        for play in ["all", "audio"] {
+        for play in ["now", "all", "audio"] {
             let diary = "/tmp/post-diary-\(play).txt"
             try? FileManager.default.removeItem(atPath: diary)
             // Printed whatever happens.
@@ -366,14 +368,11 @@ final class ScreenshotTests: XCTestCase {
             let at: CGRect = live.frame
             print("POST \(play): \(at)")
             app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: at.midX, dy: at.midY)).tap()
-            for n in 1...4 {
-                sleep(n == 1 ? 4 : 9)
-                snap("video-\(play)-\(n)")
-            }
+            sleep(30)
             app.terminate()
         }
         print("POST played: \(played)")
-        XCTAssertEqual(played["audio"], true, "The video didn't play.")
+        XCTAssertEqual(played["now"], true, "The video didn't play.")
     }
 
     /// A public post with a video.

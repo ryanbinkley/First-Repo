@@ -69,6 +69,8 @@ struct PostCard: View {
                 stage = far
             } open: { url in
                 _ = Links.open(url, store: store, motion: motion)
+            } video: { outcome, side, seconds in
+                store.postVideo(post, outcome: outcome, side: side, seconds: seconds)
             } lost: {
                 again()
             }
@@ -209,6 +211,8 @@ private struct LivePost: UIViewRepresentable {
     let sized: (Double) -> Void
     let got: (String) -> Void
     let open: (URL) -> Void
+    /// What came of a video that was asked to play: the outcome, its short side in pixels, and the seconds since.
+    let video: (String, Int, Double) -> Void
     let lost: () -> Void
 
     /// adn.com's page is where the post is, as far as X and Instagram can tell.
@@ -226,6 +230,9 @@ private struct LivePost: UIViewRepresentable {
         config.mediaTypesRequiringUserActionForPlayback = .audio
         config.defaultWebpagePreferences.preferredContentMode = .mobile
         config.userContentController.add(context.coordinator, name: SocialPost.messageHandler)
+        config.userContentController.add(context.coordinator, name: SocialPost.videoHandler)
+        config.userContentController.addUserScript(
+            WKUserScript(source: SocialPost.videoScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         #if DEBUG
         PostDiary.keep(config)
         #endif
@@ -250,15 +257,53 @@ private struct LivePost: UIViewRepresentable {
         web.navigationDelegate = nil
         web.uiDelegate = nil
         web.configuration.userContentController.removeScriptMessageHandler(forName: SocialPost.messageHandler)
+        web.configuration.userContentController.removeScriptMessageHandler(forName: SocialPost.videoHandler)
+        coordinator.videoEnded("left")
     }
 
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         var parent: LivePost
+        /// When a video was asked to play that hasn't yet.
+        private var asked: Date?
+        private var side = 0
 
         init(_ parent: LivePost) { self.parent = parent }
 
+        /// For the record: how long a video took to start, or that it didn't.
+        func videoEnded(_ outcome: String) {
+            guard let asked else { return }
+            self.asked = nil
+            parent.video(outcome, side, Date().timeIntervalSince(asked))
+        }
+
+        private func videoSaid(_ words: String) {
+            let said = words.split(separator: " ")
+            guard let what = said.first else { return }
+            if said.count > 1, let s = Int(said[1]), s > 0 { side = s }
+            switch what {
+            case "asked":
+                guard asked == nil else { return }
+                let now = Date()
+                asked = now
+                // A reader who gives up may just close the app: said while they wait, too.
+                Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 10_000_000_000)
+                    guard let self, self.asked == now else { return }
+                    self.parent.video("waiting", self.side, Date().timeIntervalSince(now))
+                }
+            case "playing", "refused", "error":
+                videoEnded(String(what))
+            default:
+                return
+            }
+        }
+
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == SocialPost.videoHandler {
+                if let words = message.body as? String { videoSaid(words) }
+                return
+            }
             // Only the app's own page says so, not X's or Instagram's frame in it.
             guard message.frameInfo.isMainFrame else { return }
             if let far = message.body as? String {
@@ -326,7 +371,9 @@ private final class PostDiary: NSObject, WKScriptMessageHandler {
 
     static func keep(_ config: WKWebViewConfiguration) {
         guard settings["POST_DIARY"] != nil else { return }
+        // As builds up to 316 had it, or with X's own choice of the video's version.
         if settings["POST_PLAY"] == "all" { config.mediaTypesRequiringUserActionForPlayback = .all }
+        if settings["POST_PLAY"] != "now" { config.userContentController.removeAllUserScripts() }
         config.userContentController.add(shared, name: "postDiary")
         config.userContentController.addUserScript(
             WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false))

@@ -36,7 +36,14 @@ for (const { name, html, play, script } of pages) {
     }
     say("first list", JSON.stringify((post?.video?.variants ?? []).map((v) => [v.type, v.src.split("?")[0].slice(-40)])));
   });
-  if (script) await page.addInitScript({ content: script });
+  if (script) {
+    // What the script tells the app.
+    await page.addInitScript(() => {
+      if (window.top === window) return;
+      window.webkit = { messageHandlers: new Proxy({}, { get: (_, name) => ({ postMessage: (h) => console.log("TOLD", name, h) }) }) };
+    });
+    await page.addInitScript({ content: script });
+  }
   // What a video's player asks of the browser, and the answer, in X's or Instagram's frame.
   await page.addInitScript(() => {
     const log = (...a) => console.log("VIDEO", ...a);

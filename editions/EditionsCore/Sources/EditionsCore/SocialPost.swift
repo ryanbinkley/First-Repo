@@ -166,6 +166,67 @@ extension SocialPost {
 
     /// What the page's script calls to tell the app the post's height (a number), or how far it got (a word).
     public static let messageHandler = "postHeight"
+
+    /// What `videoScript` calls to tell the app about a post's video.
+    public static let videoHandler = "postVideo"
+
+    /// Runs in X's and Instagram's frame in the page, before their own code.
+    ///
+    /// X's player takes the largest version of a video there is, up to 1920 by 1080, for a post about 960 pixels wide on an
+    /// iPhone. It takes the largest of the versions X lists for the post, so those over 720 pixels on their short side are
+    /// left out of the list, when there's a smaller one.
+    ///
+    /// It also tells the app, for the record, when a video is asked to play ("asked"), and what came of it ("playing",
+    /// "refused" by iOS, "error"), each with the short side of the version in pixels (0 if it isn't known yet).
+    public static let videoScript = """
+    (function () {
+      if (location.hostname !== 'platform.twitter.com' && location.hostname !== 'www.instagram.com') return;
+      function tell(what, v) {
+        try {
+          window.webkit.messageHandlers.\(videoHandler).postMessage(what + ' ' + (v ? Math.min(v.videoWidth, v.videoHeight) : 0));
+        } catch (e) {}
+      }
+      function side(v) {
+        var m = /\\/(\\d+)x(\\d+)\\//.exec((v && (v.url || v.src)) || '');
+        return m ? Math.min(+m[1], +m[2]) : 0;
+      }
+      function fitting(list) {
+        if (!Array.isArray(list)) return list;
+        var fit = list.filter(function (v) { return side(v) <= 720; });
+        return fit.some(side) ? fit : list;
+      }
+      function tidied(post) {
+        if (!post || typeof post !== 'object') return post;
+        if (post.video) post.video.variants = fitting(post.video.variants);
+        (Array.isArray(post.mediaDetails) ? post.mediaDetails : []).forEach(function (m) {
+          if (m && m.video_info) m.video_info.variants = fitting(m.video_info.variants);
+        });
+        tidied(post.quoted_tweet);
+        return post;
+      }
+      function looked(o) {
+        try { return o && (o.mediaDetails || o.quoted_tweet) ? tidied(o) : o; } catch (e) { return o; }
+      }
+      var parse = JSON.parse, json = Response.prototype.json, play = HTMLMediaElement.prototype.play;
+      JSON.parse = function () { return looked(parse.apply(this, arguments)); };
+      Response.prototype.json = function () { return json.apply(this, arguments).then(looked); };
+      HTMLMediaElement.prototype.play = function () {
+        var v = this, p = play.apply(v, arguments);
+        tell('asked', v);
+        if (p) p.catch(function (e) { if (e && e.name === 'NotAllowedError') tell('refused', v); });
+        return p;
+      };
+      document.addEventListener('click', function (e) {
+        var t = e.target;
+        if (t && t.closest && t.closest('[aria-label^="Play"], [data-testid="playButton"]')) tell('asked');
+      }, true);
+      ['playing', 'error'].forEach(function (what) {
+        document.addEventListener(what, function (e) {
+          if (e.target instanceof HTMLMediaElement) tell(what, e.target);
+        }, true);
+      });
+    })();
+    """
 }
 
 // MARK: - In a story

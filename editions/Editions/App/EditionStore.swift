@@ -541,6 +541,14 @@ final class EditionStore {
                                                   "seconds": .number(Self.hundredths(seconds))])
     }
 
+    /// A video in a post that was asked to play: "playing", and how long it took to start; "waiting" after 10 seconds; or
+    /// "refused" (by iOS), "error" or "left". `side`: the short side of the version X or Instagram played, in pixels.
+    func postVideo(_ post: SocialPost, outcome: String, side: Int, seconds: Double) {
+        guard live else { return }
+        record("post_video", story: readingNow, ["site": .text(post.site.rawValue), "outcome": .text(outcome),
+                                                 "side": .number(Double(side)), "seconds": .number(Self.hundredths(seconds))])
+    }
+
     /// A link tapped in the app (`Links`), and whether its story opened in the app or the page in the browser.
     func linkOpened(_ url: URL, inApp: Bool) {
         record("link_opened", story: readingNow, ["address": .text(url.absoluteString), "in_app": .flag(inApp)])

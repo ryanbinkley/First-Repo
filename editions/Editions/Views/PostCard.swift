@@ -222,10 +222,13 @@ private struct LivePost: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = Self.data
         config.allowsInlineMediaPlayback = true
-        // A video plays when it's tapped.
-        config.mediaTypesRequiringUserActionForPlayback = .all
+        // A video plays when it's tapped. As in Safari, one without sound may start by itself.
+        config.mediaTypesRequiringUserActionForPlayback = .audio
         config.defaultWebpagePreferences.preferredContentMode = .mobile
         config.userContentController.add(context.coordinator, name: SocialPost.messageHandler)
+        #if DEBUG
+        PostDiary.keep(config)
+        #endif
         let web = PostWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
@@ -311,6 +314,78 @@ private final class PostWebView: WKWebView {
         }
     }
 }
+
+#if DEBUG
+/// For the UI test of a post's video: what X's and Instagram's players ask of iOS, and its answers, a line each, in the
+/// file the test names (POST_DIARY; the simulator's apps can write to the Mac's /tmp).
+@MainActor
+private final class PostDiary: NSObject, WKScriptMessageHandler {
+    private static let settings = ProcessInfo.processInfo.environment
+    private static let shared = PostDiary()
+    private let began = Date()
+
+    static func keep(_ config: WKWebViewConfiguration) {
+        guard settings["POST_DIARY"] != nil else { return }
+        if settings["POST_PLAY"] == "all" { config.mediaTypesRequiringUserActionForPlayback = .all }
+        config.userContentController.add(shared, name: "postDiary")
+        config.userContentController.addUserScript(
+            WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let path = Self.settings["POST_DIARY"], let line = message.body as? String else { return }
+        let at = String(format: "%.1f", Date().timeIntervalSince(began))
+        let text = Data("\(at)s \(message.frameInfo.request.url?.host() ?? "?") \(line)\n".utf8)
+        if let file = FileHandle(forWritingAtPath: path) {
+            _ = try? file.seekToEnd()
+            try? file.write(contentsOf: text)
+            try? file.close()
+        } else {
+            try? text.write(to: URL(fileURLWithPath: path))
+        }
+    }
+
+    private static let script = """
+    (function () {
+      function log() {
+        window.webkit.messageHandlers.postDiary.postMessage(Array.prototype.slice.call(arguments).join(' ').slice(0, 300));
+      }
+      function where(v) {
+        var b = v.buffered, to = b.length ? b.end(b.length - 1).toFixed(1) : 0;
+        return 'at ' + v.currentTime.toFixed(1) + ' loaded to ' + to + ' ready ' + v.readyState + ' net ' + v.networkState
+          + (v.muted ? ' muted' : ' sound') + (v.paused ? ' paused' : ' on') + (v.error ? ' error ' + v.error.code : '');
+      }
+      log('start', 'MediaSource', typeof MediaSource, 'ManagedMediaSource', typeof ManagedMediaSource);
+      var play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        var v = this;
+        log('play()', where(v), (v.currentSrc || v.src || 'no source').slice(0, 120));
+        var p = play.apply(v, arguments);
+        if (p) p.then(function () { log('allowed', where(v)); }, function (e) { log('refused', e.name, e.message); });
+        return p;
+      };
+      ['loadstart', 'loadedmetadata', 'canplay', 'playing', 'waiting', 'stalled', 'error', 'pause'].forEach(function (what) {
+        document.addEventListener(what, function (e) {
+          if (e.target instanceof HTMLMediaElement) log(what, where(e.target));
+        }, true);
+      });
+      ['touchend', 'click'].forEach(function (what) {
+        document.addEventListener(what, function (e) { log(what, e.target.tagName, e.target.getAttribute('data-testid') || ''); }, true);
+      });
+      new PerformanceObserver(function (l) {
+        l.getEntries().forEach(function (r) {
+          if (/m3u8|mp4|m4s|m4a|\\.ts/.test(r.name)) {
+            log('got', r.name.split('?')[0].slice(-60), 'in', Math.round(r.duration), 'ms', r.transferSize, 'bytes');
+          }
+        });
+      }).observe({ entryTypes: ['resource'] });
+      setInterval(function () {
+        document.querySelectorAll('video').forEach(function (v) { log('video', where(v)); });
+      }, 5000);
+    })();
+    """
+}
+#endif
 
 private struct LivePostsKey: EnvironmentKey {
     static let defaultValue = false

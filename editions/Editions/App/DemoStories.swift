@@ -72,7 +72,9 @@ enum DemoStories {
         }
         // For the UI test of posts (`-posts`): the ones X's and Instagram's own guides use as examples.
         if n == 1, ProcessInfo.processInfo.arguments.contains("-posts") {
-            paras[1].append(Run(SocialPost(site: .x, address: "https://x.com/Interior/status/463440424141459456",
+            // With a video, for the test that plays one (POST_VIDEO, a post's address).
+            let example = ProcessInfo.processInfo.environment["POST_VIDEO"] ?? "https://x.com/Interior/status/463440424141459456"
+            paras[1].append(Run(SocialPost(site: .x, address: example,
                                            text: "Placeholder words for the post, until the live one comes.",
                                            name: "Demo Account", handle: "Interior", date: "May 5, 2014")))
             paras[2].append(Run(SocialPost(site: .instagram, address: "https://www.instagram.com/p/fA9uwTtkSN/")))

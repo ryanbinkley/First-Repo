@@ -10,8 +10,9 @@ final class ScreenshotTests: XCTestCase {
     /// The app on the demo stories. `still`: the photos don't drift or move on, so the app settles between
     /// gestures (XCUITest waits for it to before each step, and the drift never stops); the first test keeps
     /// them moving, so every run plays them.
-    private func launch(still: Bool = true, posts: Bool = false) -> XCUIApplication {
+    private func launch(still: Bool = true, posts: Bool = false, settings: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchEnvironment = settings
         app.launchArguments = (still ? ["-demo", "-still"] : ["-demo"]) + (posts ? ["-posts"] : [])
         app.launch()
         XCTAssertTrue(app.staticTexts["story-title-0"].waitForExistence(timeout: 15),
@@ -317,6 +318,66 @@ final class ScreenshotTests: XCTestCase {
         // Still in the story, and it still scrolls with a finger on a post.
         XCTAssertTrue(app.staticTexts["story-heading"].exists, "The story closed. \(describe(app))")
     }
+
+    /// A post's video plays when it's tapped (the owner, Dec. 30, 2026: a minute of X's spinning wheel). What X's player asked
+    /// of iOS, and its answers, are printed (`PostDiary`). It's played twice: as builds up to 316 had it ("all": nothing
+    /// plays without a tap), for the record, and as the app has it.
+    func testPostVideo() throws {
+        var played: [String: Bool] = [:]
+        for play in ["all", "audio"] {
+            let diary = "/tmp/post-diary-\(play).txt"
+            try? FileManager.default.removeItem(atPath: diary)
+            let app = launch(posts: true, settings: ["POST_VIDEO": Self.video, "POST_DIARY": diary, "POST_PLAY": play])
+            sleep(1)
+            tapCenter(app.staticTexts["story-title-0"])
+            XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 10),
+                          "The story didn't open. \(describe(app))")
+            let live = app.descendants(matching: .any).matching(identifier: "post-live").firstMatch
+            // The simulator's first web page can take a minute or more.
+            let came = Date().addingTimeInterval(150)
+            var drags = 0
+            func move(_ from: CGFloat, _ to: CGFloat) {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)),
+                           withVelocity: .slow, thenHoldForDuration: 0.3)
+            }
+            while Date() < came {
+                if live.exists {
+                    let y: CGFloat = live.frame.midY / app.frame.height
+                    if y > 0.35 && y < 0.65 { break }
+                    if y > 0.5 { move(0.7, 0.5) } else { move(0.4, 0.6) }
+                } else if drags < 2 {
+                    drags += 1
+                    move(0.75, 0.45)
+                }
+                sleep(1)
+            }
+            XCTAssertTrue(live.exists, "The post didn't come. \(describe(app))")
+            sleep(3)
+            snap("video-\(play)-0")
+            // X's own Play button, or the middle of the post.
+            let buttons = live.buttons.allElementsBoundByIndex
+            print("POST \(play): \(live.frame), buttons \(buttons.map { "\($0.label) \($0.frame)" })")
+            if let start = buttons.first(where: { $0.label.localizedCaseInsensitiveContains("play") }) {
+                tapCenter(start)
+            } else {
+                tapCenter(live)
+            }
+            for n in 1...4 {
+                sleep(n == 1 ? 4 : 9)
+                snap("video-\(play)-\(n)")
+            }
+            let lines = ((try? String(contentsOfFile: diary, encoding: .utf8)) ?? "").split(separator: "\n")
+            for line in lines.prefix(120) { print("POST \(play) \(line)") }
+            played[play] = lines.contains { $0.contains(" playing ") }
+            app.terminate()
+        }
+        print("POST played: \(played)")
+        XCTAssertEqual(played["audio"], true, "The video didn't play.")
+    }
+
+    /// A public post with a video.
+    private static let video = "https://x.com/SpaceX/status/1845442658397049011"
 
     /// Testers' button in Your editions: the stories with posts take the edition's place, and the way back is at the top.
     func testSeePosts() throws {

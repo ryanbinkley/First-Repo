@@ -226,7 +226,9 @@ private struct LivePost: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = Self.data
         config.allowsInlineMediaPlayback = true
-        // A video plays when it's tapped. As in Safari, one without sound may start by itself.
+        // As in Safari: a video with sound plays when it's tapped. Not .all, as builds 312 and 316 had it: iOS then loaded
+        // nothing of X's video ahead of the tap, X's player never called play() after it, and its wheel turned on and on
+        // (tried on a simulator, Dec. 30, 2026).
         config.mediaTypesRequiringUserActionForPlayback = .audio
         config.defaultWebpagePreferences.preferredContentMode = .mobile
         config.userContentController.add(context.coordinator, name: SocialPost.messageHandler)
@@ -371,9 +373,6 @@ private final class PostDiary: NSObject, WKScriptMessageHandler {
 
     static func keep(_ config: WKWebViewConfiguration) {
         guard settings["POST_DIARY"] != nil else { return }
-        // As builds up to 316 had it, or with X's own choice of the video's version.
-        if settings["POST_PLAY"] == "all" { config.mediaTypesRequiringUserActionForPlayback = .all }
-        if settings["POST_PLAY"] != "now" { config.userContentController.removeAllUserScripts() }
         config.userContentController.add(shared, name: "postDiary")
         config.userContentController.addUserScript(
             WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false))

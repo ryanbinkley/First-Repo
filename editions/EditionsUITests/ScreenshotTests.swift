@@ -319,60 +319,48 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["story-heading"].exists, "The story closed. \(describe(app))")
     }
 
-    /// A post's video plays when it's tapped (the owner, Dec. 30, 2026: a minute of X's spinning wheel). What X's player asked
-    /// of iOS, and its answers, are printed (`PostDiary`). It's played three times: as builds up to 316 had it ("all":
-    /// nothing plays without a tap), as Safari has it ("audio"), and as the app has it now, in a smaller version. No pictures
-    /// while it plays: a Mac without video hardware can't take one then (Dec. 30, 2026).
+    /// A post's video plays when it's tapped. What X's player asked of iOS, and its answers, are printed (`PostDiary`), by the
+    /// workflow. No pictures while it plays: a Mac without video hardware can't take one then (Dec. 30, 2026).
     func testPostVideo() throws {
-        continueAfterFailure = true
-        var played: [String: Bool] = [:]
-        for play in ["now", "all", "audio"] {
-            let diary = "/tmp/post-diary-\(play).txt"
-            try? FileManager.default.removeItem(atPath: diary)
-            // Printed whatever happens.
-            defer {
-                let lines = ((try? String(contentsOfFile: diary, encoding: .utf8)) ?? "").split(separator: "\n")
-                for line in lines.prefix(120) { print("POST \(play) \(line)") }
-                played[play] = lines.contains { $0.contains(" playing ") }
-            }
-            let app = launch(posts: true, settings: ["POST_VIDEO": Self.video, "POST_DIARY": diary, "POST_PLAY": play])
-            sleep(1)
-            tapCenter(app.staticTexts["story-title-0"])
-            XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 10),
-                          "The story didn't open. \(describe(app))")
-            let live = app.descendants(matching: .any).matching(identifier: "post-live").firstMatch
-            // The simulator's first web page can take a minute or more.
-            let came = Date().addingTimeInterval(150)
-            var drags = 0
-            func move(_ from: CGFloat, _ to: CGFloat) {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
-                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)),
-                           withVelocity: .slow, thenHoldForDuration: 0.3)
-            }
-            while Date() < came {
-                if live.exists {
-                    let y: CGFloat = live.frame.midY / app.frame.height
-                    if y > 0.35 && y < 0.65 { break }
-                    if y > 0.5 { move(0.7, 0.5) } else { move(0.4, 0.6) }
-                } else if drags < 2 {
-                    drags += 1
-                    move(0.75, 0.45)
-                }
-                sleep(1)
-            }
-            XCTAssertTrue(live.exists, "The post didn't come. \(describe(app))")
-            sleep(3)
-            snap("video-\(play)-0")
-            // X's Play button is in the middle of this post. By its place on the screen: X draws its buttons anew at times,
-            // and a list of them taken just then fails the test.
-            let at: CGRect = live.frame
-            print("POST \(play): \(at)")
-            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: at.midX, dy: at.midY)).tap()
-            sleep(30)
-            app.terminate()
+        let diary = "/tmp/post-diary-1.txt"
+        try? FileManager.default.removeItem(atPath: diary)
+        let app = launch(posts: true, settings: ["POST_VIDEO": Self.video, "POST_DIARY": diary])
+        sleep(1)
+        tapCenter(app.staticTexts["story-title-0"])
+        XCTAssertTrue(app.staticTexts["story-heading"].waitForExistence(timeout: 10),
+                      "The story didn't open. \(describe(app))")
+        let live = app.descendants(matching: .any).matching(identifier: "post-live").firstMatch
+        // The simulator's first web page can take a minute or more.
+        let came = Date().addingTimeInterval(150)
+        var drags = 0
+        func move(_ from: CGFloat, _ to: CGFloat) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)),
+                       withVelocity: .slow, thenHoldForDuration: 0.3)
         }
-        print("POST played: \(played)")
-        XCTAssertEqual(played["now"], true, "The video didn't play.")
+        while Date() < came {
+            if live.exists {
+                let y: CGFloat = live.frame.midY / app.frame.height
+                if y > 0.35 && y < 0.65 { break }
+                if y > 0.5 { move(0.7, 0.5) } else { move(0.4, 0.6) }
+            } else if drags < 2 {
+                drags += 1
+                move(0.75, 0.45)
+            }
+            sleep(1)
+        }
+        XCTAssertTrue(live.exists, "The post didn't come. \(describe(app))")
+        sleep(3)
+        snap("video-0")
+        // X's Play button is in the middle of this post. By its place on the screen: X draws its buttons anew at times,
+        // and a list of them taken just then fails the test.
+        let at: CGRect = live.frame
+        print("POST at \(at)")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: at.midX, dy: at.midY)).tap()
+        sleep(30)
+        app.terminate()
+        let lines = ((try? String(contentsOfFile: diary, encoding: .utf8)) ?? "").split(separator: "\n")
+        XCTAssertTrue(lines.contains { $0.contains(" playing ") }, "The video didn't play.")
     }
 
     /// A public post with a video.

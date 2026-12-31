@@ -51,6 +51,7 @@ batches: when the app opens or goes to the background, and every 50 events.
 | `rabbit_hole_back` | the way back to the edition, on a story down The Rabbit Hole | `place` (`top`: the card above the story; `bottom`: the one under the author's card) |
 | `linked_stories` | the story service answered for the stories a story links to that the phone didn't have | `asked`, `found` |
 | `post_loaded` | the reader came near a post from X or Instagram in a story (from build 312) | `site` (`x` or `instagram`), `came` (the live post was ready to show; else the reader went on or left first), `stage` (how far it got: `none`, `page`, `script` or `no script`, `frame`), `seconds` |
+| `post_video` | a video in a post from X or Instagram was asked to play (from build 327) | `site`, `outcome` (`playing`; `waiting`, still not playing after 10 seconds; `refused` by iOS, `error`, or `left`, the reader left before it played), `side` (the short side of the version shown, in pixels; 0 if not known), `seconds` (since it was asked) |
 | `link_opened` | a link tapped in the app | `address`, `in_app` (the story opened in the app; false: the page opened in the browser inside the app) |
 | `video_played` | the reader opened a story's video in the player | `seconds` (its length), `stream` (`hls`, or `mp4`) |
 | `story_left` | the reader leaves it | `read`, `furthest`, `words`, `seconds`, `seconds_reading`, `pace`, `counts_as_read`, `finished` |

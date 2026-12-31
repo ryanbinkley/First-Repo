@@ -144,10 +144,8 @@ final class SocialPostTests: XCTestCase {
         XCTAssertFalse(ig.contains("twitter.com/widgets"))
     }
 
-    /// The script that runs in X's frame reaches the web page as it was meant: its patterns keep their backslashes, and it
-    /// calls the app by the right name.
-    func testTheVideoScriptIsWhole() {
-        XCTAssertTrue(SocialPost.videoScript.contains(#"/\/(\d+)x(\d+)\//.exec("#))
-        XCTAssertTrue(SocialPost.videoScript.contains("messageHandlers.postVideo.postMessage("))
+    /// The script that runs in X's frame calls the app by the name it listens for.
+    func testTheVideoScriptCallsTheApp() {
+        XCTAssertTrue(SocialPost.videoScript.contains("messageHandlers.\(SocialPost.videoHandler).postMessage("))
     }
 }

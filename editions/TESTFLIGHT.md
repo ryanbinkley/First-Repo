@@ -3,6 +3,11 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Dec. 30, 2026, third (videos in X's posts play)**: The owner tapped a video in a post from X and got X's turning
+  wheel, for a minute. The app let no video start by any means but a direct tap, a stricter rule than Safari's; with it,
+  on a simulator, iOS loaded nothing of the video and X's player never started it. With Safari's rule (a video with
+  sound waits for a tap) the same video played in about 3.5 seconds, there. How long each one takes on the readers'
+  phones, or that it didn't play, is now recorded (`post_video`). A new UI test, `testPostVideo`, plays one.
 - **0.1, Dec. 30, 2026, second (testers can open stories with posts; a group in a dim room)**: The owner asked how to see a
   post from X or Instagram in the app on a day their edition had none. For testers only (TestFlight, not the App Store),
   Your editions, from the edition's name at the top of the screen, now has "See stories with posts": the three newest

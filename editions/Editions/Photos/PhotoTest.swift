@@ -39,7 +39,7 @@ final class PhotoTest: URLProtocol, @unchecked Sendable {
         // The first of each is dropped after two seconds; the photo to keep a second time too, after ten, and then it takes
         // twelve (the app gives a download up after 15).
         let full: Bool = what.hasSuffix("full")
-        let drop: Bool = what.hasSuffix("original") || (what != "page" && time == 1) || (full && time == 2)
+        let drop: Bool = what.hasSuffix("original") || time == 1 || (full && time == 2)
         let wait: Double = time == 1 && drop ? 2 : full ? (drop ? 10 : 12) : 0.5
         Self.note("\(what), time \(time): \(drop ? "dropped" : "answered") in \(wait) s")
         DispatchQueue.global().asyncAfter(deadline: .now() + wait) { [self] in

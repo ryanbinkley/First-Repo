@@ -21,6 +21,8 @@ final class PhotoAddresses: @unchecked Sendable {
     /// Pages being read, and those read this session (a story's page isn't read twice for the same photo).
     private var reading: [URL: Task<Void, Never>] = [:]
     private var read: Set<URL> = []
+    /// How many times in a row a page couldn't be reached.
+    private var missed: [URL: Int] = [:]
 
     private static let home = URL(string: "https://www.adn.com/")!
     /// The signatures kept: a month's.
@@ -68,12 +70,21 @@ final class PhotoAddresses: @unchecked Sendable {
         try? data?.write(to: Self.file, options: .atomic)
     }
 
-    /// The photo's address at `side` pixels on its longest side; nil if only its own will do.
-    func address(_ url: URL, side: Int) async -> URL? {
+    enum Place {
+        /// At the size asked for.
+        case at(URL)
+        /// Only its own address will do.
+        case original
+        /// Its signature couldn't be asked for: the connection. To be tried again, rather than the original, which is
+        /// twenty times the size (until the page has been out of reach three times).
+        case later
+    }
+
+    /// Where the photo is at `side` pixels on its longest side.
+    func address(_ url: URL, side: Int) async -> Place {
+        func place(_ address: String?) -> Place { address.flatMap { URL(string: $0) }.map { Place.at($0) } ?? Place.original }
         let src: String = url.absoluteString
-        guard let file = PhotoAddress.file(src) else {
-            return PhotoAddress.sized(src, side: side).flatMap { URL(string: $0) }
-        }
+        guard let file = PhotoAddress.file(src) else { return place(PhotoAddress.sized(src, side: side)) }
         var signature: String? = self.signature(file)
         if signature == nil, let home = lock.withLock({ reading[Self.home] }) {
             await home.value
@@ -83,9 +94,9 @@ final class PhotoAddresses: @unchecked Sendable {
         if signature == nil, let story {
             await start(story.page)?.value
             signature = self.signature(file)
+            if signature == nil, lock.withLock({ (1..<3).contains(missed[story.page] ?? 0) }) { return .later }
         }
-        return PhotoAddress.sized(src, side: side, shape: story?.shape ?? PhotoAddress.Shape(), signature: signature)
-            .flatMap { URL(string: $0) }
+        return place(PhotoAddress.sized(src, side: side, shape: story?.shape ?? PhotoAddress.Shape(), signature: signature))
     }
 
     /// The resizer refused this photo's signature: it's asked for again.
@@ -110,9 +121,16 @@ final class PhotoAddresses: @unchecked Sendable {
                 let got = try? await ImageLoader.session.data(for: request)
                 if let (data, response) = got, (response as? HTTPURLResponse)?.statusCode == 200 {
                     self.learn(html: String(decoding: data, as: UTF8.self))
-                    self.lock.withLock { _ = self.read.insert(page) }
                 }
-                self.lock.withLock { self.reading[page] = nil }
+                self.lock.withLock {
+                    self.reading[page] = nil
+                    if got == nil {
+                        self.missed[page, default: 0] += 1
+                    } else {
+                        self.missed[page] = nil
+                        self.read.insert(page)
+                    }
+                }
             }
             reading[page] = task
             return task

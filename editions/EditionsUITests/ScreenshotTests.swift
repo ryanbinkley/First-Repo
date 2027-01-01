@@ -387,7 +387,8 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertNotNil(full, "The photo didn't come")
         let lines: [Substring] = ((try? String(contentsOfFile: diary, encoding: .utf8)) ?? "").split(separator: "\n")
         XCTAssertFalse(lines.contains { $0.contains("original") }, "An original was asked for")
-        XCTAssertEqual(lines.filter { $0.contains("page") }.count, 1, "The page was read more than once")
+        XCTAssertEqual(lines.filter { $0.contains("page") }.count, 2,
+                       "The page with the signatures is asked for until it answers, and then no more")
         let first: Int? = lines.firstIndex { $0.contains("photo 1 full, time 3") }
         let next: Int? = lines.firstIndex { $0.contains("photo 2") }
         XCTAssertNotNil(first, "The photo on screen wasn't asked for again")

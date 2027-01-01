@@ -270,7 +270,7 @@ actor ImageLoader {
         if let task = inFlight[key] { return await task.value }
         if PhotoMemory.image(url) != nil || Self.has(url) { return nil }
         let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
-            guard let address = await PhotoAddresses.shared.address(url, side: PhotoAddress.small),
+            guard case .at(let address) = await PhotoAddresses.shared.address(url, side: PhotoAddress.small),
                   case .came(let data) = await Self.load(address) else { return nil }
             return Self.shrink(data)
         }
@@ -287,7 +287,7 @@ actor ImageLoader {
     /// front has come (or hasn't in a minute).
     static func turn(_ url: URL, after front: URL?) async {
         guard let front, front != url, !has(url) else { return }
-        let limit = Date().addingTimeInterval(60)
+        let limit: Date = Date().addingTimeInterval(60)
         while !Task.isCancelled, PhotoMemory.image(front) == nil, Date() < limit {
             try? await Task.sleep(nanoseconds: 200_000_000)
         }
@@ -300,7 +300,8 @@ actor ImageLoader {
 
     /// The photo from adn.com, at the size the app keeps; its original if it can't be had at a size.
     private static func fetch(_ url: URL) async -> UIImage? {
-        if let sized = await PhotoAddresses.shared.address(url, side: maxPixels) {
+        switch await PhotoAddresses.shared.address(url, side: maxPixels) {
+        case .at(let sized):
             switch await load(sized) {
             case .came(let data):
                 if let image = shrink(data) { return image }
@@ -310,6 +311,10 @@ actor ImageLoader {
                 // The connection: the original, twenty times the size, would do no better.
                 return nil
             }
+        case .later:
+            return nil
+        case .original:
+            break
         }
         guard case .came(let data) = await load(url) else { return nil }
         return shrink(data)

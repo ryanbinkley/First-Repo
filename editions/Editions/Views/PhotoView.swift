@@ -25,6 +25,8 @@ struct PhotoView: View {
     var storyShare: Double = 0
     /// A photo whose framing changes while it's on screen moves gently into it; not while it's reframed by hand.
     var animatesFraming = true
+    /// The photo showing, when this one may be faded out behind it: that one is fetched first.
+    var front: Photo? = nil
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -52,9 +54,7 @@ struct PhotoView: View {
         .clipped()
         // A photo on screen that isn't analyzed yet goes first: one still waiting its turn, or one whose analysis
         // failed (feedback #66: a story's photo was still framed on its middle).
-        .task(id: photo?.src) { @MainActor in
-            if let photo { PhotoLab.shared.want([photo], first: true) }
-        }
+        .fetching(photo, behind: front)
         .accessibilityElement()
         .accessibilityLabel(photo?.caption ?? "")
         .accessibilityHidden(photo?.caption.isEmpty ?? true)

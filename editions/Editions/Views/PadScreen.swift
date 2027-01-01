@@ -493,7 +493,7 @@ private struct PadEditionPhotos: View {
         ZStack(alignment: .topLeading) {
             Color(hex: 0x0B0B0B)
             ForEach([base, base + 1], id: \.self) { i in
-                PadPhoto(photo: photo(i), box: pad.screen, open: pad.editionOpen)
+                PadPhoto(photo: photo(i), box: pad.screen, open: pad.editionOpen, front: frac == 0 ? photo(base) : nil)
                     .opacity(i == base ? 1 : frac)
                     .transition(.opacity)
             }
@@ -753,7 +753,8 @@ private struct PadBackdrop: View {
         ZStack(alignment: .topLeading) {
             Color.black
             ForEach(near, id: \.self) { k in
-                PadPhoto(photo: imgs[k], box: pad.screen, open: shown ? place(k) : pad.editionOpen, inStory: shown)
+                PadPhoto(photo: imgs[k], box: pad.screen, open: shown ? place(k) : pad.editionOpen, inStory: shown,
+                         front: imgs.indices.contains(photo) ? imgs[photo] : nil)
                     .opacity(k == photo ? 1 : 0)
             }
         }
@@ -1725,6 +1726,8 @@ struct PadPhoto: View {
     var inStory: Bool = false
     /// Off while reframing by hand: the photo follows the finger.
     var animates: Bool = true
+    /// The photo showing, when this one may be faded out behind it: that one is fetched first.
+    var front: Photo? = nil
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -1756,9 +1759,7 @@ struct PadPhoto: View {
         }
         .frame(width: box.width, height: box.height, alignment: .topLeading)
         .clipped()
-        .task(id: photo?.src) { @MainActor in
-            if let photo { PhotoLab.shared.want([photo], first: true) }
-        }
+        .fetching(photo, behind: front)
         .accessibilityHidden(true)
     }
 }

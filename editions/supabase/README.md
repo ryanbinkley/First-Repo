@@ -65,6 +65,7 @@ batches: when the app opens or goes to the background, and every 50 events.
 | `editions_changed` | the reader changes their editions in "Your editions" | `plan`, `reminders`, each edition's time (`early`, `late` or `daily`: "7:00 a.m.") |
 | `reminder_opened` | a tap on an edition's reminder | `edition` |
 | `photo_shown` | a photo is on screen behind the edition's card or a story's, once per photo and place each time the app starts (from build 175) | `photo`, `place` (`edition` or `story`), `kind`, `framing` (`auto`, `hand` or `plain`: not analyzed yet) |
+| `photo_came` | the reader waited a second or more for a photo on screen (from build 332) | `small` (seconds until something showed: a small version, or the photo; left out if nothing did), `full` (seconds until the photo itself, or until the reader left), `came` (`false`: they left first) |
 | `onboarding_started` | a new reader's first launch, or "Rate stories again" | `onboarding` (the version, "1a" or "1b"), `again` |
 | `story_rated` | "How interesting is this?" answered, on onboarding's cards or at a story’s end (from build 178) | `rating` (`up`, `meh`, `down`), `source` (`onboarding` or `story_end`), `topic`, `place`, `wire`, `onboarding`; on onboarding's cards `slot` (the kind of story it stood for) and `position` |
 | `onboarding_finished` | the reader is through the ratings and Your editions | `onboarding`, `rated`, `shown` |

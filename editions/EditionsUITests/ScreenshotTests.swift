@@ -363,6 +363,50 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.contains(" playing ") }, "The video didn't play.")
     }
 
+    /// Photos on a bad connection (feedback #187, the app's PhotoTest): the first tries are dropped. A small picture (red
+    /// here) shows first, then the photo (green), without the reader doing anything; the photos behind the one on screen
+    /// wait for it; and the original, twenty times the size, is never asked for.
+    func testPhotosComeLate() throws {
+        let diary = "/tmp/photo-diary-1.txt"
+        try? FileManager.default.removeItem(atPath: diary)
+        _ = launch(settings: ["PHOTO_TEST": diary])
+        let began = Date()
+        var small: Double?, full: Double?
+        while full == nil, Date().timeIntervalSince(began) < 120 {
+            let c = color(at: CGPoint(x: 0.5, y: 0.35))
+            if small == nil, c.red > c.green + 0.3 {
+                small = Date().timeIntervalSince(began)
+                snap("late-1-small")
+            }
+            if c.green > c.red + 0.3 { full = Date().timeIntervalSince(began) }
+            usleep(300_000)
+        }
+        snap("late-2-photo")
+        print("PHOTO small \(small ?? -1) s, full \(full ?? -1) s after the edition showed")
+        XCTAssertNotNil(small, "The small picture didn't show")
+        XCTAssertNotNil(full, "The photo didn't come")
+        let lines: [Substring] = ((try? String(contentsOfFile: diary, encoding: .utf8)) ?? "").split(separator: "\n")
+        XCTAssertFalse(lines.contains { $0.contains("original") }, "An original was asked for")
+        XCTAssertEqual(lines.filter { $0.contains("page") }.count, 1, "The page was read more than once")
+        let first: Int? = lines.firstIndex { $0.contains("photo 1 full, time 3") }
+        let next: Int? = lines.firstIndex { $0.contains("photo 2") }
+        XCTAssertNotNil(first, "The photo on screen wasn't asked for again")
+        if let first, let next { XCTAssertGreaterThan(next, first, "The photo behind didn't wait") }
+    }
+
+    /// The screen's color at a point (fractions of its width and height), from 0 to 1.
+    private func color(at p: CGPoint) -> (red: Double, green: Double) {
+        guard let cg = XCUIScreen.main.screenshot().image.cgImage else { return (0, 0) }
+        var px = [UInt8](repeating: 0, count: 4)
+        let at = CGRect(x: p.x * CGFloat(cg.width), y: p.y * CGFloat(cg.height), width: 1, height: 1)
+        guard let one = cg.cropping(to: at),
+              let c = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return (0, 0) }
+        c.draw(one, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return (Double(px[0]) / 255, Double(px[1]) / 255)
+    }
+
     /// A public post with a video.
     private static let video = "https://x.com/SpaceX/status/1845442658397049011"
 

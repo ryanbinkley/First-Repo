@@ -381,6 +381,8 @@ final class EditionStore {
             if !editionDue { openEdition() }
         }
         let began = Date()
+        // For the sizes of its stories' photos.
+        PhotoAddresses.shared.readHome()
         let latest = Task { @MainActor in await self.fetchLatest() }
         for (url, order) in [(ADNFeed.homepage, ADNFeed.Order.editors), (ADNFeed.latest, ADNFeed.Order.anchorageFirst)] {
             guard let got = await fetch(url, order: order) else { continue }
@@ -411,6 +413,7 @@ final class EditionStore {
             // seconds. Nothing is waited for when the reader's edition stays, or in the background, where nobody is
             // waiting (`prepareEdition`).
             let fetched = Date()
+            PhotoAddresses.shared.note(fresh.all)
             let leads: [Photo] = opening(fresh).prefix(3).compactMap { $0.imgs.first }
             let watched: Bool = UIApplication.shared.applicationState != .background
             let photo: PhotoLab.Readied = watched ? await PhotoLab.shared.prepare(leads, within: 2.5) : PhotoLab.Readied()
@@ -470,6 +473,7 @@ final class EditionStore {
         extras = built.extra.filter { !($0.paras.isEmpty && $0.imgs.isEmpty) }
         fresh.rabbitHole += extras
         feed = fresh
+        PhotoAddresses.shared.note(fresh.all)
         takePosts(from: fresh.all)
         var related: [String: Related] = [:]
         for story in fresh.all where related[story.id] == nil { related[story.id] = story.related }
@@ -1122,6 +1126,7 @@ final class EditionStore {
         sample = OnboardingSample.pick(from: pool, variant: o.variant, skip: skip)
             .map { SampleCard(story: $0.story, slot: $0.slot) }
         let photos: [Photo] = sample.compactMap { $0.story.imgs.first }
+        PhotoAddresses.shared.note(sample.map(\.story))
         Task { @MainActor in
             PhotoLab.shared.want(photos)
         }
@@ -1409,6 +1414,7 @@ final class EditionStore {
         // The photos, analyzed in the order they'll be seen: each story's first photo, then the rest.
         let leads: [Photo] = list.compactMap { $0.imgs.first }
         let others: [Photo] = list.flatMap { $0.imgs.dropFirst() }
+        PhotoAddresses.shared.note(list)
         Task { @MainActor in
             PhotoLab.shared.want(leads + others)
             // And the videos in its stories, before the reader opens them.
@@ -1868,6 +1874,7 @@ final class EditionStore {
     func keepOffline() {
         guard live else { return }
         let stories: [Story] = kept
+        PhotoAddresses.shared.note(stories)
         Task { @MainActor in
             var urls: [URL] = []
             for s in stories {

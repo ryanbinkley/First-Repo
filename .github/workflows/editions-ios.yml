@@ -223,6 +223,10 @@ jobs:
         if: ${{ !cancelled() && inputs.only_test == 'testPostVideo' }}
         run: |
           for f in /tmp/post-diary-*.txt; do [ -f "$f" ] && head -150 "$f" | sed "s#^#POST #"; done || true
+      - name: Print what was asked of adn.com for the photos (testPhotosComeLate)
+        if: ${{ !cancelled() && inputs.only_test == 'testPhotosComeLate' }}
+        run: |
+          for f in /tmp/photo-diary-*.txt; do [ -f "$f" ] && head -60 "$f" | sed "s#^#PHOTO #"; done || true
       - name: Boot an iPad simulator
         id: pad
         # Booted as soon as the iPhone's test is done, with the iPhone's simulator shut down, so it starts up (its

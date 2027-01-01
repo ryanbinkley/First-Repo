@@ -27,6 +27,8 @@ final class PhotoLab {
     @ObservationIgnored private var queue: [Photo] = []
     @ObservationIgnored private var queued: Set<String> = []
     @ObservationIgnored private var running = false
+    /// The photo on screen that hasn't come yet (`see`), and since when: the others wait for it.
+    @ObservationIgnored private var awaited: (url: URL, since: Date)?
     /// How long each photo took to come and to be looked at, in seconds, by address (nil: the phone had it already).
     @ObservationIgnored private var took: [String: (download: Double?, look: Double?)] = [:]
 
@@ -130,6 +132,47 @@ final class PhotoLab {
         }
     }
 
+    /// A photo on screen: it goes first, and is asked for again while it's there if it couldn't be downloaded (feedback
+    /// #66 and #187). One the reader waited for is recorded (`photo_came`): the seconds until something showed
+    /// (`small`), and until the photo itself did (`full`); `came` false if they left first.
+    @MainActor
+    func see(_ photo: Photo) async {
+        guard Self.analyzable(photo), let url = URL(string: photo.src) else { return }
+        let began = Date()
+        let had: Bool = PhotoMemory.image(url) != nil
+        if !had { awaited = (url, began) }
+        defer { if awaited?.url == url { awaited = nil } }
+        var small: Double?, full: Double?, away = false
+        var next = Date(), wait: Double = 2
+        while !Task.isCancelled {
+            away = away || Self.behind
+            let now = Date()
+            if full == nil, PhotoMemory.image(url) != nil {
+                full = now.timeIntervalSince(began)
+                if awaited?.url == url { awaited = nil }
+                next = now
+            }
+            if small == nil, full != nil || PhotoMemory.image(PhotoMemory.small(url)) != nil {
+                small = now.timeIntervalSince(began)
+            }
+            // Done: looked at, or it came and nothing could be made of it.
+            if full != nil || had, analyzed[photo.src] != nil || took[photo.src]?.look != nil { break }
+            if now >= next, !Self.behind {
+                want([photo], first: true)
+                next = now.addingTimeInterval(wait)
+                wait = min(20, wait * 2)
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        // Time away from the app isn't time waiting.
+        guard !had, !away else { return }
+        let waited: Double = full ?? Date().timeIntervalSince(began)
+        guard waited >= 1 else { return }
+        var data: [String: EventValue] = ["came": .flag(full != nil), "full": .rounded(waited, 2)]
+        if let small { data["small"] = .rounded(small, 2) }
+        EventRecorder.shared.record("photo_came", data)
+    }
+
     /// The app is in the background: photos aren't started on there, except an edition's first (`ready`), because iOS can
     /// stop the app halfway through one, and those waiting go on when the app is back (`want`). And Vision does without
     /// the graphics chip, which iOS keeps from an app in the background.
@@ -186,21 +229,20 @@ final class PhotoLab {
         var look: Double?
     }
 
-    /// The first photos of a new edition, before it shows: all downloaded at once, and the first, the one it opens with,
-    /// analyzed right away, ahead of any others waiting. Waits for the first alone, for at most `seconds`, so it
+    /// The first photos of a new edition, before it shows: the first, the one it opens with, downloaded and analyzed right
+    /// away, ahead of any others waiting, with a small one to show until it comes; then the others, so that they don't
+    /// slow it down (feedback #187). Waits for the first alone, for at most `seconds`, so it
     /// appears framed rather than moving into place. (All three were waited for, one after another, until Dec. 29, 2026:
     /// the time ran out before the first was done in 16 of 27 editions.)
     @MainActor
     func prepare(_ photos: [Photo], within seconds: Double) async -> Readied {
-        for p in photos where Self.analyzable(p) {
-            if let url = URL(string: p.src) { Task { _ = await ImageLoader.shared.image(url) } }
-        }
         let rest: [Photo] = Array(photos.dropFirst())
         guard let first = photos.first, Self.analyzable(first), analyzed[first.src] == nil else {
             want(rest, first: true)
             return Readied()
         }
         let began = Date()
+        if let url = URL(string: first.src) { Task { _ = await ImageLoader.shared.small(url) } }
         // One being analyzed already is waited for as it is.
         if !queued.contains(first.src) || queue.contains(where: { $0.src == first.src }) {
             queue.removeAll { $0.src == first.src }
@@ -224,6 +266,11 @@ final class PhotoLab {
     @MainActor
     private func work() async {
         while !queue.isEmpty, !Self.behind {
+            // A photo on screen still to come has the connection to itself, for a minute at most.
+            if let a = awaited, queue.first?.src != a.url.absoluteString, Date().timeIntervalSince(a.since) < 60 {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                continue
+            }
             await look(queue.removeFirst())
         }
         running = false

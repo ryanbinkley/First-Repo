@@ -574,6 +574,12 @@ A running record of the owner's reactions and observations, so the pieces can be
   - The day's one homepage story with posts had been opened the night before on the build without them, and a story opened doesn't come back in an edition. Most days have none at all.
   - So testers have "See stories with posts" in Your editions (`EditionStore.showPosts`): the three newest from the sports and nation-world feeds, those with posts from both sites first. It isn't one of the reader's editions, so it has no row in `editions`. The App Store's app doesn't show the button (`Tester.testing`).
 - Dec. 30, people around a table in a dim room (feedback #185): "badly blurred" was a fixed number, which a whole photo in low light can be under. With two or more people side by side it's now next to the sharpest face when that one is soft too, and someone at the photo's edge with a face as big as theirs is kept with them (`PhotoAnalysis.living`), unless the caption names the people: then their faces decide, as before (#70).
+- Dec. 31, photos on a slow connection (feedback #187: a story's photo never came):
+  - The feeds link the photographers' originals. Of 12 lead photos measured on Jan. 1, the median was 9 MB and the largest 18 MB (`scripts/photo_sizes.py`). adn.com's resizer gives the same photo at the 2,600 pixels the app keeps in about 440 KB, and a 640-pixel one in about 40 KB.
+  - The resizer wants a signature for each photo, which the feeds leave out. adn.com's homepage carries the signatures of most lead photos (25 of 31 that day), and a story's page those of all its photos, so the app reads the homepage along with the feed, and a story's page only when a photo of it isn't signed yet (`PhotoAddresses`). If neither has it, the original comes, as before.
+  - The resizer takes a second or two to make a size that no one has asked for yet; after that it's as quick as the original on a fast connection. The small picture shows meanwhile.
+  - The photo on screen has the connection to itself: the story's other photos, the stories on either side and the analysis of the rest wait for it, for a minute at most.
+  - If the feeds linked the signed addresses, the app wouldn't need to read the pages. That's a change on adn.com's side; nothing waits for it.
 
 ## Open questions
 

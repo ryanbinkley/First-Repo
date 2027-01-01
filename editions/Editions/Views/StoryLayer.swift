@@ -74,7 +74,8 @@ private struct StoryBackground: View {
                     // zooming out shows the whole photo.
                     PhotoView(photo: story.imgs[k], screen: screen, pose: k == 0 ? lead : .still,
                               zoom: zoomed ? zoom : 1, pan: zoomed ? pan : .zero, gallery: zoomed,
-                              storyShare: k == 0 ? leadShare : 1)
+                              storyShare: k == 0 ? leadShare : 1,
+                              front: story.imgs.indices.contains(shown) ? story.imgs[shown] : nil)
                         .opacity(k == shown ? 1 : 0)
                         .animation(.easeInOut(duration: 1.2), value: shown)
                 }

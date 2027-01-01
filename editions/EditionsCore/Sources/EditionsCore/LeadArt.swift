@@ -66,10 +66,12 @@ public enum LeadArt {
 }
 
 /// A page on adn.com: the story's details from ADN's publishing system, which the page carries as
-/// `Fusion.globalContent`.
+/// `Fusion.globalContent`, and the lists of stories around it, as `Fusion.contentCache`.
 enum FusionPage {
-    static func content(html: String) -> [String: Any]? {
-        guard let start = html.range(of: "Fusion.globalContent="),
+    static func content(html: String) -> [String: Any]? { data("globalContent", html: html) }
+
+    static func data(_ name: String, html: String) -> [String: Any]? {
+        guard let start = html.range(of: "Fusion.\(name)="),
               let open = html.range(of: "{", range: start.upperBound..<html.endIndex),
               let end = html.range(of: "};Fusion.", range: open.lowerBound..<html.endIndex) else { return nil }
         let json = String(html[open.lowerBound..<end.lowerBound]) + "}"

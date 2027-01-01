@@ -551,11 +551,18 @@ final class EditionMotion {
         snapPhotos = false
     }
 
-    /// Fetches the first photos of the stories either side ahead of time.
+    /// Fetches the first photos of the stories either side ahead of time, once this one's has come.
     func preload(around i: Int) {
-        for j in [i - 1, i + 1] where stories.indices.contains(j) {
-            guard let src = stories[j].imgs.first?.src, !src.hasPrefix("demo:"), let url = URL(string: src) else { continue }
-            Task { _ = await ImageLoader.shared.image(url) }
+        func lead(_ j: Int) -> URL? {
+            guard stories.indices.contains(j), let src = stories[j].imgs.first?.src, !src.hasPrefix("demo:") else { return nil }
+            return URL(string: src)
+        }
+        let front: URL? = lead(i)
+        for url in [lead(i + 1), lead(i - 1)].compactMap({ $0 }) {
+            Task {
+                await ImageLoader.turn(url, after: front)
+                _ = await ImageLoader.shared.image(url)
+            }
         }
     }
 
@@ -874,6 +881,13 @@ final class EditionMotion {
         return lines
     }
 
+    /// How much of a photo from adn.com had come when the note was made (feedback #187).
+    private static func came(_ p: Photo) -> String? {
+        guard p.src.hasPrefix("http"), let url = URL(string: p.src) else { return nil }
+        if PhotoMemory.image(url) != nil || ImageLoader.has(url) { return "the photo" }
+        return PhotoMemory.image(PhotoMemory.small(url)) != nil ? "a small one, the photo still to come" : "not yet"
+    }
+
     /// A photo's part of a feedback note: which it is, the region the framing keeps in view, the framing, and
     /// the part of the photo on screen (as fractions of it, so it can be compared with the region).
     private func photoLines(_ photo: Photo, number k: Int, of n: Int, pose: Motion.Pose, zoom: Double,
@@ -890,6 +904,7 @@ final class EditionMotion {
         var out: [FeedbackItem.Line] = []
         out.append(.init(key: "Photo", value: "\(k + 1) of \(n), \(Int(p.width)) x \(Int(p.height)), \(p.kind)"))
         out.append(.init(key: "Photo source", value: p.src))
+        if let come = Self.came(p) { out.append(.init(key: "On the phone", value: come)) }
         // Why it's framed as it is: what the analysis found and decided, then the framing's own choices.
         let analysis: String = p.why.isEmpty ? (p.src.hasPrefix("http") ? "not analyzed yet: framed on its middle"
                                                                          : "made-up photo: its region is set by hand")
@@ -998,6 +1013,7 @@ final class EditionMotion {
         var out: [FeedbackItem.Line] = []
         out.append(.init(key: "Photo", value: "\(k + 1) of \(n), \(Int(p.width)) x \(Int(p.height)), \(p.kind)"))
         out.append(.init(key: "Photo source", value: p.src))
+        if let come = Self.came(p) { out.append(.init(key: "On the phone", value: come)) }
         let analysis: String = p.why.isEmpty ? (p.src.hasPrefix("http") ? "not analyzed yet: framed on its middle"
                                                                          : "made-up photo: its region is set by hand")
                                              : p.why.joined(separator: "; ")

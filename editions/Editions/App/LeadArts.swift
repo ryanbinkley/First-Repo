@@ -59,7 +59,9 @@ final class LeadArts: @unchecked Sendable {
                                                  timeoutInterval: Self.wait)
                         guard let (data, response) = try? await URLSession.shared.data(for: request) else { return nil }
                         guard (response as? HTTPURLResponse)?.statusCode == 200 else { return (id, nil) }
-                        return (id, LeadArt.found(html: String(decoding: data, as: UTF8.self)))
+                        let html = String(decoding: data, as: UTF8.self)
+                        PhotoAddresses.shared.learn(html: html)
+                        return (id, LeadArt.found(html: html))
                     }
                 }
                 var out: [(String, LeadArt.Found?)] = []

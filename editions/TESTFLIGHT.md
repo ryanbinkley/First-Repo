@@ -3,6 +3,14 @@
 What each TestFlight build is for, newest first. To ship one, add a line here and commit with
 `[testflight]` in the message, or start a manual run of a commit that passed its tests (see README.md).
 
+- **0.1, Jan. 1, 2027 (photos come on a slow connection)**: A story's photo never came for the owner, on a slow connection
+  (feedback #187). The feeds link the photographers' originals: 9 MB for a typical lead photo that day, 18 MB for the
+  largest, and all of a story's photos were asked for at once. Now the app asks adn.com's resizer for each at the size it
+  keeps, about 440 KB, which looks the same. A small one of about 40 KB shows first. The photo on screen comes before all
+  the others, and one that doesn't come is asked for again for as long as it's on screen. Before, a download cut off when
+  the reader left the app could leave the photo out until they left and came back again. Feedback notes now say whether
+  the photo had come, and how long readers wait is recorded (`photo_came`). A new UI test, `testPhotosComeLate`, gives the
+  app a bad connection.
 - **0.1, Dec. 30, 2026, third (videos in X's posts play)**: The owner tapped a video in a post from X and got X's turning
   wheel, for a minute. The app let no video start by any means but a direct tap, a stricter rule than Safari's; with it,
   on a simulator, iOS loaded nothing of the video and X's player never started it. With Safari's rule (a video with

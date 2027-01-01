@@ -79,6 +79,15 @@ enum DemoStories {
                                            name: "Demo Account", handle: "Interior", date: "May 5, 2014")))
             paras[2].append(Run(SocialPost(site: .instagram, address: "https://www.instagram.com/p/fA9uwTtkSN/")))
         }
+        #if DEBUG
+        // For the UI test of photos that come late (PhotoTest).
+        if n == 1, PhotoTest.diary != nil {
+            for k in PhotoTest.files.indices {
+                imgs[k] = Photo(src: PhotoTest.original(k), width: 4000, height: 2666, kind: .scene,
+                                caption: "Demo photo \(k + 1) of 3: a made-up photo that comes late.", credit: "Demo photo")
+            }
+        }
+        #endif
         var related: [Related.Item] = []
         for k in [n % 12 + 1, (n + 4) % 12 + 1] {
             related.append(Related.Item(title: "Demo story \(k): \(shots[(k - 1) % shots.count].about)",

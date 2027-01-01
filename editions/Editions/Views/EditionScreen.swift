@@ -238,7 +238,8 @@ private struct CurrentPhotos: View {
         let fade: Animation? = motion.blackSnap ? nil : .easeInOut(duration: Motion.photoFadeSeconds)
         ZStack {
             ForEach(story.imgs.indices, id: \.self) { k in
-                PhotoView(photo: story.imgs[k], screen: screen, pose: motion.poses[k] ?? .still, drifting: drifting)
+                PhotoView(photo: story.imgs[k], screen: screen, pose: motion.poses[k] ?? .still, drifting: drifting,
+                          front: story.imgs.indices.contains(shown) ? story.imgs[shown] : nil)
                     .opacity(k == shown ? 1 : 0)
                     .animation(fade, value: shown)
             }

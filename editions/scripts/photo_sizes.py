@@ -26,7 +26,7 @@ def get(url):
         with urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=60) as r:
             return r.read(), time.monotonic() - began
     except OSError as e:
-        print("  refused:", getattr(e, "code", type(e).__name__))
+        print("  refused by", url.split("/")[2] + ":", getattr(e, "code", None) or getattr(e, "reason", type(e).__name__))
         return None
 
 
